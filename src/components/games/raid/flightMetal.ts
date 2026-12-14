@@ -14,7 +14,7 @@ export const enum Tile {
   Console,
   Engine,
   Walkway,
-  Band,
+  Avionics,
   Recess,
   Chevron,
   Thin,

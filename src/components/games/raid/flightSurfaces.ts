@@ -185,7 +185,7 @@ export function fin(m: Metalwork, tail: NonNullable<Frame['tail']>, colors: Live
       if (j === 0) return gunmetal
       if (j === 2) return elite ? rim : stripe
       if (j === 3) return stripe
-      if (i === 2 || i === 6) return [body, Tile.Fin]
+      if (i === 2 || i === 6) return [rim, Tile.Fin]
       return i === 0 ? rim : trim
     },
     graphite,

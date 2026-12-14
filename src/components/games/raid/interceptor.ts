@@ -53,7 +53,7 @@ function fuselage(m: Metalwork, frame: Frame, paint: Livery, family: string) {
   )
   const aft = center - len
   for (const [p, q, tile] of [
-    [aft + 1, aft * 0.5 - 39, Tile.Armor],
+    [aft + 1, aft * 0.5 - 39, Tile.Avionics],
     [aft * 0.5 - 41, -82, Tile.Slats],
     [-84, ribs[ribs.length - 1][0] + 2, Tile.Console],
   ]) {
@@ -64,7 +64,7 @@ function fuselage(m: Metalwork, frame: Frame, paint: Livery, family: string) {
     m.beam(
       [deck(p, 0.74, 1), deck(p - 4, 1, 4), deck(q + 3, 1, 4), deck(q, 0.81, 2)],
       (i, j) =>
-        i === 0 && j === 1 ? [tile === Tile.Slats ? alloy : body, tile] : i === 0 ? trim : i % 2 ? body : graphite,
+        i === 0 && j === 1 ? [tile === Tile.Avionics ? 0xffffff : tile === Tile.Slats ? alloy : body, tile] : i === 0 ? trim : i % 2 ? body : graphite,
       gunmetal,
       graphite
     )

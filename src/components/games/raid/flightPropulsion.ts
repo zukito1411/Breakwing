@@ -32,7 +32,7 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
     ],
     (i, j) => {
       if (j === 0) return i % 2 ? graphite : 0x202c3a
-      if (j === 1) return rim
+      if (j === 1) return i === 1 || i === 7 ? light + glow : rim
       if (j === 2) return elite ? stripe : trim
       if (j === 5) return gunmetal
       if (i === 0 || i === 4) return [body, j === 3 ? Tile.Shield : Tile.Armor]
@@ -210,7 +210,7 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
         case 1:
           return rim
         case 2:
-          return elite ? stripe : gunmetal
+          return i % 3 === 0 ? alloy : elite ? stripe : gunmetal
         case 3:
           return alloy
         case 4:
@@ -224,7 +224,7 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
         case 8:
           return i % 2 ? 0x172237 : gap
         case 9:
-          return light + glow
+          return i % 3 === 0 ? 0xdafaff + glow : light + glow
         default:
           return gunmetal
       }

@@ -16,7 +16,7 @@ export function raidBankingPreviewNozzle(x:number,y:number,landscape:boolean){re
 export function getRaidPicker3DPreviewPath(shipKey:string,landscape:boolean){
   const key=keyFor(shipKey)
   if(isRaid2DMech(key)||!registrations[key])return null
-  const version=isInterceptor(key)?14:landscape?7:5
+  const version=isInterceptor(key)?15:landscape?7:5
   return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v${version}.webp`
 }
 export function getRaidPicker3DPreviewUrl(shipKey:string,landscape:boolean){

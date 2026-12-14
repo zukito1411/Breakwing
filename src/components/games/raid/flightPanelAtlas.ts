@@ -100,7 +100,7 @@ export function flightPaint() {
       c.fillRect(0, 0, 512, 512)
     }
     if (tile === Tile.Bare) continue
-    if (tile !== Tile.Thin && tile !== Tile.Band) {
+    if (tile !== Tile.Thin && tile !== Tile.Avionics) {
       cut([0, 36, 512, 36], 3)
       cut([0, 476, 512, 476], 3)
       bolts(56, 50, 80, 0, 6)
@@ -112,6 +112,13 @@ export function flightPaint() {
         cut([386, 0, 386, 178, 362, 202, 362, 310, 386, 334, 386, 512])
         hatch(258, 62, 92, 54)
         hatch(258, 396, 92, 54)
+        // Recessed cooling slots with a bright machined edge.
+        for (let x = 223; x < 337; x += 29) {
+          box(x, 191, 18, 130, '#223244')
+          box(x + 12, 191, 6, 130, '#7a8997')
+          box(x + 18, 191, 4, 130, '#fff')
+        }
+        bolts(114, 108, 0, 59, 6)
         break
       case Tile.Door:
         hatch(66, 78, 378, 356)
@@ -146,13 +153,29 @@ export function flightPaint() {
         } else {
           box(122, 363, 306, 60, '#ced3d7')
           bolts(157, 396, 36, 0, 7)
+          for (const x of [72, 404]) {
+            box(x, 84, 36, 156, '#344355')
+            for (let y = 95; y < 239; y += 34) box(x + 4, y, 28, 18, '#f2f6fa')
+          }
         }
         break
       case Tile.Fin:
         cut([0, 326, 218, 326, 270, 268, 512, 268])
         cut([88, 0, 88, 512])
-        box(267, 307, 118, 19)
-        box(267, 345, 81, 9)
+        // Mirrored four-point flight insignia on each tail face.
+        for (const [radius, color] of [[116, '#273344'], [107, '#dae3ec'], [91, '#19293d']] as const) {
+          c.fillStyle = color
+          c.beginPath()
+          c.arc(251, 229, radius, 0, 2 * Math.PI)
+          c.fill()
+        }
+        c.fillStyle = '#fff'
+        c.beginPath()
+        c.moveTo(251, 127)
+        for (const [x, y] of [[272, 208], [381, 229], [272, 250], [251, 331], [230, 250], [121, 229], [230, 208]])
+          c.lineTo(x, y)
+        c.fill()
+        for (const y of [362, 393, 424]) box(162, y, 176, 13, '#45566a')
         break
       case Tile.Console:
         hatch(77, 70, 338, 372)
@@ -168,11 +191,34 @@ export function flightPaint() {
       case Tile.Walkway:
         for (let x = 62; x < 485; x += 54) cut([x, 42, x, 466], 8)
         break
-      case Tile.Band:
-        box(0, 0, 512, 71, '#505864')
-        box(0, 435, 512, 77, '#505864')
-        box(55, 0, 18, 512)
-        box(112, 0, 9, 512)
+      case Tile.Avionics:
+        // A single service bay aft of the canopy. X runs nose to tail.
+        box(24, 28, 464, 456, '#212c37')
+        box(32, 36, 448, 440, '#65768a')
+        box(41, 48, 430, 416, '#121e2d')
+        for (const y of [71, 379]) {
+          box(50, y, 412, 62, '#374759')
+          box(52, y + 10, 408, 21, '#c68742')
+          box(52, y + 12, 408, 6, '#ffdf99')
+          box(52, y + 41, 408, 10, '#a1b0c2')
+          for (const x of [88, 225, 390]) {
+            box(x, y - 9, 23, 80, '#192432')
+            box(x + 4, y - 7, 11, 76, '#bac6d0')
+          }
+        }
+        for (const y of [151, 287]) {
+          for (let x = 67; x < 450; x += 49) {
+            box(x, y, 32, 74, '#344355')
+            box(x, y, 9, 74, '#9cabb7')
+          }
+        }
+        box(62, 231, 388, 50, '#070f1e')
+        for (let x = 76; x < 440; x += 62) {
+          box(x, 238, 47, 36, '#168dba')
+          box(x, 246, 47, 20, '#91fcff')
+        }
+        bolts(52, 59, 0, 98, 5)
+        bolts(454, 59, 0, 98, 5)
         break
       case Tile.Recess:
         cut([0, 120, 284, 120, 364, 184, 512, 184], 7)
