@@ -1,6 +1,6 @@
 import { isFlightPaint } from './flightPanelAtlas'
 import { bindCombatLighting, type CombatLightField } from './combatLighting'
-import { ShaderChunk, Material, Mesh, MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three'
+import { ShaderChunk, Material, Mesh, MeshStandardMaterial, type Object3D, type Texture, type Vector3, type WebGLRenderer } from 'three'
 import { prepareVolumeSurface } from './volumeSurface'
 import { prepareBossArmor } from './bossHullMaterials'
 import { rigMechHull } from './mechHullRig'
@@ -13,7 +13,7 @@ export type HullSurfaceBinding = { material: MeshStandardMaterial; opacity: numb
 
 /** Own material instances, sharing the original mesh buffers and paint. */
 export function prepareHullSurfaces(object: Object3D, key: string, renderer: WebGLRenderer,
-  preparedTextures: WeakSet<Texture>, maskOnly: { value: boolean }, combatLights?: CombatLightField) {
+  preparedTextures: WeakSet<Texture>, maskOnly: { value: boolean }, sunRay: Vector3, combatLights?: CombatLightField) {
   const owned: Material[] = [], bindings: HullSurfaceBinding[] = []
   object.traverse(child => {
     if (!(child instanceof Mesh)) return
@@ -65,8 +65,10 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
       previousCompile.call(material, shader, context)
       shader.uniforms.raidSunVisibility = sunVisibility
       shader.uniforms.raidMaskOnly = maskOnly
-      shader.vertexShader = `attribute float raidOcclusion;
-varying float raidCavity;
+      shader.uniforms.raidSunRay = {value:sunRay}
+      shader.vertexShader = `attribute vec4 raidOcclusion;
+uniform vec3 raidSunRay;
+varying float raidCavity, raidDirect;
 #ifdef USE_INSTANCING
 attribute vec3 raidHullState;
 varying vec3 raidCondition;
@@ -74,14 +76,24 @@ varying vec3 raidCondition;
 ` + shader.vertexShader
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        raidCavity = raidOcclusion;
+        // The open-sky direction is baked into each vertex at admission.
+        // Rotate it with the actual ship or batch instance, including banks.
+        vec3 skyAxis = raidOcclusion.yzw - vec3(128./255.);
+        #ifdef USE_INSTANCING
+          skyAxis = mat3(instanceMatrix)*skyAxis;
+        #endif
+        skyAxis = normalize(mat3(modelMatrix)*skyAxis);
+        float cover = 1.-raidOcclusion.x;
+        float penumbra = smoothstep(-.16,.45+cover,dot(raidSunRay,skyAxis));
+        raidDirect = 1.-min(.83,cover*3.8)*(1.-penumbra);
+        raidCavity = raidOcclusion.x*raidOcclusion.x;
         #ifdef USE_INSTANCING
         raidCondition = raidHullState;
         #endif
       `)
       shader.fragmentShader = `uniform float raidSunVisibility;
 uniform bool raidMaskOnly;
-varying float raidCavity;
+varying float raidCavity, raidDirect;
 #ifdef USE_INSTANCING
 varying vec3 raidCondition;
 #endif
@@ -137,7 +149,7 @@ varying vec3 raidCondition;
             if (fitting.a > .5 && fitting.a < .9) {
               vec2 pane = vMapUv * 4.;
               float shade = smoothstep(.03,.35,pane.y) * (1.-smoothstep(.55,.98,pane.y));
-              sampledDiffuseColor = vec4(fitting.rgb * (.09+.48*shade) * (.48+.52*pane.x),1.);
+              sampledDiffuseColor = vec4(fitting.rgb * (.14+.65*shade) * (.57+.43*pane.x),1.);
             } else if (fitting.a > .9) sampledDiffuseColor = vec4(fitting.rgb,1.);
             diffuseColor *= sampledDiffuseColor;
           ` : `
@@ -198,14 +210,18 @@ varying vec3 raidCondition;
             #include <metalnessmap_fragment>
             if (fitting.a > .1) {
               bool glazing = fitting.a > .5 && fitting.a < .9;
-              roughnessFactor = glazing ? .16 : .32;
-              metalnessFactor = glazing ? .2 : .47;
-              if (glazing) totalEmissiveRadiance += ${structural ? '.032' : '.17'} * fitting.rgb;
+              roughnessFactor = glazing ? .115 : .36;
+              metalnessFactor = glazing ? .13 : .43;
+              if (glazing) totalEmissiveRadiance += ${structural ? '.052' : '.17'} * fitting.rgb;
               if (fitting.a > .9) totalEmissiveRadiance += 1.38 * fitting.rgb;
             }${structural ? ` else {
+              // Separate dielectric paint from bare alloy using the panel's
+              // original tint. Mip-filtered seams expose a rough, dark primer.
               float finish = dot(sampledDiffuseColor.rgb, vec3(.25,.6,.15));
-              roughnessFactor = mix(.63,.285,finish);
-              metalnessFactor = mix(.26,.58,finish);
+              float tint = max(fitting.r,max(fitting.g,fitting.b))-min(fitting.r,min(fitting.g,fitting.b));
+              float bare = (1.-smoothstep(.055,.21,tint))*(1.-smoothstep(.42,.81,fitting.g));
+              roughnessFactor = mix(.66,.34-.11*bare,finish);
+              metalnessFactor = mix(.12,.78,bare)*smoothstep(.04,.43,finish);
             }` : ''}
           `)
       }
@@ -240,8 +256,8 @@ varying vec3 raidCondition;
           // Exposed, bright plates take a tighter highlight. Recesses keep a
           // broader response. Preserve glass and authored roughness changes.
           float plate = smoothstep(.06,.64,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))) * raidCavity;
-          roughnessFactor *= 1.-.22*plate;
-          metalnessFactor = mix(metalnessFactor,.54,plate*.65);
+          roughnessFactor *= 1.-.18*plate;
+          ${structural?'':'metalnessFactor = mix(metalnessFactor,.56,plate*.65);'}
         `)
       }
       // Pick up fine embossed paint at close range using the already filtered
@@ -251,7 +267,22 @@ varying vec3 raidCondition;
           #include <normal_fragment_maps>
           float pigment = dot(sampledDiffuseColor.rgb, vec3(.25,.6,.15));
           vec2 slope = clamp(vec2(dFdx(pigment),dFdy(pigment)),vec2(-.18),vec2(.18));
-          normal = normalize(normal - vec3(slope,0.) * abs(normal.z) * ${plated ? '.67' : '.85'});
+          // Project the height gradient onto the actual tangent plane. This
+          // keeps bevels stable on near-vertical sides as a hull banks.
+          vec3 relief = vec3(slope,0.);
+          normal = normalize(normal - (relief-normal*dot(normal,relief)) * ${plated ? '1.18' : '.85'});
+          ${structural ? `
+          // A slight crown to each pane spreads the environment reflection
+          // over the glass as the ship rolls. Keep opaque panels planar.
+          vec2 pane = vMapUv*4.-.5;
+          vec2 du = vec2(dFdx(pane.x),dFdy(pane.x));
+          vec2 dv = vec2(dFdx(pane.y),dFdy(pane.y));
+          if (fitting.a > .5 && fitting.a < .9) {
+            vec2 curve = du*pane.x*inversesqrt(max(.000001,dot(du,du)))
+                       + dv*pane.y*inversesqrt(max(.000001,dot(dv,dv)));
+            normal = normalize(normal+.24*vec3(curve,0.));
+          }
+          ` : ''}
         `)
       }
       // Eclipse occludes the sun, while sky and planetary bounce remain.
@@ -260,17 +291,21 @@ varying vec3 raidCondition;
         ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `
           getDirectionalLightInfo( directionalLight, directLight );
           #if UNROLLED_LOOP_INDEX == 0
+            directLight.color *= raidDirect;
             #ifdef USE_INSTANCING
             directLight.color *= raidCondition.y;
             #else
             directLight.color *= raidSunVisibility;
             #endif
+          #else
+            directLight.color *= mix(.53,1.,raidCavity);
           #endif
         `))
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `
         #include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= raidCavity;
-        reflectedLight.indirectSpecular *= mix(.8, 1., raidCavity);
+        reflectedLight.indirectSpecular *= mix(.48, 1., raidCavity);
+        ${structural ? 'if (fitting.a > .5 && fitting.a < .9) reflectedLight.indirectSpecular *= 2.7;' : ''}
         // Directional grazing reflections follow the bank and the scene's
         // existing lights. The unlit flank retains only faint sky reflection.
         #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
@@ -282,8 +317,8 @@ varying vec3 raidCondition;
           #else
             float sunVisible = raidSunVisibility;
           #endif
-          reflectedLight.directSpecular += directionalLights[0].color*(.145*facingSun*sunVisible*grazing);
-          reflectedLight.indirectSpecular += hemisphereLights[0].skyColor*(.64*grazing);
+          reflectedLight.directSpecular += directionalLights[0].color*(.205*facingSun*sunVisible*raidDirect*grazing);
+          reflectedLight.indirectSpecular += hemisphereLights[0].skyColor*(.48*grazing);
         #endif
       `)
       if (damageBlink) {
@@ -300,9 +335,9 @@ varying vec3 raidCondition;
         `)
       }
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-v5:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
+    material.customProgramCacheKey = () => 'sid-hull-light-v6:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
       + (lined ? 'lined:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
-    if (combatLights) bindCombatLighting(material,combatLights)
+    if (combatLights) bindCombatLighting(material,combatLights,true)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }
   return { owned, bindings }

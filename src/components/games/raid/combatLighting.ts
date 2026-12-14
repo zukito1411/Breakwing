@@ -83,7 +83,7 @@ export class CombatLightField {
   }
 }
 
-export function bindCombatLighting(material: MeshStandardMaterial, field: CombatLightField) {
+export function bindCombatLighting(material: MeshStandardMaterial, field: CombatLightField, intact = false) {
   const previous=material.onBeforeCompile, key=material.customProgramCacheKey()
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
@@ -99,18 +99,23 @@ export function bindCombatLighting(material: MeshStandardMaterial, field: Combat
           vec3 delta=source.xyz+vViewPosition;
           float distance2=dot(delta,delta);
           if(distance2>=source.w*source.w) continue;
-          float range=1.-distance2/(source.w*source.w);
+          // Finite emitter with inverse-square attenuation and a smooth
+          // cutoff. Keep the core bounded even as it crosses a hull.
+          float ratio=distance2/(source.w*source.w);
+          float range=1.-ratio*ratio;
           vec3 direction=delta*inversesqrt(max(distance2,.00001));
           float incidence=max(0.,dot(normal,direction));
-          vec3 radiance=raidBlastColors[raidLight].rgb*raidBlastColors[raidLight].a*range*range*incidence;
-          reflectedLight.directDiffuse += diffuseColor.rgb*radiance;
+          vec3 radiance=raidBlastColors[raidLight].rgb*raidBlastColors[raidLight].a
+            *(1.65*range*range*incidence/(1.+8.*ratio))${intact ? '*raidCavity' : ''};
+          reflectedLight.directDiffuse += material.diffuseColor*radiance;
           // A glint travels across facing panels as the blast passes.
           float glint=max(0.,dot(reflect(-direction,normal),geometryViewDir));
           glint*=glint; glint*=glint; glint*=glint;
-          reflectedLight.directSpecular += radiance*(glint*glint*(1.-material.roughness)*.48);
+          float lobe=mix(glint*glint*glint*glint,glint,material.roughness);
+          reflectedLight.directSpecular += radiance*(lobe*(1.-material.roughness))*(.48+material.specularColor);
         }
       }
     `)
   }
-  material.customProgramCacheKey=()=>key+':local-blast-v2'
+  material.customProgramCacheKey=()=>key+':local-blast-v3'
 }

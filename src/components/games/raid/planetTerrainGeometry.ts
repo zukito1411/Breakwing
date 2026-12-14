@@ -57,6 +57,15 @@ export function buildPlanetTerrain(kind: PlanetAtmosphereKind, peaks: readonly P
   const columns = 40, rows = 32, perPeak = (columns + 1) * (rows + 1)
   const count = peaks.length * perPeak, positions = new Float32Array(count * 3)
   const centers = new Float32Array(count * 2), normals = new Float32Array(count * 3)
+  const horizons = new Uint8Array(count * 4)
+  // Bounded horizon search in the existing height grid. Skip the immediate
+  // neighbour because the local shading normal already covers that slope.
+  function horizon(k: number, stride: number, limit: number, spacing: number) {
+    let rise = 0
+    for (let i=2; i<=limit; i*=2)
+      rise = Math.max(rise,(positions[k+1+i*stride]-positions[k+1])/i)
+    return Math.round(255*Math.min(1,rise/(spacing*3)))
+  }
   const details = new Float32Array(count * 3), triangles: { a: number; b: number; c: number; depth: number }[] = []
   const wet = kind === 'pelagic'
   for (let p = 0; p < peaks.length; p++) {
@@ -78,12 +87,18 @@ export function buildPlanetTerrain(kind: PlanetAtmosphereKind, peaks: readonly P
     // Differentiate the actual visible grid, reusing its height samples.
     // Edges sit below the shoreline and must never sample the next island.
     const stride=3*(columns+1)
+    const stepX=2*peak.radiusX/columns, stepZ=2*peak.radiusZ/rows
     for (let row=0; row<=rows; row++) for (let col=0; col<=columns; col++) {
       const k=p*perPeak*3+row*stride+col*3
       const dx=col===0||col===columns ? 0 : (positions[k+4]-positions[k-2])*columns/(4*peak.radiusX)
       const dz=row===0||row===rows ? 0 : (positions[k+stride+1]-positions[k-stride+1])*rows/(4*peak.radiusZ)
       const length=Math.hypot(dx,1,dz)
       normals.set([-dx/length,1/length,-dz/length],k)
+      const j=k/3*4
+      horizons[j]   = horizon(k,3,columns-col,stepX)
+      horizons[j+1] = horizon(k,-3,col,stepX)
+      horizons[j+2] = horizon(k,stride,rows-row,stepZ)
+      horizons[j+3] = horizon(k,-stride,row,stepZ)
     }
   }
   // All vertex heights are now available, including the following grid row.
@@ -92,5 +107,5 @@ export function buildPlanetTerrain(kind: PlanetAtmosphereKind, peaks: readonly P
   triangles.sort((a, b) => b.depth - a.depth)
   const indices = new Uint16Array(triangles.length * 3)
   triangles.forEach((triangle, i) => indices.set([triangle.a, triangle.b, triangle.c], i * 3))
-  return { positions, centers, normals, details, indices }
+  return { positions, centers, normals, details, horizons, indices }
 }

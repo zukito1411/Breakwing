@@ -47,7 +47,7 @@ uniform sampler2D uArt;
 uniform vec3 uPaint, uSun, uFillDirection, uKeyColor, uFillColor, uSkyColor, uGroundColor;
 uniform vec4 uLightGain;
 uniform vec2 uSidePaint;
-uniform float uSunVisibility;
+uniform float uSunVisibility, uDistanceKm;
 varying vec2 paint;
 varying vec3 normal, viewDirection;
 varying vec4 tint, armor;
@@ -64,11 +64,15 @@ void main() {
   vec3 base = pow(max(vec3(0.),texel.rgb*uPaint),vec3(2.2))*armor.rgb;
   float day = max(0.,dot(n,light)), bounce = max(0.,dot(n,fill));
   vec3 ambient = mix(uGroundColor,uSkyColor,n.y*-.5+.5)*uLightGain.z;
-  vec3 diffuse = base*(ambient*cavity + uKeyColor*day*uLightGain.x*.3183*uSunVisibility
-    + uFillColor*bounce*uLightGain.y*.3183);
+  vec3 diffuse = base*(ambient*cavity*cavity + uKeyColor*day*uLightGain.x*.3183*uSunVisibility
+    + uFillColor*bounce*uLightGain.y*.3183*cavity);
   // A rough painted-metal response, keeping broad highlights below the livery.
   vec3 f0 = mix(vec3(.04),base,.22);
-  float keySpecular = pow(max(0.,dot(n,normalize(light+eye))),18.);
+  // Broaden subpixel highlights on distant ships without applying fog in
+  // vacuum or shortening the range at which the ship can be seen.
+  float farHull = smoothstep(8.,180.,uDistanceKm);
+  float keySpecular = pow(max(0.,dot(n,normalize(light+eye))),mix(36.,12.,farHull));
+  keySpecular *= mix(1.45,.67,farHull)*cavity;
   float fillSpecular = pow(max(0.,dot(n,normalize(fill+eye))),12.);
   vec3 specular = f0*(uKeyColor*keySpecular*uLightGain.x*.5*uSunVisibility
     + uFillColor*fillSpecular*uLightGain.y*.4);

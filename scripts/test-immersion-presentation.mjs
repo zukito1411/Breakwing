@@ -183,11 +183,32 @@ assert.deepEqual(draw('paused', 5100), first, 'paused protection ripple moved')
 for (let i = 1; i <= 30; i++) draw('playing', 5100 + i * 16)
 assert.equal(draw('playing', 5600).length, 0, 'impact ripple never expired')
 
+const destruction = load('raid/destructionEffects.ts', { './combatArt': {} })
+const { sparkLength, DestructionEffects, DESTRUCTION_FX_CAPACITY } = destruction
+assert.equal(sparkLength(150,0,3,.8),sparkLength(0,-150,3,.8))
+assert.ok(sparkLength(230,0,3,.9)>sparkLength(100,0,3,.9))
+assert.ok(sparkLength(230,0,3,.9)>sparkLength(230,0,3,.2))
+assert.equal(sparkLength(300,0,3,.6,true),sparkLength(0,0,3,.6,true))
+assert.ok(sparkLength(10000,20000,20,1)<=36)
+const effects = new DestructionEffects()
+const debris = {seed:37,tier:'capital',x:50,y:50,vx:2,vy:-7}
+const profile = {style:0,blasts:1,smoke:5,sparks:18,scale:1.7,lifetime:2.2}
+const sampleDebris = () => effects.add(debris,.21,280,844,390,false,profile)
+sampleDebris()
+const saved = JSON.stringify(effects.particles), pooled = effects.particles[0]
+assert.ok(effects.particles.some(p=>p.kind==='spark' && p.progress>0 && p.progress<1))
+effects.clear()
+sampleDebris()
+assert.equal(effects.particles[0],pooled)
+assert.equal(JSON.stringify(effects.particles),saved)
+for(let i=0;i<32;i++)sampleDebris()
+assert.equal(effects.particles.length,DESTRUCTION_FX_CAPACITY)
+
 const { RaidScenePresentation } = load('raid/scenePresentation.ts', {
   '../presentationAudio': fakeAudio, '../sound': sound, './playerCondition': condition,
   './combatArt': { COMBAT_TILE: {} }, './cosmos': { cosmicRegionIndex: () => 0 }, './flightEffects': { raidStereoPan: () => 0 },
   './destructionProfile': load('raid/destructionProfile.ts'),
-  './destructionEffects': load('raid/destructionEffects.ts', { './combatArt': {} }),
+  './destructionEffects': destruction,
   './assets': {}, './fighterHulls': {}, './liveHullBridge': {}, './enemyHulls': { enemyHullKey: () => undefined, ENEMY_HULL_SPECS: {} },
 }, { document, performance: { now: () => now } })
 const scene = new RaidScenePresentation()

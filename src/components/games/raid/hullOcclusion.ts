@@ -4,7 +4,7 @@ import { BOSS_KEEL_DESIGNS } from './bossKeelDesigns'
 import { roundHullRim } from './hullFairing'
 import type { HullShell } from './bossUnderbody'
 
-type Result = { lining?:Uint8Array; panels?:Required<FlightDetails>; color?:Float32Array; values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
+type Result = { lining?:Uint8Array; panels?:Required<FlightDetails>; color?:Float32Array; values: Uint8Array; points?: Float32Array; details?: FlightDetails; visibility?: Uint8Array }
 
 let worker: Worker | null = null
 let serial = 0
@@ -36,7 +36,7 @@ export async function prepareInterceptor(key:string, nozzles:number[][]) {
   geometry.setAttribute('color',new BufferAttribute(color,3))
   geometry.setAttribute('uv',new BufferAttribute(panels.uv,2))
   geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
-  geometry.setAttribute('raidOcclusion',new BufferAttribute(values,1))
+  geometry.setAttribute('raidOcclusion',new BufferAttribute(values,4,true))
   geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
@@ -56,7 +56,7 @@ export async function prepareHullOcclusion(object: Object3D, key?: string, aspec
     const materials = Array.isArray(child.material) ? child.material : [child.material]
     // Animated limbs retain dynamic normals; do not paint rest-pose shadows on them.
     if (materials.some(material => material.userData.bossOrganicLimb)) {
-      geometry.setAttribute('raidOcclusion',new BufferAttribute(new Float32Array(positions.count).fill(1),1)); return
+      geometry.setAttribute('raidOcclusion',new BufferAttribute(new Uint8Array(positions.count*4).fill(255),4,true)); return
     }
     const points = new Float32Array(positions.count*3)
     for (let i = 0; i < positions.count; i++) {
@@ -80,12 +80,23 @@ export async function prepareHullOcclusion(object: Object3D, key?: string, aspec
         if(shell)roundHullRim(faired,geometry.getAttribute('normal').array,deckVertexCount,shellVertexCount,
           !!elite || !!BOSS_KEEL_DESIGNS[stage])
         appendFittings(child, details, lining)
-        const all = new Float32Array(values.length + visibility.length)
+        const all = new Uint8Array(values.length + visibility.length)
         all.set(values)
         all.set(visibility, values.length)
         values = all
       }
-      geometry.setAttribute('raidOcclusion', new BufferAttribute(values, 1))
+      // Imported GLBs can be Y-up. Store the worker's world-space sky
+      // direction in mesh space so banking and instancing rotate it once.
+      if (!aspect) {
+        const inverse=child.matrixWorld.clone().invert()
+        for(let i=0;i<values.length;i+=4) {
+          p.set(values[i+1]-128,values[i+2]-128,values[i+3]-128).transformDirection(inverse)
+          values[i+1]=128+Math.round(p.x*127)
+          values[i+2]=128+Math.round(p.y*127)
+          values[i+3]=128+Math.round(p.z*127)
+        }
+      }
+      geometry.setAttribute('raidOcclusion', new BufferAttribute(values, 4, true))
     }))
   })
   await Promise.all(jobs)

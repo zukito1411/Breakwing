@@ -3,6 +3,13 @@ import { COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame, getRaidExplosio
 import type { DestructionPresentationEvent } from './types'
 
 export const DESTRUCTION_FX_CAPACITY = 256
+/** Project the same short shutter interval in both renderers. Input velocity
+ * is in pixels per second so horizontal and vertical motion agree on a tablet. */
+export function sparkLength(vx: number, vy: number, size: number, life: number, reduced = false) {
+  const exposure = reduced ? 0 : (.014+.024*life)*Math.sqrt(vx*vx+vy*vy)
+  return Math.max(3, Math.min(36, size*(1.14+.62*life)+exposure))
+}
+
 export type DestructionParticle = {
   kind: 'smoke' | 'spark' | 'explosion'; x: number; y: number
   width: number; height: number; rotation: number; alpha: number; progress: number
@@ -43,10 +50,11 @@ export class DestructionEffects {
       const birth=start+i*interval,age=seconds-birth
       if(age<0 || age>=smokeLife)continue
       const a=seed+i*2.399,spread=extent*(.14+(i%3)*.1)+(reduced?0:age*extent*(style===0?.42:style===5?.17:.24))
-      const size=extent*(.55+age/smokeLife*.95)*variation*(style===0?1.18:1)
+      const expansion=age/smokeLife
+      const size=extent*(.55+(1.65-.7*expansion)*expansion)*variation*(style===0?1.18:1)
       const alpha=Math.min(1,age/.12)*(1-age/smokeLife)**1.3*(capital?.48:.38)
       this.put('smoke',event.x+(Math.cos(a)*spread+driftX*(birth+age*.8))/sx,
-        event.y+(Math.sin(a)*spread+driftY*(birth+age*.8))/sy,size,size*.87,a+(reduced?0:age*.12),alpha,0)
+        event.y+(Math.sin(a)*spread+driftY*(birth+age*.8))/sy,size,size*.87,a+(reduced?0:age*(i%2?.19:-.14)),alpha,expansion)
     }
     const sparkCount=profile.sparks
     for(let i=0;i<sparkCount;i++){
@@ -54,12 +62,18 @@ export class DestructionEffects {
       const age=seconds-delay,life=.42+(i%5)*.13
       if(age<0 || age>=life)continue
       const a=style===5?seed+(i%2?Math.PI:0)+(i%5-2)*.13:seed+i*2.399
-      const speed=extent*(1.15+(i%4)*.43)*variation
+      // Debris expands along a depth axis as well as across the screen.
+      // Derive the trail from the projected velocity, including hull drift.
+      const depth=.72+.56*((i*.754877666+(event.seed&255)/256)%1)
+      const speed=extent*(1.15+(i%4)*.43)*variation*depth
+      const progress=age/life, x=Math.cos(a), y=Math.sin(a)
       const travel=reduced?extent*.18:speed*age
-      const length=Math.max(5,Math.min(28,extent*.18))*(1-age/life*.6)
-      this.put('spark',event.x+(Math.cos(a)*travel+driftX*seconds)/sx,
-        event.y+(Math.sin(a)*travel+driftY*seconds)/sy,length,Math.max(2,length*.2),a,
-        (1-age/life)**1.4*(reduced?.5:1),0)
+      const vx=x*speed+driftX, vy=y*speed+driftY
+      const diameter=Math.max(3,Math.min(9,extent*.088))*depth*(1-.45*progress)
+      const length=sparkLength(vx,vy,diameter,1-progress,reduced)
+      this.put('spark',event.x+(x*travel+driftX*seconds)/sx,
+        event.y+(y*travel+driftY*seconds)/sy,length,Math.max(3,diameter*.98),Math.atan2(vy,vx),
+        (1-progress)**1.25*(reduced?.5:1),progress)
     }
   }
 

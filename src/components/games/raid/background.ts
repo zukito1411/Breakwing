@@ -1373,9 +1373,6 @@ export class PixiRaidBackground {
         for (const sprite of this.wateryCloudSprites) sprite.visible = false
         for (const sprite of this.volcanicCloudSprites) sprite.visible = false
       }
-      // Water and volcanic clouds keep their time-based drift, but do not
-      // follow the player's steering. Island/terrain parallax remains intact.
-      this.updateJourneyWorld(width, height, groundTheme, Boolean(frame.landscape), seconds, quality, frame.paused)
       if (this.orbitalCamera) {
         for (const sprite of this.projected.keys()) {
           if (!sprite.visible || sprite === this.capitalFlyby || this.dustFlybys.includes(sprite)) continue
@@ -1410,6 +1407,9 @@ export class PixiRaidBackground {
           frame.stageNumber ?? 1,frame.runToken ?? 0,space && this.journey.worldAlpha < .1,celestialSeconds)
         for (const volume of this.gasVolumes) volume.update(width, height, this.orbitalCamera, this.orbitalSkyReady,starSeconds,this.paintedStarMaps.get(volume.anchor.texture))
       }
+      // Islands, cloud shadows and hulls need the same frame's light, even
+      // on the first frame of a stage or a change in orientation.
+      this.updateJourneyWorld(width, height, groundTheme, Boolean(frame.landscape), seconds, quality, frame.paused)
       this.backdrop.mesh.visible = !this.gasVolumes[0]?.mesh.visible
       // Keep the projected light bearing while Solar Flare hides the disk.
       const sunTexture = this.assetTextures.get('sun')

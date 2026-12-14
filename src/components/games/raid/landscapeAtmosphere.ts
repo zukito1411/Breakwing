@@ -87,6 +87,7 @@ export class LandscapePlanetAtmosphere {
   private readonly attachment: PlanetFlightPoint = { x: 0, y: 0, scale: 1 }
   private readonly clouds = cloudBanks.map(() => new Sprite(Texture.WHITE))
   private readonly shadows = cloudBanks.map(() => new Sprite(Texture.WHITE))
+  private readonly ventHeights: number[] = []
   private readonly mist = [new Sprite(Texture.WHITE), new Sprite(Texture.WHITE)]
   private readonly vents = Array.from({ length: 24 }, () => new Sprite(Texture.WHITE))
   private readonly plumes = Array.from({ length: 48 }, () => new Sprite(Texture.WHITE))
@@ -187,6 +188,8 @@ export class LandscapePlanetAtmosphere {
       terrain.mesh.visible = terrainKind === kind
       if (terrain.mesh.visible) terrain.update(w,h,t,lighting)
     }
+    const sunX = -(lighting?.sun[1] ?? -.49), sunY = lighting?.sun[0] ?? -.61
+    const elevation = Math.max(.33,lighting?.sun[2] ?? .62)
     for (let i = 0; i < this.clouds.length; i++) {
       const sprite = this.clouds[i], shadow = this.shadows[i]
       sprite.visible = shadow.visible = i < frame.cloudCount
@@ -200,10 +203,13 @@ export class LandscapePlanetAtmosphere {
       const edge = Math.abs(bank.y-.5)*2
       sprite.alpha = (.22+.28*edge)*(.94+Math.sin(t*.059+i*1.3)*.06)
       sprite.rotation = (i%2 ? -.11 : .08)+Math.sin(t*.021+i)*.025
-      shadow.position.set(x+span*.046,y+h*.107)
-      shadow.width = span*billow*.94; shadow.height = sprite.height*.81
+      // Project down to the surface, away from the source in the rotated
+      // viewport. Higher banks cast a wider, less dense footprint.
+      const altitude = .054+.083*bank.span, shift = h*altitude/elevation
+      shadow.position.set(x-shift*sunX,y+h*altitude*.6-shift*sunY)
+      shadow.width = span*billow*(.89+altitude); shadow.height = sprite.height*(.68+altitude)
       shadow.rotation = sprite.rotation; shadow.tint = wet ? 0x030921 : 0x160917
-      shadow.alpha = .21+.08*edge
+      shadow.alpha = (.26+.13*edge-altitude)*(.5+.5*elevation)
     }
     for (let i = 0; i < 2; i++) {
       const fog = this.mist[i]
@@ -212,10 +218,16 @@ export class LandscapePlanetAtmosphere {
       fog.tint = wet ? 0xb4cdea : 0xd39278; fog.alpha = wet ? .23 : .2
     }
     const peaks = this.terrain.get('cinder')!.peaks, travel = planetFlightTravel(t)
+    if (!wet && !this.ventHeights.length) for (const peak of peaks)
+      this.ventHeights.push(samplePlanetMountain(0,0,peak,false))
     for (let i = 0; i < this.vents.length; i++) {
       const peak = peaks[i], vent = this.vents[i]
-      const point = projectPlanetFlightPoint(peak.x,samplePlanetMountain(0,0,peak,false),peak.distance,w,h,travel,this.attachment)
-      const visible = !wet && point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
+      if (wet) {
+        vent.visible = this.plumes[i*2].visible = this.plumes[i*2+1].visible = false
+        continue
+      }
+      const point = projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment)
+      const visible = point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
       vent.visible = visible
       vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*.035
       vent.tint = 0xff632b; vent.alpha = .32 + Math.sin(t*.7+i*2)*.055
@@ -225,7 +237,9 @@ export class LandscapePlanetAtmosphere {
         const age = mod(t*.055+p*.5+i*.23,1)
         smoke.position.set(point.x+point.scale*(.025+age*.08),point.y-point.scale*(.02+age*.2))
         smoke.width = point.scale*(.14+age*.24); smoke.height = point.scale*(.1+age*.17)
-        smoke.rotation = -.22; smoke.tint = p ? 0x9c8696 : 0xdca590
+        const heat = Math.max(0,1-age*3)
+        smoke.rotation = -.22+age*.21
+        smoke.tint = p ? 0x9c8696 + ((heat*96)<<16) : 0xdca590 + ((heat*35)<<16) - Math.floor(heat*68)
         smoke.alpha = Math.sin(age*Math.PI)*(p ? .22 : .3)
       }
     }
@@ -250,7 +264,8 @@ export class LandscapePlanetAtmosphere {
       if (!mote.visible) continue
       const p = samplePlanetFlightParticle(i, t, w, h, wet, speed, false, this.particle)
       mote.position.set(p.x,p.y); mote.width = p.width; mote.height = p.height; mote.rotation = p.rotation
-      mote.tint = wet ? 0xa7c9de : i % 4 === 0 ? 0xff8948 : 0xada0a0; mote.alpha = p.alpha
+      mote.tint = wet ? p.near ? 0xe1f2ff : 0xa7c9de : i % 4 === 0 ? p.near ? 0xffbf68 : 0xff7730 : 0xada0a0
+      mote.alpha = p.alpha
     }
     const lineCount = reduced ? 0 : quality === 'low' ? 5 : quality === 'medium' ? 12 : 20
     for (let i = 0; i < this.speedLines.length; i++) {
@@ -258,6 +273,7 @@ export class LandscapePlanetAtmosphere {
       if (!line.visible) continue
       const p = samplePlanetFlightParticle(i, t, w, h, wet, speed, true, this.particle)
       line.position.set(p.x,p.y); line.width = p.width; line.height = p.height; line.alpha = p.alpha
+      line.rotation = p.rotation
       line.tint = wet ? 0xb3d3eb : 0xd5ac97
     }
   }

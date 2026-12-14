@@ -8,13 +8,15 @@ import type { ShipLightingFrame } from './shipLighting'
 const vertex = `#version 300 es
 precision highp float;
 in vec3 aPosition, aNormal, aDetail;
+in vec4 aHorizon;
+uniform vec3 uSun;
 in vec2 aCenter;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec2 uViewport, uView;
 uniform float uFocal, uTravel, uAltitude, uPeriod;
 out vec3 normal;
 out vec2 paint, local;
-out float coast, up, distanceToCamera, geology;
+out float coast, up, distanceToCamera, geology, sunlit, exposure;
 void main() {
   float x = mod(aCenter.x-uTravel+uPeriod*.5,uPeriod)-uPeriod*.5+aPosition.x;
   float d = aCenter.y+aPosition.z, down = uAltitude-aPosition.y;
@@ -23,6 +25,11 @@ void main() {
   vec2 projected = (uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(screen,1.)).xy;
   gl_Position = vec4(projected*z,0.,z);
   normal = vec3(aNormal.x,uView.y*aNormal.y+uView.x*aNormal.z,uView.x*aNormal.y-uView.y*aNormal.z);
+  vec3 source = vec3(uSun.x,uView.y*uSun.y+uView.x*uSun.z,uView.x*uSun.y-uView.y*uSun.z);
+  vec4 bearing = max(vec4(source.x,-source.x,source.z,-source.z),vec4(0.));
+  float obstruction = dot(bearing,aHorizon)*3.;
+  sunlit = smoothstep(-.12,.18,source.y-obstruction);
+  exposure = max(.44,1.-dot(aHorizon,vec4(.47)));
   // Texture coordinates at the foot match the plane under it exactly.
   paint = vec2(aCenter.x+aPosition.x,d)*.42;
   local = aDetail.xy; coast = aDetail.z; up = aNormal.y;
@@ -36,7 +43,7 @@ uniform float uWet, uTravel, uPeriod;
 uniform vec4 uWorldColorAlpha;
 in vec3 normal;
 in vec2 paint, local;
-in float coast, up, distanceToCamera, geology;
+in float coast, up, distanceToCamera, geology, sunlit, exposure;
 out vec4 finalColor;
 void main() {
   if (coast < -.29) discard;
@@ -48,7 +55,8 @@ void main() {
   float phase = 6.2831853*67.*uTravel/uPeriod;
   vec3 n = normalize(normal);
   float incidence = max(0.,dot(n,uSun));
-  vec3 light = uSky*.31+uBounce*.19+uKey*incidence*1.03+vec3(.11,.12,.16)*max(0.,n.z);
+  vec3 light = (uSky*.25+uBounce*.19+vec3(.08,.09,.13)*max(0.,n.z))*exposure
+    + uKey*incidence*1.33*sunlit;
   float strata = (.33+.76*rock)*(.32+1.1*grain);
   vec3 lit;
   float alpha;
@@ -64,7 +72,7 @@ void main() {
     float surf = -.05+.026*sin(phase+local.x*10.+geology);
     float foam = 1.-smoothstep(.006,.041,abs(margin-surf));
     reef += vec3(.27,.34,.39)*foam*(.28+grain);
-    lit = mix(reef*(.52+.42*rock),land*light*strata,smoothstep(-.015,.025,margin));
+    lit = mix(reef*(.52+.42*rock)*(.54+.46*sunlit)*exposure,land*light*strata,smoothstep(-.015,.025,margin));
     alpha = smoothstep(-.27,-.045,margin);
   } else {
     // Incandescent fissures branch off the summit and dim into a basalt
@@ -81,11 +89,13 @@ void main() {
     vec3 basalt = mix(vec3(.024,.021,.036),vec3(.164,.095,.076),rock);
     lit = basalt*strata*light*smoothstep(-.14,.27,margin);
     lit += vec3(.34,.026,.004)*glow+vec3(1.,.153,.009)*heat*(.94+.06*sin(phase-r*19.));
-    lit += vec3(.12,.022,.002)*(1.-smoothstep(.14,.41,r));
+    lit += vec3(.19,.032,.003)*(1.-smoothstep(.14,.46,r))*(1.25-.55*sunlit);
+    lit += vec3(.5,.31,.05)*heat*heat*heat*grain;
     alpha = smoothstep(-.18,.15,margin);
   }
-  vec3 fog = uSky*.24+uBounce*.1;
-  lit = mix(lit,fog,1.-exp(-distanceToCamera*.024));
+  vec3 fog = uSky*.22+uBounce*.13;
+  float air = max(0.,distanceToCamera-1.9);
+  lit = mix(lit,fog,1.-exp(-.012*distanceToCamera-air*air*.046));
   alpha *= uWorldColorAlpha.a;
   finalColor = vec4(pow(max(lit,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
@@ -114,6 +124,7 @@ export class PlanetFlightTerrain {
       aNormal: { buffer: buffers.normals, format: 'float32x3' },
       aCenter: { buffer: buffers.centers, format: 'float32x2' },
       aDetail: { buffer: buffers.details, format: 'float32x3' },
+      aHorizon: { buffer: buffers.horizons, format: 'unorm8x4' },
     }, indexBuffer: buffers.indices })
     this.parameters.uniforms.uWet = kind === 'pelagic' ? 1 : 0
     this.mesh = new Mesh({ geometry, shader: new Shader({ glProgram: GlProgram.from({ vertex, fragment }),

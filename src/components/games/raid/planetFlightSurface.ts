@@ -34,19 +34,32 @@ void main() {
   float h = dot(paint,vec3(.2126,.7152,.0722));
   float dx = dot(ground(uv+vec2(uTexel.x,0.)),vec3(.2126,.7152,.0722))-h;
   float dz = dot(ground(uv+vec2(0.,uTexel.y)),vec3(.2126,.7152,.0722))-h;
-  float relief = mix(2.6,1.1,uWet);
+  // A second, crossing swell drifts at a different rate. Both frequencies
+  // are whole repeats over one camera circuit, including the sideways drift.
+  if (uWet>.5) {
+    vec2 waveUV = uv*vec2(3.,4.) + uTravel*.42*vec2(-1.,1.);
+    vec3 swell = ground(waveUV);
+    float slope = (swell.b-.255)*.37;
+    dx += .48*slope;
+    dz -= slope;
+  }
+  float relief = mix(2.6,7.8,uWet);
   vec3 n = normalize(vec3(-dx*relief,uView.y-dz*uView.x*relief,uView.x+dz*uView.y*relief));
   vec3 eye = normalize(vec3(-ray,1.));
   float daylight = max(0.,dot(n,uSun));
   vec3 linearPaint = pow(paint,vec3(2.2));
   vec3 lit = linearPaint*(uSky*.38+uBounce*.24+uKey*daylight*.72);
-  float glint = pow(max(0.,dot(n,normalize(uSun+eye))),mix(12.,28.,uWet));
-  lit += uKey*glint*mix(.018,.045,uWet);
+  float glint = pow(max(0.,dot(n,normalize(uSun+eye))),mix(12.,42.,uWet));
+  lit += uKey*glint*mix(.018,.074+.37*glint*glint,uWet);
+  float edge = 1.-clamp(dot(n,eye),0.,1.);
+  float fresnel = .02+.98*edge*edge*edge*edge*edge;
+  lit += (uSky*vec3(.38,.3,.63))*fresnel*uWet;
   // Preserve emissive lava in the authored terrain without lighting basalt.
   float lava = max(0.,paint.r-max(paint.g,paint.b)*1.65)*(1.-uWet);
   lit += vec3(1.,.14,.025)*lava*.6;
-  vec3 fog = uSky*.24+uBounce*.1;
-  lit = mix(lit,fog,1.-exp(-depth*.035));
+  vec3 fog = uSky*.22+uBounce*.13;
+  float air = max(0.,depth-1.9);
+  lit = mix(lit,fog,1.-exp(-.012*depth-air*air*.046));
   finalColor = vec4(pow(max(lit,vec3(0.)),vec3(1./2.2)),1.);
 }`
 

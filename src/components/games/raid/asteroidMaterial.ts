@@ -2,9 +2,11 @@
 export const ASTEROID_SURFACE_GLSL = `
 vec3 shadeAsteroid(vec3 pigment, vec3 normal, vec3 light, vec3 halfLight) {
   float day = max(0.,dot(normal,light));
-  vec3 color = pigment*mix(vec3(.10,.13,.19),vec3(1.22,1.16,1.09),day);
-  float glint = pow(max(0.,dot(normal,halfLight)),30.);
-  return color+vec3(.22,.20,.17)*glint*day;
+  float exposed = smoothstep(.08,.57,dot(pigment,vec3(.25,.6,.15)));
+  vec3 sky = vec3(.09,.12,.18)*(.65+.5*exposed);
+  vec3 color = pigment*(sky+vec3(1.21,1.13,1.03)*day);
+  float glint = pow(max(0.,dot(normal,halfLight)),14.);
+  return color+vec3(.13,.12,.10)*glint*day*(.25+.75*exposed);
 }`
 
 /** Normalize pose-wide lighting once on the CPU for both asteroid renderers. */

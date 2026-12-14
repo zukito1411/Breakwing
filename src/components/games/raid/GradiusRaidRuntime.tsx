@@ -1,6 +1,6 @@
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
-import { drawDestructionEffects } from './destructionEffects'
+import { drawDestructionEffects, sparkLength } from './destructionEffects'
 import { EnemyTactics } from './enemyTactics'
 import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
@@ -2723,8 +2723,15 @@ export function GradiusRaid({
         drawRaidCombatTexture(ctx, fragmentTexture, toX(spark.x), toY(spark.y),
           spark.size * 1.7, spark.size * 1.3, spark.id + (1 - ctx.globalAlpha) * 4, false)) continue
       if (spark.color !== lastSparkColor) { ctx.fillStyle = spark.color; lastSparkColor = spark.color }
+      const x=toX(spark.x), y=toY(spark.y), vx=toX(spark.vx), vy=toY(spark.vy)
+      const length=sparkLength(vx,vy,spark.size,ctx.globalAlpha,reducedMotion)
+      const inverse=1/Math.max(.001,Math.sqrt(vx*vx+vy*vy))
+      const dx=vx*inverse, dy=vy*inverse, radius=Math.max(.85,spark.size*.22)
       ctx.beginPath()
-      ctx.arc(toX(spark.x), toY(spark.y), Math.max(1, spark.size * 0.42), 0, Math.PI * 2)
+      ctx.moveTo(x-dx*length*.7,y-dy*length*.7)
+      ctx.lineTo(x+dy*radius,y-dx*radius)
+      ctx.lineTo(x+dx*radius,y+dy*radius)
+      ctx.lineTo(x-dy*radius,y+dx*radius)
       ctx.fill()
     }
 

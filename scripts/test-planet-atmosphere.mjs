@@ -20,6 +20,8 @@ for (const kind of ['pelagic','cinder']) {
   for(let i=0;i<buffers.normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...buffers.normals.subarray(i,i+3))-1)<1e-6)
   assert.ok(buffers.positions.some((value,i)=>i%3===1&&value>.1),'terrain flattened into a billboard')
   assert.equal(buffers.details.length,buffers.positions.length,'missing signed shoreline coordinates')
+  assert.equal(buffers.horizons.byteLength,buffers.positions.length/3*4)
+  assert.ok(buffers.horizons.some(value=>value>64),'terrain lost its directional shadows')
   const perPeak=buffers.positions.length/(3*peaks.length)
   const footprints=new Set()
   for(let i=0;i<peaks.length;i++){
@@ -27,6 +29,11 @@ for (const kind of ['pelagic','cinder']) {
     let occupied=0
     for(let j=i*perPeak*3;j<(i+1)*perPeak*3;j+=3) {
       const [x,z,coast]=buffers.details.subarray(j,j+3)
+      const h=j/3*4
+      if(x===1)assert.equal(buffers.horizons[h],0)
+      if(x===-1)assert.equal(buffers.horizons[h+1],0)
+      if(z===1)assert.equal(buffers.horizons[h+2],0)
+      if(z===-1)assert.equal(buffers.horizons[h+3],0)
       if(Math.abs(x)===1||Math.abs(z)===1)assert.ok(coast<-.29,'visible tile seam')
       if(coast>0)occupied++
       if(x===0&&z===0)assert.ok(Math.abs(buffers.positions[j+1]-
@@ -164,6 +171,12 @@ assert.ok(scene.ashLayer.children.every(sprite=>sprite.blendMode==='normal'))
 assert.ok(scene.emberLayer.children.every(sprite=>sprite.blendMode==='add'))
 const positions = () => scene.clouds.map(sprite => [sprite.position.x,sprite.position.y])
 const beforePause = positions()
+for (const side of [1,-1]) {
+  scene.update(850,1600,35000,'cinder','high',false,true,0,{sun:[-.4,side*.6,.7]})
+  assert.deepEqual(positions(),beforePause,'light moved the cloud layer')
+  assert.ok(scene.shadows.every((shadow,i)=>!shadow.visible ||
+    (shadow.position.x-scene.clouds[i].position.x)*side>0),'cloud shadows did not follow the rotated sun')
+}
 scene.update(850,1600,45000,'cinder','high',false,true)
 assert.deepEqual(positions(),beforePause,'pause advanced the atmospheric layers')
 scene.update(850,1600,45016,'cinder','high',false)

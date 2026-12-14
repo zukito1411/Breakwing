@@ -12,11 +12,11 @@ self.onmessage = (event: MessageEvent<Request>) => {
   if (key && event.data.nozzles) {
     const panels=buildInterceptor(key,event.data.nozzles)
     const {position,index,uv,finish}=panels
-    const values=projectHull(position,index,true).shade(position)
+    const values=projectHull(position,index,true).exposure(position)
     // Preserve linear livery under the neutral panel map. Glass and lamps
     // take their own color from raidFinish in both renderers.
     const color=new Float32Array(position.length)
-    for(let i=0; i<values.length; i++) {
+    for(let i=0; i<position.length/3; i++) {
       for(let j=0;j<3;j++)color[3*i+j]=finish[4*i+3] ? 1 : (finish[4*i+j]/255)**2
     }
     self.postMessage({id,values,panels,color},{transfer:[
@@ -28,18 +28,23 @@ self.onmessage = (event: MessageEvent<Request>) => {
   // frame as the flight meshes to keep fairing tolerances independent of scale.
   if (aspect) for(let i=0;i<points.length;i++)points[i]*=288
   if(key && indices)fairHull(points,indices,!aspect)
-  const projection = projectHull(points, indices)
+  // Both sides must see the final relief, including the shallow keel.
+  let lining: Uint8Array | undefined
+  if (aspect && event.data.shell) {
+    for(let i=0;i<points.length;i++)points[i]/=288
+    lining=fitUnderbody(points,aspect,event.data.shell)
+    for(let i=0;i<points.length;i++)points[i]*=288
+  }
+  const projection = projectHull(points, indices, true)
   const details = key ? (aspect ? sculptHostile(key,aspect,projection.deck) : sculptFlight(key, projection.deck)) : undefined
   if (details) projection.stamp(details.position, details.index)
-  const values = projection.shade(points)
+  const values = projection.exposure(points)
   if (details) {
-    const visibility = projection.shade(details.position)
+    const visibility = projection.exposure(details.position)
     if(aspect) {
       for(let i=0;i<points.length;i++)points[i]/=288
       for(let i=0;i<details.position.length;i++)details.position[i]/=288
     }
-    // The upper deck, its fittings and shadow bake stay at the release pose.
-    const lining = aspect && event.data.shell ? fitUnderbody(points, aspect, event.data.shell) : undefined
     self.postMessage({ id, values, points, details, visibility, lining }, {
       transfer: [values.buffer, points.buffer, details.position.buffer, details.index.buffer, details.finish.buffer, visibility.buffer,
         ...(lining ? [lining.buffer] : []), ...(details.uv ? [details.uv.buffer] : [])],

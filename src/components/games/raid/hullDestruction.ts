@@ -30,6 +30,16 @@ function fractureGeometry(source: BufferGeometry, box: Box3) {
   for(let i=0;i<6;i++) centers[i].divideScalar(Math.max(1,weights[i]))
   const geometry=new BufferGeometry()
   for(const [name,attribute] of Object.entries(source.attributes)) {
+    // The open-sky distribution was baked for the intact airframe. It no
+    // longer applies to isolated spinning fragments.
+    if(name==='raidOcclusion')continue
+    if(attribute instanceof BufferAttribute && attribute.normalized && attribute.array instanceof Uint8Array) {
+      const bytes=new Uint8Array(originals.length*attribute.itemSize)
+      for(let i=0;i<originals.length;i++)for(let c=0;c<attribute.itemSize;c++)
+        bytes[i*attribute.itemSize+c]=attribute.array[originals[i]*attribute.itemSize+c]
+      geometry.setAttribute(name,new BufferAttribute(bytes,attribute.itemSize,true))
+      continue
+    }
     const data=new Float32Array(originals.length*attribute.itemSize)
     for(let i=0;i<originals.length;i++) for(let c=0;c<attribute.itemSize;c++) data[i*attribute.itemSize+c]=attribute.getComponent(originals[i],c)
     geometry.setAttribute(name,new BufferAttribute(data,attribute.itemSize))

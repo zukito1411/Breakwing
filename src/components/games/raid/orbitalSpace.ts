@@ -450,15 +450,19 @@ void main() {
   }
   float magnitude = fract(seed*37.91);
   float size = clamp((.69 + 2.9*pow(magnitude,8.))*sqrt(6./distance),.70,5.5);
-  if (dust) size = clamp(2.6/distance, .35, 2.6);
+  if (dust) size = clamp((2.+1.65*magnitude)/distance, .42, 2.8);
   float temperature = fract(seed*13.17);
   vec3 warm = mix(vec3(1.,.48,.24),vec3(1.,.91,.76),smoothstep(0.,.48,temperature));
   spectrum = mix(warm,vec3(.53,.74,1.),smoothstep(.48,1.,temperature));
-  // Even the small star-shaped dust points dim and flare independently.
+  // Dust scatters light, it does not have a stellar colour temperature.
   gain = (.52+.48*magnitude) * starBrightness(seed,uTime,uVariability);
-  if (dust) gain *= .30*smoothstep(.75,2.,z)*(1.-smoothstep(12.,15.7,z));
+  if (dust) {
+    spectrum = mix(vec3(.48,.62,.82),vec3(1.,.87,.7),temperature);
+    gain *= .46*smoothstep(.75,1.7,z)*(1.-smoothstep(12.,15.7,z));
+  }
   vec2 direction = vec2(0.,1.);
-  float streak = dust ? min(7.,uFocal*uSpeed*.025/distance) : 0.;
+  float streak = dust ? min(12.,uFocal*uSpeed*.016/distance) : 0.;
+  if (dust) gain *= size/(size+.11*streak);
   // Open the existing quad around the few brilliant stellar sources.
   // Keep their core size fixed as the optics spread light into the wings.
   diffraction = dust ? 0. : smoothstep(.926,.998,magnitude);
@@ -483,7 +487,7 @@ void main() {
     vec2 axis = abs(corner);
     float rays = max(0.,1.-min(axis.x,axis.y)*17.);
     float falloff = max(0.,1.-r2/(1.+diffraction*1.55)/(1.+diffraction*1.55));
-    float scattered = (.13*rays*rays + .057/(1.+3.*r2))*falloff*falloff*diffraction*gain;
+    float scattered = (.055*rays*rays + .076/(1.+4.*r2))*falloff*falloff*diffraction*gain;
     rgb += spectrum*scattered;
     light += scattered;
   }

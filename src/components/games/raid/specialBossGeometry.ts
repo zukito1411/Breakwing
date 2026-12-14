@@ -124,7 +124,7 @@ export function connectSquidBody(body:Mesh<BufferGeometry,MeshStandardMaterial>,
   if(base.hasAttribute('raidFinish')) arms.geometry.setAttribute('raidFinish',
     new BufferAttribute(new Uint8Array(armCount*4),4,true))
   if(base.hasAttribute('raidOcclusion')) arms.geometry.setAttribute('raidOcclusion',
-    new Float32BufferAttribute(new Float32Array(armCount).fill(1),1))
+    new BufferAttribute(new Uint8Array(armCount*4).fill(255),4,true))
   arms.geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(armCount*3).fill(1),3))
   arms.geometry.setAttribute('hullWall',new Float32BufferAttribute(new Float32Array(armCount),1))
   const geometry=mergeGeometries([base,arms.geometry],true)!

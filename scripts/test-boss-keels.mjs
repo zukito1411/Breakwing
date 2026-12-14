@@ -5,7 +5,27 @@ import {build} from 'esbuild'
 import {BufferGeometry,BufferAttribute} from 'three'
 const bundled=await build({stdin:{contents:"export * from './src/components/games/raid/volumeGeometry.worker';export * from './src/components/games/raid/bossKeelDesigns';export * from './src/components/games/raid/hullOcclusionBake';export * from './src/components/games/raid/bossUnderbody';export * from './src/components/games/raid/hullFairing'",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false})
 globalThis.self={}
-const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion,fitUnderbody,fairHull,roundHullRim}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion,projectHull,fitUnderbody,fairHull,roundHullRim}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+// A panel on the right must shift the open sky to the left. It must not
+// shadow the opposite side of the ship through the deck.
+const panel=(left,right,z)=>new Float32Array([left,-1,z,right,-1,z,right,1,z,left,1,z])
+const faces=new Uint32Array([0,1,2,0,2,3])
+const hull=projectHull(panel(-1,1,.1),faces,true)
+hull.stamp(panel(-1,1,-.1),faces)
+const samples=new Float32Array([0,0,.1,0,0,-.1])
+const clear=hull.exposure(samples)
+assert.deepEqual([...clear],[255,128,128,255,255,128,128,1])
+assert.equal(clear.byteLength,2*Float32Array.BYTES_PER_ELEMENT)
+hull.stamp(panel(.022,.4,.32),faces)
+const blocked=hull.exposure(samples)
+assert.ok(blocked[0]<255 && blocked[1]<115 && blocked[3]>128)
+assert.deepEqual(blocked.slice(4),clear.slice(4))
+hull.stamp(panel(-.4,-.022,-.32),faces)
+const below=hull.exposure(samples)
+assert.deepEqual(below.slice(0,4),blocked.slice(0,4))
+assert.equal(below[4],blocked[0])
+assert.equal(below[5],256-blocked[1])
+assert.equal(below[7],256-blocked[3])
 const baseline=JSON.parse(readFileSync('docs/boss-upper-baseline-v1.json','utf8'))
 const relief=JSON.parse(readFileSync('docs/boss-deck-relief-v2.json','utf8'))
 const resolution=baseline.resolution,pixels=new Uint8ClampedArray(resolution*resolution*4)

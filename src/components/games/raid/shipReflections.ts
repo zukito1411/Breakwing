@@ -21,14 +21,19 @@ export function prepareShipReflections(renderer: WebGLRenderer) {
         const nx = radial * Math.cos(longitude), nz = radial * Math.sin(longitude)
         const i = (y * width + x) * 6
         lobes[i] = .025 + .13 * Math.max(0, ny)
-        lobes[i+1] = .26 * Math.max(0, -ny)
-        lobes[i+2] = Math.max(0, nx * -.61 + ny * .49 + nz * .62) ** 24 * 2.2
+        lobes[i+1] = .36 * Math.max(0, -ny)
+        const cosine = Math.max(0, nx * -.61 + ny * .49 + nz * .62)
+        // A small bright source above a broad penumbra resolves into a sharp
+        // glint on clear coats but a wide highlight on rough plates.
+        lobes[i+2] = cosine ** 24 * 1.65 + cosine ** 168 * 8
         lobes[i+3] = Math.max(0, nx * .72 - ny * .3 + nz * .55) ** 5 * .18
         lobes[i+4] = ceiling * (.45 + .55 * nz * nz) * 1.7
         // An inclined bright cloud band shows up in curved metal and glass
         // as the ship banks. Its orientation follows the rotated space probe.
         const band = ny - .38*nx + .17*nz
-        lobes[i+5] = Math.exp(-band*band*38) * (.5 + 1.4*nx*nx)
+        const limb = band + .065*Math.sin(5*longitude)
+        lobes[i+5] = Math.exp(-band*band*34) * (.4 + nx*nx)
+          + Math.exp(-limb*limb*530) * (1.8 + 1.3*nx*nx)
       }
     }
     for (let preset = 0; preset < SHIP_LIGHTING_PALETTES.length; preset++) {
@@ -36,7 +41,7 @@ export function prepareShipReflections(renderer: WebGLRenderer) {
       const pixels = new Float32Array(width * height * 4)
       for (let i = 0, j = 0; i < pixels.length; i += 4, j += 6) {
         const key = lobes[j+2] + (preset === 6 ? lobes[j+4] : 0)
-        const fill = lobes[j+3] + (preset < 4 ? lobes[j+5] : 0)
+        const fill = lobes[j+3] + lobes[j+5]*(preset < 4 ? 1 : preset === 6 ? 0 : .68)
         for (let channel = 0; channel < 3; channel++) {
           pixels[i + channel] = palette.sky[channel] * lobes[j]
             + palette.ground[channel] * lobes[j+1] + palette.key[channel] * key

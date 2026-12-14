@@ -24,11 +24,14 @@ export function flightPaint() {
     c.beginPath()
     for (let i = 0; i < coords.length; i += 2) c.lineTo(coords[i], coords[i + 1])
     c.lineJoin = 'round'
+    c.lineWidth = width + 14
+    c.strokeStyle = '#16243838'
+    c.stroke()
     c.lineWidth = width + 4
     c.strokeStyle = '#fff'
     c.stroke()
     c.lineWidth = width
-    c.strokeStyle = '#515869'
+    c.strokeStyle = '#303b49'
     c.stroke()
   }
   function bolts(x: number, y: number, dx: number, dy: number, count: number) {
@@ -38,7 +41,13 @@ export function flightPaint() {
     }
   }
   function hatch(x: number, y: number, w: number, h: number) {
-    box(x + 12, y + 1, w - 24, h - 2, '#dbe0e6')
+    const plate = c.createLinearGradient(x, y, x+w*.23, y+h)
+    plate.addColorStop(0, '#acb9c5')
+    plate.addColorStop(.12, '#e5eef3')
+    plate.addColorStop(.85, '#c4ced6')
+    plate.addColorStop(1, '#fff')
+    c.fillStyle = plate
+    c.fillRect(x + 12, y + 1, w - 24, h - 2)
     cut([
       x + 12,
       y,
@@ -100,6 +109,14 @@ export function flightPaint() {
       c.fillRect(0, 0, 512, 512)
     }
     if (tile === Tile.Bare) continue
+    // Break up the machined rim with small abrasions. Keep the wear on
+    // exposed edges so broad paint and cockpit glass stay clean at scale.
+    for (let i = 0; i < 46; i++) {
+      const x = 24 + grain()*430, y = (i%2 ? 21 : 483) + grain()*8
+      const length = grain()*grain()*28+2
+      box(x,y,length,2+grain()*3,'#21324671')
+      box(x,y,length,1.7,'#faffffe8')
+    }
     if (tile !== Tile.Thin && tile !== Tile.Avionics) {
       cut([0, 36, 512, 36], 3)
       cut([0, 476, 512, 476], 3)
@@ -119,12 +136,22 @@ export function flightPaint() {
           box(x + 18, 191, 4, 130, '#fff')
         }
         bolts(114, 108, 0, 59, 6)
+        for (const y of [149,352]) {
+          box(230,y,40,9,'#38485b')
+          for (let x=276; x<324; x+=10) box(x,y,5,9,'#718293')
+        }
         break
       case Tile.Door:
         hatch(66, 78, 378, 356)
         cut([193, 79, 193, 433])
         box(348, 215, 65, 83)
         box(359, 223, 42, 65, '#a2acb8')
+        for (const y of [116,357]) {
+          box(227,y,78,32,'#394957')
+          box(231,y+4,70,5,'#f4f9fc')
+          box(231,y+16,41,6,'#acbcc9')
+          box(281,y+16,20,6,'#dce6ea')
+        }
         bolts(177, 120, 0, 54, 6)
         break
       case Tile.Grille:
@@ -182,12 +209,26 @@ export function flightPaint() {
         for (let i = 0; i < 4; i++) box(146 + i * 47, 118, 20, 276)
         bolts(364, 131, 0, 50, 6)
         break
-      case Tile.Engine:
+      case Tile.Engine: {
+        const patina = c.createLinearGradient(25,0,487,0)
+        patina.addColorStop(0,'#152538a8')
+        patina.addColorStop(.18,'#2c529677')
+        patina.addColorStop(.34,'#80528547')
+        patina.addColorStop(.56,'#995a1938')
+        patina.addColorStop(1,'#ffc16208')
+        c.fillStyle = patina
+        c.fillRect(25,46,462,420)
         cut([0, 126, 512, 126])
         cut([0, 386, 512, 386])
-        box(54, 166, 404, 182, '#48505b')
-        for (let i = 0; i < 7; i++) box(76 + i * 52, 180, 22, 153, '#a9b4c0')
+        box(50, 162, 412, 190, '#e8f1fc')
+        box(54, 166, 404, 182, '#172335')
+        for (let x=76; x<430; x+=52) {
+          box(x,180,28,153,'#435368')
+          box(x+7,182,17,149,'#8e9aaa')
+          box(x+18,182,6,149,'#e2e8eb')
+        }
         break
+      }
       case Tile.Walkway:
         for (let x = 62; x < 485; x += 54) cut([x, 42, x, 466], 8)
         break

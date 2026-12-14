@@ -80,6 +80,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly lighting = createShipLightingFrame()
   private readonly neutralLighting = createShipLightingFrame()
   private readonly lightDirection = new Vector3()
+  private readonly keyDirection = new Vector3(-.61,.49,.62).normalize()
   private readonly reflectionAxis = new Vector3(-.61, .49, .62).normalize()
   private readonly reflectionTurn = new Quaternion()
   private readonly viewTurn = new Quaternion()
@@ -179,7 +180,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     const asset = acquireHull(key)
     if (!asset) return
     const warmup = new Scene()
-    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.combatLights)
     warmup.add(asset.object)
     let compiled = false
     try {
@@ -399,7 +400,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     state.ambientIntensity += (target.ambientIntensity*(1-indoor)+deck.ambient*indoor-state.ambientIntensity)*blend
     state.reflectionIntensity += (target.reflectionIntensity*(1-indoor)+deck.reflection*indoor-state.reflectionIntensity)*blend
     this.keyLight.color.setRGB(state.keyColor[0],state.keyColor[1],state.keyColor[2])
-    this.keyLight.intensity = state.sunIntensity
+    this.keyLight.intensity = state.sunIntensity * (1+.32*(1-indoor))
     this.fillLight.color.setRGB(state.fillColor[0],state.fillColor[1],state.fillColor[2])
     // Broad reflected light from the opposite cloud bank. Adapt to a sun
     // behind the hull without increasing the direct key, weapon flashes or
@@ -407,20 +408,20 @@ export class ThreeShipPresentation implements LiveHullSink {
     state.spaceWeight += (target.spaceWeight-state.spaceWeight)*blend
     const space = (1-indoor)*state.spaceWeight
     const backlight = Math.max(0, -state.sun[2])
-    this.fillLight.intensity = state.fillIntensity + space*(1.42 + backlight*1.55)
+    this.fillLight.intensity = state.fillIntensity + space*(1.19 + backlight*1.87)
     this.ambientLight.color.setRGB(state.skyColor[0],state.skyColor[1],state.skyColor[2])
     this.ambientLight.groundColor.setRGB(state.groundColor[0],state.groundColor[1],state.groundColor[2])
-    this.ambientLight.intensity = state.ambientIntensity + space*(.4 + .26*backlight)
+    this.ambientLight.intensity = state.ambientIntensity + space*(.32 + .34*backlight)
     this.keyLight.target.position.set(this.width*.5,this.height*.5,0)
     this.fillLight.target.position.copy(this.keyLight.target.position)
-    this.lightDirection.set(state.sun[0],-state.sun[1],state.sun[2]).normalize()
-    this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(this.lightDirection,1800)
+    this.keyDirection.set(state.sun[0],-state.sun[1],state.sun[2]).normalize()
+    this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(this.keyDirection,1800)
     const probe = this.reflectionTargets[indoor > .5 ? 6 : target.probe]
     if (probe) {
       this.world.environment = probe.texture
       this.world.environmentIntensity = state.reflectionIntensity + space*(.42 + .33*backlight)
       if (indoor < .5 && target.probe < 4) {
-        this.reflectionTurn.setFromUnitVectors(this.reflectionAxis,this.lightDirection)
+        this.reflectionTurn.setFromUnitVectors(this.reflectionAxis,this.keyDirection)
         this.world.environmentRotation.setFromQuaternion(this.reflectionTurn)
       } else this.world.environmentRotation.set(0,0,0)
     }
@@ -437,7 +438,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     group.add(asset.object)
     group.visible = false
     group.userData.registration = asset.registration.registration
-    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.combatLights)
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     return { bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,

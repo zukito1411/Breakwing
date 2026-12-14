@@ -1,5 +1,5 @@
 import { applyPixiGravityWarp, gravityWarp, type GravityField } from './blackHoleDistortion'
-import { DESTRUCTION_FX_CAPACITY, destructionParticleTexture, type DestructionParticle } from './destructionEffects'
+import { DESTRUCTION_FX_CAPACITY, destructionParticleTexture, sparkLength, type DestructionParticle } from './destructionEffects'
 import { missileVisualScale } from './missilePresentation'
 import { HOSTILE_PROJECTILE_COLOR } from './hostileProjectileArt'
 import { MISSILE_SMOKE_CAPACITY } from './missileSmoke'
@@ -133,7 +133,7 @@ export class RaidGpuForeground {
   private readonly impactNodes: Sprite[] = []
   private particleCount = 0
   private impactCount = 0
-  private particleCircleTexture: Texture | null = null
+  private sparkTexture: Texture | null = null
   private particleRingTexture: Texture | null = null
   private readonly glowLayer = new Container()
   private readonly alienLayer = new Container()
@@ -238,29 +238,42 @@ export class RaidGpuForeground {
   }
 
   private ensureParticleTextures() {
-    if (this.particleCircleTexture && this.particleRingTexture) return
+    if (this.sparkTexture && this.particleRingTexture) return
     const makeCanvas = (ring: boolean) => {
       const canvas = document.createElement('canvas')
       canvas.width = 64
       canvas.height = 64
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
-      ctx.beginPath()
-      ctx.arc(32, 32, ring ? 29 : 27, 0, Math.PI * 2)
       if (ring) {
+        ctx.beginPath()
+        ctx.arc(32, 32, 29, 0, Math.PI * 2)
         ctx.strokeStyle = '#ffffff'
         ctx.lineWidth = 2
         ctx.stroke()
       } else {
-        ctx.fillStyle = '#ffffff'
-        ctx.fill()
+        // Neutral hot core and feathered plume. Additive tinting now works
+        // for blue impacts too, without multiplying them by orange artwork.
+        const plume = ctx.createLinearGradient(0,0,64,0)
+        plume.addColorStop(0,'#ffffff00')
+        plume.addColorStop(.48,'#ffffff77')
+        plume.addColorStop(.77,'#ffffffff')
+        plume.addColorStop(1,'#ffffff00')
+        ctx.fillStyle = plume
+        ctx.fillRect(0,0,64,64)
+        ctx.globalCompositeOperation = 'destination-in'
+        const falloff = ctx.createLinearGradient(0,0,0,64)
+        for (const t of [0,.34,.45,.55,.66,1])
+          falloff.addColorStop(t,t===0 || t===1 ? '#ffffff00' : t===.34 || t===.66 ? '#ffffff4a' : '#ffffffff')
+        ctx.fillStyle = falloff
+        ctx.fillRect(0,0,64,64)
       }
       return canvas
     }
-    const circle = makeCanvas(false)
+    const spark = makeCanvas(false)
     const ring = makeCanvas(true)
-    if (!circle || !ring) return
-    this.particleCircleTexture = this.cachedTexture('particle-circle', circle, true)
+    if (!spark || !ring) return
+    this.sparkTexture = this.cachedTexture('particle-spark', spark, true)
     this.particleRingTexture = this.cachedTexture('particle-ring', ring, true)
   }
 
@@ -525,6 +538,8 @@ export class RaidGpuForeground {
       const node=this.destructionNodes[count++]
       if(!node)break
       node.texture=texture;node.visible=true;node.alpha=p.alpha
+      // Cool the incandescent particles. Reset pooled sprites for smoke and blasts.
+      node.tint=p.kind==='spark'?0xff0000|((255-p.progress*156)<<8)|(255-p.progress*233):0xffffff
       node.blendMode=p.kind==='smoke'?'normal':'add'
       node.position.set(p.x*frame.width/100,p.y*frame.height/100)
       node.width=p.width;node.height=p.height;node.rotation=p.rotation
@@ -611,23 +626,23 @@ export class RaidGpuForeground {
         }
       }
     }
-    if (this.particleCircleTexture) {
+    if (this.sparkTexture) {
+      const debris = getRaidCombatFrame(COMBAT_TILE.fragment)
       for (let i = Math.max(0, frame.sparks.length - frame.maxSparks); i < frame.sparks.length; i++) {
         const spark = frame.sparks[i]
         if (!raidObjectInView(frame.bounds, spark.x, spark.y, 3)) continue
         const life = Math.max(0, spark.life / Math.max(0.001, spark.maxLife))
-        const streak = getRaidCombatFrame(COMBAT_TILE.spark)
-        const fragment = spark.fragment ? getRaidCombatFrame(COMBAT_TILE.fragment) : undefined
+        const fragment = spark.fragment ? debris : undefined
         if (fragment) {
           this.paintParticle(fragment, spark.x * sx, spark.y * sy, Math.max(3, spark.size * 1.7),
             0xffffff, life, Math.max(3, spark.size * 1.3), spark.id + (1 - life) * 4)
-        } else if (streak) {
-          const length = Math.max(5, spark.size * (1.4 + life * 2))
-          this.paintParticle(streak, spark.x * sx, spark.y * sy, length,
-            spark.color, life, Math.max(2, spark.size * 0.7), Math.atan2(spark.vy * sy, spark.vx * sx))
         } else {
-          this.paintParticle(this.particleCircleTexture, spark.x * sx, spark.y * sy,
-            Math.max(2, spark.size * 0.84), spark.color, life)
+          const vx=spark.vx*sx, vy=spark.vy*sy
+          const length=sparkLength(vx,vy,spark.size,life,frame.reducedMotion)
+          const rgb=this.colorTint(spark.color), heat=.56*life*life
+          const hot=rgb+(((255-(rgb>>16))*heat)<<16)+(((255-((rgb>>8)&255))*heat)<<8)+(((255-(rgb&255))*heat)|0)
+          this.paintParticle(this.sparkTexture, spark.x*sx, spark.y*sy, length, hot, life,
+            Math.max(2.6,spark.size*(.62+.36*life)), Math.atan2(vy,vx))
         }
       }
     }
@@ -646,7 +661,7 @@ export class RaidGpuForeground {
       used.add(pair.glow.texture)
     }
     for (const shot of this.shotNodes.values()) used.add(shot.texture)
-    if (this.particleCircleTexture) used.add(this.particleCircleTexture)
+    if (this.sparkTexture) used.add(this.sparkTexture)
     if (this.particleRingTexture) used.add(this.particleRingTexture)
     for (const [key, record] of this.textures) {
       if (this.textures.size <= 96) break
@@ -709,7 +724,7 @@ export class RaidGpuForeground {
     this.impactNodes.length = 0
     this.tintCache.clear()
     this.usedTextures.clear()
-    this.particleCircleTexture = null
+    this.sparkTexture = null
     this.particleRingTexture = null
     for (const record of this.textures.values()) {
       record.texture.destroy(true)

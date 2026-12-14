@@ -43,30 +43,56 @@ export function projectHull(points: Float32Array, indices: Uint32Array | null, w
   }
   const deck = (x:number,y:number) => sample(height,x,y)
   const underside = depth && ((x:number,y:number) => -sample(depth,x,y))
-  function shade(points: Float32Array) {
-    const count = points.length / 3, values = new Float32Array(count)
+  // Keep the angular distribution as well as the total occlusion. The first
+  // moment of the open sky is the bent normal used by the moving sun.
+  // One normalized RGBA8 replaces one scalar float in the live mesh.
+  function sampleSky(points: Float32Array, values: Float32Array | Uint8Array) {
+    const count = points.length / 3
     const radii = [2,4,8,16], directions = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4),Math.sin(i * Math.PI / 4)])
     for (let i = 0; i < count; i++) {
       const x = (points[i * 3] - left) * scale, y = (points[i * 3 + 1] - bottom) * scale, z = points[i * 3 + 2]
       const field = depth && z < 0 ? depth : height
       const level = field === height ? z : -z
-      let coverage = 0
+      let coverage = 0, openX = 0, openY = 0
       for (let direction = 0; direction < 8; direction++) {
         const [dx,dy] = directions[direction]
-        let horizon = 0
+        let slope = 0
         for (const radius of radii) {
           const sx = Math.round(x + dx * radius), sy = Math.round(y + dy * radius)
           if (sx < 0 || sy < 0 || sx > edge || sy > edge) continue
           const rise = field[sy * resolution + sx] - level - span * .004
-          if (rise > 0) horizon = Math.max(horizon, Math.atan2(rise, radius / scale))
+          if (rise > 0) slope = Math.max(slope,rise/radius)
         }
-        coverage += horizon / (Math.PI * .5)
+        if (slope > 0) {
+          const blocked = Math.atan(slope * scale) / (Math.PI * .5)
+          coverage += blocked
+          openX -= dx * blocked
+          openY -= dy * blocked
+        }
       }
-      values[i] = Math.max(.58, 1 - coverage * .075)
+      const visibility = Math.max(.58, 1 - coverage * .075)
+      if (values instanceof Float32Array) values[i] = visibility
+      else {
+        const up = field === height ? 2 : -2
+        const gain = 127 / Math.sqrt(openX*openX + openY*openY + 4)
+        values[4*i] = Math.round(visibility*255)
+        values[4*i+1] = 128+Math.round(openX*gain)
+        values[4*i+2] = 128+Math.round(openY*gain)
+        values[4*i+3] = 128+Math.round(up*gain)
+      }
     }
+  }
+  function shade(points: Float32Array) {
+    const values = new Float32Array(points.length / 3)
+    sampleSky(points,values)
     return values
   }
-  return { deck, underside, stamp, shade }
+  function exposure(points: Float32Array) {
+    const values = new Uint8Array(points.length / 3 * 4)
+    sampleSky(points,values)
+    return values
+  }
+  return { deck, underside, stamp, shade, exposure }
 }
 
 export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | null) {
