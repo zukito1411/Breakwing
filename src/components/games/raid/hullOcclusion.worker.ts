@@ -1,16 +1,16 @@
-import { buildBossFrame } from './bossFrames'
 import { sculptFlight } from './airframeDesigns'
 import { buildInterceptor } from './interceptor'
 import { sculptHostile } from './hostileDesigns'
 import { fairHull } from './hullFairing'
 import { projectHull } from './hullOcclusionBake'
+import { fitUnderbody, type HullShell } from './bossUnderbody'
 
-type Request = { id:number; nozzles?:number[][]; points:Float32Array; indices:Uint32Array|null; key?:string; aspect?:[number,number] }
+type Request = { shell?:HullShell; id:number; nozzles?:number[][]; points:Float32Array; indices:Uint32Array|null; key?:string; aspect?:[number,number] }
 
 self.onmessage = (event: MessageEvent<Request>) => {
   const { id, points, indices, key, aspect } = event.data
-  if (key && !points.length) {
-    const panels=event.data.nozzles ? buildInterceptor(key,event.data.nozzles) : buildBossFrame(key)
+  if (key && event.data.nozzles) {
+    const panels=buildInterceptor(key,event.data.nozzles)
     const {position,index,uv,finish}=panels
     const values=projectHull(position,index,true).shade(position)
     // Preserve linear livery under the neutral panel map. Glass and lamps
@@ -38,9 +38,11 @@ self.onmessage = (event: MessageEvent<Request>) => {
       for(let i=0;i<points.length;i++)points[i]/=288
       for(let i=0;i<details.position.length;i++)details.position[i]/=288
     }
-    self.postMessage({ id, values, points, details, visibility }, {
+    // The upper deck, its fittings and shadow bake stay at the release pose.
+    const lining = aspect && event.data.shell ? fitUnderbody(points, aspect, event.data.shell) : undefined
+    self.postMessage({ id, values, points, details, visibility, lining }, {
       transfer: [values.buffer, points.buffer, details.position.buffer, details.index.buffer, details.finish.buffer, visibility.buffer,
-        ...(details.uv ? [details.uv.buffer] : [])],
+        ...(lining ? [lining.buffer] : []), ...(details.uv ? [details.uv.buffer] : [])],
     })
   } else self.postMessage({ id, values }, { transfer: [values.buffer] })
 }

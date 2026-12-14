@@ -3,9 +3,9 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {build} from 'esbuild'
 import {BufferGeometry,BufferAttribute} from 'three'
-const bundled=await build({stdin:{contents:"export * from './src/components/games/raid/volumeGeometry.worker';export * from './src/components/games/raid/bossKeelDesigns';export * from './src/components/games/raid/hullOcclusionBake'",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false})
+const bundled=await build({stdin:{contents:"export * from './src/components/games/raid/volumeGeometry.worker';export * from './src/components/games/raid/bossKeelDesigns';export * from './src/components/games/raid/hullOcclusionBake';export * from './src/components/games/raid/bossUnderbody';export * from './src/components/games/raid/hullFairing'",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false})
 globalThis.self={}
-const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion,fitUnderbody,fairHull}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const baseline=JSON.parse(readFileSync('docs/boss-upper-baseline-v1.json','utf8'))
 const relief=JSON.parse(readFileSync('docs/boss-deck-relief-v2.json','utf8'))
 const resolution=baseline.resolution,pixels=new Uint8ClampedArray(resolution*resolution*4)
@@ -44,4 +44,40 @@ for(let stage=1;stage<=15;stage++){
  }
  g.dispose()
 }
-console.log('Verified all 15 original paint and topology buffers, revised deck relief and occlusion, 12 keels and 3 special shells')
+// Exercise the post-fairing step independently of the original geometry hashes.
+// Contour duplicates must still meet across the upper, wall and lower UV islands.
+for(let model=1;model<=20;model++) {
+ const stage=model<=15?model:undefined,elite=stage===undefined?model-16:undefined
+ const organic=stage===5||stage===10
+ const aspect=organic?[.69,1]:elite!==undefined?[1,.81]:[1,1]
+ const {position,index,deckVertexCount:n}=buildVolumeGeometry({
+  pixels,resolution,aspectX:aspect[0],aspectY:aspect[1],profile:stage?'capital':'organic',
+  bossStage:stage,hullDesign:elite===undefined?undefined:'eliteHull'+elite,
+ })
+ for(let i=0;i<position.length;i++)position[i]*=288
+ fairHull(position,new Uint32Array(index),false)
+ for(let i=0;i<position.length;i++)position[i]/=288
+ const source=position.slice(),count=source.length/3
+ const lining=fitUnderbody(position,aspect,{stage:stage??0,elite,deckVertexCount:n,shellVertexCount:count})
+ assert.deepEqual(position.subarray(0,n*3),source.subarray(0,n*3),'Deck changed on '+model)
+ assert.equal(lining.length,stage===15?0:4*(count-n))
+ const welded=new Map()
+ let moved=0
+ for(let i=n;i<count;i++) {
+  const j=3*i,z=position[j+2]
+  assert.ok(Number.isFinite(z)&&z>-.32)
+  assert.equal(position[j],source[j])
+  assert.equal(position[j+1],source[j+1])
+  if(source[j+2]>=0)assert.equal(z,source[j+2])
+  if(i<2*n) {
+   assert.ok(z<0)
+   if(Math.abs(z-source[j+2])>.002)moved++
+  }
+  const key=source.subarray(j,j+3).join(',')
+  if(welded.has(key))assert.equal(z,welded.get(key),'Open seam on '+model)
+  welded.set(key,z)
+  if(lining.length)assert.ok(lining[(i-n)*4+3]<=24)
+ }
+ assert.ok(moved>n*.018,'No reverse relief on '+model)
+}
+console.log('Verified original boss paint, topology and relief, plus intact decks and closed seams on 15 bosses and 5 elites')

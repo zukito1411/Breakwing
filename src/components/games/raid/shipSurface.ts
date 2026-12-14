@@ -28,6 +28,9 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
   })
   // Install the pose callback before wrapping it with the lighting callback.
   if (isMechHull(key)) rigMechHull(object)
+  // The mantle/hood and its limbs share one skin texture for their reverse faces.
+  const skin = owned.find((m): m is MeshStandardMaterial =>
+    m instanceof MeshStandardMaterial && m.userData.bossOrganicLimb && !m.userData.bossHullStage)?.map
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
   for (const material of owned) {
     if (!(material instanceof MeshStandardMaterial)) continue
@@ -41,7 +44,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     if (material.map && material.emissiveMap === material.map) material.emissiveIntensity = isMechHull(key) ? .035
       : material.userData.bossHullStage ? .065 : material.userData.bossOrganicLimb ? .025 : .035
     prepareVolumeSurface(material)
-    const bossArmor = prepareBossArmor(material)
+    const bossArmor = prepareBossArmor(material, skin)
     for (const texture of [material.map, material.emissiveMap, ...(bossArmor??[])]) {
       if (!texture || preparedTextures.has(texture)) continue
       if (texture.anisotropy !== anisotropy) { texture.anisotropy = anisotropy; texture.needsUpdate = true }
@@ -50,9 +53,10 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     }
     const spec = ENEMY_HULL_SPECS[key]
     const fittings = material.userData.flightFittings
+    const lined = fittings && (spec?.family === 'elite' || (spec?.family === 'boss'
+      && material.userData.bossHullStage && spec.bossStage !== 15))
     const damageBlink = spec ? undefined : { value: false }
     const plated = spec?.profile !== 'organic' && spec?.special !== 'squid' && spec?.special !== 'snake'
-    const carapace = material.userData.carapace
     const structural = isFlightPaint(material.map)
     const sharedPaint = material.map && material.emissiveMap === material.map
     const sunVisibility = { value: 1 }, previousCompile = material.onBeforeCompile
@@ -127,14 +131,7 @@ varying vec3 raidCondition;
         `)
         shader.fragmentShader = 'varying vec4 fitting;\n' + shader.fragmentShader
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', carapace ? `
-            // Use the same scales as the moving limbs, only on hide. Smooth
-            // eyes, teeth and polished horn have no projected facial pattern.
-            float hide = step(.001, vMapUv.x);
-            float scaleLight = .38 + 1.26 * sqrt(sampledDiffuseColor.r);
-            sampledDiffuseColor = vec4(vec3(mix(1.,scaleLight,hide)),1.);
-            diffuseColor *= fitting.a > .9 ? vec4(fitting.rgb,1.) : sampledDiffuseColor;
-          ` : structural ? `
+          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', structural ? `
             // Faceted cockpit glazing. The tint darkens into the seat and
             // gasket. Specular reflections still come from the world's probe.
             if (fitting.a > .5 && fitting.a < .9) {
@@ -183,6 +180,31 @@ varying vec3 raidCondition;
               metalnessFactor = mix(.26,.58,finish);
             }` : ''}
           `)
+      }
+      if (lined) {
+        // The reverse side uses the lower finish range only. Reuse its filtered
+        // metal/scale texel for surface relief and keep the face out of emission.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          if (fitting.a > 0. && fitting.a < .1) {
+            float grain = dot(diffuseColor.rgb, vec3(.28,.52,.20));
+            diffuseColor.rgb = fitting.rgb * (${spec?.family==='elite' ? '.58+min(.95,grain*3.)'
+              : plated ? '.28+min(1.5,grain*6.)' : '.25+min(1.45,grain*7.)'});
+            sampledDiffuseColor.rgb = diffuseColor.rgb;
+          }
+        `).replace('#include <metalnessmap_fragment>', `
+          #include <metalnessmap_fragment>
+          if (fitting.a > 0. && fitting.a < .1) {
+            roughnessFactor = .41;
+            metalnessFactor = ${plated ? '.43' : '.21'};
+          }
+        `).replace('#include <lights_fragment_begin>', `
+          if (fitting.a > 0. && fitting.a < .1) {
+            float intensity = max(0., (fitting.a * 255. - 1.) / 23.);
+            totalEmissiveRadiance += intensity * fitting.rgb * 1.32;
+          }
+          #include <lights_fragment_begin>
+        `)
       }
       if (plated) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
@@ -251,7 +273,7 @@ varying vec3 raidCondition;
       }
     }
     material.customProgramCacheKey = () => 'sid-hull-light-v5:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
-      + (carapace ? 'carapace:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
+      + (lined ? 'lined:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }

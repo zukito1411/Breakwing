@@ -48,21 +48,17 @@ export function loadMothershipKeelTexture():Promise<Texture> {
   return pendingKeel
 }
 
-export function prepareBossArmor(material: MeshStandardMaterial) {
+export function prepareBossArmor(material: MeshStandardMaterial, limbSkin?: Texture | null) {
   const stage=Number(material.userData.bossHullStage)
   if (!stage || !armor) return null
   const lower=BOSS_KEEL_DESIGNS[stage]
   const organic=stage===5||stage===10
-  const paint=organic?material.map:armor
+  const paint=organic ? limbSkin ?? material.map : armor
   const rounded=stage===15&&keel!==null
-  // Curved chitin flanks retain their species' paint; capital bulkheads use
-  // the shared metal atlas. The golden final hull keeps warm bronze sides.
-  const panel=organic ? stage===5 ? [.39,.65,.2,.19] : [.12,.47,.22,.18]
-    : [7,8,12,14,15].includes(stage) ? [.51,.51,.48,.48] : [.01,.51,.48,.48]
+  // Capital bulkheads share the armor atlas. The final hull keeps its bronze sides.
+  const panel=[7,8,12,14,15].includes(stage) ? [.51,.51,.48,.48] : [.01,.51,.48,.48]
   const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey()
-  const variant = organic ? ':chitin-v1' : rounded ? ':rounded-saucer-v1'
-    : lower ? ':ventral-armor-v2:'+(lower.warm?'warm':'cool') : ':capital-paint-v1'
-  material.customProgramCacheKey=()=>previousKey+variant
+  material.customProgramCacheKey=()=>previousKey+(rounded?':rounded-saucer-v1':lower?':ventral-armor-v2:'+(lower.warm?'warm':'cool'):':capital-paint-v1')
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
     shader.uniforms.bossFocus={value:BOSS_FOCI[stage]}
@@ -84,7 +80,14 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
       // A normal-based mask replaced eyes, scale patterns and golden decks
       // with repeated bulkhead paint. Only actual contour walls need it.
       float bossFlank=volumeWall;
-      float bossUnderside=${lower?'1.-smoothstep(-.003,0.,bossSurface.z)':rounded?'1.-smoothstep(-.15,.05,armorNormal.z)':'0.'};
+      float bossUnderside=${lower||organic?'1.-smoothstep(-.003,0.,bossSurface.z)':rounded?'1.-smoothstep(-.15,.05,armorNormal.z)':'0.'};
+      ${organic?`
+      if(max(bossUnderside,bossFlank)>0.) {
+        // Wrap the existing scales across the back and the return of each fin.
+        float arc=atan(bossSurface.x,max(.004,-bossSurface.z));
+        vec2 skinUv=vec2(bossSurface.x*.62+arc*.081,bossSurface.y-.07*bossSurface.z)*3.2;
+        diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(bossArmorArt,skinUv).rgb,max(bossUnderside,bossFlank));
+      }`:`
       if(bossFlank>0.) {
         float along=abs(armorNormal.x)>abs(armorNormal.y)?bossSurface.y:bossSurface.x;
         vec2 panelUv=bossArmorPanel.xy+fract(vec2(along*1.9+.5,bossSurface.z*3.5))*bossArmorPanel.zw;
@@ -93,23 +96,20 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
         ${rounded?'panelPaint=texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb;':''}
         diffuseColor.rgb=mix(diffuseColor.rgb,panelPaint,bossFlank);
       }
-      // Fitted plate UVs use the same local panel coordinates as the bevel
-      // shader. Reuse the filtered capital atlas for seams and relief.
-      ${organic?'':`
-      if (vMapUv.x >= 2. && vMapUv.x <= 5.) {
-        vec2 panel = vec2(vMapUv.x >= 4. ? vMapUv.x-4. : vMapUv.x-2., vMapUv.y);
-        vec3 enamel = texture2D(bossArmorArt,vec2(.51,.51)+panel*.48).rgb;
-        diffuseColor.rgb *= .52 + 1.5*enamel;
-      }`}
+      `}
       ${rounded?'if(bossUnderside>0.)diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb,bossUnderside);':''}
       ${lower?`
       if(bossUnderside>0.) {
         // The full-resolution shared atlas has separate machinery and armor
         // quadrants. World-space mapping gives the keel its own surface paint.
         vec3 weights=pow(abs(armorNormal),vec3(4.));weights/=max(.001,weights.x+weights.y+weights.z);
-        vec2 lowerTile=vec2(.01,.01);
-        vec2 lowerUv=bossSurface.xy*1.35+vec2(.5);
-        vec3 skin=texture2D(bossArmorArt,lowerTile+fract(lowerUv)*.48).rgb*weights.z;
+        // Machinery stays inside the shallow recesses. The exposed plates
+        // get continuous brushed plating rather than a pipe across every rib.
+        bool recess=bossSurface.z>-.048;
+        vec2 lowerTile=recess?vec2(.51,.01):vec2(.51,.51);
+        vec2 lowerUv=vec2(abs(bossSurface.x)*1.84+.03,bossSurface.y+.5);
+        vec3 skin=texture2D(bossArmorArt,lowerTile+clamp(lowerUv,0.,1.)*.48).rgb*weights.z;
+        skin*=recess?.52:.39;
         skin+=texture2D(bossArmorArt,vec2(.01,.51)+fract(vec2(bossSurface.y*1.8+.5,-bossSurface.z*6.))*.48).rgb*weights.x;
         skin+=texture2D(bossArmorArt,vec2(.01,.51)+fract(vec2(bossSurface.x*1.8+.5,-bossSurface.z*6.))*.48).rgb*weights.y;
         skin*=vec3(${lower.warm?'1.10,.97,.84':'.91,1.,1.08'});

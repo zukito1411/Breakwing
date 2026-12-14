@@ -4,7 +4,7 @@ import type { FlightDetails } from './flightHullDetail'
 // vary independently along the spine, including through curved wing tips.
 export type Station = [x:number, y:number, halfWidth:number, rise:number, seat?:number]
 type Section = [across:number, height:number, color:number, value:number, material?:number]
-export type Style = 'foil' | 'cowl' | 'scale' | 'tine' | 'keel' | 'plate' | 'blade' | 'crest'
+export type Style = 'foil' | 'cowl' | 'scale' | 'tine' | 'keel'
 const seal = 0x0c1727, steel = 0x53657c, edge = 0xd8ecfa
 const tau = Math.PI*2
 const smooth = (a:number,b:number,c:number,d:number,t:number) =>
@@ -12,27 +12,7 @@ const smooth = (a:number,b:number,c:number,d:number,t:number) =>
 
 // Each profile runs from port to starboard across the roof and closes
 // below the waterline. Tight bevels catch highlights on a bank.
-function profile(style:Style, body:number, trim:number, signal:number):Section[] {
-  // The inner lip is lower than either bank. The lights are part of the
-  // same closed section, visible from the side when a ship turns.
-  if (style === 'plate') return [
-    [-1,-.12,seal,.65],[-1,.36,steel,.85],[-.94,.5,edge,.96],[-.84,.54,seal,.7],
-    [-.78,.81,body,.94],[-.59,1,body,1.12],[-.32,1,trim,.94],[-.28,.93,steel,.8],
-    [-.22,.68,seal,.6],[-.13,.69,seal,.9],[-.09,.76,signal,.92,255],[.09,.76,signal,.92,255],
-    [.13,.69,seal,.9],[.22,.68,seal,.6],[.28,.93,steel,.8],[.32,1,trim,1.12],
-    [.6,1,body,1.13],[.94,.57,body,.84],[1,.41,steel,.67],[1,-.12,seal,.72],[0,-.9,seal,.65],
-  ]
-  if (style === 'blade') return [
-    [-1,0,edge,.93],[-.74,.26,steel,.63],[-.33,.8,body,.98],[-.04,1,trim,1.04],
-    [.03,.91,body,.84],[.10,.71,seal,.7],[.21,.72,signal,.94,255],[.28,.74,seal,.7],
-    [.4,.83,body,1.1],[.9,.38,body,.84],[1,.12,trim,1.16],[.78,-.27,steel,.72],[0,-.84,seal,.65],
-  ]
-  if (style === 'crest') return [
-    [-1,0,seal,.7],[-.86,.55,body,.84],[-.67,.64,trim,.86],[-.58,.53,seal,.7],
-    [-.45,.62,body,.86],[-.12,.97,body,1.23],[0,1,trim,1.08],[.27,.75,body,.95],
-    [.37,.61,seal,.92],[.46,.66,signal,1,255],[.53,.65,seal,.94],
-    [.71,.64,body,.94],[1,.06,trim,.85],[.52,-.45,body,.55],[0,-.9,seal,.75],
-  ]
+function profile(style:Style, body:number, trim:number):Section[] {
   if (style === 'scale') return [
     [-1,0,seal,.72],[-.97,.32,body,.54],[-.79,.62,body,.86],[-.43,.87,body,1.1],
     [-.16,.95,body,1],[-.07,.94,body,.67],[.04,1,trim,.94],[.19,.97,body,1.1],
@@ -98,11 +78,9 @@ export class HullLoft {
     return 0
   }
 
-  sweep(path:Station[],body:number,trim:number,style:Style,mirrored=true,steps=4,signal=trim) {
-    const panel = style==='foil'||style==='blade' ? 2
-      : style==='cowl'||style==='plate' ? 4
-      : style==='scale'||style==='crest' ? 6 : 0
-    const rim=profile(style,body,trim,signal), n=rim.length
+  sweep(path:Station[],body:number,trim:number,style:Style,mirrored=true,steps=4) {
+    const panel=style==='foil'?2:style==='cowl'?4:style==='scale'?6:0
+    const rim=profile(style,body,trim), n=rim.length
     const p=path.map(([x,y,w,h,z])=>[x,y,w,h,z??this.level(x,y)-h*.26])
     const last=p.length-1, end=last*steps
     const curve=(j:number, k:number)=>{
@@ -118,15 +96,8 @@ export class HullLoft {
       const w=Math.max(.16,curve(j,2)), h=Math.max(.18,curve(j,3))
       // The crowns turn down into a finished edge at either end.
       const cap=j===0||j===end, gain=cap ? .54:1
-      // Alternate stepped ribs and luminous inserts. Finish flags are
-      // per vertex, so the worker emits one indexed surface for the strip.
-      const joint = !cap && (style==='plate'||style==='crest') && j%4===0
-      const recessed = cap || joint || (style==='blade' && j<end*.46)
       for(const [across,rise,color,shade,material] of rim) {
-        const blank=material===255 && recessed
-        const lift = cap ? .79 : joint && rise>0 ? .78 : 1
-        this.vertex(x+w*across*dy/length,y-w*across*dx/length,z+h*rise*lift,
-          blank?seal:color,gain*shade*(joint ? .58 : 1),blank?85:material,panel+j/end,.5+across*.5)
+        this.vertex(x+w*across*dy/length,y-w*across*dx/length,z+h*rise*(cap ? .79:1),color,gain*shade,material,panel+j/end,.5+across*.5)
       }
       if(j)this.join(start+(j-1)*n,start+j*n,n)
     }
@@ -154,10 +125,9 @@ export class HullLoft {
   // A rolled housing, recessed luminous annulus and convex optical surface.
   // Organic eyes have a pupil. Angular reactors keep a faceted cross section.
   lens(x:number,y:number,rx:number,ry:number,h:number,gem:number,frame:number,
-      kind:'eye'|'core'|'prism'|'port'|'reactor'|'iris'|'crystal', mirror=false, seat=this.level(x,y)) {
+      kind:'eye'|'core'|'prism'|'port', mirror=false, seat=this.level(x,y)) {
     const start=this.xyz.length/3, offset=this.triangles.length
-    const eye=kind==='eye'||kind==='iris', facets=kind==='prism'||kind==='crystal', port=kind==='port'
-    const detailed=kind==='reactor'||kind==='iris'||kind==='crystal'
+    const eye=kind==='eye', facets=kind==='prism', port=kind==='port'
     if(!port) {
       // A transparent pit in the paint can be much deeper than the lip.
       // Fit across the entire opening, avoiding a single center depth sample.
@@ -168,7 +138,7 @@ export class HullLoft {
       }
       seat-=h*(eye ? .42:.31)
     }
-    const sides = kind==='crystal' ? 16 : facets ? 8 : port ? 20 : detailed ? 48 : 32
+    const sides=facets?8:port?20:32
     const rows:Section[]=[
       [.74,-2.4,seal,.6],[1.08,-.65,eye?frame:steel,.48],[1.04,-.32,frame,.75],
       [.94,.06,frame,1.08],[.89,.22,frame,.86],[.82,.23,seal,.79],[.78,.14,seal,.6],
@@ -183,17 +153,12 @@ export class HullLoft {
         const angle=tau*j/sides
         const slit=eye&&i>=12 ? .49:1
         const lid=eye?1-.48*Math.abs(Math.sin(angle))*r:1
-        const scallop=kind==='crystal' ? [1,.79,.67,.79][j%4] : facets&&j%2 ? .8:1
+        const scallop=facets&&j%2 ? .8:1
         const notch=!eye&&!facets&&i<5&&j%4===0 ? .72:1
         const px=x+rx*r*Math.cos(angle)*slit*scallop*lid,py=y+ry*r*Math.sin(angle)*scallop
         const skin=this.sample(px,py)
         const dip=!port&&i<5&&Number.isFinite(skin)?Math.min(h*1.65,Math.max(0,seat-skin))*(1-i/5):0
-        // Radial iris striations and raised locks on the reactor bezel.
-        const lock=detailed&&!eye&&i>=2&&i<=5&&j%(facets?4:6)<2
-        const fiber=detailed&&i>=9&&i<=11&&j%3===0
-        const slitLight=lock&&i===4
-        this.vertex(px,py,seat+h*(lift+(lock ? .12 : 0))-dip,slitLight?gem:lock?steel:c,
-          gain*notch*(fiber ? .45 : 1),slitLight?255:type)
+        this.vertex(px,py,seat+h*lift-dip,c,gain*notch,type)
       }
       if(i)this.join(start+(i-1)*sides,start+i*sides,sides)
     }

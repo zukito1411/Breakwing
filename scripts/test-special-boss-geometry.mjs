@@ -44,8 +44,11 @@ for(const kind of ['squid','snake']) {
  if(kind==='snake') {
   const head=new Mesh(geometry,new MeshStandardMaterial())
   head.name='boss-organic-head-v1';head.userData.organicKind='snake';object.add(head)
+  head.material.userData.bossHullStage=10
+  prepareOrganicRig(head.material)
   for(const attack of [0,.4,.815,1,.5,0]) {
    poseOrganicBoss(object,{seconds:7,attack,targetX:.2,targetY:-1.4,motion:1})
+   assert.equal(head.material.userData.bossPose.attack.value,attack,'neck flex must follow the bite and reset')
    assert.ok(head.position.z>.21,'head must clear the neck surface through bite and retraction')
   }
   head.material.dispose()

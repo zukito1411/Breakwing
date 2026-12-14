@@ -163,18 +163,35 @@ try {
     assert.ok(score.count > 300, score.key + ' did not render')
     assert.ok(score.luma > 25, score.key + ' became unreadably dark')
   }
-  // The five hunters and the serpent must share the same texture object,
-  // including across the head and the animated coil.
+  // Inspect the admitted geometry, including the merged mantle and arm groups.
+  // Only split side vertices and the reverse may carry the lower paint tag.
   await page.evaluate(async () => {
     const { loadHull } = await import('/src/components/games/raid/liveHullAssets.ts')
-    const scales = new Set()
-    for (const key of ['serpentGuardianHull', ...Array.from({length:5},(_,i)=>'eliteHull'+i)]) {
+    const { ENEMY_HULL_SPECS } = await import('/src/components/games/raid/enemyHulls.ts')
+    const hulls = Object.entries(ENEMY_HULL_SPECS).filter(([,s])=>s.family==='elite'||s.family==='boss')
+    if (hulls.length !== 20) throw Error('Incomplete boss catalog')
+    for (const [key,spec] of hulls) {
       const { object } = await loadHull(key)
-      object.traverse(part => { if (part.isMesh) scales.add(part.material.map) })
+      let upper = 0, lower = 0
+      object.traverse(part => {
+        if (!part.isMesh) return
+        const material = Array.isArray(part.material) ? part.material[0] : part.material
+        if (!material.userData.raidVolumeSurface) return
+        if (!material.map?.image?.width) throw Error('Missing original paint on '+key)
+        const {position,raidFinish,hullWall} = part.geometry.attributes
+        const n = part.userData.mantleVertices ?? position.count
+        for (let i=0;i<n;i++) {
+          if (hullWall.getX(i)) continue
+          const tag = raidFinish.array[i*4+3]
+          if (tag>0 && tag<=24) {
+            if (position.getZ(i)>=0) throw Error('Lower paint crossed the deck on '+key)
+            lower++
+          } else if (!tag && position.getZ(i)>0) upper++
+        }
+      })
+      if (!upper || (spec.special==='final' ? lower!==0 : !lower)) throw Error('Incorrect hull surfaces on '+key)
     }
-    if (scales.size !== 1 || ![...scales][0]?.image) throw Error('Expected one shared hunter skin')
   })
-
   // All regular capital hulls must remain live meshes with bounded draws;
   // this catches missing armor textures, shader failures and mesh-splitting regressions.
   await page.setViewportSize({width:1440,height:960})
@@ -189,18 +206,6 @@ try {
         if (!scene.submitHull({id:'review-'+stage,key,x:180+i%4*360,y:160+Math.floor(i/4)*320,
           size:246,bank:0,angle:landscape?-Math.PI/2:0,alpha:1,landscape})) throw new Error('Missing boss '+stage)
         const node=scene.hulls.get('review-'+stage)
-        let body
-        node.object.traverse(child=>{
-          if(child.isMesh && child.geometry.hasAttribute('raidFinish'))body=child
-        })
-        if(!body)throw new Error('Missing command hull at stage '+stage)
-        const mesh=body.geometry
-        const box=mesh.boundingBox
-        if (!box || box.min.z>-.08 || box.max.z<.12 || mesh.index.count<15000 ||
-          !mesh.hasAttribute('raidFinish') || !mesh.hasAttribute('raidOcclusion') ||
-          !body.material.vertexColors || !body.material.map || mesh.hasAttribute('hullWall')) {
-          throw new Error('Missing structural deck, underside or panel finish at stage '+stage)
-        }
         if (BOSS_HULL_DESIGNS[stage].barrels.length && !node.object.getObjectByName('boss-armament-v1')) {
           throw new Error('Missing physical cannon geometry at stage '+stage)
         }
@@ -210,7 +215,7 @@ try {
     },landscape)
     assert.equal(stats.hulls,12,'regular boss catalog lost a 3D hull')
     assert.ok(stats.drawCalls<=23+(stats.lampDraws??0),'boss details split into excessive draws')
-    assert.ok(stats.triangles<360000,'capital hulls exceeded the structural mesh budget')
+    assert.ok(stats.triangles>735872,'boss reconstruction lost the original mesh detail')
     await page.screenshot({path:'presentation-review/boss-hulls-v1-'+(landscape?'landscape':'portrait')+'.png'})
   }
   // Compare coverage on the real render target, including alpha-hashed panels.

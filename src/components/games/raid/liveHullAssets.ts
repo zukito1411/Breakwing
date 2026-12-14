@@ -1,17 +1,18 @@
 import { prepareHullLampAnchors } from './hullLampAnchors'
+import { addBossVentralDetail } from './bossVentralDetail'
 import { isInterceptor } from './flightKeys'
 import { flightPaint, isFlightPaint } from './flightPanelAtlas'
-import { prepareHullOcclusion, prepareFrame } from './hullOcclusion'
+import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
 import { isRaid2DMech } from './mechArtwork'
-import { Group, Mesh, MeshStandardMaterial, type Object3D, type Texture } from 'three'
+import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getPublicAssetUrl } from '../sound'
 import { ENEMY_HULL_SPECS } from './enemyHulls'
-import { getBossArmorTexture, loadBossArmorTexture } from './bossHullMaterials'
+import { getBossArmorTexture, loadBossArmorTexture, loadMothershipKeelTexture } from './bossHullMaterials'
 import { buildBossWeapons } from './bossHullWeapons'
 import { paintedVolume } from './paintedVolume'
 import { prepareHullDocking, type HullDocking } from './hullDocking'
-import { buildOrganicAppendages, connectSquidBody, skinTexture, SERPENT_HEAD_ELEVATION } from './specialBossGeometry'
+import { buildOrganicAppendages, connectSquidBody, specialBossBodySource, SERPENT_HEAD_ELEVATION } from './specialBossGeometry'
 import { SERPENT_SKIN_ART, SQUID_SKIN_ART } from './specialBossCatalog'
 import { addMobHullDetail } from './mobHullDetail'
 
@@ -25,23 +26,6 @@ const assets = new Map<string, HullAsset>()
 const pending = new Map<string, Promise<HullAsset>>()
 const loader = new GLTFLoader()
 let manifest: Promise<Record<string, HullRegistration>> | null = null
-// One scale map for all five hunters and the serpent, one for the squid.
-// Both the fixed body and the deforming limbs borrow the same GPU upload.
-const skins = new Map<'snake' | 'squid', Promise<Texture>>()
-function loadSkin(kind: 'snake' | 'squid') {
-  let request = skins.get(kind)
-  if (!request) {
-    const image = new Image()
-    image.src = getPublicAssetUrl(kind === 'squid' ? SQUID_SKIN_ART : SERPENT_SKIN_ART)
-    request = image.decode().then(() => skinTexture(image, kind)).catch(error => {
-      skins.delete(kind)
-      throw error
-    })
-    skins.set(kind, request)
-  }
-  return request
-}
-
 let activeLoads = 0
 const loadQueue: Array<() => void> = []
 function admittedLoad<T>(work: () => Promise<T>): Promise<T> {
@@ -76,47 +60,34 @@ export function loadHull(key: string): Promise<HullAsset> {
     let registration: HullRegistration
     const enemy = ENEMY_HULL_SPECS[key]
     if (enemy) {
-      const assembly=new Group()
-      assembly.scale.setScalar(288)
-      object.add(assembly)
-      if (enemy.family === 'normal') {
-        const image = new Image()
-        image.src = getPublicAssetUrl(enemy.assetPath)
-        await image.decode()
-        const {naturalWidth:w,naturalHeight:h} = image
-        const body = await paintedVolume(image,w,h,enemy.resolution,enemy.profile,enemy.filter,undefined,enemy.hullDesign)
-        if(enemy.hullDesign)addMobHullDetail(body,enemy.hullDesign,w,h)
-        const span=Math.max(w,h)
-        await prepareHullOcclusion(body,key,[w/span,h/span])
-        assembly.add(body)
-      } else {
-        const shell = enemy.family === 'elite' || enemy.special === 'squid' || enemy.special === 'snake'
-        const [geometry, map] = await Promise.all([
-          prepareFrame(key),
-          shell ? loadSkin(enemy.special === 'squid' ? 'squid' : 'snake') : flightPaint(),
-        ])
-        const material = new MeshStandardMaterial({
-          map, vertexColors:true, metalness:shell ? .16 : .32, roughness:shell ? .46 : .49,
-          emissiveMap:map, emissive:0x42546c, emissiveIntensity:.035,
-        })
-        material.userData.carapace=shell
-        const body = new Mesh(geometry,material)
-        if (enemy.special === 'squid') {
-          assembly.add(connectSquidBody(body,map))
-        } else {
-          assembly.add(body)
-          if (enemy.special === 'snake') {
-            body.name='boss-organic-head-v1'
-            body.userData.organicKind=enemy.special
-            body.position.set(0,.12,SERPENT_HEAD_ELEVATION)
-            body.scale.setScalar(.9)
-            assembly.add(buildOrganicAppendages(map,enemy.special))
-          }
+      const image = new Image()
+      image.src = getPublicAssetUrl(enemy.assetPath)
+      await image.decode()
+      const source=enemy.special ? specialBossBodySource(image,enemy.special) : image
+      const body = await paintedVolume(source, image.naturalWidth, image.naturalHeight, enemy.resolution, enemy.profile, enemy.filter, enemy.bossStage,enemy.hullDesign)
+      if(enemy.bossStage!==undefined)addBossVentralDetail(body,enemy.bossStage,source,image.naturalWidth,image.naturalHeight)
+      if(enemy.hullDesign)addMobHullDetail(body,enemy.hullDesign,image.naturalWidth,image.naturalHeight)
+      // Fit the deck in its local frame before the head or tentacles are rigged.
+      const span=Math.max(image.naturalWidth,image.naturalHeight)
+      await prepareHullOcclusion(body,key,[image.naturalWidth/span,image.naturalHeight/span])
+      const assembly=new Group();assembly.scale.setScalar(288);object.add(assembly)
+      if(enemy.special==='squid') {
+        const skin=new Image();skin.src=getPublicAssetUrl(SQUID_SKIN_ART);await skin.decode()
+        assembly.add(connectSquidBody(body,skin))
+      } else assembly.add(body)
+      if(enemy.special==='snake') {
+        body.name='boss-organic-head-v1';body.userData.organicKind=enemy.special
+        let skin=image
+        if(enemy.special==='snake') {
+          skin=new Image();skin.src=getPublicAssetUrl(SERPENT_SKIN_ART);await skin.decode()
+          body.position.set(0,.12,SERPENT_HEAD_ELEVATION);body.scale.setScalar(.9)
         }
-        if (enemy.bossStage !== undefined && !shell) {
-          const weapons = buildBossWeapons(enemy.bossStage, await loadBossArmorTexture())
-          if (weapons) assembly.add(weapons)
-        }
+        assembly.add(buildOrganicAppendages(skin,enemy.special))
+      }
+      if(enemy.special==='final')await loadMothershipKeelTexture()
+      if (enemy.bossStage !== undefined) {
+        const weapons = buildBossWeapons(enemy.bossStage, await loadBossArmorTexture())
+        if (weapons) assembly.add(weapons)
       }
       registration = { registration: [448/288,448/288,0,0], nozzles: [], wing: [] }
     } else {
@@ -128,7 +99,7 @@ export function loadHull(key: string): Promise<HullAsset> {
         const registered=(await manifest)?.[key]
         if(!registered)throw new Error('Missing live hull registration for '+key)
         registration=registered
-        const geometry=await prepareFrame(key,registered.nozzles)
+        const geometry=await prepareInterceptor(key,registered.nozzles)
         const map=flightPaint()
         object.add(new Mesh(geometry,new MeshStandardMaterial({
           map,vertexColors:true,metalness:.32,roughness:.49,
@@ -193,10 +164,7 @@ export function trimHullAssets() {
       child.geometry.dispose()
       const materials = Array.isArray(child.material) ? child.material : [child.material]
       for (const material of materials) {
-        if (material instanceof MeshStandardMaterial && material.map !== getBossArmorTexture() &&
-          !material.userData.carapace && !material.userData.bossOrganicLimb && !isFlightPaint(material.map)) {
-          material.map?.dispose()
-        }
+        if (material instanceof MeshStandardMaterial && material.map !== getBossArmorTexture() && !isFlightPaint(material.map)) material.map?.dispose()
         material.dispose()
       }
     })

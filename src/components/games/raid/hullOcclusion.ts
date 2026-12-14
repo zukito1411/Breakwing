@@ -1,12 +1,13 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Object3D } from 'three'
 import type { FlightDetails } from './flightHullDetail'
+import type { HullShell } from './bossUnderbody'
 
-type Result = { panels?:Required<FlightDetails>; color?:Float32Array; values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
+type Result = { lining?:Uint8Array; panels?:Required<FlightDetails>; color?:Float32Array; values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
 
 let worker: Worker | null = null
 let serial = 0
 const pending = new Map<number, { resolve(result: Result): void; reject(error: Error): void }>()
-function bake(points: Float32Array, indices: Uint32Array | null, key?: string, aspect?:[number,number], nozzles?:number[][]) {
+function bake(points: Float32Array, indices: Uint32Array | null, key?: string, aspect?:[number,number], nozzles?:number[][], shell?:HullShell) {
   if (!worker) {
     worker = new Worker(new URL('./hullOcclusion.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<Result & { id: number }>) => {
@@ -19,13 +20,13 @@ function bake(points: Float32Array, indices: Uint32Array | null, key?: string, a
   }
   return new Promise<Result>((resolve,reject) => {
     const id = serial++; pending.set(id,{ resolve,reject })
-    worker!.postMessage({ id,points,indices,key,aspect,nozzles }, [points.buffer,...(indices ? [indices.buffer] : [])])
+    worker!.postMessage({ id,points,indices,key,aspect,nozzles,shell }, [points.buffer,...(indices ? [indices.buffer] : [])])
   })
 }
 
 /** The worker returns a complete mesh in flight space. No base GLB,
  * duplicate midplane, appended geometry, or additional material draw. */
-export async function prepareFrame(key:string, nozzles?:number[][]) {
+export async function prepareInterceptor(key:string, nozzles:number[][]) {
   const {panels,color,values}=await bake(new Float32Array(0),null,key,undefined,nozzles)
   if(!panels || !color)throw new Error('Missing structural airframe for '+key)
   const geometry=new BufferGeometry()
@@ -34,9 +35,7 @@ export async function prepareFrame(key:string, nozzles?:number[][]) {
   geometry.setAttribute('uv',new BufferAttribute(panels.uv,2))
   geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
   geometry.setAttribute('raidOcclusion',new BufferAttribute(values,1))
-  geometry.setIndex(new BufferAttribute(values.length < 65535 ? new Uint16Array(panels.index) : panels.index,1))
-  // Bosses share the unit-space rig with their batteries and animated limbs.
-  if (!nozzles) geometry.scale(1/288,1/288,1/288)
+  geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
@@ -63,14 +62,20 @@ export async function prepareHullOcclusion(object: Object3D, key?: string, aspec
       points[i*3] = p.x; points[i*3+1] = p.y; points[i*3+2] = p.z
     }
     const indices = geometry.index ? new Uint32Array(geometry.index.array) : null
-    jobs.push(bake(points,indices,key,aspect).then(({ values, points:faired, details, visibility }) => {
+    const stage = materials[0].userData.bossHullStage
+    const elite = key?.match(/^eliteHull([0-4])$/)
+    const { deckVertexCount, shellVertexCount } = geometry.userData
+    const shell = (stage || elite) && deckVertexCount && shellVertexCount
+      ? { stage: stage ?? 0, elite: elite ? Number(elite[1]) : undefined, deckVertexCount, shellVertexCount }
+      : undefined
+    jobs.push(bake(points,indices,key,aspect,undefined,shell).then(({ values, points:faired, details, visibility, lining }) => {
       if (details && visibility && faired) {
         const inverse=child.matrixWorld.clone().invert()
         geometry.setAttribute('position',new BufferAttribute(faired,3).applyMatrix4(inverse))
         // Smooth the procedural shell with its new coordinates. Keep the
         // artist's split normals on the UV islands in the flight meshes.
         if(aspect)geometry.computeVertexNormals()
-        appendFittings(child, details)
+        appendFittings(child, details, lining)
         const all = new Float32Array(values.length + visibility.length)
         all.set(values)
         all.set(visibility, values.length)
@@ -84,7 +89,7 @@ export async function prepareHullOcclusion(object: Object3D, key?: string, aspec
 
 /** Keep the original paint UVs and all extra attributes aligned. The appended faces share the
  * original draw, docking probes, protection mask, instancing and disposal. */
-function appendFittings(mesh: Mesh, details: FlightDetails) {
+function appendFittings(mesh: Mesh, details: FlightDetails, lining?: Uint8Array) {
   const geometry = mesh.geometry, count = geometry.getAttribute('position').count
   const extra = new BufferGeometry()
   extra.setAttribute('position', new BufferAttribute(details.position, 3))
@@ -104,6 +109,7 @@ function appendFittings(mesh: Mesh, details: FlightDetails) {
     geometry.setAttribute(name, new BufferAttribute(data, source.itemSize))
   }
   const finish = new Uint8Array((count + added) * 4)
+  if (lining) finish.set(lining, geometry.userData.deckVertexCount * 4)
   finish.set(details.finish, count * 4)
   geometry.setAttribute('raidFinish', new BufferAttribute(finish, 4, true))
   const source = geometry.index!

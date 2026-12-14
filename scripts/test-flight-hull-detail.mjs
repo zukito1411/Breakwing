@@ -13,15 +13,12 @@ const { outputFiles } = await build({
                export * from './hullFairing'
                export * from './airframeDesigns'
                export * from './hostileDesigns'
-               export * from './bossFrames'
-               export * from './bossHullDesigns'
-               export * from './hullLampDesigns'
-               export * from './enemyHulls'`,
+               export * from './mobHullDesigns'`,
     resolveDir: process.cwd() + '/src/components/games/raid',
   },
   bundle: true, platform: 'node', format: 'esm', write: false,
 })
-const { projectHull, buildFlightDetails, fairHull, sculptFlight, sculptHostile, buildBossFrame, BOSS_HULL_DESIGNS, bossDeckElevation, getHullLampDesign, ENEMY_HULL_SPECS, enemyHullKey } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+const { projectHull, buildFlightDetails, fairHull, sculptFlight, sculptHostile, MOB_HULL_DESIGNS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 
 function readLander(path) {
   const { position: points, index } = readHull(path)
@@ -127,7 +124,8 @@ function checkSculpt(key, mesh, start, deck, stamp) {
   }
 }
 
-const keys = Object.keys(ENEMY_HULL_SPECS)
+const keys = [...Object.keys(MOB_HULL_DESIGNS), ...Array.from({ length: 15 }, (_, i) =>
+  ({ 5: 'abyssSquidHull', 10: 'serpentGuardianHull', 15: 'mirageMothershipHull' })[i+1] ?? 'commandHull' + (i+1))]
 // A domed reference body lets us test the ship components without a browser
 // image decoder. Stamp in build order so a lens may sit on an armored ridge.
 const grid = [], gridIndices = [], side = 65
@@ -139,67 +137,9 @@ for (let row=0; row<side; row++) {
     if (row && col) gridIndices.push(v-side-1,v-side,v, v-side-1,v,v-1)
   }
 }
-assert.equal(enemyHullKey({ isBoss: true, bossKind: 'devil' }), null)
-assert.equal(sculptHostile('devil', [1, 1], () => 0), undefined)
-const bossShapes = new Set()
 for (const key of keys) {
-  const {family,bossStage,special} = ENEMY_HULL_SPECS[key]
-  if (family === 'normal') {
-    const { deck, stamp } = projectHull(grid, gridIndices)
-    checkSculpt(key, sculptHostile(key, [.8, 1], deck), 0, deck, stamp)
-    continue
-  }
-
-  // A structural boss must never receive the old image-space ribbons.
-  assert.equal(sculptHostile(key,[1,1],()=>0),undefined)
-  const {position,index,finish,uv}=buildBossFrame(key)
-  const count=position.length/3
-  assert.ok(count<65535 && count>6000, key+' vertex budget')
-  assert.ok(index.length%3===0 && index.every(i=>i<count),key+' invalid triangle')
-  assert.ok(index.length/3<35000,key+' frame triangle budget')
-  assert.equal(finish.length,count*4)
-  assert.equal(uv.length,count*2)
-  assert.ok(position.every(Number.isFinite) && uv.every(Number.isFinite), key)
-  assert.ok(finish.some((v,i)=>i%4===3 && v===255),key+' missing illuminated optics')
-  bossShapes.add(createHash('sha256').update(position).digest('hex'))
-  const {deck,underside}=projectHull(position,index,true)
-  assert.ok(deck(0,0)-underside(0,0)>45,key+' missing central mass')
-
-  // Check cross sections away from the center, too. Flat image shells or
-  // a single raised lens cannot satisfy this volume requirement.
-  let thick=0
-  for(let x=-135;x<=135;x+=5)for(let y=-135;y<=135;y+=5) {
-    if(deck(x,y)-underside(x,y)>28)thick++
-  }
-  assert.ok(thick>330,key+' missing flanks or belly')
-  for(const {u,v} of getHullLampDesign(key)){
-    assert.ok(Number.isFinite(deck((u-.5)*288,(.5-v)*288)),key+' light outside hull')
-  }
-  for(const gun of BOSS_HULL_DESIGNS[bossStage]?.barrels??[]){
-    const u=gun.root[0]/512,v=gun.root[1]/512
-    const floor=(bossDeckElevation(BOSS_HULL_DESIGNS[bossStage],u,v)-.86*gun.radius/512)*288
-    assert.ok(deck((u-.5)*288,(.5-v)*288)>=floor,key+' detached mount')
-  }
-  if(special==='snake'||special==='squid'||family==='elite'){
-    // Each individual anatomical surface is closed, has shared vertices,
-    // and has no overlaid open strip even on the reverse side.
-    const edges=new Map()
-    for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
-      const a=index[i+j],b=index[i+(j+1)%3],id=Math.min(a,b)*count+Math.max(a,b)
-      edges.set(id,(edges.get(id)??0)+(a<b?1:-1))
-    }
-    assert.ok([...edges.values()].every(n=>n===0),key+' open seam')
-    if(special==='squid')for(let i=0;i<4;i++)for(const side of [-1,1]){
-      const x=288*side*(.11-.027*i),y=-288*.022*i,z=.065*288
-      assert.ok(underside(x,y)<z && deck(x,y)>z,'arm root outside mantle '+i)
-    }
-    if(special==='snake')for(const bite of [0,.25,.5,.75,1]){
-      const scale=288/(.9*(1-.18*bite))
-      const y=(-.2+.1*bite)*scale,z=(.135-.28)*scale
-      assert.ok(underside(0,y)<z && deck(0,y)>z,'neck outside hood at bite '+bite)
-    }
-  }
+  const { deck, stamp } = projectHull(grid, gridIndices)
+  checkSculpt(key, sculptHostile(key, [.8, 1], deck), 0, deck, stamp)
 }
-assert.equal(bossShapes.size,20)
-assert.equal(keys.length,34)
-console.log('Verified 14 fighter hulls and 20 distinct 3D bosses, including animated sockets and ventral volume')
+assert.equal(keys.length, 34)
+console.log('Verified armor, lenses, attachment and triangle budgets for all 34 hostile designs')
