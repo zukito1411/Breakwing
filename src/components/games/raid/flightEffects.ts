@@ -42,6 +42,13 @@ export function getHullImpactDirection(dx: number, dy: number, vx: number, vy: n
 }
 
 
+/** Clockwise rotation in logical playfield pixels. The whole playfield gets
+ * the landscape turn once, after both hulls and trails have been positioned. */
+export function flightRotation(dx: number, dy: number, noseDown = false) {
+  if (dx === 0 && dy === 0) return 0
+  return noseDown ? Math.atan2(-dx, dy) : Math.atan2(dx, -dy)
+}
+
 /** Short, bounded background activity, independent of enemy spawns and orientation. */
 export function sampleDistantBattle(age: number, stage: number) {
   if (!Number.isFinite(age) || !Number.isFinite(stage) || age < 0) return -1

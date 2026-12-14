@@ -6,6 +6,7 @@ import {
   getRaidCombatFrame,
   getRaidExplosionFrame,
 } from './combatArt'
+import { flightRotation } from './flightEffects'
 import { drawLiveHull } from './liveHullBridge'
 import type { FlightCopy } from './flightText'
 import type { Rescue } from './sortie'
@@ -63,6 +64,59 @@ function tag(
   ctx.fillRect(x - half, y - 14, 2, 21)
   ctx.fillText(label, x, y, 2 * half - 8)
   ctx.restore()
+}
+
+/** Keep the streak on the hull's forward axis. Start at the nose so it
+ * can't show through a cockpit when the two ships are close together. */
+function traceBolt(
+  ctx: CanvasRenderingContext2D,
+  tile: number,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  size: number,
+  progress: number,
+  length: number,
+  width: number,
+  alpha: number,
+) {
+  const span = Math.hypot(dx, dy)
+  if (span <= size * 0.45) return
+  const start = (size * 0.45) / span
+  const along = start + (1 - start) * progress
+  flare(ctx, tile, x + dx * along, y + dy * along, length, width, Math.atan2(dy, dx), alpha)
+}
+
+export function drawDistantBattle(
+  ctx: CanvasRenderingContext2D, w: number, h: number, side: boolean, battle: number,
+) {
+  const fade = sat(Math.min(battle, 1 - battle) * 6)
+  const size = Math.max(10, Math.min(w, h) * 0.045)
+  const cx = w * (0.08 + battle * 0.15) + size * 0.7
+  const cy = h * (0.14 + battle * 0.14) - size
+  const dx = size * 1.4
+  const dy = -size * (3 - Math.min(1, battle / 0.72) * 1.6)
+  const ax = cx - dx / 2, ay = cy - dy / 2
+  const bx = cx + dx / 2, by = cy + dy / 2
+  // Both of these enemy meshes are authored nose-down.
+  ctx.save()
+  ctx.translate(ax, ay)
+  ctx.rotate(flightRotation(dx, dy, true))
+  drawLiveHull(ctx, 'fighterNeedle', 0, 0, size, 0, fade * 0.33, side, 'fx:distant-battle-a')
+  ctx.restore()
+  ctx.save()
+  ctx.translate(bx, by)
+  ctx.rotate(flightRotation(-dx, -dy, true))
+  drawLiveHull(ctx, 'fighterCinder', 0, 0, size * 0.8, 0, fade * 0.3, side, 'fx:distant-battle-b')
+  ctx.restore()
+  const volley = battle / 0.72
+  if (volley < 1) {
+    traceBolt(ctx, COMBAT_TILE.ionNeedle, ax, ay, dx, dy, size, (volley * 4) % 1, size * 0.7, size * 0.15, fade * 0.35)
+  } else {
+    const burst = getRaidExplosionFrame(Math.min(1, (battle - 0.72) / 0.28))
+    if (burst) drawRaidCombatTexture(ctx, burst, bx, by, size * 1.5, size * 1.5, 0, true, fade * 0.4)
+  }
 }
 
 // The time line belongs to the campaign clock. Nothing here can target the pilot.
@@ -144,47 +198,41 @@ export function drawSectorAction(
       depth: 440,
       engineBoost: 0.6 * jump,
     })
-    // Two staggered wings exchange fire at a different depth from the playfield.
-    for (let i = 0; i < 12; i++) {
-      const hostile = i >= 6,
-        sign = hostile ? -1 : 1,
-        j = i % 6
-      const ax = x + unit * (sign * (0.106 + 0.033 * (j % 3)) + 0.018 * Math.sin(j + t * 0.34))
-      const ay = y + unit * (sign * (0.17 - 0.012 * t) + 0.042 * (j - 2))
-      ctx.save()
-      ctx.translate(ax, ay)
-      ctx.rotate(sign < 0 ? 1.4 : -1.4)
-      drawLiveHull(
-        ctx,
-        hostile ? 'gatling' : 'rocket',
-        0,
-        0,
-        unit * (j === 0 ? 0.079 : 0.055),
-        0.08,
-        arrival,
-        side,
-        'story:screen' + i,
-        { depth: 500 },
-      )
-      ctx.restore()
-      if (reduced) continue
-      const cycle = (t * 0.44 + i * 0.413) % 1
-      const tx = station && hostile ? x : x - unit * sign * 0.15,
-        ty = y + unit * 0.12 * Math.sin(i * 4)
-      if (cycle < 0.2) {
-        const q = cycle * 5
-        flare(
-          ctx,
-          hostile ? COMBAT_TILE.hotBolt : COMBAT_TILE.ionNeedle,
-          ax + (tx - ax) * q,
-          ay + (ty - ay) * q,
-          unit * 0.06,
-          unit * 0.008,
-          Math.atan2(ty - ay, tx - ax),
-          0.62,
-        )
+    // Opposing pairs share a lane. Keep the center clear for the capital
+    // ship and let each element close on its counterpart without crossing it.
+    for (let j = 0; j < 6; j++) {
+      const wing = j % 2 ? 1 : -1
+      const rank = Math.floor(j / 2)
+      const lane = x + wing * unit * (0.106 + 0.036 * rank)
+      const offset = unit * (0.01 + 0.015 * Math.sin(j + t * 0.34))
+      const gap = unit * (0.172 - 0.004 * t + 0.065 * rank)
+      const size = unit * (j === 0 ? 0.079 : 0.055)
+      for (let team = 0; team < 2; team++) {
+        const hostile = team === 1
+        const sign = hostile ? -1 : 1
+        const i = j + 6 * team
+        const ax = lane + sign * offset
+        const ay = y + sign * gap
+        const tx = station && hostile ? x : lane - sign * offset
+        const ty = station && hostile ? y : y - sign * gap
+        const dx = tx - ax, dy = ty - ay
+        ctx.save()
+        ctx.translate(ax, ay)
+        // Both types use nose-up interceptor frames, even the red wing.
+        ctx.rotate(flightRotation(dx, dy))
+        drawLiveHull(ctx, hostile ? 'gatling' : 'rocket', 0, 0, size, 0.08, arrival, side, 'story:screen' + i, {
+          depth: 500,
+        })
+        ctx.restore()
+        if (reduced) continue
+        const cycle = (t * 0.44 + i * 0.413) % 1
+        if (cycle < 0.2) {
+          traceBolt(ctx, hostile ? COMBAT_TILE.hotBolt : COMBAT_TILE.ionNeedle,
+            ax, ay, dx, dy, size, cycle * 5, unit * 0.06, unit * 0.008, 0.62)
+        } else if (cycle < 0.33) {
+          pulse(ctx, tx, ty, unit * (station ? 0.066 : 0.045), (cycle - 0.2) / 0.13)
+        }
       }
-      if (cycle > 0.2 && cycle < 0.33) pulse(ctx, tx, ty, unit * (station ? 0.066 : 0.045), (cycle - 0.2) / 0.13)
     }
   }
   ctx.restore()
@@ -299,24 +347,13 @@ export function drawResponse(
       }
     }
     if (e.ambush || e.retreating) drawBossFx(ctx, BOSS_FX.aim, x, y, 24, 24, 0.53)
-    if (e.scorch && marks++ < 14) {
+    if (e.scorch && !e.isBoss && !e.isMiniBoss && !e.bossKind && marks++ < 14) {
       const sx = x + ((e.scarX ?? 0) * w) / 100,
         sy = y + ((e.scarY ?? 0) * h) / 100
-      const s = Math.max(8, Math.min(w, h) * (e.isBoss ? 0.071 : 0.033)),
-        heat = sat(e.scorch * 2.4)
-      const bio = e.bossKind === 'squid' || e.bossKind === 'snake'
-      if (!bio) drawBossFx(ctx, BOSS_FX.char, sx, sy, s, s * 0.68, heat, e.id)
-      flare(
-        ctx,
-        bio ? COMBAT_TILE.alienOrb : COMBAT_TILE.fireImpact,
-        sx,
-        sy,
-        s * heat,
-        s * heat * 0.48,
-        e.id,
-        heat * 0.85,
-      )
-      if (!reduced && !bio && heat > 0.25) flare(ctx, COMBAT_TILE.spark, sx, sy, s * 1.55, s * 0.15, 0.22, heat)
+      const s = Math.max(8, Math.min(w, h) * 0.033)
+      const heat = sat(e.scorch * 2.4)
+      flare(ctx, COMBAT_TILE.fireImpact, sx, sy, s * heat, s * heat * 0.48, e.id, heat * 0.85)
+      if (!reduced && heat > 0.25) flare(ctx, COMBAT_TILE.spark, sx, sy, s * 1.55, s * 0.15, 0.22, heat)
     }
   }
 }

@@ -1,7 +1,7 @@
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
 import { drawDestructionEffects, sparkLength } from './destructionEffects'
-import { drawSectorAction, drawRescue, drawResponse, drawDodge } from './fleetAction'
+import { drawDistantBattle, drawSectorAction, drawRescue, drawResponse, drawDodge } from './fleetAction'
 import { flightBrief, flightText } from './flightText'
 import { campaignContact } from './campaignContact'
 import './flightHud.css'
@@ -2801,28 +2801,7 @@ export function GradiusRaid({
       && !(cruiseAge >= CRUISE_FLYBY_START && cruiseAge < STAGE_ONE_CRUISE_SEQUENCE_END)
       && !isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme)
       ? sampleDistantBattle(journeyStageAgeRef.current, stageRef.current) : -1
-    if (battle >= 0) {
-      const fade = Math.max(0, Math.min(1, battle * 6, (1 - battle) * 6))
-      const farSize = Math.max(10, Math.min(cssWidth, cssHeight) * .045)
-      const ax = cssWidth * (.08 + battle * .15), ay = cssHeight * (.14 + battle * .14)
-      const bx = ax + farSize * 1.4, by = ay - farSize * 2
-      ctx.save()
-      ctx.translate(ax, ay)
-      ctx.rotate(.25)
-      drawLiveHull(ctx, 'fighterNeedle', 0, 0, farSize, 0, fade * .33, landscapeRef.current, 'fx:distant-battle-a')
-      ctx.restore()
-      ctx.save()
-      ctx.translate(bx, by)
-      ctx.rotate(2.9)
-      drawLiveHull(ctx, 'fighterCinder', 0, 0, farSize * .8, 0, fade * .3, landscapeRef.current, 'fx:distant-battle-b')
-      ctx.restore()
-      const bolt = getRaidCombatFrame(COMBAT_TILE.ionNeedle)
-      const travel = (battle * 6) % 1
-      if (bolt && battle < .75) drawRaidCombatTexture(ctx, bolt, ax + (bx - ax) * travel, ay + (by - ay) * travel,
-        farSize * .7, farSize * .15, Math.atan2(by - ay, bx - ax), true, fade * .35)
-      const burst = battle > .72 ? getRaidExplosionFrame(Math.min(1, (battle - .72) / .28)) : undefined
-      if (burst) drawRaidCombatTexture(ctx, burst, bx, by, farSize * 1.5, farSize * 1.5, 0, true, fade * .4)
-    }
+    if (battle >= 0) drawDistantBattle(ctx, cssWidth, cssHeight, landscapeRef.current, battle)
 
     const bossCanvasStart = measured ? performance.now() : 0
     const normalEnemyFilter = getNormalEnemyFilter(time)

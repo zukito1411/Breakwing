@@ -165,11 +165,13 @@ export function precisionDodge(p: Player, shot: Vec) {
   p.dodgeSide = shot.x < p.x ? -1 : 1
 }
 export function recordMark(enemy: Enemy, shot: Shot) {
-  if (enemy.bossKind === 'devil' || (enemy.scorch ?? 0) > 0.54) return
+  // A boss's collision circle extends into empty space around its hull.
+  // Its own impact and structural damage renderers handle those hits.
+  if (enemy.isBoss || enemy.isMiniBoss || enemy.bossKind) return
   const dx = shot.x - enemy.x,
     dy = shot.y - enemy.y
   const scale = Math.min(1, (enemy.radius * 0.86) / Math.max(0.1, Math.hypot(dx, dy)))
   enemy.scarX = dx * scale
   enemy.scarY = dy * scale
-  enemy.scorch = enemy.isBoss || enemy.isMiniBoss ? 0.69 : 0.32
+  enemy.scorch = 0.32
 }

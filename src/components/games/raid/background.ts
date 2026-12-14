@@ -14,7 +14,7 @@ import { createSpacePlacement, SPACE_DISTANCES } from './spaceWorld'
 import type { SpacePlacement, SpacePlacementMode } from './spaceWorld'
 import { OrbitalCombatRocks, OrbitalSceneryRock, warmOrbitalBodies } from './orbitalBodies'
 import { OrbitalCamera, OrbitalGlobe, OrbitalStars, CosmicGasVolume, globeStyles, warmOrbitalSky } from './orbitalSpace'
-import { orbitalShadowCoverage, sampleCapitalFlyby, sampleOrbitalShadow, type OrbitalShadow } from './flightEffects'
+import { flightRotation, orbitalShadowCoverage, sampleCapitalFlyby, sampleOrbitalShadow, type OrbitalShadow } from './flightEffects'
 import { LandscapePlanetAtmosphere } from './landscapeAtmosphere'
 import { CelestialScenery } from './celestialScenery'
 import { CelestialClock } from './celestialMotion'
@@ -2641,8 +2641,9 @@ export class PixiRaidBackground {
     if (this.capitalFlyby.visible && hull) {
       const side = stage % 2 === 0 ? -1 : 1
       const edge = Math.min(width, height) * (.22 + pass * .28)
+      const heading = flightRotation(-side * width * .11, height * 1.5)
       setPixiSpriteContain(this.capitalFlyby, hull, width * (.5 + side * (.54 - pass * .11)),
-        height * (-.26 + pass * 1.5), edge, edge, Math.min(1, pass * 8, (1 - pass) * 8) * .92, 0)
+        height * (-.26 + pass * 1.5), edge, edge, Math.min(1, pass * 8, (1 - pass) * 8) * .92, heading)
       this.capitalFlyby.tint = stage <= 5 ? 0xb7d4f0 : 0xc5bbc9
     }
 

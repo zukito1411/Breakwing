@@ -197,9 +197,11 @@ const pilots = [p1, p2]
   const enemy = craft(11, { radius: 5 })
   recordMark(enemy, { x: 122, y: 22 })
   assert(enemy.scorch > 0 && enemy.scarX <= 5)
-  const bonus = craft(15, { bossKind: 'devil' })
-  recordMark(bonus, { x: 30, y: 33 })
-  assert.equal(bonus.scorch, undefined)
+  for (const props of [{ isBoss: true }, { isMiniBoss: true }, { bossKind: 'devil' }, { bossKind: 'orb' }]) {
+    const boss = craft(15, { ...props, radius: 15 })
+    for (let i = 0; i < 12; ++i) recordMark(boss, { x: 30 + i, y: 33 })
+    for (const key of ['scorch', 'scarX', 'scarY']) assert.equal(boss[key], undefined)
+  }
 }
 {
   const calls = []
