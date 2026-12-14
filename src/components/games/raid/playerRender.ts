@@ -735,7 +735,7 @@ export function drawRaidPlayer(
   _sunlight = 0,
   reducedMotion = false,
   landscape = false,
-  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; dock?: number },
+  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; dock?: number; service?: number },
   exhaustBloom = false,
   exhaustCtx = ctx,
 ) {
@@ -795,7 +795,7 @@ export function drawRaidPlayer(
   if (!isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
     exhaustCtx.save()
     exhaustCtx.globalAlpha *= presentation?.engine ?? 1
-    drawHullExhaust(exhaustCtx, x, y, renderSize, time, engineBoost, visualShipKey, undefined, trailColor, cosmeticShipKey, landscape && Boolean(sideSprite?.loaded), livePoints?.nozzles)
+    drawHullExhaust(exhaustCtx, x, y, renderSize, time, engineBoost, visualShipKey, undefined, trailColor, cosmeticShipKey, landscape && Boolean(sideSprite?.loaded), livePoints?.nozzles, player, reducedMotion || phase !== 'playing' || !!presentation)
     exhaustCtx.restore()
   }
   const maneuverJet = pose.maneuverJet ?? 0
@@ -878,8 +878,11 @@ export function drawRaidPlayer(
   const capacity = player.ship.key === 'spaceEt' ? SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES : FORCE_FIELD_ARMOR
   const field = protectionVisible ? clamp(player.forceField / capacity, 0, 1) : 0
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
+  const cycle = player.bayCycle ?? 0
   const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { attack, crouch, damageBlink, engineBoost, dock: presentation?.dock,
+    landscape, color, { attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+      service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
+      bay: presentation ? 0 : clamp(Math.min(cycle/.17,(.38-cycle)/.064),0,1),
       pilotProtection: field > 0 || shield > 0 ? { field, shield } : undefined })
   let conditionHull: ProtectionHull | null = null
   let conditionSize = renderSize, conditionY = y
@@ -1202,7 +1205,8 @@ export function getGodGundamBurningSpriteFilter(blend: number, rage: number) {
 }
 
 function drawHullExhaust(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number,
-  boost: number, visualKey: string, wakeScale?: number, trailColor?: string, cosmeticKey = visualKey, landscape = false, projectedNozzles?: RaidBankingFrame['nozzles']) {
+  boost: number, visualKey: string, wakeScale?: number, trailColor?: string, cosmeticKey = visualKey, landscape = false, projectedNozzles?: RaidBankingFrame['nozzles'],
+  pilot?: Player, still = false) {
   const nozzles = projectedNozzles ?? (landscape ? getRaidSideShipNozzles(visualKey) : undefined) ?? getRaidShipNozzles(visualKey)
   if (!nozzles?.length) {
     if (trailColor) drawSingleMasteryEngineTrail(ctx, x, y, size, time, trailColor, cosmeticKey, boost)
@@ -1212,9 +1216,14 @@ function drawHullExhaust(ctx: CanvasRenderingContext2D, x: number, y: number, si
   const wakeSize = size * (wakeScale ?? getRaidExhaustScale(visualKey, nozzles.length))
   for (const [offsetX, offsetY, aperture] of nozzles) {
     const wakeX = x + size * offsetX
-    const wakeY = y + size * offsetY - wakeSize * .34
-    if (trailColor) drawSingleMasteryEngineTrail(ctx, wakeX, wakeY, wakeSize, time, trailColor, cosmeticKey, boost, size * aperture)
-    else drawPlayerEngine(ctx, wakeX, wakeY, wakeSize, time, boost, size * aperture)
+    const loss = (offsetX < -.018 ? pilot?.portLoss : offsetX > .018 ? pilot?.starboardLoss : pilot?.keelLoss) ?? 0
+    // The damaged engine coughs briefly under load. No input or speed penalty.
+    const sputter = !still && loss > .45 ? Math.max(0, Math.sin(time*.0061+offsetX*17)) ** 12 : 0
+    const thrust = 1 - loss*(.12+.53*sputter)
+    const span = wakeSize*thrust
+    const wakeY = y + size * offsetY - span * .34
+    if (trailColor) drawSingleMasteryEngineTrail(ctx, wakeX, wakeY, span, time, trailColor, cosmeticKey, boost*thrust, size * aperture)
+    else drawPlayerEngine(ctx, wakeX, wakeY, span, time, boost*thrust, size * aperture)
   }
 }
 

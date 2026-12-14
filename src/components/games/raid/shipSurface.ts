@@ -1,3 +1,4 @@
+import { installWear, makeSurfaceWear, type SurfaceWear } from './hullDamageSurface'
 import { planetLighting, reflectionLighting, type HullRadiance } from './hullRadiance'
 import { isFlightPaint } from './flightPanelAtlas'
 import { bindCombatLighting, type CombatLightField } from './combatLighting'
@@ -10,7 +11,7 @@ import { prepareMobHullSurface } from './mobHullDetail'
 import { ENEMY_HULL_SPECS } from './enemyHulls'
 
 export const isMechHull = (key: string) => key === 'godGundam' || key === 'godGundamBurning' || key === 'spiegel'
-export type HullSurfaceBinding = { local: Vector4; material: MeshStandardMaterial; opacity: number; emissiveIntensity: number; sunVisibility: { value: number }; damageBlink?: { value: boolean } }
+export type HullSurfaceBinding = { wear?: SurfaceWear; local: Vector4; material: MeshStandardMaterial; opacity: number; emissiveIntensity: number; sunVisibility: { value: number }; damageBlink?: { value: boolean } }
 
 /** Own material instances, sharing the original mesh buffers and paint. */
 export function prepareHullSurfaces(object: Object3D, key: string, renderer: WebGLRenderer,
@@ -22,6 +23,8 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
       const copy = material.clone()
       copy.alphaHash = true
       copy.userData.flightFittings = child.geometry.hasAttribute('raidFinish')
+      copy.userData.flightJoints = child.geometry.hasAttribute('raidJoint')
+      copy.userData.mounts = child.geometry.hasAttribute('raidMount')
       copy.userData.spill = child.geometry.hasAttribute('raidSpill')
       copy.userData.coreTint = child.geometry.userData.coreTint
       owned.push(copy)
@@ -66,6 +69,8 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     const local = new Vector4(0,0,0,0)
     const spill = material.userData.spill
     const core = material.userData.coreTint
+    const joints = Boolean(material.userData.flightJoints), mounts = Boolean(material.userData.mounts)
+    const wear = joints || spec?.family === 'boss' ? makeSurfaceWear() : undefined
     const baseKey = material.customProgramCacheKey()
     material.onBeforeCompile = (shader, context) => {
       previousCompile.call(material, shader, context)
@@ -381,11 +386,15 @@ varying vec3 raidCondition;
           #include <opaque_fragment>
         `)
       }
+      // Three supplies USE_INSTANCING to the vertex shader only. Use
+      // the matching fragment path for the per-ship values as well.
+      if (wear) installWear(shader, wear, joints, mounts, spec?.special === 'squid' || spec?.special === 'snake', spec?.bossStage === 11)
+      if (shader.instancing) shader.fragmentShader = '#define USE_INSTANCING\n' + shader.fragmentShader
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-v7:' + (core ? 'reactor:' : spill ? 'turbine:' : '') + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
+    material.customProgramCacheKey = () => 'sid-hull-light-v8:' + (spec?.bossStage === 11 ? 'triarch:' : '') + (joints ? 'joint:' : mounts ? 'mount:' : wear ? 'boss:' : '') + (core ? 'reactor:' : spill ? 'turbine:' : '') + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
       + (lined ? 'lined:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights,true)
-    bindings.push({ local, material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
+    bindings.push({ wear, local, material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }
   return { owned, bindings }
 }

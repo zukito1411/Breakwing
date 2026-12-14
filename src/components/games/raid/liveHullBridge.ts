@@ -5,9 +5,11 @@ import { hullViewYaw } from './raidView'
 import { isRaid2DMech } from './mechArtwork'
 import { projectHullDocking } from './hullDocking'
 import { getHullDocking, getHullRegistration } from './liveHullAssets'
+import type { StructuralWear } from './types'
 import type { OrganicBossPose } from './specialBossGeometry'
 export type PilotHullProtection = { field: number; shield: number }
 type LiveHullPose = {
+  wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
   attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean

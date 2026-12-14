@@ -102,6 +102,7 @@ export type CarrierDeckFrame = {
   launchAge: number; briefing: boolean; reducedMotion: boolean; decorative: boolean
   /** Physical-screen pilot/cockpit position, using the very same hull renderer scale. */
   shipX: number; shipY: number; hullSize: number; visualKey: string; groundedMech?: boolean; landingRelease?: number; liveDock?: ProjectedDock
+  service?: number
   deckShiftX?: number; deckShiftY?: number; deckOpacity?: number
   mountX?: number; mountY?: number; mountHull?: number
 }
@@ -236,7 +237,7 @@ export function drawCarrierDeck(canvas: HTMLCanvasElement, frame: CarrierDeckFra
   }
   const { patrols, marshal } = CARRIER_DECK_LAYOUTS[landscape ? 'landscape' : 'portrait']
   if(decorative){
-    if (servicesLoaded) drawDeckServices(ctx, time, landscape, reducedMotion)
+    if (servicesLoaded) drawDeckServices(ctx, time, landscape, reducedMotion, frame.service)
     for (let i = 0; i < patrols.length; i += 1) {
       const [a, b, y, h] = patrols[i]
       const patrol = sampleCrewPatrol(time, a, b, 22, i * 3.7)

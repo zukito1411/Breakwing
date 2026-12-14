@@ -160,7 +160,17 @@ const squidCurve=`
   tip.x+=sin(uBossTime*2.1+phase)*.04*uBossMotion;
   vec2 c1=base+vec2(side*.16,-.18),c2=tip+vec2(-side*.14,.12);
   if(pair<.5)c2.y=tip.y-.16;
-  bool strike=uBossAttack>.001&&((uBossTarget.x<0.&&n<.5)||(uBossTarget.x>=0.&&n>.5&&n<1.5));
+  // A severed primary arm retracts into the mantle. The remaining
+  // arm covers both lanes. Finish an already committed strike first.
+  bool portGone=uBossTarget.z==1.||uBossTarget.z==3.;
+  bool starGone=uBossTarget.z>=2.;
+  bool left=portGone==starGone ? uBossTarget.x<0. : starGone;
+  bool strike=uBossAttack>.001&&((left&&n<.5)||(!left&&n>.5&&n<1.5));
+  if(pair<.5&&(side<0.?portGone:starGone)) {
+    tip=base+vec2(side*.115,-.052);
+    c1=base+vec2(side*.04,-.055);
+    c2=tip-vec2(side*.04,.034);
+  }
   if(strike) {
     tip=mix(tip,uBossTarget.xy,uBossAttack);
     c1=mix(c1,base+vec2(side*.42,-.18),uBossAttack);
@@ -239,6 +249,11 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
         float base=${kind==='squid'?'.007+(.036-floor(n*.5)*.003)*pow(max(0.,1.-p),.72)':'.004+.080*smoothstep(0.,.38,p)*(1.-.12*smoothstep(.75,1.,p))'};
         float rib=${kind==='squid'?'1.+.075*pow(.5+.5*cos(p*138.23),8.)':'1.'};
         float cap=${kind==='squid'?'1.-smoothstep(.988,1.,p)':'smoothstep(0.,.012,p)'};
+        ${kind==='snake'?`
+          // Lost armor leaves the thinner underlying coil in the same rig.
+          if(uBossTarget.z==1.||uBossTarget.z==3.)base*=1.-.23*smoothstep(.08,.15,p)*(1.-smoothstep(.27,.32,p));
+          if(uBossTarget.z>=2.)base*=1.-.21*smoothstep(.51,.56,p)*(1.-smoothstep(.68,.73,p));
+        `:''}
         return base*rib*max(.04,cap);
       }
     `+shader.vertexShader
@@ -262,7 +277,7 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
   material.customProgramCacheKey=()=>`raid-organic-rig-v2:${kind}`
 }
 
-export type OrganicBossPose={seconds:number;attack:number;targetX:number;targetY:number;motion:number}
+export type OrganicBossPose={seconds:number;attack:number;targetX:number;targetY:number;motion:number;portGone?:boolean;starboardGone?:boolean}
 export function poseOrganicBoss(object:Object3D,pose:OrganicBossPose,identity='',targetScale=1) {
   object.traverse(child=>{
     if(!(child instanceof Mesh))return
@@ -274,7 +289,9 @@ export function poseOrganicBoss(object:Object3D,pose:OrganicBossPose,identity=''
       uniforms.attack.value=recovering?Math.max(pose.attack,uniforms.attack.value-elapsed/.32):pose.attack
       uniforms.owner=identity
       uniforms.time.value=pose.seconds
-      uniforms.target.value.set(pose.targetX*targetScale,pose.targetY,0);uniforms.motion.value=pose.motion
+      const broken = Number(!!pose.portGone)+2*Number(!!pose.starboardGone)
+      uniforms.target.value.set(pose.targetX*targetScale,pose.targetY,broken)
+      uniforms.motion.value=pose.motion
     }
     if(child.name==='boss-organic-head-v1'&&child.userData.organicKind==='snake') {
       // Body endpoint and head move together during a bite, including retraction.

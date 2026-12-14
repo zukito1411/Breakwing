@@ -1,5 +1,5 @@
 import { BOSS_FX, drawBossFx } from './combatArt'
-import { COMMAND_PHASE_HP } from './commandBoss'
+import { bossSection, coreOpen } from './structuralDamage'
 import type { BossImpactKind, Enemy, Shot } from './types'
 
 const IMPACT_SECONDS = .22
@@ -20,8 +20,7 @@ export function recordBossImpact(enemy: Enemy, shot: Shot, shielded: boolean): B
   const x = shot.x - enemy.x
   const y = shot.y - enemy.y
   const heavy = shot.kind === 'rocket' || shot.kind === 'homing' || shot.kind === 'coreBlast'
-  const exposedCore = !heavy && enemy.bossArtStage !== undefined && y >= 0
-    && enemy.hp / Math.max(1, enemy.maxHp) <= COMMAND_PHASE_HP.critical && Math.abs(x) <= enemy.radius * .24
+  const exposedCore = coreOpen(enemy) && !bossSection(enemy,shot.x)
   const kind = shielded ? 'shield' : heavy ? 'heavy' : exposedCore ? 'core' : 'armor'
   const recent = enemy.bossImpactTime ?? 0
   if (recent > .10 && (enemy.bossImpact?.kind !== 'armor' || kind === 'armor')) return

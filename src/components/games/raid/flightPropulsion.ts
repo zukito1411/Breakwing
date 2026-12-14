@@ -78,7 +78,9 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
     rim,
     graphite
   )
-  const blades = heavy ? 0 : wide ? 3 : dart ? 6 : 5
+  // Telescoping shutters ride above the exchanger. Keep the ribbed
+  // floor and service lights in place when the two leaves slide apart.
+  const blades = heavy ? 4 : wide ? 3 : dart ? 6 : 5
   for (let j = 0; j < blades; j++) {
     const y0 = vent - ((vent - grateEnd) * (j + 0.6)) / blades
     m.beam(
@@ -104,6 +106,21 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
     gunmetal,
     0xffefd7 + glow
   )
+
+  const front = vent - 1, back = grateEnd + 1
+  for (const sign of [-1,1]) {
+    const offset = x + sign * w * .181
+    m.joint = 3 * sign
+    m.pivot = w
+    m.beam([
+      [front, offset, w*.14, h+4.74, h+5.38],
+      [front-2, offset, w*.17, h+4.74, h+6.3],
+      [back+2, offset, w*.17, h+4.74, h+6.05],
+      [back, offset, w*.126, h+4.74, h+5.15],
+    ], (edge,bay) => edge === 0 ? bay === 1 ? [body, Tile.Thin] : stripe
+      : edge === 1 || edge === 7 ? alloy : graphite, rim, gunmetal)
+  }
+  m.joint = m.pivot = 0
 
   // Double fuel-line recesses on the otherwise blind rear bulkheads.
   if (heavy || family === 'mesiahRaptor') {
@@ -177,6 +194,8 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
   const [x, y, z, diameter] = nozzle,
     radius = diameter * 0.5
   const sectors = 12
+  m.joint = 1
+  m.pivot = y
   // The broad outer collars meet the engine rails above the nozzle.
   // Keep the exit and its inner rings on the registered diameter.
   const shroud = z === 5 && Math.abs(x) > 26 ? 1.52 : 1.17
@@ -232,4 +251,5 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
     graphite,
     0x286185 + glow
   )
+  m.joint = m.pivot = 0
 }

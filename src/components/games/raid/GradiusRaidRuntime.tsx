@@ -35,6 +35,7 @@ import { clampRaidShipSize, getRaidPlayerHitRadius, useRaidShipSize } from './sh
 import { ShipSizeControls } from '../../ui/ShipSizeControls'
 import { getRaidShipBaseVisualKey } from './shipArtwork'
 import { absorbRaidFighterShield, advanceRaidFighterDefense, advanceRaidFighterFire, advanceRaidFighterY, commitRaidFighterManeuver, createRaidScoutCruise, FIGHTER_FIRE_FLASH, fireRaidFighter, getRaidFighter, getRaidCruiseHullHp, getRaidFighterDurability, getRaidFighterPathX, getRaidFighterPhaseShift, getRaidFighterVolleyScale, getRaidRamAttackLane, getRaidReserveVariant, getRaidScoutHp, getRaidScoutWingSlot, getRaidStageEncounter, getRaidWingSize, getRaidWingSlot, isRaidFighterPhased, isRaidScout, LEGACY_FIGHTER_COUNT, RAID_MINI_BOSS_HP_SCALE, RAID_SCOUT_OPENING_SECONDS, RAID_SCOUT_WING_SIZE, RAID_STAGE_ENEMY_LIMIT } from './stageEncounters'
+import { compromisedPattern, scarPilot, servicePilot, strikeBoss, updateFracture } from './structuralDamage'
 import { drawBossImpact, isRaidBossShielded, recordBossImpact } from './bossDamageFx'
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawIncomingHazard, drawRecoveryCue, findIncomingHazard, needsRepair, passesNearPilot } from './flightCues'
@@ -913,7 +914,13 @@ export function GradiusRaid({
       if (criticalBoss) playGameSound('stinger_2')
       if (state.phase === 'playing') {
         for (const enemy of state.enemies) {
-          if (enemy.attackAudio) playGuestBossAttack(enemy, prevEnemiesForAudio.find(previous => previous.id === enemy.id))
+          if (enemy.attackAudio || enemy.fractureTime) {
+            const previous = prevEnemiesForAudio.find(entry => entry.id === enemy.id)
+            if (enemy.attackAudio) playGuestBossAttack(enemy, previous)
+            if (enemy.fractureTime && previous && enemy.fractureSide !== previous.fractureSide) {
+              playRaidCue('heavy',raidStereoPan(enemy.x+(enemy.fractureSide ?? 0)*enemy.radius*.62,enemy.y,landscapeRef.current))
+            }
+          }
         }
       } else if (prevPhase === 'playing') stopBossAttackAudio()
       const command = state.enemies.find((enemy) => enemy.hp > 0 && enemy.bossAttackSerial !== undefined)
@@ -1156,6 +1163,7 @@ export function GradiusRaid({
         enemy.phase += dt
         enemy.shieldTime = Math.max(0, enemy.shieldTime - dt)
         enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
+        if (enemy.fractureTime) updateFracture(enemy,dt)
         if (enemy.bossImpactTime) enemy.bossImpactTime = Math.max(0, enemy.bossImpactTime - dt)
         enemy.chargeTimer = Math.max(0, enemy.chargeTimer - dt)
         if (enemy.isBoss) {
@@ -2028,10 +2036,12 @@ export function GradiusRaid({
           : 1
         const displayScale = Math.min(carrier.scale, Math.max(1, cssWidth * .34 / baseHull)) * deckSize
         const hull = baseHull * displayScale
+        const service = recovery && !underway && (pilot.portLoss || pilot.starboardLoss)
+          ? clamp(1-(stop?.remaining ?? 0)/1.28,0,1) : 0
         const boardingFrame: CarrierDeckFrame | null = slot === 0 && !underway && carrier.backdrop > 0 ? {
             width: landscapeRef.current ? cssHeight : cssWidth,
             height: landscapeRef.current ? cssWidth : cssHeight, dpr,
-            landscape: landscapeRef.current, ambientAge: carrierDeckAgeRef.current,
+            landscape: landscapeRef.current, ambientAge: carrierDeckAgeRef.current, service,
             deckShiftX:landscapeRef.current?-carrier.shift*cssHeight:0,
             deckShiftY:landscapeRef.current?0:carrier.shift*cssHeight,deckOpacity:carrier.backdrop,
             mountX:landscapeRef.current?cssHeight-toY(targetY):toX(targetX),
@@ -2052,7 +2062,8 @@ export function GradiusRaid({
         drawRaidPlayer(ctx, pilot, phaseRef.current, projectX, projectY, cssWidth, time, color,
           getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
           null, null, 0, 0, reducedMotion, landscapeRef.current,
-          { scale: displayScale, engine: enginesCold ? 0 : carrier.engine, hideCombatFx: true, dock:dockBlend, carrierAge: underway ? undefined : recovery ? (recovery.release < .5 ? 0 : CARRIER_LAUNCH_SECONDS) : carrierAge }, false, exhaustCtx)
+          { scale: displayScale, engine: enginesCold ? 0 : carrier.engine, hideCombatFx: true, dock:dockBlend,
+            service, carrierAge: underway ? undefined : recovery ? (recovery.release < .5 ? 0 : CARRIER_LAUNCH_SECONDS) : carrierAge }, false, exhaustCtx)
         if (boardingFrame) {
           ctx.save()
           if (landscapeRef.current) { ctx.translate(0, cssHeight); ctx.rotate(-Math.PI / 2) }
@@ -3850,6 +3861,7 @@ export function GradiusRaid({
       : null
     const muzzleTime = canFireMain ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
+      if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
     }
@@ -4730,7 +4742,7 @@ export function GradiusRaid({
     // Mark consumed before awarding so recovery/transition fallbacks cannot
     // grant a pickup that was already collected during this frame.
     powerUp.y = HEIGHT + 99
-    for (const pilot of coOpRunRef.current ? livingPlayers : [target]) levelUpPlayer(pilot)
+    for (const pilot of coOpRunRef.current ? livingPlayers : [target]) { levelUpPlayer(pilot); servicePilot(pilot) }
     pickupsCollectedRef.current += 1
     target.score += Math.round(120 * scoreMultRef.current)
     spawnSparks(target.x, target.y, powerColor('levelup'), 24, 6)
@@ -4890,6 +4902,7 @@ export function GradiusRaid({
     if (player.hp <= scaledAmount) triggerScreenShake(1.8, 210)
     const wasCritical = needsRepair(player)
     player.hp -= scaledAmount
+    scarPilot(player,contact?.x ?? player.x,scaledAmount)
     scenePresentation.playerEvent(player, 'hull-hit', contact)
     if (!wasCritical && needsRepair(player)) playRaidCue('alarm')
     player.invuln = 1.05
@@ -5109,6 +5122,8 @@ export function GradiusRaid({
     if (stop?.remaining) {
       stop.remaining = Math.max(0, stop.remaining - dt)
       if (!stop.remaining) {
+        servicePilot(playerRef.current, true)
+        if (remotePlayerRef.current) servicePilot(remotePlayerRef.current, true)
         playerRef.current.engineBoost = 0
         if (remotePlayerRef.current) remotePlayerRef.current.engineBoost = 0
         carrierDeckAgeRef.current = 0
@@ -5125,6 +5140,10 @@ export function GradiusRaid({
     const scoreMult = scoreMultRef.current
     player.specialCooldown = Math.max(0, (player.specialCooldown ?? 0) - dt)
     const remotePlayerForCooldown = remotePlayerRef.current
+    if (player.fractureTime) updateFracture(player,dt)
+    if (player.bayCycle) player.bayCycle = Math.max(0,player.bayCycle-dt) || undefined
+    if (remotePlayerForCooldown?.fractureTime) updateFracture(remotePlayerForCooldown,dt)
+    if (remotePlayerForCooldown?.bayCycle) remotePlayerForCooldown.bayCycle = Math.max(0,remotePlayerForCooldown.bayCycle-dt) || undefined
     if (remotePlayerForCooldown) {
       remotePlayerForCooldown.specialCooldown = Math.max(0, (remotePlayerForCooldown.specialCooldown ?? 0) - dt)
     }
@@ -6043,10 +6062,13 @@ export function GradiusRaid({
           playGameSound('countdown')
         }
       } else if (enemy.isBoss && bossKind === 'final' && mirageCooldown <= 0 && chargeTimer <= 0 &&
+        !(enemy.portLoss === 1 && enemy.starboardLoss === 1) &&
         beamVolleyLeft <= 0 && enemy.shieldTime<=0 && !enemyShotsRef.current.some(shot=>shot.kind==='beam')) {
         // Herd a stationary pilot, ambush a moving one. Then alternate forms.
         mirageKind = enemy.mirageLastKind ? (enemy.mirageLastKind==='squid' ? 'snake' : 'squid')
           : Math.abs(pilot.x-(enemy.bossReadX ?? pilot.x))>3 ? 'snake' : 'squid'
+        if (enemy.portLoss === 1) mirageKind = 'snake'
+        if (enemy.starboardLoss === 1) mirageKind = 'squid'
         enemy.mirageLastKind = mirageKind
         enemy.formStep = 0
         mirageTimer = 10.8
@@ -6256,12 +6278,13 @@ export function GradiusRaid({
             const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
             const step = enemy.mirageBeamStep ?? 0
             const follow = beamVolleyLeft>0
-            chargePattern = miragePattern(step,hpRatio,dodge,chargePattern,follow)
+            chargePattern = compromisedPattern(enemy,miragePattern(step,hpRatio,dodge,chargePattern,follow))
             if (!follow) {
               enemy.mirageBeamStep = step+1
               // Count the initial beam in a pair. Never stack two live cuts.
               if (beamVolleyRecovery<=0 && step%3===1 && chargePattern!=='rotate') {
-                beamVolleyLeft = hpRatio<.34 && raidDifficultyRef.current!=='easy' ? 3 : 2
+                beamVolleyLeft = enemy.portLoss === 1 || enemy.starboardLoss === 1 ? 1 :
+                  hpRatio<.34 && raidDifficultyRef.current!=='easy' ? 3 : 2
               }
             }
             rapidCharge = beamVolleyLeft>0
@@ -6328,22 +6351,31 @@ export function GradiusRaid({
           chargeCooldown = Math.max(0, chargeCooldown - dt * bossFireDrain)
           if (chargeCooldown <= 0) {
             const step = enemy.formStep ?? 0
-            const bubble = step%3===0 && !squidPressure(enemyShotsRef.current)
-            const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
-            enemy.formStep = step+1
-            chargeTimer = bubble ? .78 : .9
-            chargePattern = bubble ? 'rotate' : 'single'
-            chargeLane = clamp(pilot.x + (step%3===2 ? dodge : 0),8,92)
-            chargeTargetY = clamp(pilot.y,14,92)
-            chargeCooldown = 999
-            if (bubble) {
-              addRipple(enemy.x, enemy.y + 14, '#f472b6', 18)
-              spawnSparks(enemy.x, enemy.y + 7, '#f0abfc', 34, 7)
+            const lostArms = enemy.bossKind === 'squid' ? Number(enemy.portLoss === 1) + Number(enemy.starboardLoss === 1) : 0
+            // Losing an arm costs the second whip. Both gone leave only
+            // one live parent at a time, while the mantle still fires spines.
+            const bubbleActive = squidPressure(enemyShotsRef.current)
+            if (lostArms === 2 ? bubbleActive : lostArms === 1 && (step%3 === 2 || step%3 === 0 && bubbleActive)) {
+              chargeCooldown = lostArms === 2 ? 1.25 : .85
+              enemy.formStep = step + 1
             } else {
-              addRipple(chargeLane, chargeTargetY, '#f472b6', 15)
-              spawnSparks(chargeLane,chargeTargetY,'#f0abfc',18,5)
+              const bubble = lostArms === 2 || (step%3===0 && !bubbleActive)
+              const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
+              enemy.formStep = step+1
+              chargeTimer = bubble ? .78 : .9
+              chargePattern = bubble ? 'rotate' : 'single'
+              chargeLane = clamp(pilot.x + (step%3===2 ? dodge : 0),8,92)
+              chargeTargetY = clamp(pilot.y,14,92)
+              chargeCooldown = 999
+              if (bubble) {
+                addRipple(enemy.x, enemy.y + 14, '#f472b6', 18)
+                spawnSparks(enemy.x, enemy.y + 7, '#f0abfc', 34, 7)
+              } else {
+                addRipple(chargeLane, chargeTargetY, '#f472b6', 15)
+                spawnSparks(chargeLane,chargeTargetY,'#f0abfc',18,5)
+              }
+              markBossAttack(enemy,'charge',chargeTimer)
             }
-            markBossAttack(enemy,'charge',chargeTimer)
           }
         }
       }
@@ -6422,7 +6454,7 @@ export function GradiusRaid({
             const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
             const step = enemy.formStep ?? 0
             enemy.formStep = step+1
-            chargePattern = serpentPattern(step,dodge,enemy.hp/enemy.maxHp,chargePattern)
+            chargePattern = compromisedPattern(enemy,serpentPattern(step,dodge,enemy.hp/enemy.maxHp,chargePattern))
             chargeTimer = chargePattern==='horizontal' ? 1.18 : chargePattern==='cross'||chargePattern==='scatter' ? 1.08 : .95
             const inset = chargePattern==='scatter' ? 35 : chargePattern==='pincer' ? 32 : chargePattern==='trident' ? 25 : 14
             chargeLane = clamp(pilot.x+dodge,inset,100-inset)
@@ -6550,6 +6582,7 @@ export function GradiusRaid({
       enemy.mirageCooldown = mirageCooldown
       enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
       if (enemy.bossImpactTime) enemy.bossImpactTime = Math.max(0, enemy.bossImpactTime - dt)
+      if (enemy.fractureTime) updateFracture(enemy,dt)
       const enemyMargin = enemy.isBoss || enemy.isMiniBoss ? 90 : 28
       const enemyOnField = enemy.y > -(fighter ? 40 : enemyMargin) && enemy.y < HEIGHT + enemyMargin && enemy.x > -enemyMargin && enemy.x < WIDTH + enemyMargin
       if ((enemy.isBoss || enemy.isMiniBoss || enemyOnField) && enemy.hp > 0) {
@@ -6665,6 +6698,19 @@ export function GradiusRaid({
       }
     }
 
+    const directHit = (enemy: Enemy, x: number, damage: number) => {
+      if (!enemy.isBoss) return damage
+      const previous = enemy.fractureSide
+      const dealt = strikeBoss(enemy,x,damage)
+      const bank = enemy.fractureSide
+      if (bank !== undefined && previous !== bank && enemy.hp > dealt) {
+        const sx = enemy.x + bank * enemy.radius * .62
+        spawnSparks(sx, enemy.y, '#ffca76', 32, 9, bank < 0 ? Math.PI : 0)
+        addRipple(sx, enemy.y, '#ff7942', 12)
+        playRaidCue('heavy',raidStereoPan(sx,enemy.y,landscapeRef.current))
+      }
+      return dealt
+    }
     const spawnedAsteroids = spawnedAsteroidsRef.current
     spawnedAsteroids.length = 0
     const spawnedSquidBubbles = spawnedSquidBubblesRef.current
@@ -7105,7 +7151,7 @@ export function GradiusRaid({
           if (targetEnemy.hp <= 0) return false
           const damage = getGodGundamMeleeDamagePerSecond(owner, targetEnemy, stageRef.current, ownerModel) * dt * damageScale
           targetEnemy.shieldTime = 0
-          targetEnemy.hp -= damage
+          targetEnemy.hp -= directHit(targetEnemy,owner.x,damage)
           playBossCriticalStinger(targetEnemy)
           targetEnemy.hitFlash = Math.max(targetEnemy.hitFlash ?? 0, targetEnemy.isBoss ? 0.18 : targetEnemy.isMiniBoss ? 0.14 : 0.1)
           if (targetEnemy.hp <= 0) markEnemyDefeatedByBarrage(targetEnemy)
@@ -7222,7 +7268,7 @@ export function GradiusRaid({
             const damage = Math.max(1, Math.round(baseDamage * damageMultiplier))
             spawnGodGundamPassiveStrike(player, target, godBarrage.hitIndex + target.id)
             target.shieldTime = 0
-            target.hp -= damage
+            target.hp -= directHit(target,player.x,damage)
             playBossCriticalStinger(target)
             target.hitFlash = Math.max(target.hitFlash ?? 0, target.isBoss ? 0.26 : target.isMiniBoss ? 0.2 : 0.14)
             hitAnyTarget = true
@@ -7263,7 +7309,7 @@ export function GradiusRaid({
               const cloneDamage = Math.max(1, Math.round(clonePower * damageMultiplier * getSpiegelShadowCloneDamageMultiplier(player, barrageModel)))
               spawnGodGundamPassiveStrike(player, cloneTarget, godBarrage.hitIndex + cloneTarget.id + side * 23, { x: player.x + side * SPIEGEL_SHADOW_CLONE_OFFSET, y: player.y + (side < 0 ? -7 : 7) }, true, side)
               cloneTarget.shieldTime = 0
-              cloneTarget.hp -= cloneDamage
+              cloneTarget.hp -= directHit(cloneTarget,player.x + side * SPIEGEL_SHADOW_CLONE_OFFSET,cloneDamage)
               playBossCriticalStinger(cloneTarget)
               cloneTarget.hitFlash = Math.max(cloneTarget.hitFlash ?? 0, cloneTarget.isBoss ? 0.2 : cloneTarget.isMiniBoss ? 0.16 : 0.11)
               hitAnyTarget = true
@@ -7341,7 +7387,7 @@ export function GradiusRaid({
             scenePresentation.enemyHullHit(shot)
           }
           if (damage > 0) {
-            enemy.hp -= damage
+            enemy.hp -= directHit(enemy,shot.x,damage)
             playBossCriticalStinger(enemy)
             enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, enemy.isBoss ? 0.24 : enemy.isMiniBoss ? 0.18 : 0.12)
           }
@@ -7716,7 +7762,10 @@ export function GradiusRaid({
           if (powerUp.type === 'repair') {
             const previousHull = targetPlayer.hp
             targetPlayer.hp = Math.min(targetPlayer.maxHp, targetPlayer.hp + 1)
-            if (targetPlayer.hp > previousHull) scenePresentation.playerEvent(targetPlayer, 'repair')
+            if (targetPlayer.hp > previousHull) {
+              servicePilot(targetPlayer)
+              scenePresentation.playerEvent(targetPlayer, 'repair')
+            }
           } else if (powerUp.type === 'shield') {
             targetPlayer.shield = Math.min(8, targetPlayer.shield + 3)
             targetPlayer.invuln = Math.max(targetPlayer.invuln, 0.8)

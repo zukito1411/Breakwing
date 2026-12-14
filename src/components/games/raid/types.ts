@@ -71,7 +71,17 @@ export type SpiegelAfterimage = Vec & {
   life: number
 }
 
-export type Player = Vec & {
+export type StructuralWear = {
+  // Fractions of local integrity lost. Scalars stay independent in the existing co-op snapshots.
+  portLoss?: number
+  starboardLoss?: number
+  keelLoss?: number
+  fractureSide?: number
+  fractureTime?: number
+}
+
+export type Player = Vec & StructuralWear & {
+  bayCycle?: number
   /** Cosmetic contact event, copied by host snapshots; it never changes collision or damage. */
   feedback?: PlayerFeedback
   /** Visual and collision scale; missing on older multiplayer clients. */
@@ -143,7 +153,7 @@ export type BossAttackCue = 'charge' | 'beam' | 'cannon' | 'strike' | 'venom'
 
 export type BossImpactKind = 'shield' | 'armor' | 'heavy' | 'core'
 
-export type Enemy = Vec & {
+export type Enemy = Vec & StructuralWear & {
   fighterAimX?: number
   fighterBankVx?: number
   fighterShotFlash?: number

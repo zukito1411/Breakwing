@@ -73,7 +73,8 @@ for(let t=0;t<100;t++)for(const a of CAMPAIGN_BOSS_ART)assert.equal(images.getGe
 assert.equal(images.made,12);assert.ok(entries.every(e=>e.loaded&&!e.processedImage))
 assert.equal(new Set(entries.map(e=>e.cacheKey)).size,12)
 // Production bodies use registered hulls and preserve the special-boss artwork.
-const hullSources = catalogSource + specialSource +
+const damageSource = read('src/components/games/raid/structuralDamage.ts').replace(/^import .*\n/gm,'')
+const hullSources = catalogSource + specialSource + damageSource +
   read('src/components/games/raid/stageEncounters.ts').replace(/^import .*\n/gm,'') +
   read('src/components/games/raid/fighterHulls.ts').replace(/^import .*\n/gm,'') +
   read('src/components/games/raid/enemyHulls.ts').replace(/^import .*\n/gm,'')
@@ -102,7 +103,7 @@ for(let variant=0;variant<5;variant++){
 }
 console.log('Campaign boss identities, registered 3D bodies, regular/elite coverage and special-boss exclusions passed')
 // Verify drawRaidEnemy routes all ordinary bosses to the new body and preserves special render paths.
-const enemyRender=await load(specialSource+`
+const enemyRender=await load(specialSource+damageSource+`
 export const paths=[];
 const DEG=Math.PI/180,STAGE_CLEAR_SECONDS=3.15,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const getEnemyCanvasSize=()=>250,getStageBossIntroProgress=()=>1,ORGANIC_BOSS_VIEW_YAW=.5;

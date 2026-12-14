@@ -30,10 +30,17 @@ export const gap = 0x111925,
   alloy = 0x8799ac,
   rim = 0xd1dce6
 
+type FoilHinges = Map<number, number>
 export class Metalwork {
   private positions: number[] = []
   private indices: number[] = []
   private finish: number[] = []
+  // Per-corner joint and lever arm in the original flight plane. Fixed
+  // plating, moving hardware and their paint stay in the same indexed draw.
+  private joints: number[] = []
+  hinges?: FoilHinges
+  joint = 0
+  pivot = 0
   private uv: number[] = []
   side = 1
   level = 1
@@ -46,6 +53,9 @@ export class Metalwork {
     for (let i = 0; i < points.length; i++) {
       const [x, y, z] = points[i]
       this.positions.push(x * this.side, y, z * this.level)
+      const lever = this.joint === 1 ? Math.max(0, this.pivot + 12 - y)
+        : this.joint === 2 ? ((this.hinges?.get(x) ?? this.pivot) - y) * this.level : this.pivot
+      this.joints.push(this.joint, Math.round(lever))
       this.finish.push((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, type)
       // End caps are convex fans. Spread their UVs around the entire
       // perimeter instead of collapsing the last triangles onto one texel.
@@ -90,6 +100,7 @@ export class Metalwork {
   build() {
     return {
       position: new Float32Array(this.positions),
+      joints: new Int8Array(this.joints),
       index: new Uint32Array(this.indices),
       finish: new Uint8Array(this.finish),
       uv: new Float32Array(this.uv),

@@ -1,3 +1,4 @@
+import { coreOpen } from './structuralDamage'
 import type { EnemyBankMotion } from './enemyBanking'
 import { enemyHullKey } from './enemyHulls'
 import { drawLiveHull } from './liveHullBridge'
@@ -12,6 +13,7 @@ export function drawGenericBossShip(ctx: CanvasRenderingContext2D, enemy: Enemy,
   ctx.translate(x, y)
   ctx.rotate(rotation)
   drawLiveHull(ctx, key, 0, 0, size * 1.04 * scale, 0, alpha, landscape, identity,
-    { hit: Math.min(1, (enemy.hitFlash ?? 0) / .18), enemyBank, bossForceField })
+    { hit: Math.min(1, (enemy.hitFlash ?? 0) / .18), enemyBank, bossForceField, wear: enemy, exposed: coreOpen(enemy),
+      recoil: Math.max(0, 1 - ((enemy.bossEncounterAge ?? 0) - (enemy.bossLastVolleyAge ?? -1)) / .18) })
   ctx.restore()
 }

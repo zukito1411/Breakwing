@@ -11,6 +11,7 @@ const smoke=process.argv.includes('--smoke')
 const output=process.env.RAID_REVIEW_OUTPUT??(smoke?'presentation-review/campaign-smoke':'presentation-review/campaign-v1')
 const selectedStages=process.env.RAID_REVIEW_STAGES?.split(',').map(Number)
 const desktop=process.env.RAID_REVIEW_DESKTOP==='1'
+const damage=process.argv.includes('--damage')
 const profileOnly=process.argv.includes('--profile-only')
 const capturesOnly=process.argv.includes('--captures-only')||(!profileOnly&&!process.argv.includes('--profile')&&!smoke)
 const resume=process.argv.includes('--resume')
@@ -48,6 +49,7 @@ const exited=server ? once(server,'exit') : Promise.resolve()
 const results=[],captures=[],errors=[]
 if(resume&&!capturesOnly) {
   const previous=JSON.parse(await readFile(output+'/loads-v1.json','utf8'))
+  assert.equal(previous.damage??false,damage)
   assert.equal(previous.warmup??8,warmup)
   assert.deepEqual(previous.landscapeViewport??[844,390],desktop?[1920,1080]:[844,390])
   assert.deepEqual(previous.selectedStages??null,selectedStages??null)
@@ -103,7 +105,7 @@ try {
     await page.locator('.raid__carrier-briefing').waitFor({timeout:120000})
     await page.locator('.raid__carrier-skip').click()
     await page.waitForFunction(()=>document.querySelector('.raid')?.dataset.carrierStage==='flight',{},{timeout:120000})
-    const catalog=await page.evaluate(async ({names,resetRefs})=>{
+    const catalog=await page.evaluate(async ({names,resetRefs,damage})=>{
       const root=document.querySelector('.raid')
       let fiber=root[Object.keys(root).find(key=>key.startsWith('__reactFiber$'))]
       while(fiber&&fiber.type?.name!=='GradiusRaid')fiber=fiber.return
@@ -204,6 +206,12 @@ try {
             r.remotePlayerRef.current=structuredClone(r.playerRef.current)
             r.remotePlayerRef.current.x=68;r.playerRef.current.x=32
           }
+          if(damage){
+            Object.assign(r.playerRef.current,{portLoss:.32,starboardLoss:1,keelLoss:.4,bayCycle:.33,fractureSide:1,fractureTime:.43})
+            const boss=r.enemiesRef.current.find(e=>e.isBoss)
+            if(boss&&stage!==16)Object.assign(boss,{hp:boss.maxHp*.56,portLoss:1,starboardLoss:.44,
+              keelLoss:.14,fractureSide:-1,fractureTime:.4})
+          }
           actions.sync()
         },
         frame(update=true) {
@@ -231,7 +239,7 @@ try {
       window.campaignReview=review
       window.reviewManual=true
       return bosses
-    },{names:refNames,resetRefs})
+    },{names:refNames,resetRefs,damage})
     await page.evaluate(async()=>{await new Promise(window.reviewRAF);await new Promise(window.reviewRAF)})
     assert.equal(await page.evaluate(()=>typeof window.reviewLoop),'function')
     if(verifyAtmosphere) {
@@ -615,7 +623,7 @@ try {
         results.push({view,stage,scenario,...summary})
         console.log('Profiled',view,stage,scenario,'CPU',summary.drawMs.mean.toFixed(2),'ms')
         // Keep partial evidence if a later scenario exposes a bug.
-        await writeFile(output+'/loads-v1.json',JSON.stringify({environment:'Headless Chromium / SwiftShader',quality:'max',deviceScaleFactor:1,warmup,selectedStages:selectedStages??null,landscapeViewport:desktop?[1920,1080]:[844,390],
+        await writeFile(output+'/loads-v1.json',JSON.stringify({environment:'Headless Chromium / SwiftShader',quality:'max',deviceScaleFactor:1,warmup,damage,selectedStages:selectedStages??null,landscapeViewport:desktop?[1920,1080]:[844,390],
           note:smoke?'Short coverage checks only, not an FPS or tail latency benchmark.':'CPU calls and submitted work in controlled diagnostic states. GPU timers may be unavailable. Not a device FPS benchmark.',results,errors},null,2))
       }
     }

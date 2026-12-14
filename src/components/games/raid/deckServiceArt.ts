@@ -91,9 +91,14 @@ export function sampleDeckServicePoses(time: number) {
 }
 
 /** Crew jobs stay on service platforms as the launch lane clears. */
-export function drawDeckServices(ctx: CanvasRenderingContext2D, time: number, landscape: boolean, reducedMotion: boolean) {
+export function drawDeckServices(ctx: CanvasRenderingContext2D, time: number, landscape: boolean, reducedMotion: boolean, service=0) {
   const { cart, welder, bot, cargo, inspector, tug } = CARRIER_DECK_LAYOUTS[landscape ? 'landscape' : 'portrait'].services
   const pose = sampleDeckServicePoses(time)
+  if (service > 0 && !reducedMotion) {
+    // The service crew follows the hull scan during the last part of docking.
+    pose.welder = service < .16 ? 4 : service > .82 ? 7 : Math.floor(service*16)%3 ? 6 : 5
+    pose.bot = service < .15 ? 1 : service < .78 ? 2 : 3
+  }
   drawDeckProp(ctx, 2, cart, 33)
   if (reducedMotion || pose.welder === null) drawDeckPose(ctx, 'workers', 4, welder[0], welder[1], 30, -1)
   else drawDeckPose(ctx, 'repair', pose.welder, welder[0], welder[1], 30, -1)

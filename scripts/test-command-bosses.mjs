@@ -4,7 +4,7 @@ import ts from 'typescript'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const strip=s=>s.replace(/^import .*\n/gm,'')
 const load=source=>import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'))
-const source='const PLAYER_MAX_RANK=20;\n'+strip(read('src/components/games/raid/bossCatalog.ts'))+strip(read('src/components/games/raid/commandBoss.ts'))
+const source='const PLAYER_MAX_RANK=20;\n'+strip(read('src/components/games/raid/structuralDamage.ts'))+strip(read('src/components/games/raid/bossCatalog.ts'))+strip(read('src/components/games/raid/commandBoss.ts'))
 const m=await load(source)
 const boss=(stage,hp=1)=>({isBoss:true,bossKind:m.getCampaignBossKind(stage),bossArtStage:stage,id:1,x:50,y:20,hp:10000*hp,maxHp:10000,shieldTime:0,phase:0,radius:12,chargeLane:50,chargeTimer:0,chargeCooldown:0,fireCooldown:0})
 assert.equal(m.COMMAND_BOSS_PROFILES.length,12)
@@ -540,3 +540,78 @@ console.log('Command host integration: all twelve ships emit through the real en
 
 } catch (error) { throw new Error(`Production host loop check: ${error.name}: ${error.message}`) }
 
+
+// Banks share hull damage, yet break independently. When one breaks
+// between the warning and release it may only subtract trajectories.
+const discharge=(e,i=0)=>{
+ const shots=m.createCommandVolley()
+ return shots.slice(0,m.writeCommandVolley(e,shots,i))
+}
+let recipes=0
+const attrition = { ...boss(1), maxHp: 1000 }
+for (let i=0;i<209;i++) m.strikeBoss(attrition,attrition.x-attrition.radius*.6,1)
+assert.ok(attrition.portLoss < 1)
+m.strikeBoss(attrition,attrition.x-attrition.radius*.6,1)
+assert.equal(attrition.portLoss,1,'successive small hits must break armor at the same threshold')
+for (const p of m.COMMAND_BOSS_PROFILES) {
+ const e=boss(p.stage)
+ const flank=e.x-e.radius*.6
+ for (const protectedHull of [{...e,shieldTime:1},{...e,y:7},{...e,isBoss:false},{...e,bossKind:'devil'}]) {
+   m.strikeBoss(protectedHull,flank,4000)
+   assert.equal(protectedHull.portLoss,undefined)
+ }
+ assert.equal(m.strikeBoss(e,flank,1050),1050)
+ assert.ok(e.portLoss>0 && e.portLoss<1 && !e.starboardLoss)
+ m.strikeBoss(e,flank,1400)
+ assert.equal(e.portLoss,1)
+ assert.equal(e.fractureSide,-1)
+ assert.ok(!m.coreOpen(e))
+ m.updateFracture(e,.6)
+ m.strikeBoss(e,flank,300)
+ assert.equal(e.fractureTime,undefined,'already missing part ejected twice')
+ assert.equal(m.strikeBoss(e,50,10),10)
+ m.strikeBoss(e,58,2400)
+ assert.ok(m.coreOpen(e))
+ assert.equal(m.strikeBoss(e,50,10),p.stage===2?15:13)
+ assert.equal(m.strikeBoss(e,59,10),10)
+ let removed=0
+ for (const bossAttackPattern of p.sequence) for (let i=0;i<6;i++) {
+   const intact={...boss(p.stage),bossAttackPattern,bossAimX:39,bossAimY:85,bossAttackSerial:4,bossGapX:57,bossCombatPhase:1}
+   const preview=discharge(intact,i)
+   for(const side of [{portLoss:1},{starboardLoss:1},{portLoss:1,starboardLoss:1,keelLoss:1}]){
+     const part=discharge({...intact,...side},i)
+     for(const shot of part)assert.ok(preview.some(warned=>JSON.stringify(warned)===JSON.stringify(shot)),bossAttackPattern+' created an unmarked shot')
+     removed+=preview.length-part.length
+     recipes++
+   }
+ }
+ assert.ok(removed>0,'no vulnerable attacks on '+p.stage)
+ for (const side of [{portLoss:1},{starboardLoss:1},{portLoss:1,starboardLoss:1,keelLoss:1}]) {
+   const damaged={...boss(p.stage,.26),...side}
+   let rounds=0
+   for(let i=0;i<60*35;i++)m.advanceCommandBoss(damaged,1/60,[{x:50+Math.sin(i/27)*22,y:72}],'normal',120,()=>rounds++)
+   assert.ok(rounds>5 && damaged.bossAttackSerial>6,'broken boss stopped fighting '+p.stage)
+ }
+}
+const trident={...boss(11),bossAttackPattern:'hydra'}
+for(const [bank,i] of [['portLoss',0],['starboardLoss',1],['keelLoss',2]]){
+  const broken={...trident,[bank]:1}
+  assert.equal(discharge(broken,i).length,0)
+  assert.equal(discharge(broken,-1).length,2)
+}
+const pairs={...boss(12),bossAttackPattern:'twinBeam',portLoss:1}
+assert.deepEqual(discharge(pairs).map(s=>s.x),[64])
+const pilot={x:45,hp:5,maxHp:6}
+m.scarPilot(pilot,52,1)
+const lost=pilot.starboardLoss
+assert.ok(!pilot.portLoss && lost>0)
+pilot.hp=4
+m.scarPilot(pilot,40,1)
+assert.ok(pilot.portLoss>0)
+pilot.hp=5
+m.servicePilot(pilot)
+assert.ok(pilot.starboardLoss<lost && pilot.starboardLoss>0)
+m.servicePilot(pilot,true)
+assert.equal(pilot.starboardLoss,undefined)
+assert.equal(pilot.hp,5,'cosmetic service should not change combat balance')
+console.log(recipes+' damaged volley recipes, armor, shields, exposed cores and service checks passed')

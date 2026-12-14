@@ -8,6 +8,7 @@ import { BOSS_FX, COMBAT_TILE, drawBossFx, drawRaidCombatTexture, getRaidCombatF
 import { FIGHTER_FIRE_FLASH, getRaidFighterCharge, getRaidFighterOpacity } from './stageEncounters'
 import { drawCommandBossEnergy, drawCommandBossHealthBar, drawCommandBossTelegraph, drawCommandPhaseAfterimages, getCommandBossHullOpacity, prefersRaidReducedMotion } from './commandBossRender'
 import { sampleCommandBossCloak } from './commandBoss'
+import { coreOpen } from './structuralDamage'
 import { drawGenericBossShip } from './genericBossRender'
 import { getEnemyCanvasSize } from './assets'
 import { DEG, STAGE_CLEAR_SECONDS } from './constants'
@@ -36,13 +37,55 @@ function drawBossResidualHit(ctx: CanvasRenderingContext2D, enemy: Enemy, size: 
   drawBossFx(ctx, BOSS_FX.impact, 0, 0, size * .22, size * .21, alpha, 0, true)
 }
 
+// Two narrow integrity rails hug the existing HP frame. The center diamond
+// turns amber when precision hits on the keel deal bonus damage.
+function drawBossBanks(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number,
+  size: number, command: boolean) {
+  if (!enemy.isBoss || enemy.bossKind === 'devil' || enemy.hp <= 0 || enemy.shieldTime > 0 || enemy.y < 15) return
+  const span = Math.min(62,size*.39)
+  const top = y + size*.5 + (command ? 12 : enemy.bossKind === 'final' ? 20 : 16)
+  const width = size*(command ? .9 : enemy.bossKind === 'final' ? 1.28 : 1.12)
+  const heads = enemy.bossArtStage === 11
+  const open = coreOpen(enemy)
+  ctx.save()
+  // Draw on top of the frame border, clear of the title and phase ticks.
+  ctx.translate(x, top + (command ? -5 : enemy.bossKind === 'final' ? 21 : 18))
+  for (let side=-1;side<=1;side++) {
+    if (!heads && !side) continue
+    const loss = (side<0 ? enemy.portLoss : side>0 ? enemy.starboardLoss : enemy.keelLoss) ?? 0
+    const length = Math.min(span,width*(heads?.28:.4))
+    const left = side ? side*(width*.5-length*.5)-length*.5 : -length*.5
+    ctx.fillStyle='#08121f'
+    ctx.fillRect(left-1,-2.5,length+2,5)
+    ctx.fillStyle=loss>=1 ? '#82382a' : '#334255'
+    ctx.fillRect(left,-1.5,length,3)
+    ctx.fillStyle=loss>.65 ? '#ffb75a' : '#a8dded'
+    const remaining=length*(1-loss)
+    ctx.fillRect(left+(side<0?length-remaining:0),-1.5,remaining,3)
+    if (loss>=1) {
+      ctx.fillStyle='#ff7848'
+      ctx.fillRect(left+length*.5-2,-1.5,4,3)
+    }
+  }
+  if (!heads || open) {
+    ctx.rotate(Math.PI/4)
+    ctx.fillStyle='#071320'
+    ctx.fillRect(-3.5,-3.5,7,7)
+    ctx.fillStyle=open ? '#ffd067' : '#536475'
+    ctx.fillRect(-2.4,-2.4,4.8,4.8)
+  }
+  ctx.restore()
+}
+
 function drawRaidEnemyHealthBar(
   ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number, size: number,
   viewportWidth: number, viewportHeight: number, landscape: boolean, command = false,
 ) {
   const draw = command ? drawCommandBossHealthBar : drawCachedBossBar
   if (!landscape) {
-    draw(ctx, enemy, x, y+(enemy.bossKind==='snake'?size*.1:0), size)
+    const barY = y+(enemy.bossKind==='snake'?size*.1:0)
+    draw(ctx, enemy, x, barY, size)
+    drawBossBanks(ctx, enemy, x, barY, size, command)
     return
   }
   // Keep the existing boss-bar artwork upright and contained on short screens.
@@ -57,6 +100,7 @@ function drawRaidEnemyHealthBar(
   ctx.translate(0, viewportHeight)
   ctx.rotate(-Math.PI / 2)
   draw(ctx, enemy, screenX, barTop - barSize * .5 - offset, barSize)
+  drawBossBanks(ctx, enemy, screenX, barTop - barSize * .5 - offset, barSize, command)
   ctx.restore()
 }
 
@@ -151,8 +195,12 @@ export function drawRaidEnemy(
       const rage=clamp((.55-enemy.hp/Math.max(1,enemy.maxHp))/.55,0,1)
       drawLiveHull(ctx,key,0,0,size,0,1,landscape,'enemy:'+enemy.id,{
         hit:Math.min(1,(enemy.hitFlash??0)/.18), enemyBank, bossForceField,
+        wear: enemy, exposed: coreOpen(enemy),
+        recoil: enemy.chargeTimer > 0 ? Math.max(0,1-enemy.chargeTimer) : 0,
         spin:organic||reduced?0:time/1000*(.055+rage*.018),
-        bossPose:organic?{seconds:time/1000,attack,targetX:localX/(landscape?Math.cos(ORGANIC_BOSS_VIEW_YAW):1),
+        bossPose:organic?{seconds:time/1000,attack,
+          portGone:enemy.bossKind!=='final' && enemy.portLoss===1,
+          starboardGone:enemy.bossKind!=='final' && enemy.starboardLoss===1,targetX:localX/(landscape?Math.cos(ORGANIC_BOSS_VIEW_YAW):1),
           targetY:localY,motion:reduced?0:1}:undefined,
       })
       drawBossResidualHit(ctx, enemy, size)

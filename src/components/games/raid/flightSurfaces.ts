@@ -75,6 +75,8 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
     stripe
   )
   const flap = wing.slice(1)
+  m.joint = 2
+  m.hinges = new Map(flap.map(([x,f,r]) => [x,r+(f-r)*(family==='spaceEt'?.12:.24)]))
   m.join(
     taper(flap, 0.012, family === 'spaceEt' ? 0.12 : 0.24, 0.575, 0.92),
     [
@@ -90,6 +92,8 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
     alloy,
     graphite
   )
+  m.hinges = undefined
+  m.joint = m.pivot = 0
   if (!split) {
     const root = wing.slice(0, broad ? 3 : 4)
     m.join(

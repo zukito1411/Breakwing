@@ -4,7 +4,7 @@ import { BOSS_KEEL_DESIGNS } from './bossKeelDesigns'
 import { roundHullRim } from './hullFairing'
 import type { HullShell } from './bossUnderbody'
 
-type Result = { lining?:Uint8Array; panels?:Required<FlightDetails>; color?:Float32Array; values: Uint8Array; points?: Float32Array; details?: FlightDetails; visibility?: Uint8Array }
+type Result = { lining?:Uint8Array; panels?:Required<FlightDetails> & {joints:Int8Array}; color?:Float32Array; values: Uint8Array; points?: Float32Array; details?: FlightDetails; visibility?: Uint8Array }
 
 let worker: Worker | null = null
 let serial = 0
@@ -35,6 +35,7 @@ export async function prepareInterceptor(key:string, nozzles:number[][]) {
   geometry.setAttribute('position',new BufferAttribute(panels.position,3))
   geometry.setAttribute('color',new BufferAttribute(color,3))
   geometry.setAttribute('uv',new BufferAttribute(panels.uv,2))
+  geometry.setAttribute('raidJoint',new BufferAttribute(panels.joints,2))
   geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
   geometry.setAttribute('raidOcclusion',new BufferAttribute(values,4,true))
   geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))

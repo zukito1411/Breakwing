@@ -25,6 +25,17 @@ export function buildBossWeapons(stage: number, paint: Texture) {
       // painted glow and no transparent texels around a muzzle.
       uv.setXY(i, .51+(Math.cos(phase)*.5+.5)*.48, .01+uv.getY(i)*.48)
     }
+    // Keep the joint on the merged vertices. Collars stay seated and
+    // become the exposed sockets when their barrel breaks free.
+    const mount = new Float32Array(positions.count*4)
+    const side = Math.abs(origin.x)<.01 ? 0 : Math.sign(origin.x)
+    for(let i=0;i<positions.count;i++) {
+      mount[i*4] = origin.x
+      mount[i*4+1] = origin.y
+      mount[i*4+2] = origin.z
+      mount[i*4+3] = Number.isFinite(boreStart) ? side : 2
+    }
+    geometry.setAttribute('raidMount',new Float32BufferAttribute(mount,4))
     geometry.setAttribute('color',new Float32BufferAttribute(colors,3))
     parts.push(geometry)
   }

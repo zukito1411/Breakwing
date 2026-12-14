@@ -84,6 +84,14 @@ for (const key of keys) {
     model = buildInterceptor(key, registration.nozzles)
   const { position, index, finish } = model
   checkPanels(key, model)
+  assert.equal(model.joints.length,position.length/3*2)
+  const joints=new Set(model.joints.filter((_,i)=>i%2===0))
+  assert.deepEqual(joints,new Set([0,1,2,3,-3]),key+" missing actuator")
+  for(let j=0;j<index.length;j+=3) {
+    const part=model.joints[index[j]*2]
+    assert.equal(model.joints[index[j+1]*2],part)
+    assert.equal(model.joints[index[j+2]*2],part)
+  }
   triangles += index.length / 3
   const field = projectHull(position, index, true)
   assert.ok(field.shade(position).every(v => v >= 0.58 - 1e-6 && v <= 1))

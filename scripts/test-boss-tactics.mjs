@@ -13,7 +13,7 @@ const fire=runtime.slice(runtime.indexOf('  const fireEnemy = useCallback('),run
 assert.ok(start>0 && end>start && fire.includes('squidSpine'))
 const constants=read('constants.ts').match(/^export const (?:BOSS_RUSH_\w+_SCALE|FINAL_BOSS_BEAM_\w+|MULTIPLAYER_MAX_ENEMY_SHOTS) = [0-9.]+$/gm)
 const source=[
-  constants.join('\n'),strip(read('bossTactics.ts')),strip(read('bossAttacks.ts')),
+  constants.join('\n'),strip(read('structuralDamage.ts')),strip(read('bossTactics.ts')),strip(read('bossAttacks.ts')),
   strip(read('bossCatalog.ts')),strip(read('stageEncounters.ts')),
   read('network.ts').split('export function interpolateEnemyVisual(').slice(1).map(v=>'export function interpolateEnemyVisual('+v.split('function getEnemyIdMap')[0]).join(''),
   `
@@ -47,12 +47,16 @@ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext
 const m=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 
 const bosses=[[5,'squid'],[10,'snake'],[15,'final'],[16,'devil']]
-function fight(stage,kind,fps,mode,difficulty,coop,hp) {
- const e={id:1,x:50,y:20,hp,maxHp:1000,isBoss:true,bossKind:kind,shieldTime:0,phase:.1,vy:5,vx:0,
+function fight(stage,kind,fps,mode,difficulty,coop,hp,damage=0) {
+ const e={id:1,x:50,y:20,radius:stage===5?22:stage===10?11.8:25,hp,maxHp:1000,isBoss:true,bossKind:kind,shieldTime:0,phase:.1,vy:5,vx:0,
    chargeTimer:0,chargeCooldown:.1,chargeLane:50,chargePattern:'single',chargeTargetY:50,
    mirageCooldown:12,fireCooldown:1,trainSlot:0,pathSpeed:.05,originX:50,pattern:0,amplitude:0}
+ if (damage&1) m.strikeBoss(e,20,240)
+ if (damage&2) m.strikeBoss(e,80,240)
+ assert.equal(e.portLoss===1,!!(damage&1))
+ assert.equal(e.starboardLoss===1,!!(damage&2))
  const {player,partner,shots}=m.reset(e,stage,mode,difficulty,coop)
- const launches=[],forms=[],dt=1/fps
+ const launches=[],times=[],forms=[],dt=1/fps
  let peak=0,lock
  for(let frame=0;frame<fps*90;frame++) {
   const t=frame*dt
@@ -85,6 +89,7 @@ function fight(stage,kind,fps,mode,difficulty,coop,hp) {
         assert.ok(beams.every(s=>s.life===s.maxLife),'overlapping live beam sequences')
       }
       launches.push(lock.pattern)
+      times.push(t)
       lock=undefined
     }
   }
@@ -92,7 +97,27 @@ function fight(stage,kind,fps,mode,difficulty,coop,hp) {
   peak=Math.max(peak,shots.length)
   assert.ok(shots.every(s=>Number.isFinite(s.x+s.y+s.vx+s.vy+s.radius)))
  }
- assert.ok(launches.length>=9 && peak<=120,kind+' stalled or flooded the arena')
+ assert.ok(launches.length>=(damage && kind==='squid'?3:9) && peak<=120,kind+' stalled or flooded the arena')
+ if (damage) {
+   if (kind==='squid') {
+     if (damage===3) assert.deepEqual([...new Set(launches)],['rotate'])
+     else {
+       assert.deepEqual(launches.slice(0,2),['rotate','single'])
+       for (let i=1;i<launches.length;i++) if (launches[i]==='single' && launches[i-1]==='single')
+         assert.ok(times[i]-times[i-1]>3, 'second whip still available on a broken arm')
+     }
+   }
+   if (kind==='snake') {
+     if (damage&1) assert.ok(!launches.includes('cross'))
+     if (damage&2) assert.ok(!launches.includes('scatter') && !launches.includes('horizontal'))
+   }
+   if (kind==='final') {
+     if (damage&1) assert.ok(!forms.includes('squid'))
+     if (damage&2) assert.ok(!forms.includes('snake'))
+     if (damage===3) assert.ok(!launches.includes('rotate') && !launches.includes('trident'))
+   }
+   return launches.length
+ }
  if(kind==='squid')assert.deepEqual(launches.slice(0,3),['rotate','single','single'])
  if(kind==='snake')assert.deepEqual(launches.slice(0,4),['pincer','cross','scatter','horizontal'])
  if(kind==='final') {
@@ -109,6 +134,11 @@ for(const [stage,kind] of bosses) for(const [mode,difficulty,coop,hp] of [
  const rates=[30,60,144].map(fps=>fight(stage,kind,fps,mode,difficulty,coop,hp))
  assert.ok(Math.max(...rates)-Math.min(...rates)<=2,kind+' timing drift '+rates)
  count+=rates.length
+}
+for (const [stage,kind] of bosses.slice(0,3)) for (let damage=1;damage<=3;damage++) {
+  const rates=[30,60,144].map(fps=>fight(stage,kind,fps,'campaign','hard',true,500,damage))
+  assert.ok(Math.max(...rates)-Math.min(...rates)<=2,kind+' damaged timing drift '+rates)
+  count+=rates.length
 }
 const prev={isBoss:true,specialStep:1,chargePattern:'cross',chargeLane:12,chargeTimer:0,chargeTargetY:60}
 const next={...prev,specialStep:2,chargeTimer:1.08,chargeLane:87,chargeTargetY:78}

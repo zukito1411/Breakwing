@@ -16,6 +16,7 @@ import {
   DirectionalLight, Mesh, Group, HemisphereLight, NeutralToneMapping, Quaternion, Vector3,
   PerspectiveCamera, Scene, WebGLRenderer, Matrix4, type Material, type Object3D, type Texture, WebGLRenderTarget,
 } from 'three'
+import { sampleSurfaceWear } from './hullDamageSurface'
 import { ENEMY_HULL_KEYS, ENEMY_HULL_SPECS } from './enemyHulls'
 import { createShipLightingFrame, SHIP_LIGHTING_PALETTES, type ShipLightingFrame } from './shipLighting'
 import { prepareShipReflections } from './shipReflections'
@@ -566,6 +567,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       dy = (this.eclipseAt(draw.x,draw.y+r)-this.eclipseAt(draw.x,draw.y-r))*scale
     }
     for (const surface of node.surfaces) {
+      if (surface.wear) sampleSurfaceWear(surface.wear,draw,this.reduced.matches)
       surface.local.set(heat,drive,dx,dy)
       surface.material.opacity = draw.alpha * surface.opacity
       surface.material.emissiveIntensity = surface.emissiveIntensity + Math.max(0, node.hit) * .38
@@ -649,7 +651,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         const batch = this.batches.get(node.key), surface = node.surfaces[0]
         if (node.body && surface && batch && batch.count > 1) {
           batch.instances.add(node.body, surface.material.opacity / Math.max(.0001, surface.opacity),
-            surface.sunVisibility.value, node.hit, surface.local.x, surface.local.y)
+            surface.sunVisibility.value, node.hit, surface.local.x, surface.local.y, surface.wear)
         }
       }
       this.lamps.addFlashes(this.combatLights.worldPositions,this.combatLights.colors.value)

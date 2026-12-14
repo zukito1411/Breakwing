@@ -20,7 +20,7 @@ self.onmessage = (event: MessageEvent<Request>) => {
       for(let j=0;j<3;j++)color[3*i+j]=finish[4*i+3] ? 1 : (finish[4*i+j]/255)**2
     }
     self.postMessage({id,values,panels,color},{transfer:[
-      values.buffer,position.buffer,index.buffer,uv.buffer,finish.buffer,color.buffer,
+      values.buffer,position.buffer,index.buffer,uv.buffer,finish.buffer,color.buffer,panels.joints.buffer,
     ]})
     return
   }

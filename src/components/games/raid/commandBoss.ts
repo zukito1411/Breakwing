@@ -82,8 +82,31 @@ export function writeCommandVolley(enemy: Enemy, out: CommandShot[], burstIndex 
   const serial = enemy.bossAttackSerial ?? 0, side = serial % 2 ? 1 : -1
   const heading = Math.atan2(Math.max(14, aimY - y - 6), aimX - x)
   let count = 0
+  let suppressed = false
+  const port = enemy.portLoss === 1, starboard = enemy.starboardLoss === 1
+  const hydra = pattern === 'hydra' || pattern === 'converge'
   const add = (sx: number, sy: number, vx: number, vy: number, kind: Shot['kind'], radius = 1.5, life = 4.8) => {
     if (count >= out.length) return
+    // The preview and release share this filter. Mid-charge damage can
+    // remove a lane but can never insert a replacement into a safe gap.
+    if (port || starboard || (hydra && enemy.keelLoss === 1)) {
+      let bank = 0
+      if (pattern === 'iris' || pattern === 'reverseIris' || pattern === 'spiral') {
+        bank = Math.abs(vx) > speed * .61 ? Math.sign(vx) : 0
+      } else if (pattern === 'fan' || pattern === 'pendulum' || pattern === 'salvo') {
+        const lateral = vx * Math.sin(heading) - vy * Math.cos(heading)
+        bank = Math.abs(lateral) > speed * .28 ? Math.sign(lateral) : 0
+      } else if (pattern === 'ladder' || pattern === 'vault' || pattern === 'curtain' || pattern === 'shutter') {
+        // Each generator feeds the outer gates on its own half of the screen.
+        bank = sx < 30 ? -1 : sx > 70 ? 1 : 0
+      } else if (pattern === 'twinBeam') {
+        bank = sx < clamp(aimX,26,74) ? -1 : 1
+      } else if (pattern !== 'beam' && Math.abs(sx - x) > 3) bank = Math.sign(sx - x)
+      if ((bank < 0 && port) || (bank > 0 && starboard) || (hydra && !bank && enemy.keelLoss === 1)) {
+        suppressed = true
+        return
+      }
+    }
     const shot = out[count++]
     shot.x = clamp(sx, 5, 95); shot.y = sy; shot.vx = vx; shot.vy = vy
     shot.kind = kind; shot.radius = radius; shot.damage = 1; shot.life = shot.maxLife = life
@@ -275,7 +298,7 @@ export function writeCommandVolley(enemy: Enemy, out: CommandShot[], burstIndex 
   }
   // If a sweep would cross the corridor with every barrel, fall back to a
   // single strike in the marked pilot lane. The warning uses this same recipe.
-  if (!count && leavesCorridor) add(aimX, y + 7, 0, speed, pattern === 'fork' ? 'superShot' : 'blade')
+  if (!count && !suppressed && leavesCorridor) add(aimX, y + 7, 0, speed, pattern === 'fork' ? 'superShot' : 'blade')
   return count
 }
 const releaseScratch = createCommandVolley()
@@ -309,7 +332,18 @@ function beginAttack(enemy: Enemy, profile: CommandBossProfile, targets: readonl
   const reverse = cycle > 0 && Boolean(mixed & 256)
   const index = ((enemy.bossCycleStart ?? 0) + (reverse ? count-step : step))%count
   const firstInterception = guidedOpening && profile.stage === 1 && serial === 0
-  const pattern = firstInterception ? 'beam' : profile.sequence[index]
+  let pattern: CommandPattern = firstInterception ? 'beam' : profile.sequence[index]
+  const failed = Number(enemy.portLoss === 1) + Number(enemy.starboardLoss === 1)
+  // Change future plans only. A disarmed ship can still fight from the keel.
+  if (failed === 2 && !firstInterception) {
+    if (profile.stage === 11 && enemy.keelLoss !== 1) pattern = 'converge'
+    else if (pattern === 'broadside' || pattern === 'rake' || pattern === 'twinBeam' ||
+      pattern === 'hydra' || pattern === 'converge' || pattern === 'eclipse' ||
+      pattern === 'shears' || pattern === 'pincer' || pattern === 'prism' ||
+      pattern === 'intercept' || pattern === 'scissors' || pattern === 'wake') {
+      pattern = serial % 2 ? 'snipe' : 'fan'
+    }
+  }
   const tune = TACTICS[difficulty]
   const afterPhaseShift = enemy.bossManeuver === 'phaseShift'
   enemy.bossManeuver = undefined
@@ -348,6 +382,11 @@ function beginAttack(enemy: Enemy, profile: CommandBossProfile, targets: readonl
   // Fast attack pairs have a longer punish window at the end. Long salvos
   // and deliberate fortresses retain their own rhythm at all difficulties.
   if (signature && !isCommandBeam(pattern)) enemy.bossRecoverySeconds = Math.max(.48,enemy.bossRecoverySeconds*.84)
+  if (profile.stage === 11 && failed + Number(enemy.keelLoss === 1) > 0) {
+    // The surviving heads fire faster without cutting their warning.
+    enemy.bossBurstInterval = Math.max(.22, enemy.bossBurstInterval * .84)
+  }
+  if (profile.stage === 6 || profile.stage === 12) enemy.bossRecoverySeconds += failed * .16
   if (response) enemy.bossRecoverySeconds += profile.stage<5 ? .23 : .15
   if (firstInterception) enemy.bossRecoverySeconds = 2.85
   return COMMAND_WARNING | (changed ? COMMAND_PHASE : 0)
@@ -384,7 +423,8 @@ function beginRecovery(enemy: Enemy, profile: CommandBossProfile, overshoot: num
   enemy.bossAttackState = 'recovery'
   const recovery = enemy.bossRecoverySeconds ?? 1
   const serial = enemy.bossAttackSerial ?? 0
-  if (!profile.maneuver || !enemy.bossCombatPhase || serial - (enemy.bossLastManeuverSerial ?? -3) < 3) {
+  const systemsDown = profile.maneuver === 'cloak' ? enemy.portLoss === 1 : enemy.starboardLoss === 1
+  if (systemsDown || !profile.maneuver || !enemy.bossCombatPhase || serial - (enemy.bossLastManeuverSerial ?? -3) < 3) {
     enemy.bossAttackTimer = recovery - overshoot
     return
   }
@@ -470,6 +510,11 @@ function moveDuringRecovery(enemy: Enemy, profile: CommandBossProfile, target: V
       targetX += Math.sin(turn*.92)*amplitude
       targetY = 22 + Math.sin(turn*1.84)*6; speed = 41
       break
+  }
+  if (profile.stage === 3 || profile.stage === 4) {
+    const engines = Number(enemy.portLoss === 1) + Number(enemy.starboardLoss === 1)
+    speed *= 1 - .22 * engines
+    targetY = 20 + (targetY - 20) * (1 - .31 * engines)
   }
   enemy.x = clamp(enemy.x + clamp(targetX - enemy.x, -speed * dt, speed * dt), 18, 82)
   enemy.y = clamp(enemy.y + clamp(targetY - enemy.y, -COMMAND_MAX_VERTICAL_SPEED * dt, COMMAND_MAX_VERTICAL_SPEED * dt), 16, 28)
