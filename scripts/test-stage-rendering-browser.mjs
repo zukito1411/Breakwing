@@ -47,10 +47,10 @@ try {
     const sample = document.createElement('canvas')
     sample.width = 84; sample.height = 39
     const context = sample.getContext('2d', { willReadFrequently: true })
-    window.backgroundCheck = { bg, paint, checkPaint, draw(stage, time, age, landscape) {
+    window.backgroundCheck = { bg, paint, checkPaint, draw(stage, time, age, landscape, cruiseAge) {
       const theme = stage === 5 ? 9101 : stage === 10 ? 9102 : stage
       if (!bg.render({ width: landscape ? 844 : 393, height: landscape ? 390 : 852, dpr: 1, time, quality: 'high',
-        palette: DEFAULT_RAID_PALETTE, stageTheme: theme, stageNumber: stage, stageAge: age,
+        palette: DEFAULT_RAID_PALETTE, stageTheme: theme, stageNumber: stage, stageAge: age, cruiseAge,
         raidMode: 'campaign', landscape, runToken: 1, stageRush: 0, bossIntensity: 0, devilCorruption: 0 })) {
         throw new Error('Background frame failed at stage ' + stage)
       }
@@ -71,6 +71,22 @@ try {
   let time = 0
   for (const landscape of [false, true]) {
     await page.setViewportSize(landscape ? {width:844,height:390} : {width:393,height:852})
+    // Verify the actual Pixi flyby meshes, including the period when both
+    // ships cross the screen, followed by the return to empty space.
+    const flybys = await page.evaluate(async landscape => {
+      const {CRUISE_FLYBY_START: rocky, GRACE_FLYBY_START: grace, ASTROPHAGE_START: after} =
+        await import('/src/components/games/raid/cruiseTiming.ts')
+      const {bg,draw} = window.backgroundCheck
+      const slots = bg.sceneryHulls.slots.filter(slot => bg.cruiseFlybys.includes(slot.anchor))
+      return [rocky-1, rocky+3.5, grace+2.6, grace+6.7, after].map((age,i) => {
+        draw(1,1000*i,age,landscape,age)
+        return slots.flatMap(slot => slot.parts.filter(p => p.mesh.visible)
+          .map(p => [slot.key,p.mesh.geometry.indexBuffer.data.length]))
+      })
+    },landscape)
+    const rocky = ['rockyFlyby',8244], grace = ['graceFlyby',8928]
+    assert.deepEqual(flybys,[[],[rocky],[rocky,grace],[grace],[]])
+    console.log('Verified v153 cruise meshes and flyby sequence',landscape?'landscape':'portrait')
     for (const stage of [1,2,3,4,5,6,9,10,11,15,1]) {
       for (const age of [0,3,25]) {
         time += 1000

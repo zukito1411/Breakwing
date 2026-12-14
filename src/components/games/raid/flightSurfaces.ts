@@ -26,11 +26,28 @@ function taper(wing: Foil[], a: number, b: number, lift: number, depth: number) 
 // chordwise breaks are shared at every station even as the foil tapers.
 export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string) {
   const { body, trim, stripe, elite, light } = colors,
-    { wing } = frame
+    wing = elite && frame.eliteWing ? frame.eliteWing : frame.wing
   const broad = family === 'fast' || family === 'gatling'
   const split = family === 'xwing'
   const dart = family === 'laser' || family === 'mesiahRaptor'
-  const colorWidth = family === 'fast' ? 0.48 : broad ? 0.34 : dart ? 0.13 : 0.21
+  const colorWidth = family === 'fast' ? 0.62 : broad ? 0.39 : dart ? 0.11 : split ? 0.38 : 0.17
+  const leading = family === 'spaceEt' ? 0.3 : family === 'fast' ? 0.86 : 0.77
+  if (frame.tailplane) {
+    const tail = frame.tailplane
+    m.join(
+      taper(tail, 0, 1, 0.5, 1),
+      [graphite, [body, Tile.Spar], trim, gunmetal, trim, [trim, Tile.Shield], gunmetal, alloy],
+      gunmetal,
+      graphite
+    )
+    m.join(taper(tail, 0.1, 0.21, 0.57, 0.26), [graphite, stripe, rim, gunmetal], graphite, stripe)
+    m.join(
+      taper(tail, 0.47, 0.89, 0.82, 0.56),
+      [gunmetal, [elite ? trim : body, Tile.Flap], rim, graphite],
+      graphite,
+      trim
+    )
+  }
   m.join(
     taper(wing, 0, 1, 0.47, 1),
     (edge, bay) => {
@@ -45,20 +62,36 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
   )
   // Painted inlay is carried around the bevel to the end of the wing.
   m.join(
-    taper(wing, 0.77 - colorWidth, 0.77, 0.535, 0.175),
-    [gunmetal, [stripe, Tile.Thin], stripe, graphite, graphite, graphite, graphite, graphite],
+    taper(wing, leading - colorWidth, leading, 0.535, 0.175),
+    (edge, bay) => {
+      if (edge === 1) {
+        if (family === 'fast' && bay === wing.length - 3) return [0xe4202d, Tile.Chevron]
+        if (split && bay !== wing.length - 2) return [body, Tile.Thin]
+        return [stripe, Tile.Thin]
+      }
+      return edge === 2 ? stripe : edge === 0 ? gunmetal : graphite
+    },
     stripe,
     stripe
   )
   const flap = wing.slice(1)
   m.join(
-    taper(flap, 0.012, 0.265, 0.575, 0.92),
-    [graphite, [elite ? trim : body, Tile.Flap], rim, gap, gunmetal, gunmetal, gap, alloy],
+    taper(flap, 0.012, family === 'spaceEt' ? 0.12 : 0.24, 0.575, 0.92),
+    [
+      graphite,
+      [family === 'gatling' ? gunmetal : elite ? trim : body, Tile.Flap],
+      rim,
+      gap,
+      gunmetal,
+      gunmetal,
+      gap,
+      alloy,
+    ],
     alloy,
     graphite
   )
   if (!split) {
-    const root = wing.slice(0, 4)
+    const root = wing.slice(0, broad ? 3 : 4)
     m.join(
       taper(root, 0.29, 0.69, 1.06, 0.88),
       [gunmetal, [body, Tile.Armor], trim, graphite, gunmetal, gunmetal, gap, alloy],
@@ -74,8 +107,8 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
   }
   if (elite) {
     m.join(
-      taper(wing, 0.815, 0.91, 0.52, 0.42),
-      [gunmetal, stripe, rim, graphite, gunmetal, gunmetal, graphite, alloy],
+      taper(wing, 0.87, 0.95, 0.52, 0.42),
+      [gunmetal, family === 'spaceEt' ? stripe : 0xffbf4b, rim, graphite, gunmetal, gunmetal, graphite, alloy],
       alloy,
       stripe
     )
@@ -91,7 +124,7 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
         [2, x, 1.65, z - 1.65, z + 1.65],
         [-10, x, 3, z - 3, z + 3],
         [-63, x, 3.2, z - 3.1, z + 3.1],
-        [-82, x, 2, z - 2, z + 2],
+        [-58, x, 2, z - 2, z + 2],
       ],
       (i, j) => (j === 1 || j === 3 ? stripe : i % 2 ? alloy : [j === 4 ? body : gunmetal, Tile.Thin]),
       light + glow,
@@ -100,26 +133,26 @@ export function wing(m: Metalwork, frame: Frame, colors: Livery, family: string)
     m.beam(
       [
         [-27, x - 4, 4, z - 3, z + 2.7],
-        [-59, x - 4, 4, z - 3, z + 2.7],
+        [-54, x - 4, 4, z - 3, z + 2.7],
       ],
       [stripe, trim],
       gunmetal,
       gunmetal
     )
   } else {
-    const cx = x - (broad ? 3 : 6)
+    const cx = x - (broad || dart ? 3 : 6)
     const tip = r + (f - r) * 0.67
     m.beam(
       [
         [f + 3, cx, 1.6, z - 1, z + 2],
         [tip, cx, 3, z - 2, z + 4],
-        [r + 5, cx, 2, z - 1, z + 2],
+        [r + Math.min(5, (f - r) * 0.25), cx, 2, z - 1, z + 2],
       ],
       [elite ? stripe : trim, alloy, body, gunmetal],
       glow + light,
       graphite
     )
-    if (family === 'spaceEt') fin(m, [101, -55, -85, 3, 23, 18, 6], colors)
+    if (family === 'spaceEt') fin(m, [101, elite ? -50 : -57, -101, 2, 23, 18, 6], colors)
   }
 }
 

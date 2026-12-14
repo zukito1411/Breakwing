@@ -1,3 +1,4 @@
+import { cheek, prow } from './flightProfiles'
 import { fairing } from './flightFairings'
 import { frames, type Frame } from './flightFrames'
 import { Metalwork, Tile, alloy, gap, glass, graphite, gunmetal, rim, type Point, type Section } from './flightMetal'
@@ -33,6 +34,8 @@ function fuselage(m: Metalwork, frame: Frame, paint: Livery, family: string) {
     family === 'fast' ? stripe : trim,
     gunmetal
   )
+
+  if (narrow) prow(m, family === 'fast', paint)
 
   // Separate dorsal and ventral maintenance bays terminate within each rib.
   const [center, len] = cab
@@ -135,21 +138,7 @@ function fuselage(m: Metalwork, frame: Frame, paint: Livery, family: string) {
         graphite
       )
     }
-    if (narrow) {
-      // Paired forward rails on the two blunt-nosed hulls.
-      const w = family === 'fast' ? 7 : 5
-      m.beam(
-        [
-          [front - 1, w, 1.7, -1.9, 4],
-          [front - 10, w + 1, 2.3, -3, 5],
-          [84, w + 2, 2.4, -4, 6],
-          [65, w + 5, 3.8, -5, 9],
-        ],
-        (i, j) => (j === 0 ? stripe : i === 0 ? [body, Tile.Thin] : i % 2 ? alloy : gunmetal),
-        graphite,
-        graphite
-      )
-    }
+    cheek(m, family, paint)
     if (elite) {
       m.beam(
         [rail(mid - 6, 0.81, 0.07, 2), rail(0, 0.91, 0.12, 6), rail(-33, 0.9, 0.075, 3)],
@@ -168,10 +157,11 @@ function cockpit(m: Metalwork, frame: Frame, paint: Livery) {
   const [center, len, w, h] = frame.cab,
     lens = frame.glass
   const { body, trim, stripe } = paint
+  const diamond = frame === frames.laser
   const arch = (t: number, scale: number, height: number, lip = 0): Point[] => {
     const y = center + len * t,
       z = hullAt(frame, y).roof,
-      span = w * scale + lip,
+      span = w * scale * (diamond ? 1.12 - Math.abs(t) * 0.52 : 1) + lip,
       top = z + height * h + lip
     return [
       [-span * 0.51, y, top],
@@ -227,7 +217,7 @@ function cockpit(m: Metalwork, frame: Frame, paint: Livery) {
       ].map(([t, k]): Section => {
         const y = center + len * t,
           z = hullAt(frame, y).roof
-        return [y, w * k, 1.86, z - 4, z + 3.6]
+        return [y, w * k * (diamond ? 1.12 - Math.abs(t) * 0.52 : 1), 1.86, z - 4, z + 3.6]
       }),
       [trim, body, stripe, gunmetal],
       alloy,
@@ -246,7 +236,7 @@ export function buildInterceptor(key: string, nozzles: number[][]) {
   const paint: Livery = {
     body: white ? 0xe9eef5 : frame.shell,
     trim: white ? 0x94a7c3 : frame.trim,
-    stripe: elite ? 0xffbf4b : frame.accent,
+    stripe: white && family === 'mesiah' && elite ? 0xde7030 : frame.accent,
     light: family === 'mesiahRaptor' ? 0xff3739 : 0x4fdbff,
     elite,
   }

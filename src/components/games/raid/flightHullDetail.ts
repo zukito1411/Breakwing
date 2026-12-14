@@ -7,8 +7,6 @@ const profiles: Record<string, Hull> = {
   coreLanderBurning: { glass: [0, 67, 14, 23], vents: [[0, 2, 8, 15]], lens: 0xc36830, trim: 0xff8939 },
   coreLanderElite: { glass: [0, 32, 11, 20], vents: [[0, -42, 7, 13]], lens: 0x496782, trim: 0xfa5141 },
   coreLanderBurningElite: { glass: [0, 59, 14, 24], vents: [[0, -31, 8, 14]], lens: 0xc94d25, trim: 0xff9e53 },
-  graceFlyby: { roof: 'cab', glass: [0, 78, 9, 15], vents: [[0, 0, 8, 20]], lens: 0x1f7799, trim: 0xf3bf67 },
-  rockyFlyby: { vents: [[39, 58, 8, 22], [39, -65, 9, 20]], lens: 0, trim: 0xff9846 },
 }
 
 export type FlightDetails = { position: Float32Array; index: Uint32Array; finish: Uint8Array; uv?: Float32Array }

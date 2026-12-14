@@ -19,6 +19,7 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
   const dart = family === 'laser' || family === 'mesiahRaptor'
   const out = family === 'mesiah' ? -6 : 0
   const cut = y - (y - aft) * 0.55
+  const aftWidth = family === 'laser' ? 1.34 : wide || family === 'rocket' ? 1.17 : split ? 0.83 : 0.99
   m.join(
     [
       duct(y - 10, 0.57, 0.55, 0.28),
@@ -26,8 +27,8 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
       duct(y + 2, 0.9, heavy ? 0.95 : 0.87, heavy ? 0.15 : 0.25),
       duct(y - 1, 1, 1, heavy ? 0.17 : 0.22),
       duct(cut, 1, 1, 0.22),
-      duct(aft + 8, dart ? 0.76 : 0.92, dart ? 0.72 : 0.88, 0.3, out),
-      duct(aft, 0.78, 0.8, 0.32, out),
+      duct(aft + 8, aftWidth, dart ? 0.72 : 0.88, 0.3, out),
+      duct(aft, aftWidth * 0.94, 0.8, 0.32, out),
     ],
     (i, j) => {
       if (j === 0) return i % 2 ? graphite : 0x202c3a
@@ -57,12 +58,15 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
         graphite
       )
     }
-  const vent = y - (y - cut) * (wide ? 0.5 : 0.31)
+  // Leave the aft end of the heat exchanger free for its recessed lamp.
+  const grateEnd = cut + (split ? 9 : 14)
+  const vent = y - (y - grateEnd) * (wide ? 0.5 : 0.31)
   m.beam(
     [
       [y - 2, x, w * 0.36, h - 2, h + 0.65],
       [vent, x, w * (dart ? 0.41 : 0.64), h - 3, h + 3.2],
-      [cut + 1, x, w * (dart ? 0.41 : 0.64), h - 3, h + 3.2],
+      [grateEnd, x, w * (dart ? 0.41 : 0.64), h - 3, h + 3.2],
+      [cut + 1, x, w * 0.56, h - 3, h + 3.2],
       [cut - 4, x, w * 0.51, h - 3, h + 0.5],
     ],
     (i, j) =>
@@ -76,7 +80,7 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
   )
   const blades = heavy ? 0 : wide ? 3 : dart ? 6 : 5
   for (let j = 0; j < blades; j++) {
-    const y0 = vent - ((vent - cut) * (j + 0.6)) / blades
+    const y0 = vent - ((vent - grateEnd) * (j + 0.6)) / blades
     m.beam(
       [
         [y0, x, w * (dart ? 0.31 : 0.52), h + 2.9, h + 4.65],
@@ -87,6 +91,20 @@ export function pod(m: Metalwork, frame: Frame, paint: Livery, family: string) {
       rim
     )
   }
+  const lamp =
+    family === 'fast' || family === 'dreadnought' ? 0xffa129 : split || family === 'gatling' ? 0xff3832 : light
+  const ring = (r: number, lift: number) =>
+    Array.from({ length: 12 }, (_, i): Point => {
+      const theta = (i * Math.PI) / 6
+      return [x + Math.sin(theta) * r, cut + (split ? 5 : 7) + Math.cos(theta) * r * (split ? 1 : 1.32), h + lift]
+    })
+  m.join(
+    [ring(4.5, 1.7), ring(4.5, 3.7), ring(3.9, 4.5), ring(3, 4.5), ring(2.5, 4), ring(1.8, 4.7)],
+    (_, j) => [graphite, alloy, elite ? 0xffbd47 : rim, gap, lamp + glow][j],
+    gunmetal,
+    0xffefd7 + glow
+  )
+
   // Double fuel-line recesses on the otherwise blind rear bulkheads.
   if (heavy || family === 'mesiahRaptor') {
     for (const dx of [-0.34, 0.34]) {
@@ -159,6 +177,9 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
   const [x, y, z, diameter] = nozzle,
     radius = diameter * 0.5
   const sectors = 12
+  // The broad outer collars meet the engine rails above the nozzle.
+  // Keep the exit and its inner rings on the registered diameter.
+  const shroud = z === 5 && Math.abs(x) > 26 ? 1.52 : 1.17
   function loop(step: number, scale: number) {
     return Array.from({ length: sectors }, (_, i): Point => {
       const a = ((i + 0.5) * Math.PI * 2) / sectors
@@ -169,12 +190,12 @@ export function exhaust(m: Metalwork, nozzle: number[], paint: Livery) {
   const length = z === 15 || z === -15 ? 40 : Math.abs(x) < 2 && diameter < 16 ? 23 : 31
   m.join(
     [
-      loop(length, 1.02),
-      loop(17, 1.17),
-      loop(15, 1.32),
-      loop(12, 1.32),
-      loop(11, 1.19),
-      loop(9, 1.21),
+      loop(length, shroud * 0.93),
+      loop(17, shroud),
+      loop(15, shroud + 0.12),
+      loop(12, shroud + 0.12),
+      loop(11, shroud),
+      loop(9, shroud + 0.04),
       loop(1, 1.05),
       loop(0, 1),
       loop(0, 0.85),

@@ -44,6 +44,19 @@ try {
     'a structural fighter still requested its legacy body')
   const shared=await page.evaluate(async keys=>{
     const {loadHull}=await import('/src/components/games/raid/liveHullAssets.ts')
+    // Grace and Rocky are authored scenery. Check the admitted meshes, as
+    // comparison of the GLB files alone misses worker-added surface layers.
+    for(const [key,vertices,indices] of [['graceFlyby',5532,8928],['rockyFlyby',5480,8244]]){
+      const {object,docking}=await loadHull(key)
+      const meshes=[]
+      object.traverse(node=>{if(node.isMesh)meshes.push(node)})
+      if(docking||meshes.length!==1)throw Error(key+' has extra geometry or a docking port')
+      const {geometry,material}=meshes[0]
+      if(geometry.getAttribute('position').count!==vertices||geometry.index.count!==indices||
+          geometry.hasAttribute('raidFinish')||geometry.getAttribute('raidOcclusion').count!==vertices||
+          !material.map||material.emissiveMap!==material.map||material.emissiveIntensity!==.18)
+        throw Error(key+' no longer uses its original v153 surface')
+    }
     const sheets=new Set()
     for(const key of keys){
       const {object,docking}=await loadHull(key)

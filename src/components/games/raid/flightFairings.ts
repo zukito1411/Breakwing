@@ -9,15 +9,18 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
   const { body, trim, stripe, light, elite } = paint
   const outer = x + w
   if (family === 'fast') {
-    // Straight shoulder, short engine deck and an orange leading cuff.
+    // Flared rear equipment bays stop short of the wing, preserving the
+    // open notch behind each short forward wing.
     m.beam(
       [
-        [y + 1, outer - 1, 2.5, 1, h - 2],
-        [y - 9, outer, 4, 0, h],
-        [y - 34, outer + 1, 3.7, -1, h - 3],
-        [y - 39, outer, 2, 2, h - 7],
+        [elite ? -27 : -41, outer - 4, 3, -2, 11],
+        [-58, outer + 2, 10, -5, h - 3],
+        [-84, outer + 2, 13, -6, h],
+        [-95, outer + 2, 10, -5, h - 3],
+        [-105, outer - 2, 6, -4, 10],
       ],
-      (i, j) => (j === 0 ? stripe : i === 2 ? [trim, Tile.Door] : i % 2 ? alloy : body),
+      (i, j) =>
+        i === 1 ? stripe : i === 2 ? [trim, Tile.Door] : i % 2 ? alloy : [body, j === 1 ? Tile.Grille : Tile.Armor],
       gunmetal,
       graphite
     )
@@ -48,13 +51,13 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
   if (family === 'dreadnought' || family === 'mesiah') {
     // Overlapping armor shoulders. Two rectangular steps, a deep cut at
     // the root, and a tip that sweeps back towards the engine mounting.
-    const mass = family === 'dreadnought' ? 1.24 : 1
-    const sx = outer + 4
+    const mass = family === 'dreadnought' ? 1.12 : 1
+    const sx = outer + (elite ? 3 : 1)
     m.beam(
       [
         [y + 3, sx - 4, 2, 4, 8],
-        [y - 13, sx, 8, 1, h],
-        [y - 29, sx + 1, 9, 0, h + 3],
+        [y - 13, sx, 7, 1, h],
+        [y - 29, sx + 1, 7, 0, h + 3],
         [end + 20, sx + 8, 6, 1, h - 6],
         [end + 5, sx + 9, 2, 1, 6],
       ],
@@ -73,10 +76,10 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
     )
     m.beam(
       [
-        [y - 13, sx + 7, 2, 2, 5],
-        [y - 20, sx + 14, 8 * mass, 0, 11],
-        [-29, sx + 17, 9 * mass, -1, 11],
-        [-71, sx + 28, 3, 0, 5],
+        [3, sx + 2, 2, 2, 5],
+        [-13, sx + 9, 6 * mass, 0, 11],
+        [-32, sx + 17, 8 * mass, -1, 11],
+        [-71, sx + 28, 3, 1, 5],
       ],
       (i, j) => (i === 0 ? [body, j === 1 ? Tile.Door : Tile.Spar] : i % 2 ? trim : gunmetal),
       alloy,
@@ -96,11 +99,12 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
   }
   if (family === 'gatling' || family === 'spaceEt') {
     // Outboard wing fences with inset silver hinges.
-    const q = family === 'gatling' ? 74 : 62
+    const q = family === 'gatling' ? 73 : 62
+    const fore = family === 'gatling' ? -10 : -23
     m.beam(
       [
-        [1, q - 3, 2, 1, 5],
-        [-24, q, 4, -1, 10],
+        [fore, q - 3, 2, 1, 5],
+        [fore - 13, q, 4, -1, 10],
         [-49, q + 3, 3, -1, 9],
         [-64, q + 5, 1.5, 1, 6],
       ],
@@ -110,7 +114,7 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
     )
     m.beam(
       [
-        [-14, q, 1.1, 5, 9],
+        [fore - 6, q, 1.1, 5, 9],
         [-40, q + 2, 1.6, 3, 21],
         [-49, q + 3, 1.2, 4, 21],
         [-60, q + 4, 0.9, 4, 8],
@@ -125,11 +129,11 @@ export function fairing(m: Metalwork, frame: Frame, family: string, paint: Liver
   // Darts have raised, swept rails instead of the armored shoulder.
   const lance = family === 'laser',
     long = family === 'mesiahRaptor'
-  const fy = lance ? -8 : long ? 40 : 22
-  const fx = outer - 3
+  const fy = lance ? 13 : long ? 40 : 22
+  const fx = outer - (lance ? 6 : 3)
   m.beam(
     [
-      [fy, fx - 4, 0.95, 4, 7],
+      [fy, fx - 4, 0.95, 6.1, 9],
       [y - 7, fx, 3.7, 1, h + 2],
       [y - 25, fx + 2, 5, 0, h + 5],
       [end + 37, fx + 7, 4, 1, h - 4],
