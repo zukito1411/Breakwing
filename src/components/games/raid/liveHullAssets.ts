@@ -65,6 +65,9 @@ export function loadHull(key: string): Promise<HullAsset> {
       const body = await paintedVolume(source, image.naturalWidth, image.naturalHeight, enemy.resolution, enemy.profile, enemy.filter, enemy.bossStage,enemy.hullDesign)
       if(enemy.bossStage!==undefined)addBossVentralDetail(body,enemy.bossStage,source,image.naturalWidth,image.naturalHeight)
       if(enemy.hullDesign)addMobHullDetail(body,enemy.hullDesign,image.naturalWidth,image.naturalHeight)
+      // Fit the deck in its local frame before the head or tentacles are rigged.
+      const span=Math.max(image.naturalWidth,image.naturalHeight)
+      await prepareHullOcclusion(body,key,[image.naturalWidth/span,image.naturalHeight/span])
       const assembly=new Group();assembly.scale.setScalar(288);object.add(assembly)
       if(enemy.special==='squid') {
         const skin=new Image();skin.src=getPublicAssetUrl(SQUID_SKIN_ART);await skin.decode()

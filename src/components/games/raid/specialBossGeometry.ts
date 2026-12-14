@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Sphere, Vector3,
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Sphere, Vector3,
   SRGBColorSpace, Texture, LinearMipmapLinearFilter, RepeatWrapping, type Object3D } from 'three'
 import type { SpecialBossKind } from './specialBossCatalog'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -121,6 +121,10 @@ export function connectSquidBody(body:Mesh<BufferGeometry,MeshStandardMaterial>,
   for(let i=0;i<baseCount;i++)fixed[i*4]=-1
   base.setAttribute('bossLimb',new Float32BufferAttribute(fixed,4))
   const armCount=arms.geometry.getAttribute('position').count
+  if(base.hasAttribute('raidFinish')) arms.geometry.setAttribute('raidFinish',
+    new BufferAttribute(new Uint8Array(armCount*4),4,true))
+  if(base.hasAttribute('raidOcclusion')) arms.geometry.setAttribute('raidOcclusion',
+    new Float32BufferAttribute(new Float32Array(armCount).fill(1),1))
   arms.geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(armCount*3).fill(1),3))
   arms.geometry.setAttribute('hullWall',new Float32BufferAttribute(new Float32Array(armCount),1))
   const geometry=mergeGeometries([base,arms.geometry],true)!

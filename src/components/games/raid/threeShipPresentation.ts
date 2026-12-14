@@ -22,6 +22,8 @@ import { prepareHullSurfaces, type HullSurfaceBinding } from './shipSurface'
 import { acquireHull, getHullRegistration, hullKey, loadHull, releaseHull, trimHullAssets } from './liveHullAssets'
 import { bindLiveHulls, unbindLiveHulls, type LiveHullDraw, type LiveHullDestruction, type LiveHullSink } from './liveHullBridge'
 
+const needsProtectionContour = (key: string) => !ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key)
+
 type HullNode = { bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
 
 /** Live player, support, fighter and cosmetic-copy meshes share one transparent layer.
@@ -158,7 +160,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     key=hullKey(key)
     const pending=this.preparations.get(key)
     if(pending)return pending
-    if(this.warmedMaterials.has(key))return Promise.resolve()
+    if (this.warmedMaterials.has(key)) {
+      // The smaller contour cache can evict a ship while its materials remain
+      // warm. Recheck it before the first frame when switching back to a hull.
+      return needsProtectionContour(key)
+        ? loadHull(key).then(asset => prepareLiveProtection(key, asset))
+        : Promise.resolve()
+    }
     const operation=this.prepareModel(key).finally(()=>this.preparations.delete(key))
     this.preparations.set(key,operation)
     return operation
@@ -177,7 +185,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     try {
       await Promise.all([
         renderer.compileAsync(warmup, this.camera, this.world),
-        !ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key) ? prepareLiveProtection(key, source) : undefined,
+        needsProtectionContour(key) ? prepareLiveProtection(key, source) : undefined,
       ])
       compiled = !this.disposed
     } finally {

@@ -113,7 +113,7 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
   const design=MOB_HULL_DESIGNS[material.userData.mobHullDesign]
   if(!design)return
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey()
-  material.customProgramCacheKey=()=>key+':mob-surface-v3'
+  material.customProgramCacheKey=()=>key+':mob-surface-v4'
   material.onBeforeCompile=(shader,renderer)=>{
     prior.call(material,shader,renderer)
     shader.uniforms.mobCanopy={value:design.canopy??(design.shell?[.5,...design.shell.eye]:[0,0,.001,.001])}
@@ -127,7 +127,9 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
     shader.fragmentShader='uniform vec4 mobCanopy;\nuniform float mobOrganic;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      if(volumeWall>.5)diffuseColor.a=opacity;
+      // The triangulated contour already cuts out holes and the outline.
+      // Filtered alpha here punched stippled holes through the opaque skin.
+      diffuseColor.a=opacity;
       float ribs=pow(.5+.5*sin(mobLocal.y*185.+abs(mobLocal.x)*22.),14.);
       float panels=pow(.5+.5*sin((mobLocal.y+abs(mobLocal.x)*.35)*150.),22.);
       diffuseColor.rgb*=1.-mobLower*mix(panels*.14,ribs*.09,mobOrganic);

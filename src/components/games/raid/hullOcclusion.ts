@@ -1,12 +1,12 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Object3D } from 'three'
 import type { FlightDetails } from './flightHullDetail'
 
-type Result = { values: Float32Array; details?: FlightDetails; visibility?: Float32Array }
+type Result = { values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
 
 let worker: Worker | null = null
 let serial = 0
 const pending = new Map<number, { resolve(result: Result): void; reject(error: Error): void }>()
-function bake(points: Float32Array, indices: Uint32Array | null, key?: string) {
+function bake(points: Float32Array, indices: Uint32Array | null, key?: string, aspect?:[number,number]) {
   if (!worker) {
     worker = new Worker(new URL('./hullOcclusion.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<Result & { id: number }>) => {
@@ -19,13 +19,13 @@ function bake(points: Float32Array, indices: Uint32Array | null, key?: string) {
   }
   return new Promise<Result>((resolve,reject) => {
     const id = serial++; pending.set(id,{ resolve,reject })
-    worker!.postMessage({ id,points,indices,key }, [points.buffer,...(indices ? [indices.buffer] : [])])
+    worker!.postMessage({ id,points,indices,key,aspect }, [points.buffer,...(indices ? [indices.buffer] : [])])
   })
 }
 
 /** Shared vertex cavity visibility is prepared in a worker during admission.
  * No screen-space AO pass, shadow framebuffer, or per-frame ray tracing. */
-export async function prepareHullOcclusion(object: Object3D, flightKey?: string) {
+export async function prepareHullOcclusion(object: Object3D, key?: string, aspect?:[number,number]) {
   object.updateMatrixWorld(true)
   const p = new Vector3(), jobs: Promise<void>[] = []
   object.traverse(child => {
@@ -43,8 +43,13 @@ export async function prepareHullOcclusion(object: Object3D, flightKey?: string)
       points[i*3] = p.x; points[i*3+1] = p.y; points[i*3+2] = p.z
     }
     const indices = geometry.index ? new Uint32Array(geometry.index.array) : null
-    jobs.push(bake(points,indices,flightKey).then(({ values, details, visibility }) => {
-      if (details && visibility) {
+    jobs.push(bake(points,indices,key,aspect).then(({ values, points:faired, details, visibility }) => {
+      if (details && visibility && faired) {
+        const inverse=child.matrixWorld.clone().invert()
+        geometry.setAttribute('position',new BufferAttribute(faired,3).applyMatrix4(inverse))
+        // Smooth the procedural shell with its new coordinates. Keep the
+        // artist's split normals on the UV islands in the flight meshes.
+        if(aspect)geometry.computeVertexNormals()
         appendFittings(child, details)
         const all = new Float32Array(values.length + visibility.length)
         all.set(values)
@@ -57,7 +62,7 @@ export async function prepareHullOcclusion(object: Object3D, flightKey?: string)
   await Promise.all(jobs)
 }
 
-/** Keep the source normals and UV seams intact. The appended faces share the
+/** Keep the original paint UVs and all extra attributes aligned. The appended faces share the
  * original draw, docking probes, protection mask, instancing and disposal. */
 function appendFittings(mesh: Mesh, details: FlightDetails) {
   const geometry = mesh.geometry, count = geometry.getAttribute('position').count
@@ -67,11 +72,15 @@ function appendFittings(mesh: Mesh, details: FlightDetails) {
   extra.applyMatrix4(mesh.matrixWorld.clone().invert())
   extra.computeVertexNormals()
   const added = details.position.length / 3
-  for (const name of ['position', 'normal', 'uv']) {
+  for (const name of ['position', 'normal', 'uv', 'color', 'hullWall', 'hullVentral']) {
     const source = geometry.getAttribute(name)
+    if(!source)continue
     const data = new Float32Array((count + added) * source.itemSize)
     data.set(source.array)
-    if (name !== 'uv') data.set(extra.getAttribute(name).array, count * source.itemSize)
+    const offset=count*source.itemSize
+    if (name==='color') data.fill(1,offset)
+    if (name==='uv' && details.uv) data.set(details.uv,offset)
+    if (name==='normal' || name==='position') data.set(extra.getAttribute(name).array,offset)
     geometry.setAttribute(name, new BufferAttribute(data, source.itemSize))
   }
   const finish = new Uint8Array((count + added) * 4)

@@ -72,7 +72,20 @@ export class HullDestructionBatch {
       const materials=(input as MeshStandardMaterial[]).map(source=>{
         const material=source.clone()
         material.side=DoubleSide;material.alphaHash=true;material.transparent=false
+        const fitted=geometry.hasAttribute('raidFinish')
         material.onBeforeCompile=shader=>{
+          if(fitted){
+            shader.vertexShader='attribute vec4 raidFinish; varying vec4 debrisPaint;\n'+shader.vertexShader
+            shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+              #include <uv_vertex>
+              debrisPaint=vec4(raidFinish.rgb*raidFinish.rgb,raidFinish.a);
+            `)
+            shader.fragmentShader='varying vec4 debrisPaint;\n'+shader.fragmentShader
+            shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+              #include <map_fragment>
+              if(debrisPaint.a>.1) diffuseColor=vec4(debrisPaint.rgb,opacity);
+            `)
+          }
           shader.uniforms.raidHullCenter={value:bounds.getCenter(new Vector3())}
           shader.uniforms.raidHullExtent={value:bounds.getSize(new Vector3()).length()}
           shader.vertexShader=`attribute vec3 raidBreakPivot;attribute vec4 raidBreakMotion,raidBreakSpin,raidDeathState,raidDeathMode;
@@ -129,7 +142,7 @@ vec3 raidTurn(vec3 p,vec3 axis,float a){float c=cos(a),s=sin(a);return p*c+cross
             vec3 totalEmissiveRadiance=emissive+vec3(1.,.15,.025)*raidHeat;
           `)
         }
-        material.customProgramCacheKey=()=> 'sid-rigid-hull-breakup-v2'
+        material.customProgramCacheKey=()=> fitted ? 'sid-rigid-hull-breakup-v3-fit' : 'sid-rigid-hull-breakup-v3'
         bindCombatLighting(material,lights)
         return material
       })

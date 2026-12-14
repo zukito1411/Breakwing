@@ -125,17 +125,39 @@ varying vec3 raidCondition;
         shader.fragmentShader = 'varying vec4 fitting;\n' + shader.fragmentShader
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
-            if (fitting.a > .1) sampledDiffuseColor = vec4(fitting.rgb, 1.);
+            // Local coordinates follow the curve of each panel. A filtered
+            // reveal and a bevel keep joints readable without shimmering.
+            vec2 panelWidth = fwidth(vMapUv);
+            if (fitting.a > .1) {
+              sampledDiffuseColor = vec4(fitting.rgb, 1.);
+              if (vMapUv.x >= 2. && vMapUv.x <= 5.) {
+                bool cowl = vMapUv.x >= 4.;
+                float span = vMapUv.x - (cowl ? 4. : 2.);
+                float rib = abs(vMapUv.y - .5);
+                float joint = span + .19 * rib;
+                float seam = min(abs(joint-.33),abs(joint-.81));
+                float aa = clamp(panelWidth.x + .19*panelWidth.y,.002,.08);
+                float groove = 1.-smoothstep(.003,.007+aa,seam);
+                float lip = 1.-smoothstep(.002,.005+aa,abs(seam-.014));
+                float contrast = 1.-smoothstep(.008,.065,aa);
+                sampledDiffuseColor.rgb *= 1.+(.38*lip-.86*groove)*contrast;
+                if (cowl && rib < .143 && span > .57 && span < .94) {
+                  float blade=fract((span-.57)*16.);
+                  float bladeMask=smoothstep(.12,.32,blade)*(1.-smoothstep(.4,.94,blade));
+                  sampledDiffuseColor.rgb+=vec3(.21,.27,.32)*bladeMask*contrast;
+                }
+              }
+            }
             diffuseColor *= sampledDiffuseColor;
           `))
           .replace('#include <metalnessmap_fragment>', `
             #include <metalnessmap_fragment>
             if (fitting.a > .1) {
               bool glazing = fitting.a > .5 && fitting.a < .9;
-              roughnessFactor = glazing ? .18 : .36;
-              metalnessFactor = glazing ? .18 : .63;
-              if (glazing) totalEmissiveRadiance += .12 * fitting.rgb;
-              if (fitting.a > .9) totalEmissiveRadiance += 1.6 * fitting.rgb;
+              roughnessFactor = glazing ? .16 : .32;
+              metalnessFactor = glazing ? .2 : .47;
+              if (glazing) totalEmissiveRadiance += .17 * fitting.rgb;
+              if (fitting.a > .9) totalEmissiveRadiance += 1.38 * fitting.rgb;
             }
           `)
       }
@@ -205,7 +227,7 @@ varying vec3 raidCondition;
         `)
       }
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-v4:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
+    material.customProgramCacheKey = () => 'sid-hull-light-v5:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
       + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
