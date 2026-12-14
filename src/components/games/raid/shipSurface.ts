@@ -19,6 +19,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     const copies = (Array.isArray(child.material) ? child.material : [child.material]).map(material => {
       const copy = material.clone()
       copy.alphaHash = true
+      copy.userData.flightFittings = child.geometry.hasAttribute('raidFinish')
       owned.push(copy)
       return copy
     })
@@ -47,6 +48,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
       preparedTextures.add(texture)
     }
     const spec = ENEMY_HULL_SPECS[key]
+    const fittings = material.userData.flightFittings
     const damageBlink = spec ? undefined : { value: false }
     const plated = spec?.profile !== 'organic' && spec?.special !== 'squid' && spec?.special !== 'snake'
     const sharedPaint = material.map && material.emissiveMap === material.map
@@ -114,6 +116,29 @@ varying vec3 raidCondition;
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
           'totalEmissiveRadiance *= sampledDiffuseColor.rgb;')
       }
+      if (fittings) {
+        shader.vertexShader = 'attribute vec4 raidFinish; varying vec4 fitting;\n' + shader.vertexShader
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          fitting = vec4(raidFinish.rgb * raidFinish.rgb, raidFinish.a);
+        `)
+        shader.fragmentShader = 'varying vec4 fitting;\n' + shader.fragmentShader
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
+            if (fitting.a > .1) sampledDiffuseColor = vec4(fitting.rgb, 1.);
+            diffuseColor *= sampledDiffuseColor;
+          `))
+          .replace('#include <metalnessmap_fragment>', `
+            #include <metalnessmap_fragment>
+            if (fitting.a > .1) {
+              bool glazing = fitting.a > .5 && fitting.a < .9;
+              roughnessFactor = glazing ? .18 : .36;
+              metalnessFactor = glazing ? .18 : .63;
+              if (glazing) totalEmissiveRadiance += .12 * fitting.rgb;
+              if (fitting.a > .9) totalEmissiveRadiance += 1.6 * fitting.rgb;
+            }
+          `)
+      }
       if (plated) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
           #include <metalnessmap_fragment>
@@ -122,6 +147,16 @@ varying vec3 raidCondition;
           float plate = smoothstep(.06,.64,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))) * raidCavity;
           roughnessFactor *= 1.-.22*plate;
           metalnessFactor = mix(metalnessFactor,.54,plate*.65);
+        `)
+      }
+      // Pick up fine embossed paint at close range using the already filtered
+      // texel. Screen-space slopes fade with the mip chain on distant ships.
+      if (sharedPaint) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+          #include <normal_fragment_maps>
+          float pigment = dot(sampledDiffuseColor.rgb, vec3(.25,.6,.15));
+          vec2 slope = clamp(vec2(dFdx(pigment),dFdy(pigment)),vec2(-.18),vec2(.18));
+          normal = normalize(normal - vec3(slope,0.) * abs(normal.z) * ${plated ? '.67' : '.85'});
         `)
       }
       // Eclipse occludes the sun, while sky and planetary bounce remain.
@@ -170,7 +205,7 @@ varying vec3 raidCondition;
         `)
       }
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-v3:' + (damageBlink ? 'pilot:' : '')
+    material.customProgramCacheKey = () => 'sid-hull-light-v4:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
       + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })

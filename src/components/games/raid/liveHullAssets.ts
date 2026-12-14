@@ -108,8 +108,8 @@ export function loadHull(key: string): Promise<HullAsset> {
         }
       })
     }
+    await prepareHullOcclusion(object, enemy ? undefined : key)
     if (!cruise) prepareHullLampAnchors(object,key)
-    await prepareHullOcclusion(object)
     const docking = enemy || cruise ? undefined : prepareHullDocking(object,key,registration)
     const asset = { object, registration, docking, references: 0, lastUse: performance.now() }
     assets.set(key, asset)

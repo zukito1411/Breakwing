@@ -1,0 +1,80 @@
+{
+  "1": {
+    "position": "4fc49f83bb9a383bab31a2b0ddca2d75107d23f8b45e9735a93a0f2ba58733a4",
+    "normal": "acc3ccfc2bb257dee4b9c7f266d17d50945ab32c0779ab923cbdfaacdc72d0f3",
+    "occlusion": "9f253f21cd2258cd70820dfe44af962ab59a41567ae9d0602e5ba7cb5906a650"
+  },
+  "2": {
+    "position": "9e25f8bd9ed031afa4c594d801c0e910f3a1d57cc61c0f4f6dcc04b9f30853a6",
+    "normal": "6f7bf43092d03f302dcba4e6ce593970fb05d0ec01d8695cf3384cf124d1f37a",
+    "occlusion": "8f6be2e83b8c4806b595a769a3301517b1e4c5e8092b9eff5340f610de82edde"
+  },
+  "3": {
+    "position": "bee56be4206215d0c0181cb60338b8760014e12454689dc212f909f5006f3ecc",
+    "normal": "498e77655a68e0227f19ce49b5943ac20bc15db80bd1bb5cf65711107f6dc93f",
+    "occlusion": "e02618dc827a58d65bbe88cff093d0878365d31f04fa21be811eb7ff369e1a2e"
+  },
+  "4": {
+    "position": "889d94cee1889cedd15b6ea85dba174035dd0582007587b5f37037bd820ed7cd",
+    "normal": "742c2c841984009c7eddb7c2cca79c98f7a07f51e96fda7fe658d30d50647b0f",
+    "occlusion": "501a4daadffe0b82cd0c795920153f235cdb3f03dcfc80eeb526b75b36063b8c"
+  },
+  "5": {
+    "position": "d8e22f970cb6afd1cadc03d81510011a292552a4766230ab280a9dcbca8fd494",
+    "normal": "43e6a16d42b5a2152e29da4a66ddbe81fe829fda15638c01d989b1230de28c13",
+    "occlusion": "e2b941dd29a39d248e394baad446ed0348a0ff27494be9d463ccde1cb11b2b06",
+    "shell": "e32b2aa3ff505bce36e1c79390e8abf34b5c0e772fa08fb8d8f08dd1748fd1b8"
+  },
+  "6": {
+    "position": "da0b95b759464953ae5abee1da0cb4851b485ce957fa5442b22b5c15dcbca790",
+    "normal": "cda479677aa2a682e8760cee8e56e0a26a39f7d19082554b43d358560ed232a5",
+    "occlusion": "7f03f97ddee168cb82edc3c1b1d8b5ae17f47c771d982c7e1cfdfafa10b06b6b"
+  },
+  "7": {
+    "position": "b94f91ebc1df41be7927b1de45ac6f2b4d220cff5a52678b1f4f48d88b514a34",
+    "normal": "0ecddbef8790194405ede35214a130c9335bb17b0ff8ce151f204e10a0bb0e26",
+    "occlusion": "29e6cb6bc08992a4f6ebba493113d98c90e0c73b7f8de8a868f0318690b45033"
+  },
+  "8": {
+    "position": "bd1204bdbce0b6be4cd237ef619fb36b497b6780ce8bcf7174fcace9e6127218",
+    "normal": "2fd9c3dec8616a72665aedf17b4bd516978e8f4c27f49e6bfd334b7135ae2bf5",
+    "occlusion": "b6bc99729fade58b4a21681a8e16beb604f8e57286ad7845e1d9862e67043a0c"
+  },
+  "9": {
+    "position": "e2464bf56e432ebc7655891c1c6f54c5de557195822cfab0bbfb0604867b5d20",
+    "normal": "413050a23774b77324e427def117d6f6ae4a485a759a8fe81d33db95c5c9674f",
+    "occlusion": "77c926c07393f860316a0bcb9943e2920aebe71cfd47b363b220cef3cacc6cdd"
+  },
+  "10": {
+    "position": "832d7db33fdaf61a5fb571354c310c93d32a574b183783be28db9038b656e0c6",
+    "normal": "27b8fd665a94ee4af5982cc5d26aebe29393d920fa5e0c5f0eb835cf06f9fc67",
+    "occlusion": "c7cfd3ae4ff3075b8ccc87ca217ad0e2a594ad1b3b9681bfef8c9ed2eab17523",
+    "shell": "3889f39ad3672b52f2c614b5916f89fa9bd22d5ed59fb23755ee825c5d0553d3"
+  },
+  "11": {
+    "position": "ec1b229a74d80f7decc29d9505948695d203b2b93270f535e013a538af69b562",
+    "normal": "952d88ba98ee445ed5af47ae10e3438e06d95eae638253b510cc200e5c39e7a8",
+    "occlusion": "5711710a41aa4990a820a4e3fd8981b5a9699f8a53295520046e82b9f97f06f1"
+  },
+  "12": {
+    "position": "046ce3fd944372452314f5ac41654f1c1cd54b1f43415ca864cee3a486d0c844",
+    "normal": "96356449cd1c5e1865c07033da3bd1543fa2fba0a9ac7ca6cb54a8c85135a316",
+    "occlusion": "aa38ed19419be807684d1374c6b8b0ec16d335cc6401525a3a0ce104b9626b91"
+  },
+  "13": {
+    "position": "47a7403d99d05f321ca324d9c8ed669ceb6ffcb886d80ddc67677be999480274",
+    "normal": "e905c5dd2154df79a0552c0a054a0b859a34de668bd406812b88cdd8581ba521",
+    "occlusion": "343956e310e0c0a80443de8dbb0a83345010e2266064d6682b362c67309cf6e2"
+  },
+  "14": {
+    "position": "b37ce459ce2f9c831e9dd425d4258cdad5cbb36b9498f5fa69188f6ae348a20b",
+    "normal": "87f53f352a65d407382bb10b4dd69b2f535d6424a276b9f47f6de3147043b072",
+    "occlusion": "30b6e4433fe362dd576314725aed7a9761063c19a82587e28a1bec1d501d19d6"
+  },
+  "15": {
+    "position": "e459188f8cbd94a665f0cc8f17d1edb430b598c19c77c6a6e575220395cbee8e",
+    "normal": "acb39c9616391288c6c767bfd9210e9be33461cbb2573c02fc0bf53fe3c3f62f",
+    "occlusion": "13fe8b43455b1a1f2d3e6fa0c89c87a873ff82a94a242e94a9b884db29682dc6",
+    "shell": "de3c674cc21106a6fb8c314e80c3f12933e7ddd94f5225fb381e46b3ee9f9379"
+  }
+}

@@ -57,6 +57,7 @@ void main() {
   // Volume flanks sample opaque livery, preserving the physical hull walls
   // instead of cutting them away at the original sprite's transparent edge.
   if (armor.a > .5) texel = vec4(texture2D(uArt,uSidePaint).rgb,1.);
+  if (armor.a < 0.) texel = vec4(1.);
   if (texel.a < .1) discard;
   vec3 n = normalize(normal), eye = normalize(viewDirection);
   vec3 light = normalize(uSun), fill = normalize(uFillDirection);
@@ -73,7 +74,8 @@ void main() {
     + uFillColor*fillSpecular*uLightGain.y*.4);
   float grazing = pow(1.-max(0.,dot(n,eye)),4.);
   specular += mix(f0,vec3(1.),grazing)*uSkyColor*uLightGain.w*.12*mix(.8,1.,cavity);
-  vec3 lit = pow(max(vec3(0.),diffuse+specular),vec3(1./2.2));
+  vec3 lamp = armor.a < -.9 ? base * 1.6 : vec3(0.);
+  vec3 lit = pow(max(vec3(0.),diffuse+specular+lamp),vec3(1./2.2));
   gl_FragColor = vec4(lit,texel.a)*tint;
 }`
 
@@ -134,6 +136,7 @@ export class SceneryHulls {
           const normals = source.getAttribute('normal'), uv = source.getAttribute('uv')
           const color = child.material.vertexColors ? source.getAttribute('color') : undefined
           const wall = source.getAttribute('hullWall')
+          const finish = source.getAttribute('raidFinish')
           const occlusion = source.getAttribute('raidOcclusion')
           if (!position || !normals || !uv) return
           const hull = new Float32Array(position.count * 3), xy = new Float32Array(position.count * 2)
@@ -152,6 +155,13 @@ export class SceneryHulls {
             armor[i * 4 + 1] = color?.getY(i) ?? 1
             armor[i * 4 + 2] = color?.getZ(i) ?? 1
             armor[i * 4 + 3] = wall?.getX(i) ?? 0
+            // Negative flags distinguish fitted metal/glass/lamps from walls.
+            if (finish && finish.getW(i) > 0) {
+              armor[i * 4] = finish.getX(i) ** 2
+              armor[i * 4 + 1] = finish.getY(i) ** 2
+              armor[i * 4 + 2] = finish.getZ(i) ** 2
+              armor[i * 4 + 3] = -finish.getW(i)
+            }
             paintUV[t] = uv.getX(i); paintUV[t + 1] = child.material.map?.flipY ? 1 - uv.getY(i) : uv.getY(i)
           }
           const geometry = new Geometry({ attributes: {

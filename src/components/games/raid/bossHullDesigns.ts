@@ -137,35 +137,80 @@ export const BOSS_HULL_DESIGNS: Readonly<Record<number, BossHullDesign>> = {
   10: cobra(), 13: carrier(13), 14: orrery(14), 15: mothership(),
 }
 
+/** Reactor windows and eyes in the original UV frame. The first coordinate
+ * is distance from the spine, so off-center fittings occur in pairs. */
+export const BOSS_FOCI: Readonly<Record<number, readonly [number,number,number,number]>> = {
+  1:[0,.347,.038,.054], 2:[0,.49,.094,.094], 3:[0,.35,.032,.048],
+  4:[.247,.34,.052,.052], 5:[0,.40,.059,.052], 6:[0,.552,.031,.052],
+  7:[.211,.234,.036,.099], 8:[0,.46,.078,.114], 9:[0,.385,.031,.054],
+  10:[.045,.28,.026,.018], 11:[.282,.797,.037,.037], 12:[0,.527,.032,.081],
+  13:[0,.389,.032,.074], 14:[0,.5,.078,.078], 15:[0,.5,.033,.042],
+}
+const focalPoints = new Map(Object.entries(BOSS_FOCI).map(([stage,focus])=>[BOSS_HULL_DESIGNS[Number(stage)], focus]))
+
+function focalRelief(design:BossHullDesign,u:number,v:number) {
+  const focus=focalPoints.get(design)
+  if(!focus)return 0
+  const [offset,cy,rx,ry]=focus, x=Math.abs(Math.abs(u-.5)-offset)/rx, y=Math.abs(v-cy)/ry
+  if(x>1.46||y>1.46)return 0
+  const diamond=design===BOSS_HULL_DESIGNS[8] || design===BOSS_HULL_DESIGNS[9]
+  const r=diamond ? x+y*.86 : Math.hypot(x,y)
+  const lens=diamond ? Math.max(0,1-r) : Math.max(0,1-r*r)
+  const bezel=Math.max(0,1-Math.abs(r-1.21)/.24)
+  const seam=Math.max(0,1-Math.abs(r-.95)/.17)
+  return .033*lens+.017*bezel-.009*seam
+}
+
 const keelDesigns = new Map(Object.entries(BOSS_KEEL_DESIGNS).map(([stage,keel]) => [BOSS_HULL_DESIGNS[Number(stage)],keel]))
 
-function coverage(part: BossDeckSection, x: number, y: number) {
+function coverage(part: BossDeckSection, x: number, y: number, armor = false) {
   const dx = x-part.x, dy = y-part.y, c = Math.cos(part.angle ?? 0), s = Math.sin(part.angle ?? 0)
   const px = Math.abs((c*dx+s*dy)/part.rx), py = Math.abs((-s*dx+c*dy)/part.ry)
   const n = part.round ?? 4, radius = (px**n+py**n)**(1/n)
   const bevel = Math.max(0, Math.min(1, (1-radius)/.32))
   const inner = part.inner ? Math.max(0,Math.min(1,(radius-part.inner)/.12)) : 1
-  return bevel*bevel*(3-2*bevel)*inner
+  const shoulder = bevel*bevel*(3-2*bevel)*inner
+  if (!armor || radius >= .82) return shoulder
+  // Round machinery has a rolled lip around a convex hub. Longitudinal
+  // armor gets a recessed perimeter seam and two raised structural rails.
+  // Work in the part's frame so angled and radial pods keep their own axes.
+  if (n === 2) {
+    const hub = Math.max(0, 1 - (radius/.58)**2)
+    const trench = Math.max(0, 1 - Math.abs(radius-.565)/.102)
+    return shoulder * (1 + .14*hub - .135*trench)
+  }
+  const seam = Math.max(0, 1 - Math.abs(radius-.61)/.076)
+  const side = part.rx < part.ry ? px : py, along = part.rx < part.ry ? py : px
+  const rail = Math.max(0, 1-Math.abs(side-.43)/.12) * Math.max(0, Math.min(1, (.58-along)/.19))
+  return shoulder * (1 - .105*seam + .076*rail)
 }
 
 /** Deck loft follows armor, machinery and cavities, never painted luminance. */
 export function sampleBossDeck(design: BossHullDesign, u: number, v: number) {
   const x=u*512, y=v*512
   let height=.036
-  for (const part of design.sections) height=Math.max(height,.036+(part.height-.036)*coverage(part,x,y))
+  for (const part of design.sections) height=Math.max(height,.036+(part.height-.036)*coverage(part,x,y,true))
   for (const part of design.recesses) height += (Math.min(height,part.height)-height)*coverage(part,x,y)
   return height
 }
 
 /** Match weapon seating and the worker's loft, including the deck datum. */
 export function bossDeckElevation(design: BossHullDesign, u: number, v: number, bevel = 1) {
+  const focalDetail=focalRelief(design,u,v)
   if(design===BOSS_HULL_DESIGNS[15]) {
     const radius=Math.hypot(u-.5,v-.5)/.445
     const dome=Math.sqrt(Math.max(0,1-radius*radius))
     // A broad curved saucer carries the registered deck relief. The outer
     // contour meets a thin rim instead of extruding every painted protrusion.
     const machinery=Math.max(0,sampleBossDeck(design,u,v)-.105)*.60
-    return .008+bevel*(.025+.090*dome+machinery)
+    // The central spine crosses two annular armor belts. Recess the joints
+    // between their segments, leaving the eight turret bases intact.
+    const angle=Math.atan2(v-.5,u-.5)
+    const inner=Math.max(0,1-Math.abs(radius-.505)/.067)
+    const outer=Math.max(0,1-Math.abs(radius-.86)/.055)
+    const joint=Math.max(0,1-3.8*Math.abs(Math.cos(8*angle)))
+    const rings=.019*(inner+outer)*(1-1.45*joint)
+    return .008+bevel*(.025+.090*dome+machinery+rings+focalDetail)
   }
   if(design===BOSS_HULL_DESIGNS[5]||design===BOSS_HULL_DESIGNS[10]) {
     const squid=design===BOSS_HULL_DESIGNS[5],x=u-.5
@@ -178,9 +223,17 @@ export function bossDeckElevation(design: BossHullDesign, u: number, v: number, 
     const focal=squid?.065*dome(.5,.40,.105,.11):.045*dome(.5,.28,.10,.10)
     const throat=squid?0:.05*dome(.5,.42,.075,.105)
     const spine=.018*Math.max(0,1-Math.abs(x)/.045)
-    return .008+bevel*(mantle+focal+spine-throat)
+    // Lobed mantle scales sweep toward the squid's brow. The cobra flares
+    // its hood outward with lateral ribs framing the recessed throat.
+    const wing=Math.abs(x)
+    const shell=squid ? dome(.5,.24,.205,.26) : dome(.5,.32,.452,.31)
+    const wave=squid ? v-.72*wing : v+.47*wing
+    const pitch=wave/(squid ? .091 : .105)
+    const fold=Math.max(0,1-Math.abs(pitch-Math.round(pitch))*3.2)
+    const brow=dome(.5+(x<0?-1:1)*(squid?.081:.104),squid?.37:.315,.058,.069)
+    return .008+bevel*(mantle+focal+spine-throat+.024*brow+.018*shell*fold+focalDetail)
   }
-  return .008 + bevel*sampleBossDeck(design,u,v)*.85
+  return .008 + bevel*(sampleBossDeck(design,u,v)*.85+focalDetail)
 }
 
 /** Mechanical underframes are independent of their unchanged upper decks.

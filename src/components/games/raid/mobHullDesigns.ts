@@ -2,7 +2,8 @@
  * Evaluated only by the admission worker; silhouettes and gameplay stay native. */
 type Form={u:number;v:number;rx:number;ry:number;rise:number;power:number}
 export type MobLowerModule={u:number;v:number;rx:number;ry:number;depth:number;kind:'plate'|'hinge'|'reactor'}
-export type MobHullDesign={name?:string;forms:Form[];organic:boolean;canopy?:readonly number[];guns?:readonly (readonly number[])[];
+type Shell = { eye: readonly [number, number, number]; plates: number; sweep: number }
+export type MobHullDesign={name?:string;shell?:Shell;forms:Form[];organic:boolean;canopy?:readonly number[];guns?:readonly (readonly number[])[];
   keel?:Form[];armorPaint?:readonly [number,number,number,number];modules?:MobLowerModule[]}
 const form=(u:number,v:number,rx:number,ry:number,rise:number,power=2):Form=>({u,v,rx,ry,rise,power})
 const pair=(u:number,v:number,rx:number,ry:number,rise:number,power=2)=>
@@ -23,17 +24,17 @@ const designs:Record<string,MobHullDesign>={
   alienHull5:{organic:true,forms:[...carapace(.24,.31,.12),...pair(.27,.49,.1,.17,.09),form(.5,.72,.05,.14,.1)]},
   alienHull6:{organic:true,forms:[form(.5,.43,.27,.255,.16),form(.5,.47,.12,.12,.18),...pair(.28,.63,.08,.13,.07)]},
   alienHull7:{organic:true,forms:[form(.5,.37,.12,.27,.17),...pair(.31,.39,.07,.22,.115),...pair(.25,.7,.06,.17,.08),form(.5,.7,.055,.22,.125)]},
-  fighterNeedle:{organic:false,canopy:[.5,.24,.035,.13],forms:[
+  fighterNeedle:{organic:false,canopy:[.5,.55,.037,.103],forms:[
     form(.5,.46,.065,.4,.085,4),form(.5,.25,.038,.14,.115),...pair(.40,.30,.045,.14,.045,4)],guns:[[.5,.72,.16,.009]]},
-  fighterCinder:{organic:false,canopy:[.5,.39,.04,.14],forms:[
-    form(.5,.45,.09,.32,.1,4),...pair(.34,.43,.12,.17,.065,4),...pair(.4,.25,.055,.14,.075,4),form(.5,.36,.04,.14,.12)],guns:[[.28,.59,.11,.015],[.72,.59,.11,.015]]},
-  fighterViolet:{organic:false,canopy:[.5,.35,.055,.12],forms:[
+  fighterCinder:{organic:false,canopy:[.5,.638,.037,.087],forms:[
+    form(.5,.45,.09,.32,.1,4),...pair(.34,.43,.12,.17,.065,4),...pair(.4,.25,.055,.14,.075,4),form(.5,.36,.04,.14,.12)],guns:[[.28,.475,.225,.015],[.72,.475,.225,.015]]},
+  fighterViolet:{organic:false,canopy:[.5,.64,.05,.08],forms:[
     form(.5,.48,.115,.3,.09,4),...pair(.25,.44,.17,.16,.055,4),...pair(.30,.58,.07,.15,.085,4),...pair(.37,.24,.05,.15,.09,4),form(.5,.35,.055,.12,.12)],guns:[[.25,.66,.19,.019],[.75,.66,.19,.019]]},
-  fighterCrimson:{organic:false,canopy:[.5,.37,.055,.1],forms:[
+  fighterCrimson:{organic:false,canopy:[.5,.376,.052,.05],forms:[
     form(.5,.55,.13,.32,.11,4),...pair(.27,.40,.12,.20,.07,4),...pair(.39,.24,.06,.12,.085,4),form(.5,.37,.055,.1,.125)],guns:[[.20,.44,.13,.016],[.80,.44,.13,.016]]},
-  fighterJade:{organic:false,canopy:[.5,.27,.055,.1],forms:[
+  fighterJade:{organic:false,canopy:[.5,.455,.087,.084],forms:[
     form(.5,.44,.16,.3,.095),...pair(.24,.55,.11,.25,.045,4),form(.5,.46,.095,.105,.14),form(.5,.23,.055,.12,.105)],guns:[[.5,.71,.15,.017]]},
-  fighterAuric:{organic:false,canopy:[.5,.25,.055,.12],forms:[
+  fighterAuric:{organic:false,canopy:[.5,.219,.039,.083],forms:[
     form(.5,.42,.125,.28,.1,4),...pair(.22,.47,.12,.21,.07,4),...pair(.18,.63,.055,.11,.085,4),form(.5,.25,.055,.12,.125)],guns:[[.16,.65,.25,.019],[.5,.66,.27,.021],[.84,.65,.25,.019]]},
 }
 
@@ -108,8 +109,28 @@ const eliteForms:Record<string,Form[]>={
 }
 for(const [key,forms] of Object.entries(eliteForms))designs[key]={organic:true,forms}
 for(const [key,details] of Object.entries(lower))Object.assign(designs[key],details)
+// Eye position and radii, then the number and rake of overlapping scutes.
+const shell = (y:number, width:number, height:number, plates:number, sweep:number):Shell =>
+  ({eye:[y,width,height],plates,sweep})
+const shells:Record<string,Shell> = {
+  alienHull0:shell(.52,.066,.095,3,.38), alienHull1:shell(.57,.075,.103,3,.82),
+  alienHull2:shell(.52,.071,.095,2,.66), alienHull3:shell(.52,.066,.098,3,.47),
+  alienHull4:shell(.515,.07,.095,3,.59), alienHull5:shell(.54,.071,.105,3,.81),
+  alienHull6:shell(.505,.064,.071,2,.29), alienHull7:shell(.435,.053,.115,3,.93),
+  eliteHull0:shell(.59,.05,.079,3,.72), eliteHull1:shell(.485,.064,.085,2,.54),
+  eliteHull2:shell(.455,.065,.083,2,.28), eliteHull3:shell(.564,.05,.082,3,.8),
+  eliteHull4:shell(.475,.061,.085,2,.36),
+}
+for(const [key,profile] of Object.entries(shells))designs[key].shell=profile
+
 export const MOB_HULL_DESIGNS:Readonly<Record<string,MobHullDesign>>=designs
 
+// A raised lip and a shallow seam separate each plate from its chamfer.
+function machinedShoulder(r:number) {
+  if(r < .56)return 1-.11*r
+  if(r < .72)return .94-.11*Math.max(0,1-Math.abs(r-.621)/.061)
+  return Math.max(0,(1-r)*.94/.28)
+}
 function sampleForms(forms:readonly Form[],u:number,v:number,mechanical=false) {
   let height=.012
   for(const f of forms) {
@@ -117,14 +138,35 @@ function sampleForms(forms:readonly Form[],u:number,v:number,mechanical=false) {
     // Machined bays have broad armor planes and bevel shoulders, rather than
     // inflating every fighter into an ellipsoid. Organic shells remain rounded.
     const profile=mechanical&&f.power>=4
-      ? radius<.72 ? 1-.12*radius/.72 : Math.max(0,(1-radius)*.88/.28)
+      ? machinedShoulder(radius)
       : Math.sqrt(Math.max(0,1-radius*radius))
     height=Math.max(height,f.rise*profile)
   }
   return height
 }
 export function mobHullElevation(design:MobHullDesign,u:number,v:number,bevel=1) {
-  return .006+bevel*sampleForms(design.forms,u,v,!design.organic)*(design.organic?1.13:1.08)
+  let height=sampleForms(design.forms,u,v,!design.organic)*(design.organic?1.13:1.08)
+  const shell=design.shell, x=Math.abs(u-.5)
+  if(shell) {
+    const [cy,rx,ry]=shell.eye, back=design.forms[0]
+    const lateral=x/back.rx, along=(v-back.v)/back.ry
+    const envelope=Math.max(0,Math.min(1,(1-lateral*lateral-along*along)*2.2))
+    const arc=(along+1-shell.sweep*lateral)*shell.plates*.5
+    const phase=arc-Math.floor(arc)
+    const fold=Math.min(1,phase*6,(1-phase)*4)
+    const ridge=Math.max(0,1-lateral*4)
+    height+=envelope*(.021*(fold-.5)+.014*ridge)
+    // Smooth ocular dome and a recessed collar break the spine at the eye.
+    const r=Math.hypot(x/rx,(v-cy)/ry)
+    height+=.029*Math.max(0,1-r*r)-.011*Math.max(0,1-Math.abs(r-1)/.24)
+    // The tallest elite crowns share the same depth budget as the torso.
+    if(height>.205)height=.205+.067*(1-Math.exp(-((height-.205)/.067)))
+  } else if(design.canopy) {
+    const [cx,cy,rx,ry]=design.canopy
+    const r=Math.hypot((u-cx)/rx,(v-cy)/ry)
+    height+=.025*Math.max(0,1-r*r)+.009*Math.max(0,1-Math.abs(r-1.13)/.19)
+  }
+  return .006+bevel*height
 }
 export function mobHullKeelElevation(design:MobHullDesign,u:number,v:number,bevel=1) {
   if(!design.organic){

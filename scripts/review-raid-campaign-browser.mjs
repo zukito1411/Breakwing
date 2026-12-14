@@ -566,10 +566,16 @@ try {
           if(!node||meshes!==1)throw Error('Normal mob lost its single merged hull: '+enemy.variant)
           singleDraw++
         }
-        return {...review.ships.getShipStats(),singleDraw}
+        // Stage 1 can also draw a supply ship and two instanced escorts.
+        // Count the distinct background models separately from the 14 mobs.
+        const storyKeys=new Set()
+        for(const [id,node] of review.ships.hulls) {
+          if (id.startsWith('story:') && node.group.visible) storyKeys.add(node.key)
+        }
+        return {...review.ships.getShipStats(),singleDraw,storyBatches:storyKeys.size}
       },landscape)
       assert.equal(stats.singleDraw,14)
-      assert.ok(stats.drawCalls<=15+(stats.lampDraws??0),'Mob details added per-ship draws')
+      assert.ok(stats.drawCalls-stats.storyBatches<=15+(stats.lampDraws??0),'Mob details added per-ship draws')
       mobChecks.push({view,...stats})
       await page.screenshot({path:output+'/mobs-'+view+'-v1.png'})
       console.log('Verified normal mobs',view,JSON.stringify(stats))

@@ -363,7 +363,6 @@ export class ThreeShipPresentation implements LiveHullSink {
       node.group.visible = false
       if (node.body) node.body.visible = true
     }
-    for (const batch of this.batches.values()) { batch.count = 0; batch.instances.reset() }
     return true
   }
 
@@ -588,6 +587,9 @@ export class ThreeShipPresentation implements LiveHullSink {
     const cpuStart = this.measureGpu ? performance.now() : 0
     // A 2D-only mech frame has no Three work. Clear the previous ship once,
     // then leave the transparent canvas alone until a live hull is submitted.
+    // A mask or inspection pass can present the same submitted poses twice.
+    // Recount on each pass so a singleton never becomes its own second copy.
+    for (const batch of this.batches.values()) { batch.count = 0; batch.instances.reset() }
     this.lamps.clear()
     for(const batch of this.destruction.values())batch.present()
     this.shieldedHulls.length = 0
@@ -600,7 +602,10 @@ export class ThreeShipPresentation implements LiveHullSink {
       else if (node.pilotProtection) this.protectedPilots.push(node)
       else {
         const batch = this.batches.get(node.key)
-        if (batch) batch.count++
+        if (batch) {
+          if (node.body) node.body.visible = true
+          batch.count++
+        }
       }
     }
     if (visible) {

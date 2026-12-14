@@ -1,16 +1,17 @@
-/** Loading-worker cavity bake. Buffers retain every original vertex and UV. */
-export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | null) {
-  const count = points.length / 3, values = new Float32Array(count).fill(1)
+/** Project the flight plane once during admission. Fittings and their shadows
+ * share this depth field. Index values are local to each set of vertices. */
+export function projectHull(points: Float32Array, indices: Uint32Array | null) {
+  const count = points.length / 3
   const resolution = 128, edge = resolution - 1
-  const radii = [2,4,8,16], directions = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4),Math.sin(i * Math.PI / 4)])
   let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity
   for (let i = 0; i < count; i++) {
     left = Math.min(left,points[i*3]); right = Math.max(right,points[i*3])
     bottom = Math.min(bottom,points[i*3+1]); top = Math.max(top,points[i*3+1])
   }
-    const span = Math.max(right - left, top - bottom, .0001), scale = edge / span
-    const height = new Float32Array(resolution * resolution).fill(-Infinity)
-    const triangleCount = indices?.length ?? count
+  const span = Math.max(right - left, top - bottom, .0001), scale = edge / span
+  const height = new Float32Array(resolution * resolution).fill(-Infinity)
+  function stamp(points: Float32Array, indices: Uint32Array | null) {
+    const triangleCount = indices?.length ?? points.length / 3
     for (let i = 0; i + 2 < triangleCount; i += 3) {
       const a = (indices?.[i] ?? i) * 3, b = (indices?.[i + 1] ?? i + 1) * 3
       const c = (indices?.[i + 2] ?? i + 2) * 3
@@ -29,6 +30,15 @@ export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | n
         }
       }
     }
+  }
+  stamp(points, indices)
+  function deck(x: number, y: number) {
+    const i = Math.round((x - left) * scale), j = Math.round((y - bottom) * scale)
+    return i < 0 || i > edge || j < 0 || j > edge ? -Infinity : height[j * resolution + i]
+  }
+  function shade(points: Float32Array) {
+    const count = points.length / 3, values = new Float32Array(count)
+    const radii = [2,4,8,16], directions = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4),Math.sin(i * Math.PI / 4)])
     for (let i = 0; i < count; i++) {
       const x = (points[i * 3] - left) * scale, y = (points[i * 3 + 1] - bottom) * scale, z = points[i * 3 + 2]
       let coverage = 0
@@ -45,5 +55,11 @@ export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | n
       }
       values[i] = Math.max(.58, 1 - coverage * .075)
     }
-  return values
+    return values
+  }
+  return { deck, stamp, shade }
+}
+
+export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | null) {
+  return projectHull(points, indices).shade(points)
 }

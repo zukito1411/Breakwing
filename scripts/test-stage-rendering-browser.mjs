@@ -224,7 +224,12 @@ try {
           throw Error('Batched hull transform diverged from the source pose')
         if (Math.abs(states.getY(i)-(i===0?.08:1))>.001) throw Error('Per-hull eclipse lost')
       }
-      return masks
+      const firstPass = masks
+      masks = []
+      scene.present()
+      if (mesh.count!==2 || scene.getShipStats().instanceBatches!==1)
+        throw Error('Repeating a presentation duplicated the submitted hulls')
+      return firstPass
     }
     try {
       return [true,false].map(landscape=>{

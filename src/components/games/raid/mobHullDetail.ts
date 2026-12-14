@@ -50,8 +50,14 @@ export function addMobHullDetail(body:Mesh<BufferGeometry,MeshStandardMaterial>,
       [r*1.13,length*.86],[r*1.13,length],[r*.66,length],[r*.66,length*.76],[0,length*.76]]
     const geometry=new LatheGeometry(points.map(([radius,y])=>new Vector2(radius,y)),20)
     const x=(u-.5)*ax,y=(.5-v)*ay
-    geometry.rotateX(Math.PI);geometry.translate(x,y,mobHullElevation(design,u,v)+r*.55)
+    // A sunk socket bonds the barrel to its wing even under a full bank.
+    const deck=mobHullElevation(design,u,v)
+    geometry.rotateX(Math.PI);geometry.translate(x,y,deck+r*.35)
     finish(geometry,x,y,r,length,false,i=>i%points.length>=7)
+    const socket=[[0,-r],[r*1.7,-r],[r*1.7,.1*r],[r*1.25,r],[r*.67,r],[r*.67,.53*r],[0,.53*r]]
+    const collar=new LatheGeometry(socket.map(([radius,z])=>new Vector2(radius,z)),16)
+    collar.rotateX(Math.PI/2);collar.translate(x,y,deck)
+    finish(collar,x,y,1.7*r,1.7*r,false,i=>i%socket.length>=5)
   }
   for(const component of design.modules??[]){
     const {u,v,rx,ry,depth,kind}=component
@@ -107,10 +113,10 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
   const design=MOB_HULL_DESIGNS[material.userData.mobHullDesign]
   if(!design)return
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey()
-  material.customProgramCacheKey=()=>key+':mob-surface-v2'
+  material.customProgramCacheKey=()=>key+':mob-surface-v3'
   material.onBeforeCompile=(shader,renderer)=>{
     prior.call(material,shader,renderer)
-    shader.uniforms.mobCanopy={value:design.canopy??[0,0,.001,.001]}
+    shader.uniforms.mobCanopy={value:design.canopy??(design.shell?[.5,...design.shell.eye]:[0,0,.001,.001])}
     shader.uniforms.mobOrganic={value:design.organic?1:0}
     shader.vertexShader='attribute float hullVentral;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.vertexShader
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
@@ -131,7 +137,8 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
       vec2 cockpit=(vMapUv-vec2(mobCanopy.x,1.-mobCanopy.y))/mobCanopy.zw;
       float mobGlass=(1.-smoothstep(.65,1.,dot(cockpit,cockpit)))*(1.-volumeWall)*(1.-mobLower);
       roughnessFactor=mix(roughnessFactor,mix(.56,.62,mobOrganic),mobLower);
-      roughnessFactor=mix(roughnessFactor,.28,mobGlass);
+      roughnessFactor=mix(roughnessFactor,.22,mobGlass);
+      totalEmissiveRadiance+=diffuseColor.rgb*mobGlass*mix(.20,.47,mobOrganic);
     `)
   }
 }

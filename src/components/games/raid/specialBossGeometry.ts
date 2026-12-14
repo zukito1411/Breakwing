@@ -67,8 +67,18 @@ export function buildOrganicAppendages(image: HTMLImageElement, kind: 'squid'|'s
   }
   for(let n=0;n<limbs;n++)for(let ring=0;ring<=rings;ring++)for(let side=0;side<=sides;side++) {
     const p=ring/rings,a=side/sides*Math.PI*2
-    positions.push(Math.cos(a)*.04,-p,Math.sin(a)*.04)
-    limb.push(n,p,Math.cos(a),Math.sin(a))
+    // Sculpt the cross-section once. Both the rest mesh and the moving rig
+    // carry the same fluted tentacles and overlapping dorsal scales.
+    const x=Math.cos(a),z=Math.sin(a)
+    const envelope=Math.sin(Math.PI*p)
+    const scales=(.5+.5*Math.cos(2*Math.PI*18*p-4*Math.abs(x)))**3
+    const crest=Math.max(0,z)**9
+    const suckers=(.5+.5*Math.cos(2*Math.PI*16*p))**3 * Math.max(0,1-Math.abs(Math.abs(x)-.59)*4)
+    const relief=kind==='snake'
+      ? 1+envelope*(.17*crest+.085*scales*Math.max(0,z)-.06*Math.max(0,-z))
+      : 1+envelope*(.045*Math.cos(5*a)+.14*suckers*Math.max(0,-z))
+    positions.push(x*.04*relief,-p,z*.04*relief)
+    limb.push(n,p,x*relief,z*relief)
     // Arc-length mapping keeps scale size consistent through tight curves;
     // the dedicated skin tiles instead of stretching one hood over the body.
     uv.push(side/sides*(kind==='snake'?2:1),kind==='snake'?distances[ring]/.43:p*2.2)
@@ -82,6 +92,14 @@ export function buildOrganicAppendages(image: HTMLImageElement, kind: 'squid'|'s
   geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geometry.setAttribute('bossLimb',new Float32BufferAttribute(limb,4));geometry.setIndex(indices)
   geometry.computeVertexNormals()
+  // Weld lighting across the duplicated UV seam without joining the paint.
+  const normals=geometry.getAttribute('normal'),normal=new Vector3()
+  for(let first=0;first<normals.count;first+=sides+1) {
+    const last=first+sides
+    normal.set(normals.getX(first)+normals.getX(last),normals.getY(first)+normals.getY(last),
+      normals.getZ(first)+normals.getZ(last)).normalize()
+    for(const i of [first,last])normals.setXYZ(i,normal.x,normal.y,normal.z)
+  }
   // GPU deformation can extend to a charged attack target. Do not cull using
   // the neutral buffer's bounds or mutate simulation visibility.
   geometry.boundingSphere=new Sphere(new Vector3(),6)
@@ -211,7 +229,7 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
         vec3 tangent=normalize(bossCurve(bossLimb.x,min(1.,limbT+.002))-bossCurve(bossLimb.x,max(0.,limbT-.002)));
         crossAxis=normalize(vec3(-tangent.y,tangent.x,0.));
         depthAxis=normalize(cross(tangent,crossAxis));
-        objectNormal=normalize(crossAxis*bossLimb.z+depthAxis*bossLimb.w);
+        objectNormal=normalize(crossAxis*normal.x-tangent*normal.y+depthAxis*normal.z);
       }
     `)
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
@@ -219,7 +237,7 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
       if(bossLimb.x>=0.)transformed=center+(crossAxis*bossLimb.z+depthAxis*bossLimb.w)*bossRadius(bossLimb.x,limbT);
     `)
   }
-  material.customProgramCacheKey=()=>`raid-organic-rig-v1:${kind}`
+  material.customProgramCacheKey=()=>`raid-organic-rig-v2:${kind}`
 }
 
 export type OrganicBossPose={seconds:number;attack:number;targetX:number;targetY:number;motion:number}

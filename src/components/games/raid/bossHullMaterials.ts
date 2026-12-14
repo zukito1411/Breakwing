@@ -1,3 +1,4 @@
+import { BOSS_FOCI } from './bossHullDesigns'
 import { BOSS_KEEL_DESIGNS } from './bossKeelDesigns'
 import { LinearMipmapLinearFilter, SRGBColorSpace, Texture, type MeshStandardMaterial } from 'three'
 import { getPublicAssetUrl } from '../sound'
@@ -62,6 +63,7 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
   material.customProgramCacheKey=()=>previousKey+(rounded?':rounded-saucer-v1':lower?':ventral-armor-v2:'+(lower.warm?'warm':'cool'):':capital-paint-v1')
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
+    shader.uniforms.bossFocus={value:BOSS_FOCI[stage]}
     shader.uniforms.bossArmorPanel={value:panel}
     shader.uniforms.bossArmorArt={value:paint}
     shader.uniforms.bossArmorTint={value:stage===15?[1,.72,.31]:[1,1,1]}
@@ -72,7 +74,7 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
       bossSurface=position;
       bossNormal=normal;
     `)
-    shader.fragmentShader=(rounded?'uniform sampler2D bossKeelArt;\n':'')+'uniform vec4 bossArmorPanel;\nuniform vec3 bossArmorTint;\nuniform sampler2D bossArmorArt;\nvarying vec3 bossSurface, bossNormal;\n'+shader.fragmentShader
+    shader.fragmentShader=(rounded?'uniform sampler2D bossKeelArt;\n':'')+'uniform vec4 bossFocus, bossArmorPanel;\nuniform vec3 bossArmorTint;\nuniform sampler2D bossArmorArt;\nvarying vec3 bossSurface, bossNormal;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 armorNormal=normalize(bossNormal);
@@ -110,10 +112,18 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
       // The geometry already clips every opaque contour and interior opening.
       // Don't stretch a partially transparent edge texel over a solid bulkhead.
       diffuseColor.a=opacity;
+      vec2 focusUV=(vec2(abs(vMapUv.x-.5),1.-vMapUv.y)-bossFocus.xy)/bossFocus.zw;
+      float lens=(1.-smoothstep(.42,1.1,dot(focusUV,focusUV)))*(1.-bossFlank)
+        *step(.001,bossSurface.z);
+    `)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.2,lens);
     `)
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance*=1.-max(bossFlank,bossUnderside)*.95;
+      totalEmissiveRadiance+=diffuseColor.rgb*lens*.85;
     `)
   }
   return rounded?[paint,keel]:[paint]

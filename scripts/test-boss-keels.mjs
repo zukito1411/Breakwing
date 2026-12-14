@@ -7,6 +7,7 @@ const bundled=await build({stdin:{contents:"export * from './src/components/game
 globalThis.self={}
 const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const baseline=JSON.parse(readFileSync('docs/boss-upper-baseline-v1.json','utf8'))
+const relief=JSON.parse(readFileSync('docs/boss-deck-relief-v2.json','utf8'))
 const resolution=baseline.resolution,pixels=new Uint8ClampedArray(resolution*resolution*4)
 for(let y=1;y<63;y++)for(let x=1;x<63;x++){
  const dx=(x-31.5)/29,dy=(y-31.5)/29,r=Math.hypot(dx,dy)
@@ -21,9 +22,17 @@ for(let stage=1;stage<=15;stage++){
  const expected=baseline.stages[stage],n=m.deckVertexCount
  const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(m.position,3));g.setIndex(new BufferAttribute(m.index,1));g.computeVertexNormals()
  const actual={vertices:n,indices:m.deckIndexCount,position:hash(m.position.subarray(0,n*3)),uv:hash(m.uv.subarray(0,n*2)),normal:hash(g.getAttribute('normal').array.subarray(0,n*3)),topology:hash(new Uint32Array(m.index.subarray(0,m.deckIndexCount))),occlusion:hash(bakeHullOcclusion(m.position,new Uint32Array(m.index)).subarray(0,n))}
- const {complete,...upper}=expected
- assert.deepEqual(actual,upper,'Changed original upper hull at stage '+stage)
- if(complete)assert.deepEqual({position:hash(m.position),uv:hash(m.uv),index:hash(new Uint32Array(m.index))},complete,'Changed a special boss')
+ // Continue checking the v1 topology and paint against the original models.
+ // Only elevation, surface normals and baked visibility changed in this pass.
+ for(const field of ['vertices','indices','uv','topology'])
+  assert.equal(actual[field],expected[field],'Changed '+field+' at stage '+stage)
+ const sample={position:actual.position,normal:actual.normal,occlusion:actual.occlusion}
+ if(expected.complete){
+  sample.shell=hash(m.position)
+  assert.equal(hash(m.uv),expected.complete.uv,'Changed special boss UVs')
+  assert.equal(hash(new Uint32Array(m.index)),expected.complete.index,'Changed special boss topology')
+ }
+ assert.deepEqual(sample,relief[stage],'Changed sculpted deck at stage '+stage)
  if(BOSS_KEEL_DESIGNS[stage]){
   const depths=m.position.subarray(n*3,n*6).filter((_,i)=>i%3===2)
   assert.ok(Math.min(...depths)<-.09,'Lower hull retained a shallow slab')
@@ -35,4 +44,4 @@ for(let stage=1;stage<=15;stage++){
  }
  g.dispose()
 }
-console.log('Verified 15 byte-identical upper hulls/normals/UVs/cavity shading; 12 sculpted keels; 3 unchanged special shells')
+console.log('Verified all 15 original paint and topology buffers, revised deck relief and occlusion, 12 keels and 3 special shells')
