@@ -1,6 +1,6 @@
 /** Project the flight plane once during admission. Fittings and their shadows
  * share this depth field. Index values are local to each set of vertices. */
-export function projectHull(points: Float32Array, indices: Uint32Array | null) {
+export function projectHull(points: Float32Array, indices: Uint32Array | null, withUnderside = false) {
   const count = points.length / 3
   const resolution = 128, edge = resolution - 1
   let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity
@@ -10,6 +10,9 @@ export function projectHull(points: Float32Array, indices: Uint32Array | null) {
   }
   const span = Math.max(right - left, top - bottom, .0001), scale = edge / span
   const height = new Float32Array(resolution * resolution).fill(-Infinity)
+  // The belly looks out towards -Z. Store its outward heights in the same
+  // raster pass so the roof never shadows every panel on the opposite side.
+  const depth = withUnderside ? new Float32Array(height.length).fill(-Infinity) : undefined
   function stamp(points: Float32Array, indices: Uint32Array | null) {
     const triangleCount = indices?.length ?? points.length / 3
     for (let i = 0; i + 2 < triangleCount; i += 3) {
@@ -26,21 +29,27 @@ export function projectHull(points: Float32Array, indices: Uint32Array | null) {
           const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / area, w = 1 - u - v
           if (Math.min(u, v, w) < -.001) continue
           const cell = y * resolution + x
-          height[cell] = Math.max(height[cell], u * points[a + 2] + v * points[b + 2] + w * points[c + 2])
+          const z = u * points[a + 2] + v * points[b + 2] + w * points[c + 2]
+          height[cell] = Math.max(height[cell], z)
+          if (depth) depth[cell] = Math.max(depth[cell], -z)
         }
       }
     }
   }
   stamp(points, indices)
-  function deck(x: number, y: number) {
+  function sample(field: Float32Array, x: number, y: number) {
     const i = Math.round((x - left) * scale), j = Math.round((y - bottom) * scale)
-    return i < 0 || i > edge || j < 0 || j > edge ? -Infinity : height[j * resolution + i]
+    return i < 0 || i > edge || j < 0 || j > edge ? -Infinity : field[j * resolution + i]
   }
+  const deck = (x:number,y:number) => sample(height,x,y)
+  const underside = depth && ((x:number,y:number) => -sample(depth,x,y))
   function shade(points: Float32Array) {
     const count = points.length / 3, values = new Float32Array(count)
     const radii = [2,4,8,16], directions = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4),Math.sin(i * Math.PI / 4)])
     for (let i = 0; i < count; i++) {
       const x = (points[i * 3] - left) * scale, y = (points[i * 3 + 1] - bottom) * scale, z = points[i * 3 + 2]
+      const field = depth && z < 0 ? depth : height
+      const level = field === height ? z : -z
       let coverage = 0
       for (let direction = 0; direction < 8; direction++) {
         const [dx,dy] = directions[direction]
@@ -48,7 +57,7 @@ export function projectHull(points: Float32Array, indices: Uint32Array | null) {
         for (const radius of radii) {
           const sx = Math.round(x + dx * radius), sy = Math.round(y + dy * radius)
           if (sx < 0 || sy < 0 || sx > edge || sy > edge) continue
-          const rise = height[sy * resolution + sx] - z - span * .004
+          const rise = field[sy * resolution + sx] - level - span * .004
           if (rise > 0) horizon = Math.max(horizon, Math.atan2(rise, radius / scale))
         }
         coverage += horizon / (Math.PI * .5)
@@ -57,7 +66,7 @@ export function projectHull(points: Float32Array, indices: Uint32Array | null) {
     }
     return values
   }
-  return { deck, stamp, shade }
+  return { deck, underside, stamp, shade }
 }
 
 export function bakeHullOcclusion(points: Float32Array, indices: Uint32Array | null) {

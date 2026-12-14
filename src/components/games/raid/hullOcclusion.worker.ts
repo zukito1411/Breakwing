@@ -1,4 +1,4 @@
-import { sculptFlight } from './airframeDesigns'
+import { sculptFlight, shapeUnderbody } from './airframeDesigns'
 import { sculptHostile } from './hostileDesigns'
 import { fairHull } from './hullFairing'
 import { projectHull } from './hullOcclusionBake'
@@ -11,7 +11,8 @@ self.onmessage = (event: MessageEvent<Request>) => {
   // frame as the flight meshes to keep fairing tolerances independent of scale.
   if (aspect) for(let i=0;i<points.length;i++)points[i]*=288
   if(key && indices)fairHull(points,indices,!aspect)
-  const projection = projectHull(points, indices)
+  const underbody = !aspect && !!key && shapeUnderbody(key,points)
+  const projection = projectHull(points, indices, underbody)
   const details = key ? (aspect ? sculptHostile(key,aspect,projection.deck) : sculptFlight(key, projection.deck)) : undefined
   if (details) projection.stamp(details.position, details.index)
   const values = projection.shade(points)

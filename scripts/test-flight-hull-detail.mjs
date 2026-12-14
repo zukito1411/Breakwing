@@ -14,10 +14,10 @@ const { outputFiles } = await build({
   },
   bundle: true, platform: 'node', format: 'esm', write: false,
 })
-const { projectHull, buildFlightDetails, fairHull, sculptFlight, sculptHostile, MOB_HULL_DESIGNS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+const { projectHull, buildFlightDetails, fairHull, shapeUnderbody, sculptFlight, sculptHostile, MOB_HULL_DESIGNS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 
 // Same uncompressed, single indexed mesh and Y-up conversion as admission.
-function readHull(path) {
+function readHull(path, key, playable) {
   const bytes = readFileSync(path), length = bytes.readUInt32LE(12)
   const gltf = JSON.parse(bytes.subarray(20, 20+length))
   const primitive = gltf.meshes[0].primitives[0]
@@ -38,13 +38,25 @@ function readHull(path) {
   const before = points.slice()
   fairHull(points, index, true)
   assert.ok(points.every((v,i) => Math.abs(v-before[i])<1.81))
-  return projectHull(points, index)
+  const original = points.slice()
+  assert.equal(shapeUnderbody(key,points), playable, key + ' underbody scope')
+  let raised = 0
+  for (let i = 0; i < points.length; i++) {
+    if (points[i] === original[i]) continue
+    assert.ok(playable && i%3 === 2 && original[i] < points[i] && points[i] < 0, key + ' changed registration or upper skin')
+    if (key.startsWith('xwing')) assert.ok(Math.abs(points[i-2]) < 12, 'moved S-foil or engine')
+    raised++
+  }
+  if (playable) assert.ok(raised, key + ' missing lower hull shaping')
+  return projectHull(points, index, playable)
 }
 
 let tested = 0
 for (const directory of ['public/assets/ships/models/v1', 'public/assets/ships/scenery']) {
   for (const file of readdirSync(directory).filter(file => file.endsWith('.glb'))) {
-    const key = file.slice(0,-4), field = readHull(directory + '/' + file)
+    const key = file.slice(0,-4)
+    const playable = directory.endsWith('/v1') && !key.startsWith('coreLander')
+    const field = readHull(directory + '/' + file, key, playable)
     const details = buildFlightDetails(key, field.deck)
     assert.ok(details, key + ' missing its profile')
     const { position, finish, index } = details
@@ -65,9 +77,15 @@ for (const directory of ['public/assets/ships/models/v1', 'public/assets/ships/s
     assert.equal(offDeck, 0, key + ' extends outside the original footprint')
     assert.ok(exposed > count*.65 && sunk > 0, key + ' did not seat against the skin')
     const hull = sculptFlight(key,field.deck)
-    checkSculpt(key, hull, index.length, field.deck, field.stamp)
+    checkSculpt(key, hull, index.length, field.deck, field.stamp, field.underside)
     field.stamp(hull.position,hull.index)
-    const ao = field.shade(position)
+    if (playable) {
+      for (const y of [-62,-35,0,24]) {
+        const z = field.underside(0,y)
+        assert.ok(z <= -8 && z >= (key.startsWith('fast') ? -15 : -18), key + ' keel depth at ' + y + ' is ' + z)
+      }
+    }
+    const ao = field.shade(hull.position)
     assert.ok(ao.every(x => x >= .57 && x <= 1), key + ' invalid fitted occlusion')
     tested++
   }
@@ -76,7 +94,25 @@ assert.equal(tested, 26)
 assert.equal(buildFlightDetails('unknown', () => 0), undefined)
 console.log('Verified fitted meshes, footprint, finish channels and cavity visibility for all 26 flight models')
 
-function checkSculpt(key, mesh, start, deck, stamp) {
+// A closed mesh can still fold back on itself at a recessed hinge or grille.
+// Faces lying on an extreme plane must point away from the section.
+function checkCaps(key, position, ids, faces) {
+  for (let axis = 0; axis < 3; axis++) {
+    const coords = Array.from(ids, id => position[id*3+axis])
+    const lo = Math.min(...coords), hi = Math.max(...coords)
+    const u = (axis+1)%3, v = (axis+2)%3
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = faces[i]*3, b = faces[i+1]*3, c = faces[i+2]*3
+      const plane = position[a+axis]
+      if ((plane !== lo && plane !== hi) || position[b+axis] !== plane || position[c+axis] !== plane) continue
+      const area = (position[b+u]-position[a+u])*(position[c+v]-position[a+v])
+                 - (position[b+v]-position[a+v])*(position[c+u]-position[a+u])
+      assert.ok(plane === lo ? area < 0 : area > 0, key + ' inverted cap at ' + faces[i])
+    }
+  }
+}
+
+function checkSculpt(key, mesh, start, deck, stamp, underside) {
   const { position, uv, finish, index } = mesh
   const count = position.length / 3
   assert.equal(finish.length, count * 4, key)
@@ -104,21 +140,43 @@ function checkSculpt(key, mesh, start, deck, stamp) {
     }
   }
   assert.ok(groups.length, key + ' missing sculpted components')
+  let plates = 0, fins = 0
   for (const { first, ids, edges, faces } of groups) {
     for (const edge of edges) {
       const a = Math.floor(edge / count), b = edge % count
       assert.ok(edges.has(b * count + a), key + ' open or inverted edge')
     }
+    const lower = underside && [...ids].every(id => position[id*3+2] < 0)
+    if (lower) {
+      checkCaps(key, position, ids, faces)
+      plates++
+    }
     let seated = false, raised = false
     for (const id of ids) {
       const x = position[id*3], y = position[id*3+1], z = position[id*3+2]
-      const surface = deck(x, y)
+      const surface = lower ? underside(x,y) : deck(x,y)
       if (!Number.isFinite(surface)) continue
-      if (z <= surface) seated = true
-      if (z > surface + 1) raised = true
+      const outward = lower ? surface-z : z-surface
+      if (outward <= 0) seated = true
+      if (outward > 1) raised = true
     }
     assert.ok(raised && seated, key + ' detached or buried part ' + first)
+    if (underside && !key.startsWith('xwing')) {
+      const crown = Math.max(...Array.from(ids,id => position[id*3+2]))
+      if (crown >= 48) {
+        checkCaps(key, position, ids, faces)
+        const tips = [...ids].filter(id => position[id*3+2] === crown).map(id => position[id*3+1])
+        assert.ok(Math.max(...tips)-Math.min(...tips) >= 18, key + ' missing flat stabilizer tip')
+        const root = Math.max(...Array.from(ids,id => position[id*3+1]))
+        assert.ok(root - Math.max(...tips) >= 30, key + ' missing stabilizer sweep')
+        fins++
+      }
+    }
     stamp(position, faces)
+  }
+  if (underside) {
+    assert.equal(plates, 6, key + ' needs a keel, hatch, paired engine and wing plates')
+    assert.equal(fins, /^(gatling|spaceEt)/.test(key) ? 1 : key.startsWith('xwing') ? 0 : 2, key + ' stabilizers')
   }
 }
 
