@@ -1,5 +1,5 @@
-// Render the same fitted meshes as the flight scene. Loading the original GLBs
-// in an external viewer skips the worker's shaping, finish and occlusion pass.
+// Render the actual flight meshes. The hangar uses worker-built airframes
+// and four fitted landers. External GLB viewers cannot show the live fleet.
 // Run from the repository root with Playwright Chromium available.
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -7,8 +7,10 @@ import { basename, join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
-const directory = process.argv[2] ?? 'public/assets/ships/previews'
+const directory = process.argv.slice(2).find(arg=>!arg.startsWith('--')) ?? 'public/assets/ships/previews'
 const keys = Object.keys(JSON.parse(await readFile('public/assets/ships/models/v1/manifest.json', 'utf8')))
+const interceptorsOnly = process.argv.includes('--interceptors')
+const selected = interceptorsOnly ? keys.filter(key=>!key.startsWith('coreLander')) : keys
 const server = await createServer({ server: { host: '127.0.0.1', port: 5389, strictPort: true } })
 let browser
 try {
@@ -17,14 +19,14 @@ try {
     executablePath: process.env.CHROMIUM_PATH,
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   })
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1600 } })
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1920 } })
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto(server.resolvedUrls.local[0] + 'scripts/live-ships-fixture.html')
   await page.waitForFunction(() => window.shipFixture?.ready, null, { timeout: 180000 })
   const previews = new Map()
-  for (const key of keys) {
+  for (const key of selected) {
     for (const landscape of [false, true]) {
       const { path, data } = await page.evaluate(async ({ key, landscape }) => {
         const { getRaidPicker3DPreviewPath } = await import('/src/components/games/raid/bankingArt.ts')
@@ -33,7 +35,7 @@ try {
         const size = innerWidth
         scene.render({ width: size, height: size, dpr: 1, landscape })
         const visible = scene.submitHull({
-          id: 'preview', key, x: size / 2, y: size / 2, size: size * .8, bank: 0,
+          id: 'preview', key, x: size / 2, y: size / 2, size: size * .68, bank: 0,
           angle: landscape ? -Math.PI / 2 : 0, alpha: 1, landscape,
         })
         if (!visible) throw Error('Missing preview mesh for ' + key)
@@ -71,7 +73,7 @@ try {
     console.log('Rendered', key)
   }
   assert.deepEqual(errors, [])
-  assert.equal(previews.size, keys.length * 2)
+  assert.equal(previews.size, selected.length * 2)
   await mkdir(directory, { recursive: true })
   for (const [name, bytes] of previews) await writeFile(join(directory, name), bytes)
 } finally {

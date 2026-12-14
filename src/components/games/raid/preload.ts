@@ -1,3 +1,4 @@
+import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
 import { isRaid2DMech, MECH_PORTRAIT_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
 import { MECH_ACTION_PATHS, getMechActionAtlas } from './mechAttack'
@@ -115,7 +116,7 @@ export function getRaidPersistentModelUrls(){
   const urls=new Set<string>()
   urls.add(getPublicAssetUrl('assets/ships/models/v1/manifest.json'))
   for(const key of PLAYER_HULL_KEYS){
-    if(['godGundam','godGundamBurning','spiegel'].includes(key))continue
+    if(isInterceptor(key)||isRaid2DMech(key))continue
     urls.add(getPublicAssetUrl('assets/ships/models/v1/'+key+'.glb'))
   }
   return [...urls]

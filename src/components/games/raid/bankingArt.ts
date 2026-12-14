@@ -1,3 +1,4 @@
+import { isInterceptor } from './flightKeys'
 import { isRaid2DMech } from './mechArtwork'
 import { liveHullsEnabled, sampleLiveHullPoints } from './liveHullBridge'
 import { getPublicAssetUrl } from '../sound'
@@ -15,10 +16,7 @@ export function raidBankingPreviewNozzle(x:number,y:number,landscape:boolean){re
 export function getRaidPicker3DPreviewPath(shipKey:string,landscape:boolean){
   const key=keyFor(shipKey)
   if(isRaid2DMech(key)||!registrations[key])return null
-  if (key === 'gatling' || key === 'gatlingElite') return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v12.webp`
-  if (key === 'fast' || key === 'fastElite') return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v10.webp`
-  if (key === 'xwing' || key === 'xwingElite') return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v9.webp`
-  const version=landscape?7:5
+  const version=isInterceptor(key)?13:landscape?7:5
   return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v${version}.webp`
 }
 export function getRaidPicker3DPreviewUrl(shipKey:string,landscape:boolean){

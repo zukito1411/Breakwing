@@ -1,3 +1,4 @@
+import { isFlightPaint } from './flightPanelAtlas'
 import { bindCombatLighting, type CombatLightField } from './combatLighting'
 import { ShaderChunk, Material, Mesh, MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three'
 import { prepareVolumeSurface } from './volumeSurface'
@@ -51,6 +52,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     const fittings = material.userData.flightFittings
     const damageBlink = spec ? undefined : { value: false }
     const plated = spec?.profile !== 'organic' && spec?.special !== 'squid' && spec?.special !== 'snake'
+    const structural = isFlightPaint(material.map)
     const sharedPaint = material.map && material.emissiveMap === material.map
     const sunVisibility = { value: 1 }, previousCompile = material.onBeforeCompile
     const baseKey = material.customProgramCacheKey()
@@ -124,7 +126,16 @@ varying vec3 raidCondition;
         `)
         shader.fragmentShader = 'varying vec4 fitting;\n' + shader.fragmentShader
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
+          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', structural ? `
+            // Faceted cockpit glazing. The tint darkens into the seat and
+            // gasket. Specular reflections still come from the world's probe.
+            if (fitting.a > .5 && fitting.a < .9) {
+              vec2 pane = vMapUv * 4.;
+              float shade = smoothstep(.03,.35,pane.y) * (1.-smoothstep(.55,.98,pane.y));
+              sampledDiffuseColor = vec4(fitting.rgb * (.09+.48*shade) * (.48+.52*pane.x),1.);
+            } else if (fitting.a > .9) sampledDiffuseColor = vec4(fitting.rgb,1.);
+            diffuseColor *= sampledDiffuseColor;
+          ` : `
             // Local coordinates follow the curve of each panel. A filtered
             // reveal and a bevel keep joints readable without shimmering.
             vec2 panelWidth = fwidth(vMapUv);
@@ -156,9 +167,13 @@ varying vec3 raidCondition;
               bool glazing = fitting.a > .5 && fitting.a < .9;
               roughnessFactor = glazing ? .16 : .32;
               metalnessFactor = glazing ? .2 : .47;
-              if (glazing) totalEmissiveRadiance += .17 * fitting.rgb;
+              if (glazing) totalEmissiveRadiance += ${structural ? '.032' : '.17'} * fitting.rgb;
               if (fitting.a > .9) totalEmissiveRadiance += 1.38 * fitting.rgb;
-            }
+            }${structural ? ` else {
+              float finish = dot(sampledDiffuseColor.rgb, vec3(.25,.6,.15));
+              roughnessFactor = mix(.63,.285,finish);
+              metalnessFactor = mix(.26,.58,finish);
+            }` : ''}
           `)
       }
       if (plated) {
@@ -228,7 +243,7 @@ varying vec3 raidCondition;
       }
     }
     material.customProgramCacheKey = () => 'sid-hull-light-v5:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
-      + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
+      + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }

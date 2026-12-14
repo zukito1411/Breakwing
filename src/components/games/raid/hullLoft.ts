@@ -3,8 +3,6 @@ import type { FlightDetails } from './flightHullDetail'
 // The same local XY plane is used for all sections. Width and thickness
 // vary independently along the spine, including through curved wing tips.
 export type Station = [x:number, y:number, halfWidth:number, rise:number, seat?:number]
-export type Stabilizer = [x:number, front:number, rear:number, base:number, top:number, cant:number, sweep:number, tipChord:number]
-export type Plate = [x:number, y:number, halfWidth:number, depth:number, inset?:number]
 type Section = [across:number, height:number, color:number, value:number, material?:number]
 export type Style = 'foil' | 'cowl' | 'scale' | 'tine' | 'keel'
 const seal = 0x0c1727, steel = 0x53657c, edge = 0xd8ecfa
@@ -122,91 +120,6 @@ export class HullLoft {
     }
     for(let i=offset;i<count;i+=3)
       this.triangles.push(this.triangles[i]+delta,this.triangles[i+2]+delta,this.triangles[i+1]+delta)
-  }
-
-  // Close a stack of counterclockwise sections. Each bevel has its own ring
-  // so the broad panels stay planar after Three computes the vertex normals.
-  private closeStack(start:number,offset:number,n:number,mirror:boolean,cap:'fin'|'plate') {
-    const last=this.xyz.length/3-n
-    for(let i=start;i<last;i+=n)this.join(i,i+n,n)
-    for(const row of [start,last]) {
-      const face=(a:number,b:number,c:number)=>{
-        if(row===start)this.triangles.push(row+a,row+c,row+b)
-        else this.triangles.push(row+a,row+b,row+c)
-      }
-      // A fan from the centroid would cut across the recessed hinges and
-      // cooling channels. Bridge matching chord samples on the two fin faces.
-      if(cap==='fin') {
-        for(let j=0;j<n/2-1;j++) {
-          const k=n-1-j
-          face(j,j+1,k)
-          face(k,j+1,k-1)
-        }
-      } else {
-        // Fill each rail from the outer corner, then close the center web.
-        const mid=(n-1)/2
-        for(let j=2;j<mid;j++) {
-          face(1,j,j+1)
-          face(n-1,n-j-1,n-j)
-        }
-        face(0,1,mid)
-        face(0,mid,mid+1)
-        face(0,mid+1,n-1)
-      }
-    }
-    if(mirror)this.reflect(start,offset)
-  }
-
-  // Loft vertically from a wide foot to a clipped tip. The leading edge,
-  // rudder hinge and trailing edge each follow a straight line up the fin.
-  stabilizer([x,front,rear,base,top,cant,sweep,tip]:Stabilizer,body:number,trim:number) {
-    const start=this.xyz.length/3,offset=this.triangles.length
-    // Fraction of chord, half thickness, paint. The last strip is the rudder.
-    const skin=[
-      [0,.11,edge],[.055,.68,edge],[.085,.84,steel],[.11,.92,body],
-      [.28,1,body],[.67,.8,body],[.69,.68,seal],[.72,.65,seal],
-      [.735,.73,trim],[.95,.34,trim],[1,.17,steel],
-    ]
-    const outline=[...skin.map(([u,w,c])=>[u,-w,c]),...skin.slice().reverse()]
-    for(const [t,width,gain] of [[0,6,.42],[.25,4.8,.6],[.3,3.6,1],[.34,3,1],
-        [.77,1.95,1],[.79,1.9,.53],[.805,1.88,1],[.975,1.55,1],[1,1.28,.82]]) {
-      const lead=front-sweep*t,chord=(front-rear)*(1-t)+tip*t
-      // Flare the root over the short stabilizer baked into the paint mesh.
-      const flare=Math.max(0,1-t*1.5)*2.2
-      for(const [u,w,c] of outline) {
-        const lateral=w*width+Math.sign(w)*flare
-        this.vertex(x+cant*t+lateral,lead-u*chord,base+(top-base)*t,c,gain,85,2+t,.5+u*.16)
-      }
-    }
-    this.closeStack(start,offset,outline.length,x!==0,'fin')
-  }
-
-  // Underside stations run nose to tail, or root to tip for a swept wing.
-  // Positive depth is down. A recessed center channel leaves two flat rails
-  // and a contrasting bevel along each side of the engine fairing.
-  plate(path:Plate[],body:number,trim:number,kind:'keel'|'engine'|'wing'|'hatch') {
-    const start=this.xyz.length/3,offset=this.triangles.length
-    const wing=kind==='wing',engine=kind==='engine'
-    const side=kind==='hatch'?[
-      [0,0,seal,.6],[1,.12,seal,.65],[1,.5,steel,.85],[.83,.93,body,1],
-      [.74,1,trim,1.07],[.65,1,trim,.96],[.58,.91,body,.95],[.51,.62,steel,.8],[.43,.62,seal,.86],
-    ]:[
-      [0,0,seal,.85],[.96,0,steel,.7],[1,.22,steel,.83],[.99,.47,seal,.7],
-      [.94,.55,edge,.95],[.71,.9,body,.83],[.65,.96,body,1.06],
-      [.62,1,trim,1.08],[.48,1,trim,1],[.46,1,body,.92],
-    ]
-    if(engine)side.push([.23,1,body,1],[.2,.97,steel,.82],[.16,.82,seal,.8])
-    const rim=[...side,...side.slice(1).reverse().map(([u,r,c,g])=>[-u,r,c,g])]
-    for(let j=0;j<path.length;j++){
-      const [x,y,w,depth,inset=1]=path[j]
-      const u=j/(path.length-1)
-      for(const [across,rise,c,gain] of rim) {
-        const z=-(inset+(depth-inset)*rise)
-        this.vertex(wing?x:x-w*across,wing?y-w*across:y,z,
-          c,gain,85,(engine||kind==='hatch'?4:2)+u,.5+across*.5)
-      }
-    }
-    this.closeStack(start,offset,rim.length,engine||wing,'plate')
   }
 
   // A rolled housing, recessed luminous annulus and convex optical surface.

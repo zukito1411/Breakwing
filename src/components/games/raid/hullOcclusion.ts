@@ -1,12 +1,12 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Object3D } from 'three'
 import type { FlightDetails } from './flightHullDetail'
 
-type Result = { values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
+type Result = { panels?:Required<FlightDetails>; color?:Float32Array; values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
 
 let worker: Worker | null = null
 let serial = 0
 const pending = new Map<number, { resolve(result: Result): void; reject(error: Error): void }>()
-function bake(points: Float32Array, indices: Uint32Array | null, key?: string, aspect?:[number,number]) {
+function bake(points: Float32Array, indices: Uint32Array | null, key?: string, aspect?:[number,number], nozzles?:number[][]) {
   if (!worker) {
     worker = new Worker(new URL('./hullOcclusion.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<Result & { id: number }>) => {
@@ -19,8 +19,26 @@ function bake(points: Float32Array, indices: Uint32Array | null, key?: string, a
   }
   return new Promise<Result>((resolve,reject) => {
     const id = serial++; pending.set(id,{ resolve,reject })
-    worker!.postMessage({ id,points,indices,key,aspect }, [points.buffer,...(indices ? [indices.buffer] : [])])
+    worker!.postMessage({ id,points,indices,key,aspect,nozzles }, [points.buffer,...(indices ? [indices.buffer] : [])])
   })
+}
+
+/** The worker returns a complete mesh in flight space. No base GLB,
+ * duplicate midplane, appended geometry, or additional material draw. */
+export async function prepareInterceptor(key:string, nozzles:number[][]) {
+  const {panels,color,values}=await bake(new Float32Array(0),null,key,undefined,nozzles)
+  if(!panels || !color)throw new Error('Missing structural airframe for '+key)
+  const geometry=new BufferGeometry()
+  geometry.setAttribute('position',new BufferAttribute(panels.position,3))
+  geometry.setAttribute('color',new BufferAttribute(color,3))
+  geometry.setAttribute('uv',new BufferAttribute(panels.uv,2))
+  geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
+  geometry.setAttribute('raidOcclusion',new BufferAttribute(values,1))
+  geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))
+  geometry.computeVertexNormals()
+  geometry.computeBoundingBox()
+  geometry.computeBoundingSphere()
+  return geometry
 }
 
 /** Shared vertex cavity visibility is prepared in a worker during admission.

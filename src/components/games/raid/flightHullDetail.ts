@@ -1,17 +1,8 @@
 /** Stations measured on the model in flight units, nose along +Y.
  * X=0 is a single fitting. Nonzero X mirrors it across the fuselage. */
 type Station = [x: number, y: number, halfWidth: number, halfLength: number, sweep?: number]
-type Hull = { roof?: 'delta' | 'cab'; glass?: Station; vents: Station[]; lens: number; trim: number }
+type Hull = { roof?: 'cab'; glass?: Station; vents: Station[]; lens: number; trim: number }
 const profiles: Record<string, Hull> = {
-  rocket: { glass: [0, 53, 12, 36], vents: [[0, -49, 7, 13]], lens: 0x1386df, trim: 0xf2bb57 },
-  fast: { roof: 'cab', glass: [0, 25, 11, 22], vents: [], lens: 0x228cb5, trim: 0xffba38 },
-  gatling: { roof: 'cab', glass: [0, 27, 11, 29], vents: [[0, -51, 7, 12]], lens: 0x24a4e0, trim: 0xef5156 },
-  laser: { roof: 'delta', glass: [0, 54, 12, 30], vents: [], lens: 0x197ec8, trim: 0x39f8f1 },
-  dreadnought: { roof: 'delta', glass: [0, 10, 11, 17], vents: [[0, -87, 8, 12]], lens: 0xab621b, trim: 0xf4bd58 },
-  xwing: { roof: 'cab', glass: [0, 11, 13, 27], vents: [], lens: 0x1c91bf, trim: 0xef5550 },
-  spaceEt: { glass: [0, 20, 12, 39], vents: [[0, -47, 6, 10]], lens: 0x1186ab, trim: 0x51d8fa },
-  mesiah: { roof: 'delta', glass: [0, 62, 10, 28], vents: [[0, -14, 8, 16]], lens: 0x4175a9, trim: 0xfac451 },
-  mesiahRaptor: { roof: 'delta', glass: [0, 33, 12, 34], vents: [], lens: 0x9c2230, trim: 0xfe4d37 },
   coreLander: { roof: 'cab', glass: [0, 69, 12, 21], vents: [[0, 8, 7, 13]], lens: 0x367698, trim: 0xf35a55 },
   coreLanderBurning: { glass: [0, 67, 14, 23], vents: [[0, 2, 8, 15]], lens: 0xc36830, trim: 0xff8939 },
   coreLanderElite: { glass: [0, 32, 11, 20], vents: [[0, -42, 7, 13]], lens: 0x496782, trim: 0xfa5141 },
@@ -29,8 +20,7 @@ const clamp = (n: number, magnitude: number) => Math.max(-magnitude, Math.min(n,
  * The fourth byte selects paint (0), alloy (85), glass (170) or light (255). */
 export function buildFlightDetails(key: string, deck: Deck): FlightDetails | undefined {
   const elite = key.endsWith('Elite')
-  const family = key.replace(/Elite$/, '').replace(/(Black|White)$/, '')
-  const hull = profiles[key] ?? profiles[family]
+  const hull = profiles[key]
   if (!hull) return
   const position: number[] = [], index: number[] = [], finish: number[] = []
   function vertex(x: number, y: number, z: number, color: number, material = 85, gain = 1) {
@@ -57,10 +47,10 @@ export function buildFlightDetails(key: string, deck: Deck): FlightDetails | und
     const side = deck(x + w*.72, y) - deck(x - w*.72, y)
     const roll = Number.isFinite(side) ? clamp(side / 1.44, 5) : 0
     const crown = (u: number, v: number) => z + roll*u + (fore-aft)*v/1.7 + (fore+aft)*v*v/1.445
-    const cab = hull.roof === 'cab', delta = hull.roof === 'delta'
+    const cab = hull.roof === 'cab'
     const sides = glass ? 32 : 8
-    const shape = (t: number) => delta ? 1 - .49*t : cab ? 1.08-.10*t : 1-.20*t
-    const rise = w * (delta ? .7 : .76)
+    const shape = (t: number) => cab ? 1.08-.10*t : 1-.20*t
+    const rise = w * .76
     const corners = [[1,.72],[.68,1],[-.68,1],[-1,.72],[-1,-.72],[-.68,-1],[.68,-1],[1,-.72]]
     let last = -1
     function ring(radius: number, lift: number, color: number, material = 85, join = true) {
@@ -106,7 +96,7 @@ export function buildFlightDetails(key: string, deck: Deck): FlightDetails | und
         for (let i=0; i<=12; i++) {
           const t = (i/12 - .5)*Math.PI
           for (const [offset, height, color] of [[-1.18,-.38,seal],[-.66,.52,steel],[.59,.56,edge],[1.12,-.38,seal]]) {
-            const v = stop + offset/h + (delta ? .14 : .045)*Math.cos(t)
+            const v = stop + offset/h + .045*Math.cos(t)
             const span = Math.sqrt(.81**2-v*v), u = Math.sin(t)*span*shape(v)
             vertex(x+w*u,y+h*v,crown(u,v)+1.7+rise*Math.cos(t)*span/.81+height,color)
           }

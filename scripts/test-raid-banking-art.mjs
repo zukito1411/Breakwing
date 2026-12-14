@@ -41,7 +41,7 @@ for(const [key,data] of Object.entries(registrations)){
 for(const key of Object.keys(anchors)){
   assert.ok(mechs.has(key)||registrations[key],'every selectable key requires a model')
   if (mechs.has(key)) continue
-  for(const landscape of [false,true])assert.ok(existsSync(`public/assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v${mechs.has(key)?1:landscape?7:5}.webp`))
+  for(const landscape of [false,true])assert.ok(existsSync(`public/assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v${key.startsWith('coreLander')?(landscape?7:5):13}.webp`))
 }
 for(const file of ['god-gundam.png','god-gundam-burning.png','spiegel.png'])assert.ok(existsSync('public/assets/ships/'+file))
 assert.equal(existsSync('public/assets/ships/sideview'),true)

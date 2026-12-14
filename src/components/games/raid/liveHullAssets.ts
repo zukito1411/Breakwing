@@ -1,6 +1,8 @@
 import { prepareHullLampAnchors } from './hullLampAnchors'
 import { addBossVentralDetail } from './bossVentralDetail'
-import { prepareHullOcclusion } from './hullOcclusion'
+import { isInterceptor } from './flightKeys'
+import { flightPaint, isFlightPaint } from './flightPanelAtlas'
+import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
 import { isRaid2DMech } from './mechArtwork'
 import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -93,23 +95,35 @@ export function loadHull(key: string): Promise<HullAsset> {
         if (!response.ok) throw new Error('Live hull manifest unavailable')
         return response.json() as Promise<Record<string, HullRegistration>>
       }).catch(error => { manifest = null; throw error })
-      const folder = cruise ? 'assets/ships/scenery/' : 'assets/ships/models/v1/'
-      const [gltf, registrations] = await Promise.all([
-        loader.loadAsync(getPublicAssetUrl(folder + key + '.glb')), cruise ? null : manifest,
-      ])
-      // glTF uses Y-up. Restore the authored flight X/Y plane and Z elevation.
-      gltf.scene.rotation.x = Math.PI / 2
-      object.add(gltf.scene)
-      const registered = cruise ? { registration: [448/288,448/288,0,0], nozzles: [], wing: [] } : registrations?.[key]
-      if (!registered) throw new Error('Missing live hull registration for ' + key)
-      registration = registered
-      object.traverse(child => {
-        if (child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
-          child.material.emissive.setHex(0xffffff)
-          child.material.emissiveMap = child.material.map
-          child.material.emissiveIntensity = .18
-        }
-      })
+      if (isInterceptor(key)) {
+        const registered=(await manifest)?.[key]
+        if(!registered)throw new Error('Missing live hull registration for '+key)
+        registration=registered
+        const geometry=await prepareInterceptor(key,registered.nozzles)
+        const map=flightPaint()
+        object.add(new Mesh(geometry,new MeshStandardMaterial({
+          map,vertexColors:true,metalness:.32,roughness:.49,
+          emissiveMap:map,emissive:0x42546c,emissiveIntensity:.035,
+        })))
+      } else {
+        const folder = cruise ? 'assets/ships/scenery/' : 'assets/ships/models/v1/'
+        const [gltf, registrations] = await Promise.all([
+          loader.loadAsync(getPublicAssetUrl(folder + key + '.glb')), cruise ? null : manifest,
+        ])
+        // glTF uses Y-up. Restore the authored flight X/Y plane and Z elevation.
+        gltf.scene.rotation.x = Math.PI / 2
+        object.add(gltf.scene)
+        const registered = cruise ? { registration: [448/288,448/288,0,0], nozzles: [], wing: [] } : registrations?.[key]
+        if (!registered) throw new Error('Missing live hull registration for ' + key)
+        registration = registered
+        object.traverse(child => {
+          if (child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
+            child.material.emissive.setHex(0xffffff)
+            child.material.emissiveMap = child.material.map
+            child.material.emissiveIntensity = .18
+          }
+        })
+      }
     }
     await prepareHullOcclusion(object, enemy ? undefined : key)
     if (!cruise) prepareHullLampAnchors(object,key)
@@ -148,7 +162,7 @@ export function trimHullAssets() {
       child.geometry.dispose()
       const materials = Array.isArray(child.material) ? child.material : [child.material]
       for (const material of materials) {
-        if (material instanceof MeshStandardMaterial && material.map !== getBossArmorTexture()) material.map?.dispose()
+        if (material instanceof MeshStandardMaterial && material.map !== getBossArmorTexture() && !isFlightPaint(material.map)) material.map?.dispose()
         material.dispose()
       }
     })

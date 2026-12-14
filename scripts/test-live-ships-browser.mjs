@@ -21,6 +21,11 @@ try {
   page.on('pageerror',error=>errors.push(error.message))
   page.on('response',response=>{if(response.status()>=400)errors.push(response.status()+' '+response.url())})
   page.on('console',message=>{if(message.type()==='error'&&!message.text().includes('net::')) errors.push(message.text())})
+  const modelRequests=[]
+  page.on('request',request=>{
+    const name=new URL(request.url()).pathname.split('/').at(-1)
+    if(name.endsWith('.glb'))modelRequests.push(name)
+  })
   const atlasRequests=[]
   page.on('request',request=>{if(/banking\/.*-v15\.webp/.test(request.url()))atlasRequests.push(request.url())})
   await page.goto('http://127.0.0.1:5186/scripts/live-ships-fixture.html')
@@ -33,6 +38,26 @@ try {
     assert.equal(stats.protected,true,key+' has no mesh-derived protection outline')
     assert.ok(stats.triangles>1000,key+' did not submit a real mesh')
   }
+  const fighters=keys.filter(key=>!key.startsWith('coreLander'))
+  assert.equal(fighters.length,20)
+  assert.deepEqual(modelRequests.filter(name=>fighters.includes(name.slice(0,-4))),[],
+    'a structural fighter still requested its legacy body')
+  const shared=await page.evaluate(async keys=>{
+    const {loadHull}=await import('/src/components/games/raid/liveHullAssets.ts')
+    const sheets=new Set()
+    for(const key of keys){
+      const {object,docking}=await loadHull(key)
+      const parts=[]
+      object.traverse(node=>{if(node.isMesh)parts.push(node)})
+      if(parts.length!==1||!docking)throw Error(key+' failed to register one dockable mesh')
+      const {geometry,material}=parts[0]
+      if(!geometry.index||!geometry.hasAttribute('raidFinish')||!geometry.hasAttribute('raidOcclusion')||
+          !material.vertexColors||geometry.userData.hullLampSites?.length!==3)throw Error(key+' missing live detail')
+      sheets.add(material.map)
+    }
+    return {maps:sheets.size,width:[...sheets][0].image.width}
+  },fighters)
+  assert.deepEqual(shared,{maps:1,width:2048})
   // Mechs deliberately remain authored 2D artwork in both flight views.
   // A successful Three submission here would regress that rendering contract.
   for(const key of ['godGundam','godGundamBurning','spiegel']) for(const landscape of [false,true]) {
@@ -83,7 +108,7 @@ try {
     assert.deepEqual(gameErrors,[])
     await gameplay.close()
   }
-  console.log('24 live hull GLBs, 2D-only Gundam variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
+  console.log('20 structural interceptors, four GLB landers, 2D-only Gundam variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
 } finally {
   await browser?.close()
   server.kill()

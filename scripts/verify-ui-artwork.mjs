@@ -12,7 +12,7 @@ const required = [
   ...modelKeys.map(key=>`assets/ships/models/v1/${key}.glb`),
   ...['god-gundam.png','god-gundam-burning.png','spiegel.png'].map(file=>`assets/ships/${file}`),
   ...Object.keys(bankingRegistrations).filter(key=>!mechs.includes(key)).flatMap(key=>['portrait','landscape'].map(view=>
-    `assets/ships/previews/${key}-${view}-v${view==='landscape'?7:5}.webp`)),
+    `assets/ships/previews/${key}-${view}-v${key.startsWith('coreLander')?(view==='landscape'?7:5):13}.webp`)),
   ...['god-gundam-flight-v4','god-gundam-burning-flight-v5','spiegel-flight-v2',
     'god-gundam-two-palm-v1','god-gundam-burning-two-palm-v1','spiegel-actions-v1',
     'god-gundam-launch-v3','spiegel-launch-v1'].map(file=>`assets/ships/sideview/${file}.webp`),
