@@ -6,6 +6,8 @@ const read = file => readFileSync(new URL('../src/components/games/raid/' + file
 const section = (source, start, end) => source.slice(source.indexOf(start), end ? source.indexOf(end) : undefined)
 const runtime = read('GradiusRaidRuntime.tsx')
 const code = ts.transpileModule([
+  read('chaseFlight.ts'),
+  'const flight = new ChaseFlight()',
   `
   const WIDTH = 100, HEIGHT = 100
   const useCallback = callback => callback

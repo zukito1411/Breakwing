@@ -1,91 +1,270 @@
-import type { Vec } from './types'
+import type { AsteroidHazard, DestructionPresentationEvent, Enemy, IonStrike, NukeStrike, Player, Shot, Vec } from './types'
+import type { ChaseFlight } from './chaseFlight'
 
 const unit = (v: number) => Math.max(0, Math.min(1, v))
 const signed = (v: number) => Math.max(-1, Math.min(1, v))
 const ease = (t: number) => unit(t) ** 2 * (3 - 2 * unit(t))
+export const CHASE_FOV = 49
+const FOCAL = .5/Math.tan(CHASE_FOV*Math.PI/360)
+const STRIDE = .055
+type Kind = 'enemy' | 'rock' | 'bolt' | 'incoming' | 'escort' | 'pickup' | 'effect' | 'debris'
+type Projected = Vec & { distance: number; sizeFactor: number; heading: number; worldX: number; worldY: number }
+type Contact = Projected & Enemy
+export type FlightBolt = Projected & Shot & {
+  tailX: number; tailY: number; tailDistance: number; hostile: boolean; tracer: boolean
+}
 
-// The campaign owns hit positions. Treat them as bearings through the lens,
-// then intersect each ray with the appropriate plane in camera space. This
-// leaves a projectile, its warning and its hit test on the same sight line.
+/** A moving camera in flight space. The pilot plane is one focal length
+ * from the lens. Cross-track, altitude and longitudinal travel are separate
+ * coordinates; no screen position is used to deduce depth. */
 export class ChaseView {
   private time = -1
   private run = -1
   private previousX = 50
-  private previousY = 82
+  private previousY = 53
   private followX = 50
-  private followY = 82
-  pilotY = 82
+  private followLift = 0
+  private aspect = 2
+  private ux = .047
+  private du = STRIDE
+  private station = 82
+  private horizon = .33
+  private principal = .5
+  private altitude = .4
+  private readonly copies = new WeakMap<object,Projected>()
+  private readonly lists = new WeakMap<object,Vec[]>()
+  readonly contacts = new Map<string, Contact>()
+  readonly bolts: FlightBolt[] = []
+  traced(shot:Shot) { return (shot as FlightBolt).tracer }
+  readonly sight = {x:50,y:40}
+  private deckView = false
+  center = 50
   pan = 0
   tilt = 0
   turn = 0
   climb = 0
   distance = 0
   speed = 0
-  fixed = false
   deck: number | undefined
   launch = 0
+  opening = 0
   reduced = false
+  constructor(readonly flight: ChaseFlight) {}
 
-  reset() { this.time = -1 }
+  reset() { this.time = -1; this.contacts.clear(); this.bolts.length=0 }
 
   update(time: number, run: number, pilot: Vec, paused: boolean, reduced: boolean,
-    shared: boolean, boost: number, launch?: number, approach?: number) {
-    const deck = launch !== undefined || approach !== undefined
+    shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1) {
+    this.contacts.clear()
+    this.bolts.length=0
+    this.aspect = aspect
+    const deck = this.deckView = launch !== undefined || approach !== undefined
     const x = shared || deck ? 50 : pilot.x
-    const y = shared || deck ? 82 : pilot.y
-    const snap = this.time < 0 || run !== this.run || time < this.time || time - this.time > 350
-    const dt = snap || paused ? 0 : Math.min(0.065, (time - this.time) / 1000)
-    this.fixed = shared || deck
-    this.reduced = reduced
-    this.pilotY = Math.max(30, Math.min(93, y))
-    if (snap || reduced || this.fixed) {
-      this.followX = x
-      this.followY = y
-      this.turn = this.climb = 0
-      if (run !== this.run) this.distance = 0
-    } else if (dt > 0) {
-      const blend = 1 - Math.exp(-dt * 6)
-      const helm = 1 - Math.exp(-dt * 8)
-      this.followX += (x - this.followX) * blend
-      this.followY += (y - this.followY) * blend
-      this.turn += (signed((x - this.previousX) / (dt * 45)) - this.turn) * helm
-      this.climb += (signed((this.previousY - y) / (dt * 45)) - this.climb) * helm
+    const y = shared || deck || !this.flight.enabled ? 53 : this.flight.controlY
+    const snap = this.time < 0 || run !== this.run || time < this.time || time-this.time > 450
+    const dt = snap || paused ? 0 : Math.min(.08,(time-this.time)/1000)
+    const lift = shared || deck ? 0 : (53-y)*.32
+    if (snap || reduced || shared || deck) {
+      this.followX=x
+      this.followLift=lift
+      this.turn=this.climb=0
+      if (run!==this.run) this.distance=0
+    } else if (dt>0) {
+      const blend = 1-Math.exp(-dt*8.4)
+      this.followX += (x-this.followX)*blend
+      this.followLift += (lift-this.followLift)*blend
+      this.turn += (signed((x-this.previousX)/(dt*46))-this.turn)*blend
+      this.climb += (signed((this.previousY-y)/(dt*46))-this.climb)*blend
     }
-    this.time = time
-    this.run = run
-    this.previousX = x
-    this.previousY = y
-    this.pan = signed((this.followX - 50) / 46)
-    this.tilt = signed((this.followY - 70) / 50)
-    this.speed = reduced ? 0 : 0.17 + 0.12 * Math.max(0, boost)
-    this.launch = launch === undefined ? 0 : unit(launch)
-    this.deck = reduced ? undefined : approach !== undefined
-      ? -7 * (1 - ease(approach)) : launch !== undefined && launch < 1
-        ? 9.6 * this.launch ** 2 : undefined
-    this.distance += dt * this.speed * (deck ? this.launch * 3 : 1)
+    this.time=time
+    this.run=run
+    this.previousX=x
+    this.previousY=y
+    this.reduced=reduced
+    this.pan=signed((this.followX-50)/46)
+    this.tilt=signed(-this.followLift/12.8)
+    this.speed = reduced ? 0 : .21 + .083*Math.max(0,boost)
+    this.launch = launch===undefined ? 0 : unit(launch)
+    this.opening = approach!==undefined ? ease(approach*2.5) : ease(ignition)
+    this.deck = approach!==undefined ? -6.7*(1-ease(approach)) :
+      launch!==undefined && launch<1 ? 10.6*this.launch**2 : undefined
+    this.distance += dt*this.speed*(deck?this.launch*3:1)
+    // Frame both pilots in local co-op. In solo flight the spring arm tracks
+    // lateral thrust and climb, leaving a little lead room in front of the nose.
+    this.ux=shared ? aspect*.0083 : Math.min(.051,aspect*.026)
+    this.du=shared ? .017 : STRIDE
+    this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
+    this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
+    this.horizon = deck ? .46-.13*ease((this.launch-.57)/.43) : .33+.049*this.climb+.031*this.tilt
+    this.principal = .5-.032*this.turn
+    this.altitude = .407 + this.followLift*.036
+    const dz = this.flight.aimDistance
+    this.sight.x = this.xAt(x+dz*this.flight.aimX,this.station-dz)
+    this.sight.y = this.yAt(this.station-dz,lift+dz*this.flight.aimUp)
   }
 
-  // Off-axis lens follows the pilot without sliding their collision point.
-  eyeX(width: number) { return width * (0.5 + 0.38 * this.pan) }
-  eyeY(height: number) { return height * (0.48 + 0.28 * this.tilt) }
+  eyeX(width: number) { return width*this.principal }
+  eyeY(height: number) { return height*this.horizon }
   range(y: number) {
-    return 1 + Math.max(0, (this.pilotY - y) * 0.01) * 1.85
+    // Extend the route past the spawn gate. Ships start as pinpoints in
+    // the distance, grow past the pilot plane and pass behind the camera.
+    const gate = Math.max(0,-y)
+    return Math.max(.14,1 + (this.station-y)*this.du + gate*gate*.022)
   }
-  readonly fighterSize = 1.32
-  fighterScale(y: number) {
-    return this.fighterSize / this.range(y)
+  xAt(x: number,y: number) {
+    return (this.principal + (x-this.center)*this.ux/this.aspect/this.range(y))*100
+  }
+  yAt(y: number, lift=0) {
+    return (this.horizon + (this.altitude-lift*.043)/this.range(y))*100
+  }
+  get cameraX() { return (this.center-50)*this.ux }
+  get cameraY() { return this.altitude }
+  pitch() { return -Math.PI/2 + Math.atan(this.flight.aimUp*.043/(FOCAL*STRIDE)) }
+  yaw() { return -Math.atan(this.flight.aimX*this.ux/(FOCAL*STRIDE)) }
+  launchY() { return 65-7*ease(this.launch)+15.7*ease((this.launch-.67)/.33) }
+
+  scale(object: Vec) {
+    return (object as Projected).sizeFactor ?? 1
+  }
+  muzzle(owner:Player,dx:number,dy:number) {
+    const y=owner.y+dy
+    return {x:this.xAt(owner.x+dx,y),y:this.yAt(y,this.flight.pilotLift(owner)-dy*this.flight.aimUp)}
+  }
+  // A sweeping beam cuts through the pilot plane. Project its warning,
+  // illuminated stripe and hit test from the same lateral/altitude axes.
+  beam(x:number,y:number,angle:number|undefined,radius:number) {
+    const a = angle ?? Math.PI/2
+    const dx = Math.cos(a)*this.ux, dy = Math.sin(a)*.32*.043
+    return {x:this.xAt(x,this.station), y:this.yAt(this.station,(53-y)*.32),
+      angle:angle===undefined ? undefined : Math.atan2(dy,dx),
+      radius:radius*100/this.aspect*this.ux*.32*.043/Math.hypot(dx,dy)}
+  }
+  beamWarning(ctx:CanvasRenderingContext2D,w:number,h:number) {
+    ctx.translate(w*this.xAt(0,this.station)/100,h*this.yAt(this.station,53*.32)/100)
+    ctx.scale(100*this.ux/this.aspect,100*.32*.043/this.aspect)
+  }
+  ion(strike:IonStrike) {
+    return {...strike,x:this.xAt(strike.x,this.station),width:strike.width*this.ux*100/this.aspect}
+  }
+  nuke(strike:NukeStrike) {
+    const end = this.impact({x:strike.targetX,y:strike.targetY})
+    return {...strike,startX:this.xAt(strike.startX,strike.startY),startY:this.yAt(strike.startY,this.flight.lift),
+      targetX:end.x,targetY:end.y}
+  }
+  impact(point:Vec) {
+    return {x:this.xAt(point.x,point.y),y:this.yAt(point.y,this.effectHeight(point))}
+  }
+  // A wreck retains the altitude of the final hit, then coasts through
+  // the camera plane. Fire, fragments and the last hull pose share a centre.
+  wreck(source:DestructionPresentationEvent,seconds:number,escape=0) {
+    const x=source.x+(source.vx ?? 0)*seconds+(source.seed%2?1:-1)*18*Math.sin(escape*Math.PI/2)
+    const y=source.y+(source.vy ?? 1)*seconds-(source.y+110)*escape*escape
+    const capital=source.tier==='capital'
+    const lift=this.flight.hullLift(source.enemyId ?? 0,source.x,source.y,capital,source.elite)
+    const distance=this.range(y)
+    const scale=(capital ? 5.15 : source.elite ? 2.75 : 1.94)/distance
+    return {x:this.xAt(x,y),y:this.yAt(y,lift),distance,scale,fade:unit((distance-.18)/.48)}
+  }
+  private project<T extends Vec>(source:T,lift=0): T & Projected {
+    let copy = this.copies.get(source)
+    if (!copy) {
+      copy={x:0,y:0,distance:1,sizeFactor:1,heading:0,worldX:0,worldY:0}
+      this.copies.set(source,copy)
+    }
+    Object.assign(copy,source)
+    copy.distance=this.range(source.y)
+    copy.worldX=(source.x-this.center)*this.ux
+    copy.worldY=this.altitude-lift*.043
+    copy.x=(this.principal + copy.worldX/(this.aspect*copy.distance))*100
+    copy.y=(this.horizon + copy.worldY/copy.distance)*100
+    if (this.station-source.y < -.85/this.du) copy.y=300
+    copy.sizeFactor=1/copy.distance
+    return copy as T & Projected
   }
 
-  // Shielded fighters share the projected enemy mask with capital ships.
+  pilot(player:Player) {
+    if (this.deckView) return player
+    const p=this.project(player,this.flight.pilotLift(player))
+    p.mesiahDrones=this.list(player.mesiahDrones,'escort')
+    p.mesiahScoutDrones=this.list(player.mesiahScoutDrones,'escort')
+    return p
+  }
+
+  // Reuse frame arrays and projected counterparts. Neither Three nor Pixi
+  // can accidentally move a simulation actor, even on a failed render pass.
+  list<T extends Vec>(source: readonly T[], kind:Kind): T[] {
+    let out=this.lists.get(source) as T[]|undefined
+    if (!out) { out=[]; this.lists.set(source,out) }
+    let n=0
+    for (const raw of source) {
+      if (raw.y < -100 || (raw.y-this.station)*this.du>.84) continue
+      let lift=0
+      if (kind==='enemy') lift=this.flight.enemyLift(raw as Vec as Enemy)
+      else if (kind==='rock') lift=this.flight.rockLift(raw as Vec as AsteroidHazard)
+      else if (kind==='bolt'||kind==='incoming') lift=this.flight.shotLift(raw as Vec as Shot)
+      else if (kind==='escort'||kind==='pickup') lift=this.flight.lift
+      else if (kind==='effect') lift=this.effectHeight(raw)
+      const p=this.project(raw,lift)
+      if (kind==='enemy') {
+        const enemy=raw as Vec as Enemy
+        const e=p as Projected as Contact
+        e.heading=Math.atan2((enemy.fighterBankVx ?? enemy.vx)*this.ux,Math.max(.15,enemy.vy*FOCAL*this.du))
+        e.sizeFactor=(enemy.isBoss ? 5.15 : enemy.isMiniBoss ? 2.75 : 1.94)/e.distance
+        if (enemy.chargeLane!==undefined) e.chargeLane=this.xAt(enemy.chargeLane,this.station)
+        if (enemy.chargeTargetY!==undefined) e.chargeTargetY=this.yAt(enemy.chargeTargetY)
+        if (enemy.fighterAimX!==undefined) e.fighterAimX=this.xAt(enemy.fighterAimX,this.station)
+        this.contacts.set('enemy:'+enemy.id,e)
+      } else if (kind==='bolt'||kind==='incoming') {
+        const shot=raw as Vec as Shot
+        const s=p as unknown as FlightBolt
+        if (this.flight.enabled && shot.kind==='beam' && shot.life!==undefined) {
+          Object.assign(s,this.beam(shot.x,shot.y,shot.angle,shot.radius))
+        }
+        const tailY=shot.y-shot.vy*.027
+        s.vx=(p.x-this.xAt(shot.x-shot.vx*.027,tailY))/.027
+        s.vy=(p.y-this.yAt(tailY,this.flight.shotLift(shot,tailY)))/.027
+        s.hostile=kind==='incoming'
+        p.sizeFactor=Math.min(1.7,Math.max(s.hostile ? .54 : .29,1.05/Math.sqrt(p.distance)))
+        s.tracer=this.bolts.length<768 && (s.hostile
+          ? shot.kind==='enemy'||shot.kind==='blade'||shot.kind==='needle'||shot.kind==='scatterBoss'
+          : shot.kind==='pulse'||shot.kind==='laser'||shot.kind==='needle'||shot.kind==='spread'||shot.kind==='scatter')
+        if (s.tracer) {
+          const exposure = shot.kind==='laser' ? .105 : s.hostile ? .095 : .071
+          const t=shot.vy<0 && !s.hostile ? Math.max(0,Math.min(exposure,(this.station-shot.y)/(-shot.vy))) : exposure
+          const back=shot.y-shot.vy*t
+          s.tailX=(shot.x-shot.vx*t-this.center)*this.ux
+          s.tailY=this.altitude-this.flight.shotLift(shot,back)*.043
+          s.tailDistance=this.range(back)
+          this.bolts.push(s)
+        }
+      } else if (kind==='rock') p.sizeFactor=1.58/p.distance
+      else if (kind==='effect') {
+        const scale = Math.min(1.6,1.52/Math.sqrt(p.distance))
+        if ('size' in p && typeof p.size==='number') p.size*=scale
+        if ('width' in p && typeof p.width==='number') p.width*=scale
+        if ('height' in p && typeof p.height==='number') p.height*=scale
+      }
+      out[n++]=p
+    }
+    out.length=n
+    return out
+  }
+
+  private effectHeight(raw:Vec) {
+    // Keep local blasts on the surface that was struck.
+    const x=(raw.x-this.center)*this.ux, distance=this.range(raw.y)
+    let best=.34, lift=Math.abs(raw.y-this.station)<8?this.flight.lift:0
+    for (const e of this.contacts.values()) {
+      const dx=x-e.worldX, dz=distance-e.distance
+      const d=dx*dx+dz*dz
+      if (d<best) { best=d; lift=(this.altitude-e.worldY)/.043 }
+    }
+    return lift
+  }
+
   fighterField(shield = 0, flash = 0) {
-    return shield > 0 ? .74 + .26 * unit(flash/.18) : .86 * unit(flash/.34)
+    return shield>0 ? .74+.26*unit(flash/.18) : .86*unit(flash/.34)
   }
-  pitch(y: number) {
-    // At the top of a climb keep the upper skin visible over the aft engines.
-    return -1.43 + this.climb * 0.12 + Math.max(0, 0.6 - y) * 0.37
-  }
-  // Let the camera catch the flight as it leaves the catapult.
-  launchY() { return 65 - 7 * ease(this.launch) + 24 * ease((this.launch - 0.67) / 0.33) }
 }
 
 export function chasePilotScale(width: number, height: number) {
@@ -93,27 +272,33 @@ export function chasePilotScale(width: number, height: number) {
     (width < 860 ? 72 : width > 1100 ? 100 : 88)))
 }
 
-// A fine sight in the direction of automatic fire. It never locks an enemy,
-// changes the shot origin, or obscures the ship at the upper flight limit.
-export function drawFlightSight(ctx: CanvasRenderingContext2D, pilot: Vec, w: number, h: number,
-  color: string) {
-  if (pilot.y <= 36 || pilot.y > 97) return
-  const size = Math.max(8, Math.min(14, h * 0.021))
+
+export function drawFlightSight(ctx: CanvasRenderingContext2D, view:ChaseView, pilot: Vec, w: number, h: number, color:string) {
+  const target=view.flight.target
+  const size=Math.max(8,Math.min(16,h*.021))
+  const x=view.flight.enabled?view.sight.x:view.xAt(pilot.x,pilot.y-86)
+  const y=view.flight.enabled?view.sight.y:view.yAt(pilot.y-86)
   ctx.save()
-  ctx.translate(w * pilot.x * 0.01, h * Math.min(0.42, pilot.y * 0.01 - 0.24))
-  ctx.globalAlpha = unit((pilot.y - 36) / 11) * 0.76
-  ctx.strokeStyle = color
-  ctx.lineWidth = 1.25
+  ctx.translate(w*x*.01,h*y*.01)
+  ctx.strokeStyle=target ? '#ffe48c' : color
+  ctx.shadowColor='#081726'
+  ctx.shadowBlur=2
+  ctx.lineWidth=1.3
   ctx.beginPath()
-  for (let i=0; i<4; i++) {
-    const a = Math.PI * i / 2
-    ctx.moveTo(Math.cos(a) * size * 0.68, Math.sin(a) * size * 0.68)
-    ctx.lineTo(Math.cos(a) * size * 1.42, Math.sin(a) * size * 1.42)
-    ctx.moveTo(Math.cos(a + 0.28) * size, Math.sin(a + 0.28) * size)
-    ctx.arc(0, 0, size, a + 0.28, a + Math.PI/2 - 0.28)
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI*.5
+    ctx.moveTo(Math.cos(a)*size*.68,Math.sin(a)*size*.68)
+    ctx.lineTo(Math.cos(a)*size*1.3,Math.sin(a)*size*1.3)
+    ctx.moveTo(Math.cos(a+.3)*size,Math.sin(a+.3)*size)
+    ctx.arc(0,0,size,a+.3,a+Math.PI/2-.3)
   }
   ctx.stroke()
-  ctx.fillStyle = '#eafcff'
+  ctx.fillStyle='#eafcff'
   ctx.fillRect(-1,-1,2,2)
+  if (target) {
+    ctx.font='bold '+Math.round(size*1.08)+'px monospace'
+    ctx.fillStyle='#ffe8a5'
+    ctx.fillText(Math.round(4*view.flight.aimDistance)+' m',size*1.7,3)
+  }
   ctx.restore()
 }

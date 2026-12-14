@@ -1,0 +1,141 @@
+import type { AsteroidHazard, Enemy, Player, Shot, Vec } from './types'
+
+// X is cross-track, Y is the existing campaign's longitudinal station. Lift
+// is an independent axis. One grid interval corresponds to four metres.
+const clampFlight = (a: number, b: number, v: number) => Math.max(a, Math.min(b,v))
+type Trajectory = { start: number; lift: number; slope: number }
+
+export class ChaseFlight {
+  private pilot?: Player
+  private trajectories = new WeakMap<Shot, Trajectory>()
+  private run = -1
+  private barrel = -1
+  controlY = 53
+  enabled = false
+  aimX = 0
+  aimUp = 0
+  aimDistance = 90
+  target?: Enemy
+
+  get lift() { return (53 - this.controlY) * .32 }
+
+  begin(player: Player, run: number, enabled: boolean) {
+    if (this.enabled === enabled && player === this.pilot && run === this.run) return
+    this.enabled = enabled
+    this.pilot = player
+    this.run = run
+    this.controlY = 53
+    this.barrel = -1
+    this.aimX = this.aimUp = 0
+    this.aimDistance = 90
+    this.target = undefined
+    this.trajectories = new WeakMap()
+  }
+
+  // Use the existing acceleration, controller deadzones, ship stats and boost
+  // once. Keep the rail station separate from the pilot's climb input.
+  finishMove(player: Player, station: number, dt: number) {
+    this.controlY = player.y
+    player.y = station + clampFlight(-dt * 18,dt * 18,82-station)
+  }
+
+  enemyLift(enemy: Enemy) {
+    return this.hullLift(enemy.id,enemy.x,enemy.y,enemy.isBoss,enemy.isMiniBoss)
+  }
+  hullLift(id:number,x:number,y:number,capital=false,elite=false) {
+    if (!this.enabled) return 0
+    if (capital) return 5.2 + 1.8 * Math.sin(x*.075)
+    if (elite) return 2.4
+    const entry = clampFlight(0,1,(54-y)/60)
+    const band = (id*13%19) - 9
+    return band * (.68 + entry*.66) + 1.45*Math.sin(y*.083+id*3)
+  }
+  rockLift(rock: AsteroidHazard) {
+    return this.enabled ? (rock.id * 7 % 21) - 7 : 0
+  }
+  pilotLift(pilot: Player) { return this.enabled && this.pilot === pilot ? this.lift : 0 }
+
+  // A small forward cone helps automatic fire meet a contact in the same
+  // lane. An unassisted round keeps the heading it had on leaving the hull.
+  sight(player: Player, enemies: readonly Enemy[], lateral: number, vertical: number) {
+    if (!this.enabled) return
+    const steer = clampFlight(-1,1,lateral/48)*.125
+    const climb = clampFlight(-1,1,vertical/48)*.12
+    let best = Infinity
+    this.target = undefined
+    this.aimX = steer
+    this.aimUp = climb
+    this.aimDistance = 90
+    for (const enemy of enemies) {
+      const dz = player.y - enemy.y
+      if (enemy.hp<=0 || dz<4 || enemy.y < -3) continue
+      const dx = enemy.x-player.x
+      const dy = this.enemyLift(enemy)-this.lift
+      const lateralError = Math.abs(dx-steer*dz)
+      const heightError = Math.abs(dy-climb*dz)
+      const allowance = enemy.isBoss ? enemy.radius*.8 : enemy.radius*.36
+      if (lateralError>allowance+dz*.066 || heightError>allowance+dz*.125+1.6) continue
+      const score = lateralError + heightError*.6 + dz*.035
+      if (score>=best) continue
+      best = score
+      this.target = enemy
+      this.aimX = clampFlight(-.22,.22,dx/dz)
+      this.aimUp = clampFlight(-.33,.33,dy/dz)
+      this.aimDistance = dz
+    }
+  }
+
+  launch(shot: Omit<Shot,'id'>, pilot: Player) {
+    if (!this.enabled || this.pilot!==pilot) return
+    let port = clampFlight(-2,2,shot.x-pilot.x)
+    if (shot.kind==='pulse' || shot.kind==='needle' || shot.kind==='laser') {
+      const side = Math.abs(port)>.02 ? Math.sign(port) : this.barrel
+      this.barrel = -side
+      port = side*(shot.kind==='needle'?2.15:1.78)
+    }
+    const origin = shot.kind==='rocket' || shot.kind==='homing' ? .85 : Math.abs(port)>1.4 ? .65 : 2.35
+    shot.x = pilot.x + port + origin*this.aimX
+    shot.y = pilot.y - origin
+    if (shot.vy<0 && shot.kind!=='homing') {
+      shot.vx += -shot.vy*(this.aimX-port/Math.max(5,this.aimDistance-origin))
+    }
+  }
+
+  track(shot: Shot, hostile: boolean, player: Player, enemies: readonly Enemy[]) {
+    if (!this.enabled || this.trajectories.has(shot)) return
+    if (!hostile) {
+      this.trajectories.set(shot,{start:player.y,lift:this.lift,slope:-this.aimUp})
+      return
+    }
+    // Sample the muzzle and the target altitude *once*. Moving out of that
+    // plane after a hostile volley has launched is a real dodge.
+    let lift = 0, closest = Infinity
+    for (const enemy of enemies) {
+      const distance = (enemy.x-shot.x)**2+(enemy.y-shot.y)**2
+      if (distance<closest) {
+        lift = this.enemyLift(enemy)
+        closest = distance
+      }
+    }
+    const dz = player.y-shot.y
+    const slope = Math.abs(dz)>2 ? (this.lift-lift)/dz : 0
+    this.trajectories.set(shot,{start:shot.y,lift:Math.abs(dz)>2?lift:this.lift,slope})
+  }
+
+  guide(shot: Shot, target: Enemy | Player, dt: number) {
+    const path = this.trajectories.get(shot)
+    if (!path) return
+    const destination = 'ship' in target ? this.pilotLift(target) : this.enemyLift(target)
+    const lift = this.shotLift(shot)
+    path.lift = lift + (destination-lift)*(1-Math.exp(-8.35*dt))
+    path.start = shot.y
+    path.slope = 0
+  }
+  shotLift(shot: Shot, y = shot.y) {
+    const path = this.trajectories.get(shot)
+    return path ? path.lift+(y-path.start)*path.slope : 0
+  }
+  separation(a: Vec, b: Vec, liftA: number, liftB: number) {
+    return (a.x-b.x)**2 + (a.y-b.y)**2 + (liftA-liftB)**2
+  }
+}

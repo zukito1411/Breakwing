@@ -8,6 +8,7 @@ export type CombatLightInput = {
   time: number; paused: boolean; ripples: readonly Ripple[]; shots: readonly Shot[]
   muzzles: readonly RaidMuzzleFlash[]
   deepSpace?: boolean
+  chase?: import('./chaseView').ChaseView
 }
 /** Four analytic light lobes, evaluated inside existing hull draws. No shadow
  * maps, extra light objects, postprocessing or light-dependent shader variants. */
@@ -41,7 +42,8 @@ export class CombatLightField {
       if (age >= 1 || muzzle.owner.hp <= 0 || muzzle.owner === firstPilot) continue
       const style = getWeaponIgnition(muzzle.kind)
       const [red, green, blue] = style.rgb
-      this.add((muzzle.owner.x + muzzle.x) * width / 100, height - (muzzle.owner.y + muzzle.y) * height / 100,
+      const port = input.chase?.muzzle(muzzle.owner,muzzle.x,muzzle.y)
+      this.add((port?.x ?? muzzle.owner.x + muzzle.x) * width / 100, height - (port?.y ?? muzzle.owner.y + muzzle.y) * height / 100,
         20, style.size * 1.35, red, green, blue, (1 - age) ** 1.5 * (input.deepSpace ? 3.4 : 1.9))
       if (firstPilot) break
       firstPilot = muzzle.owner

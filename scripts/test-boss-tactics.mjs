@@ -13,6 +13,7 @@ const fire=runtime.slice(runtime.indexOf('  const fireEnemy = useCallback('),run
 assert.ok(start>0 && end>start && fire.includes('squidSpine'))
 const constants=read('constants.ts').match(/^export const (?:BOSS_RUSH_\w+_SCALE|FINAL_BOSS_BEAM_\w+|MULTIPLAYER_MAX_ENEMY_SHOTS) = [0-9.]+$/gm)
 const source=[
+  strip(read('chaseFlight.ts')), 'const flight = new ChaseFlight()',
   constants.join('\n'),strip(read('structuralDamage.ts')),strip(read('bossTactics.ts')),strip(read('bossAttacks.ts')),
   strip(read('bossCatalog.ts')),strip(read('stageEncounters.ts')),
   read('network.ts').split('export function interpolateEnemyVisual(').slice(1).map(v=>'export function interpolateEnemyVisual('+v.split('function getEnemyIdMap')[0]).join(''),

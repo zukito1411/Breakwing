@@ -27,13 +27,19 @@ export class OrbitalCamera extends SpaceCamera {
     // Nearby scenery exits behind the ship, then returns beyond the leading
     // edge. It never reappears at the centre or accelerates toward the camera.
     const marginKm = Math.hypot(out.widthKm,out.heightKm)*.6 + 96*distance/this.focal
-    const behind = out.yKm-this.positionKm[1]-marginKm > height*.5*distance/this.focal
+    const behind = this.forward
+      ? distance < out.referenceDistanceKm*.14 || Math.abs(out.xKm-this.positionKm[0])-marginKm>width*.5*distance/this.focal
+      : out.yKm-this.positionKm[1]-marginKm > height*.5*distance/this.focal
     if (out.mode === 'stream' && !scripted && !fixed && (distance <= SPACE_DISTANCES.nearClipKm || behind)) {
       this.recycle(out, width, height)
       distance = this.relativeDistance(out)
     }
     if (distance <= SPACE_DISTANCES.nearClipKm) { node.visible = false; return }
     const pixelsPerKm = this.focal / distance
+    if (this.forward && out.mode==='stream' && !fixed) {
+      // Keep very large derelicts outside the sight even at minimum range.
+      node.alpha*=Math.min(1,Math.max(0,(distance/out.referenceDistanceKm-.14)*6))
+    }
     node.position.set(width * .5 + (out.xKm - this.positionKm[0]) * pixelsPerKm,
       height * .5 + (out.yKm - this.positionKm[1]) * pixelsPerKm)
     // Respect any authored reflection, while deriving scale from physical span.

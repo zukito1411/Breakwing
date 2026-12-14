@@ -142,7 +142,8 @@ export function drawRaidEnemy(
 ) {
   const x = toX(enemy.x)
   const y = toY(enemy.y)
-  const size = getEnemyCanvasSize(enemy, viewportWidth, landscape) * (viewportWidth > 1100 ? 0.96 : 1)
+  const baseSize = getEnemyCanvasSize(enemy, viewportWidth, landscape) * (viewportWidth > 1100 ? 0.96 : 1)
+  const size = chase ? Math.min(toY(enemy.bossKind==='final'?79:94),baseSize*chase.scale(enemy)) : baseSize
 
   const bossForceField = enemy.isBoss || enemy.isMiniBoss ? getBossForceFieldStrength(enemy) : 0
   const enemyBank: EnemyBankMotion | undefined = (enemy.isBoss || enemy.isMiniBoss) && enemy.bossKind !== 'devil'
@@ -163,7 +164,7 @@ export function drawRaidEnemy(
       ctx.translate(x, y)
       // The landscape playfield rotates clockwise; counter-rotate the body.
       if (landscape) ctx.rotate(-Math.PI / 2)
-      drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
+      drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
         time, skipGpuStageBossBody, landscape)
       if (landscape) ctx.translate(0, size * 0.28)
       drawBossResidualHit(ctx, enemy, size)
@@ -273,7 +274,7 @@ export function drawRaidEnemy(
     ctx.translate(x, y)
     drawBossResidualHit(ctx, enemy, size)
     ctx.restore()
-    if (!captured) drawRaidEnemyHealthBar(ctx, enemy, x, y, size * (chase ? 1.42 / chase.range(enemy.y) : .82), viewportWidth, toY(100), landscape)
+    if (!captured) drawRaidEnemyHealthBar(ctx, enemy, x, y, size * .82, viewportWidth, toY(100), landscape)
     return
   }
 
@@ -289,7 +290,7 @@ export function drawRaidEnemy(
       { hit: Math.min(1, (enemy.hitFlash ?? 0) / .16), bossForceField: chase?.fighterField(enemy.fighterShield, enemy.fighterShieldFlash) })
     ctx.restore()
   }
-  const projected = size * (chase?.fighterScale(enemy.y) ?? 1)
+  const projected = size
   const hit = Math.min(1, (enemy.hitFlash ?? 0) / .16)
   const charge = getRaidFighterCharge(enemy)
   const muzzle = Math.min(1, (enemy.fighterShotFlash ?? 0) / FIGHTER_FIRE_FLASH)

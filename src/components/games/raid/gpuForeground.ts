@@ -314,6 +314,7 @@ export class RaidGpuForeground {
       const spriteMargin = alien.eliteFighter ? 12 : frame.landscape ? 8 : 5
       if (!raidObjectInView(frame.bounds, alien.x, alien.y, alien.radius + spriteMargin)) continue
       const size = getEnemyCanvasSize(alien, frame.width, frame.landscape) * (frame.width > 1100 ? 0.96 : 1)
+        * (frame.chase?.scale(alien) ?? 1)
       this.visibleEnemies.add(alien.id)
       let pair = this.enemyNodes.get(alien.id)
       if (!pair) {
@@ -350,7 +351,7 @@ export class RaidGpuForeground {
         if (pair.glow.parent !== this.impacts) this.impacts.addChild(pair.glow)
         pair.glow.visible = Boolean(effect)
         if (effect) {
-          const projected = size * (frame.chase?.fighterScale(alien.y) ?? 1)
+          const projected = size
           const edge = projected * (hit ? .74 : muzzle ? .76 : .46)
           pair.glow.texture = effect
           pair.glow.blendMode = 'add'
@@ -407,8 +408,7 @@ export class RaidGpuForeground {
     node.texture = getRaidProjectileTexture(material.texture, frame.projectileGlow)
     node.anchor.set(0.5)
     node.position.set(shot.x * sx, shot.y * sy)
-    const distance = frame.chase?.range(shot.y) ?? 1
-    const scale = frame.visualScale * (frame.chase ? Math.max(.65, 1.2 / Math.sqrt(distance)) : 1)
+    const scale = frame.visualScale * (frame.chase?.scale(shot) ?? 1)
     node.width = material.width * scale
     node.height = material.height * scale
     node.rotation = material.directional ? heading : frame.time * 0.0003 + shot.id
@@ -438,8 +438,9 @@ export class RaidGpuForeground {
     node.texture = texture
     node.alpha = 1
     node.anchor.set(art.originX / art.width, art.originY / art.height)
-    node.width = art.width
-    node.height = art.height
+    const scale = frame.chase?.scale(shot) ?? 1
+    node.width = art.width*scale
+    node.height = art.height*scale
     node.position.set(shot.x * frame.width / 100, shot.y * frame.height / 100)
     node.rotation = style.kind === 'trail' ? Math.atan2(shot.vy, shot.vx) : 0
   }
@@ -458,13 +459,14 @@ export class RaidGpuForeground {
     node.alpha = 1
     node.anchor.set(0.5)
     node.position.set(shot.x * frame.width / 100, shot.y * frame.height / 100)
-    node.width = image.width*missileVisualScale(shot.kind)
-    node.height = image.height*missileVisualScale(shot.kind)
+    const scale = missileVisualScale(shot.kind)*(frame.chase?.scale(shot) ?? 1)
+    node.width = image.width*scale
+    node.height = image.height*scale
     node.rotation = Math.atan2(shot.vy*frame.height, shot.vx*frame.width) + Math.PI / 2
   }
 
   private showSpecialShot(frame: RaidGpuForegroundFrame, shot: Shot, id: number) {
-    const spec = getGpuBossProjectileSpec(shot, frame.visualScale, frame.width, frame.height, frame.time, this.bossSpec)
+    const spec = getGpuBossProjectileSpec(shot, frame.visualScale * (frame.chase?.scale(shot) ?? 1), frame.width, frame.height, frame.time, this.bossSpec)
     if (!spec) return false
     const illustrated = applyRaidBossArtwork(spec)
     if (spec.kind !== 'beam' && !raidObjectInView(frame.bounds, shot.x, shot.y,
@@ -507,16 +509,19 @@ export class RaidGpuForeground {
   private updateShots(frame: RaidGpuForegroundFrame) {
     this.visibleShots.clear()
     for (const shot of frame.shots) {
+      if (frame.chase?.traced(shot)) continue
       const id = shot.id * 3
       this.showPlayerShot(frame, shot, id)
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.guestShots) {
+      if (frame.chase?.traced(shot)) continue
       const id = shot.id * 3 + 1
       this.showPlayerShot(frame, shot, id, true)
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.enemyShots) {
+      if (frame.chase?.traced(shot)) continue
       const id = shot.id * 3 + 2
       if (!this.showSpecialShot(frame, shot, id) && !this.showCombatShot(frame, shot, id, true)) {
         const style = enemyStyle(shot, frame.drawAdvancedShotFx, frame.visualScale)

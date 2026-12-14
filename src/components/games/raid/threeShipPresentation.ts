@@ -1,5 +1,5 @@
 import { ChaseScenery } from './chaseScenery'
-import type { ChaseView } from './chaseView'
+import { CHASE_FOV, type ChaseView } from './chaseView'
 import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
@@ -76,7 +76,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly horizon = new Quaternion()
   private readonly combatLights = new CombatLightField()
   private readonly destruction = new Map<string,HullDestructionBatch>()
-  private readonly deathPoses = Array.from({length:12},()=>({id:'',used:-1,age:0,matrix:new Matrix4()}))
+  private readonly deathPoses = Array.from({length:12},()=>({id:'',used:-1,age:0,origin:new Vector3(),matrix:new Matrix4()}))
   private readonly deathRoot = new Group()
   private readonly deathObject = new Group()
   private deathCount=0
@@ -391,11 +391,13 @@ export class ThreeShipPresentation implements LiveHullSink {
       const cx = chase.eyeX(this.width), cy = chase.eyeY(this.height)
       // Shift the lens with the tracking arm. The near plane stays registered
       // to the HUD, while depth and the angle on the engines change in flight.
-      this.camera.position.set(cx, this.height-cy, raidCameraFocal(this.height))
+      this.camera.fov = CHASE_FOV
+      this.camera.position.set(cx, this.height-cy, this.height*.5 / Math.tan(CHASE_FOV*Math.PI/360))
       this.camera.setViewOffset(this.width, this.height, this.width/2-cx, this.height/2-cy, this.width, this.height)
       this.camera.updateMatrixWorld()
     } else if (this.chase) {
       if (this.chaseScenery) this.chaseScenery.root.visible = false
+      this.camera.fov = RAID_CAMERA_FOV
       this.camera.clearViewOffset()
       this.camera.position.set(this.width/2, this.height/2, raidCameraFocal(this.height))
       this.camera.updateMatrixWorld()
@@ -589,13 +591,17 @@ export class ThreeShipPresentation implements LiveHullSink {
     const angle=draw.angle
     const chase = this.chase
     const family = ENEMY_HULL_SPECS[key]?.family
-    const combatant = chase && family && !draw.depth
-    const focal = raidCameraFocal(this.height)
-    const depth = combatant ? focal*(chase.range(draw.y*100/this.height)-1)
-      : Math.max(0,draw.depth ?? 0)
-    const perspective=1+depth/focal
+    const contact = chase?.contacts.get(draw.id)
     const eye = this.camera.position
-    group.position.set(eye.x+(draw.x-eye.x)*perspective,
+    const focal = eye.z
+    const depth = contact ? focal*(contact.distance-1) : Math.max(0,draw.depth ?? 0)
+    const perspective = 1+depth/focal
+    if (contact) {
+      // World positions are in camera-height units. Keep only small authored
+      // offsets (hit animation and gravity lens) in the projected plane.
+      group.position.set(eye.x + contact.worldX*this.height + (draw.x-contact.x*this.width*.01)*perspective,
+        eye.y - contact.worldY*this.height - (draw.y-contact.y*this.height*.01)*perspective,-depth)
+    } else group.position.set(eye.x+(draw.x-eye.x)*perspective,
       eye.y+(this.height-eye.y-draw.y)*perspective,-depth)
     this.headingTurn.setFromAxisAngle(this.headingAxis,angle)
     // Bank in the hull's local flight frame, then turn that frame on screen.
@@ -606,10 +612,11 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Local +Y is the fighter's longitudinal axis. Pitch it into the
       // screen before applying bank so the camera sees the actual stern.
       const rear = draw.pilot || (!family && !draw.depth)
-      const pitch = rear ? chase.pitch(draw.y/this.height)
-        : draw.bossPose ? -.19 : family === 'boss' ? -.8 : family === 'elite' ? -.95 : -1.24
-      const yaw = rear ? -chase.turn*.21 : 0
-      group.rotation.set(pitch, yaw, angle, 'YXZ')
+      const pitch = rear ? (chase.deck !== undefined ? -1.43 : chase.pitch())
+        : draw.bossPose ? -.13 : family === 'boss' ? -1.03 : family === 'elite' ? -1.02 : -1.39
+      const inbound = contact && family==='normal'
+      const yaw = rear ? chase.yaw() : inbound ? contact.heading : 0
+      group.rotation.set(pitch, yaw, inbound ? 0 : angle, 'YXZ')
     }
     if(draw.inspection)group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
     if (draw.landscape) {
@@ -617,17 +624,8 @@ export class ThreeShipPresentation implements LiveHullSink {
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)
     }
-    // Capital hulls are several fighter lengths across even on approach.
-    // Regular ships grow from distant contacts into close flybys.
-    let worldSize = draw.size
-    if (chase) {
-      if (draw.depth) worldSize *= 1.24
-      else if (family === 'boss') {
-        const size = draw.bossPose ? draw.size : draw.size * 1.21
-        worldSize = Math.min(this.height * 1.22, size) * perspective
-      } else if (family === 'elite') worldSize *= 1.76
-      else if (family === 'normal') worldSize *= chase.fighterSize
-    }
+    // The same world-size body now travels through the pilot plane.
+    const worldSize = draw.size * (contact ? perspective : chase && draw.depth ? 1.24 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) node.lampSize = worldSize/perspective
     group.matrixAutoUpdate = !draw.warp
@@ -663,7 +661,29 @@ export class ThreeShipPresentation implements LiveHullSink {
     node.object.rotation.z = this.reduced.matches ? 0 : draw.spin ?? 0
     // The existing instance state uses negative hit values for the pilot's red flash.
     node.hit = draw.damageBlink ? -1 : Math.max(0, Math.min(1, draw.hit ?? 0))
-    const eclipse = Math.max(0, Math.min(1, this.eclipseAt?.(draw.x,draw.y) ?? 0)) * (1-this.dockBlend)
+    let eclipse = Math.max(0, Math.min(1, this.eclipseAt?.(draw.x,draw.y) ?? 0)) * (1-this.dockBlend)
+    if (chase && draw.pilot) {
+      if (chase.deck!==undefined) {
+        // Overhead crossbeams interrupt the key light until the ship clears
+        // the hangar. The deck shade and light strips are in the same frame.
+        const z=chase.deck*100
+        const rib=Math.max(0,1-Math.abs(((z+47)%40)-20)/7)
+        const inside=Math.min(1,Math.max(0,(405-z)/15),Math.max(0,(z+90)/18))
+        eclipse=Math.max(eclipse,inside*(.23+.5*rib))
+      } else if (this.keyDirection.z<-.02) {
+        // Broad penumbra cast by a capital hull between the ship and its star.
+        for (const hull of chase.contacts.values()) {
+          if (!hull.isBoss || hull.distance<=1) continue
+          const dz=(1-hull.distance)*focal
+          const t=dz/this.keyDirection.z
+          const lightX=draw.x+this.keyDirection.x*t
+          const lightY=this.height-draw.y+this.keyDirection.y*t
+          const radius=Math.max(.15,hull.radius*.045)*this.height
+          const gap=Math.hypot(lightX-eye.x-hull.worldX*this.height,lightY-eye.y+hull.worldY*this.height)
+          eclipse=Math.max(eclipse,.82*Math.min(1,Math.max(0,(radius-gap)/(radius*.38))))
+        }
+      }
+    }
     // Background actors lose contrast with distance. Keep their metal solid
     // so small panels don't turn into stippled pixels as the camera moves.
     const exposure = depth > 0 && draw.id.startsWith('story:') ? 1/(1+depth*.0024) : 1
@@ -700,8 +720,9 @@ export class ThreeShipPresentation implements LiveHullSink {
       if(!pose)for(const candidate of this.deathPoses)if(candidate.used<this.frame && (!pose || candidate.age>pose.age))pose=candidate
       if (!pose) return false
       const source=this.hulls.get(draw.sourceId)
-      if (source && source.key===draw.key) {
+      if (source && source.key===draw.key && (!this.chase || source.used>=this.frame-1)) {
         source.object.updateWorldMatrix(true,false);pose.matrix.copy(source.object.matrixWorld)
+        pose.origin.copy(source.group.position)
       } else {
         const registration=getHullRegistration(draw.key)?.registration
         if(!registration)return false
@@ -710,7 +731,10 @@ export class ThreeShipPresentation implements LiveHullSink {
         this.headingTurn.setFromAxisAngle(this.headingAxis,draw.angle)
         this.deathRoot.quaternion.copy(this.headingTurn)
         if(draw.landscape)this.deathRoot.quaternion.multiply(this.flightViewTurn)
-        this.deathRoot.scale.set(draw.size*sx/448,draw.size*sy/448,draw.size*sx/448)
+        if (draw.distance!==undefined) this.deathRoot.rotation.set(-1.39,0,0)
+        const size=draw.size*(draw.distance ?? 1)
+        this.deathRoot.scale.set(size*sx/448,size*sy/448,size*sx/448)
+        pose.origin.copy(this.deathRoot.position)
         this.deathObject.position.set((144*sx+ox-224)/sx,(224-144*sy-oy)/sy,0)
         this.deathRoot.updateWorldMatrix(true,true);pose.matrix.copy(this.deathObject.matrixWorld)
       }
@@ -721,8 +745,15 @@ export class ThreeShipPresentation implements LiveHullSink {
     if(source)source.group.visible=false
     // Keep the hull's forward momentum; the shader adds rigid separation/spin.
     this.deathMotion.copy(pose.matrix)
-    this.deathMotion.elements[12]+=draw.driftX*draw.age
-    this.deathMotion.elements[13]-=draw.driftY*draw.age
+    if (draw.distance!==undefined) {
+      const eye=this.camera.position
+      this.deathMotion.elements[12]+=eye.x+(draw.x-eye.x)*draw.distance-pose.origin.x
+      this.deathMotion.elements[13]+=eye.y+(this.height-draw.y-eye.y)*draw.distance-pose.origin.y
+      this.deathMotion.elements[14]+=eye.z*(1-draw.distance)-pose.origin.z
+    } else {
+      this.deathMotion.elements[12]+=draw.driftX*draw.age
+      this.deathMotion.elements[13]-=draw.driftY*draw.age
+    }
     const admitted=batch.add(this.deathMotion,draw.age,draw.seed,draw.alpha,draw.tempo,draw.style,draw.finale)
     if(admitted)this.deathCount++
     return admitted

@@ -1,3 +1,4 @@
+import type { ChaseView } from './chaseView'
 import { drawCapitalBreak } from './fleetAction'
 import { destructionProfile, destructionHullAlpha, type DestructionProfile } from './destructionProfile'
 import { DestructionEffects } from './destructionEffects'
@@ -153,7 +154,7 @@ export class RaidScenePresentation {
     }
   }
 
-  prepareDestructionEffects(time:number,phase:GamePhase,width:number,height:number,reduced:boolean,carrier:boolean) {
+  prepareDestructionEffects(time:number,phase:GamePhase,width:number,height:number,reduced:boolean,carrier:boolean,chase?:ChaseView) {
     const delta = this.previous ? Math.max(0, Math.min(50, time - this.previous)) : 0
     this.previous = time
     if (phase !== 'paused' && !document.hidden) this.clock += delta
@@ -169,7 +170,15 @@ export class RaidScenePresentation {
       if(seconds>burst.profile.lifetime || seconds<0 || burst.profile.style===6)continue
       const shape={isBoss:tier==='capital',isMiniBoss:Boolean(burst.elite),eliteFighter:burst.eliteFighter,variant:burst.variant ?? 0,bossKind:burst.bossKind ?? null} as Enemy
       const size=getEnemyCanvasSize(shape,width,this.landscape)*(shape.isBoss && !['squid','snake','final','devil'].includes(shape.bossKind ?? '')?1.04:width>1100?.96:1)
-      this.destructionEffects.add(burst,seconds,size,width,height,reduced,burst.profile)
+      const wreck=chase?.wreck(burst,seconds)
+      if (!wreck) this.destructionEffects.add(burst,seconds,size,width,height,reduced,burst.profile)
+      else if (wreck.fade>0) {
+        const particles=this.destructionEffects.particles
+        const first=particles.length
+        this.destructionEffects.add({...burst,x:wreck.x,y:wreck.y,vx:0,vy:0},seconds,
+          Math.min(height,size*wreck.scale),width,height,reduced,burst.profile)
+        for(let j=first;j<particles.length;j++) particles[j].alpha*=wreck.fade
+      }
       if(!burst.finalePlayed && burst.profile.finale>0 && seconds>=burst.profile.finale && phase==='playing') {
         burst.finalePlayed=true
         this.sounds.play(`${tier}-death`,tier==='capital'?.55:tier==='armored'?.34:.22,
@@ -180,7 +189,7 @@ export class RaidScenePresentation {
   }
 
   draw(_ctx: CanvasRenderingContext2D, _time: number, _phase: GamePhase, toX: (n: number) => number,
-    toY: (n: number) => number, width: number, reduced: boolean, _low: boolean) {
+    toY: (n: number) => number, width: number, reduced: boolean, _low: boolean, chase?:ChaseView) {
     let write=0
     for(const burst of this.bursts){
       const lifetime=burst.profile.lifetime
@@ -195,24 +204,28 @@ export class RaidScenePresentation {
       const seconds=(this.clock-burst.at)/1000,profile=burst.profile
       const shape={isBoss:tier==='capital',isMiniBoss:Boolean(burst.elite),eliteFighter:burst.eliteFighter,variant:burst.variant ?? 0,bossKind:burst.bossKind ?? null} as Enemy
       const size=getEnemyCanvasSize(shape,width,this.landscape)*(shape.isBoss && !['squid','snake','final','devil'].includes(shape.bossKind ?? '')?1.04:width>1100?.96:1)
+      const wreck=chase?.wreck(burst,seconds,profile.style===6?Math.min(1,seconds/2.85):0)
+      if (wreck && !wreck.fade) continue
+      const x=toX(wreck?.x ?? burst.x), y=toY(wreck?.y ?? burst.y)
+      const span=wreck?Math.min(toY(100),size*wreck.scale):size
       if(tier==='capital' && burst.bossKind!=='devil' && !reduced && profile.style!==6)
-        drawCapitalBreak(_ctx,toX(burst.x),toY(burst.y),size,seconds,profile.finale,burst.seed)
+        drawCapitalBreak(_ctx,x,y,span,seconds,profile.finale,burst.seed)
       if(profile.style===6) {
         const t=Math.min(1,seconds/2.85),side=burst.seed%2?1:-1,escape=t*t
         const angle=(this.landscape?Math.PI/2:0)+(reduced?0:side*Math.sin(t*Math.PI)*.16)
         // Living bosses withdraw intact. Logical upstream remains the enemy
         // entry edge in either orientation; depth carries them into the distance.
-        if(submitLiveHull({id:'enemy:'+burst.enemyId,key:burst.hull,x:toX(burst.x+side*18*Math.sin(t*Math.PI/2)),
-          y:toY(burst.y-(burst.y+110)*escape),size:size*(burst.bossKind==='snake'?.8:1)*(1+Math.sin(burst.poseSeconds/1.1)*.03)*(1-t*.2),
+        if(submitLiveHull({id:'enemy:'+burst.enemyId,key:burst.hull,x:wreck?x:toX(burst.x+side*18*Math.sin(t*Math.PI/2)),
+          y:wreck?y:toY(burst.y-(burst.y+110)*escape),size:span*(burst.bossKind==='snake'?.8:1)*(1+Math.sin(burst.poseSeconds/1.1)*.03)*(1-t*.2),
           bank:0,angle,alpha:1,landscape:this.landscape,depth:t*260,
           bossPose:{seconds:burst.poseSeconds+seconds,attack:0,targetX:0,targetY:-1,motion:reduced?0:1}}))admitted++
         continue
       }
-      const alpha=destructionHullAlpha(profile,seconds)
+      const alpha=destructionHullAlpha(profile,seconds)*(wreck?.fade ?? 1)
       if(alpha<=.005)continue
       const heading=shape.isBoss || shape.isMiniBoss ? 0 : fighterHullHeading(burst.vx ?? 0,burst.vy ?? 1,width,toY(100))
       if(submitHullDestruction({id:'death:'+burst.serial+':'+burst.enemyId,sourceId:'enemy:'+burst.enemyId,key:burst.hull,
-        x:toX(burst.x),y:toY(burst.y),size,angle:heading,landscape:this.landscape,
+        x,y,size:span,distance:wreck?.distance,angle:heading,landscape:this.landscape,
         age:reduced?Math.min(.04,seconds):seconds,seed:burst.seed,alpha,tempo:profile.tempo,style:profile.style,finale:profile.finale,
         driftX:(burst.vx ?? 0)*width/100,driftY:(burst.vy ?? 1)*toY(100)/100}))admitted++
     }

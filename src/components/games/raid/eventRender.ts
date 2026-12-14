@@ -57,8 +57,7 @@ const orbitDust = Array.from({ length: 96 }, (_, index) => ({
   angle: noise(index + 134) * TAU,
 }))
 
-export function drawBlackHole(ctx: CanvasRenderingContext2D, event: RaidRandomEvent, width: number, height: number, landscape: boolean, reduced: boolean) {
-  const hole = getBlackHole(event)
+export function drawBlackHole(ctx: CanvasRenderingContext2D, event: RaidRandomEvent, width: number, height: number, landscape: boolean, reduced: boolean, hole = getBlackHole(event)) {
   const sx = width / WIDTH
   const sy = height / HEIGHT / BLACK_HOLE_AXIS_RATIO
   const formation = 1 - event.warning / RANDOM_EVENT_WARNING_SECONDS

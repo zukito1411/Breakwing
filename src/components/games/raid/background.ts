@@ -1334,7 +1334,8 @@ export class PixiRaidBackground {
       this.updateFinalBattleLayer(width, height, celestialSeconds, stageTheme, quality, finalBattleIntensity, redrawGeometry)
       this.updateGalaxies(width, height, seconds, stageTheme, isLow, isMedium)
       this.orbitalCamera?.setView(width, height, celestialSeconds, this.travel.rush, this.reducedMotion,
-        this.travel.x, this.travel.y, frame.runToken ?? 0, Boolean(frame.landscape))
+        frame.chase?.pan ?? this.travel.x, frame.chase?.tilt ?? this.travel.y, frame.runToken ?? 0,
+        Boolean(frame.landscape), Boolean(frame.chase))
       if(this.orbitalCamera){
         const cam=this.orbitalCamera,hole=frame.lens
         cam.age=frame.sectorAge??0;cam.zone=Math.max(0,this.cosmosRegion)
@@ -1360,7 +1361,7 @@ export class PixiRaidBackground {
       if (shouldDrawRaidStars(stageTheme)) this.celestialScenery.update(width, height, celestialSeconds, this.cosmosRegion,
         quality, this.reducedMotion, false, false, starSeconds)
       else this.celestialScenery.hide()
-      this.updateSpeedLines(width, height, isLow, isMedium, stageTheme)
+      this.updateSpeedLines(width, height, isLow || !!frame.chase, isMedium, stageTheme)
       this.updatePlanets(width, height, seconds, palette, stageTheme, isLow, isMedium)
       this.updateWrecks(width, height, seconds, stageTheme, isLow, isMedium)
       this.updateScenic(width, height, seconds, stageTheme, isLow, isMedium)
@@ -1457,16 +1458,16 @@ export class PixiRaidBackground {
         for (const dust of this.dustFlybys) this.projectScenery(dust, width, height)
       }
       if (this.orbitalCamera) this.sceneryHulls.update(width, height, this.orbitalCamera.focal,
-        Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse)
+        Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse, !!frame.chase)
       // Only the scenery moves with the camera. Foreground rocks and
       // projectiles stay registered with their gameplay bearings.
       const chase = frame.chase
       const moving = chase && !chase.reduced
       this.scene.pivot.set(width * .5, height * .5)
-      this.scene.position.set(width * (.5 - (moving ? chase.pan * .038 : 0)),
-        height * (.5 - (moving ? chase.tilt * .046 : 0)))
-      this.scene.scale.set(moving ? 1.13 : 1)
-      this.scene.rotation = moving ? -chase.turn * .021 : 0
+      this.scene.position.set(width * (.5 - (moving ? chase.pan*.043 + chase.turn*.028 : 0)),
+        height * (.5 - (moving ? chase.tilt*.056 - chase.climb*.041 : 0)))
+      this.scene.scale.set(moving ? 1.27 : 1)
+      this.scene.rotation = moving ? -chase.turn*.029 : 0
       // Present with the foreground once per rAF, not twice. Geometry,
       // scenery and textures are updated here on their existing cadence.
       return true
@@ -2464,7 +2465,7 @@ export class PixiRaidBackground {
     } else if (fixed) {
       physicalWidthKm = 1400000
     }
-    camera.project(sprite, pose.world, width, height, this.journeyRun * 16 + this.cosmosRegion,
+    camera.project(sprite, pose.world, width, height, this.journeyRun * 16 + this.cosmosRegion + (camera.forward ? .5 : 0),
       physicalWidthKm, radiusKm, scripted, fixed)
     // Billboards and meshes share distance ordering without a depth-buffer pass.
     if (sprite.parent === this.solidScenery) sprite.zIndex = -pose.world.zKm

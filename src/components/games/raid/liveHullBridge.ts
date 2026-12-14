@@ -21,7 +21,7 @@ export type LiveHullDraw = LiveHullPose & {
   inspection?: {pitch:number; focus:number}
   warp?: GravityWarp
 }
-export type LiveHullDestruction = { id: string; sourceId: string; key: string; x: number; y: number; size: number;
+export type LiveHullDestruction = { distance?: number; id: string; sourceId: string; key: string; x: number; y: number; size: number;
   angle: number; landscape: boolean; age: number; seed: number; alpha: number; tempo: number; style: DestructionStyle; finale: number; driftX: number; driftY: number }
 export interface LiveHullSink {
   submitHull(draw: LiveHullDraw): boolean

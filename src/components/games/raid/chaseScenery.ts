@@ -1,8 +1,9 @@
 import {
   BufferGeometry, Float32BufferAttribute, Color, Group, Mesh, MeshStandardMaterial,
-  MeshBasicMaterial, LineSegments, ShaderMaterial, AdditiveBlending, DoubleSide,
+  MeshBasicMaterial, PlaneGeometry, LineSegments, ShaderMaterial, AdditiveBlending, DoubleSide,
 } from 'three'
-import type { ChaseView } from './chaseView'
+import { CHASE_FOV, type ChaseView } from './chaseView'
+import { createChaseTracers } from './chaseTracers'
 
 // Build the deck in metres. Panels share two draw calls, including the
 // beveled shoulders, island bridges, inset hangars, catwalks and runway lights.
@@ -157,6 +158,83 @@ function buildCarrier() {
       steel.plate(120*side,4,-92-k*109,22,5,80,iron,2)
     }
   }
+  // Mesiah's internal launch bay extends through the middle of the
+  // carrier. Leave the forward deck exposed beyond the pressure collar.
+  steel.plate(0,69,-147,145,19,516,iron,4)
+  for (const side of [-1,1]) {
+    steel.plate(side*67,34,-147,17,68,516,ink,3)
+    steel.plate(side*51,52,-147,26,15,516,iron,2,side*.71)
+    steel.plate(side*34,59,-147,5,6,516,ink,1)
+    lights.plate(side*34,55.85,-147,1.25,.3,515,blue)
+    steel.plate(side*7,59,-147,3,4,515,0x182539,1)
+    for (let i=0;i<13;i++) {
+      const z=86-i*40
+      steel.plate(18*side,60,z,26,2.6,39,pewter,.9)
+      steel.plate(12.5*side,58.5,z,6,1.3,32,ink,.4)
+      lights.plate(12.5*side,57.73,z,2.2,.26,24,0xd3f5ff)
+      steel.plate(26*side,57,z,9,4,39,iron,.8)
+      steel.plate(52*side,29,z,13,22,38,iron,1.3)
+      steel.plate(45*side,30,z,1.2,16,31,ink,.2)
+      steel.plate(44*side,26,z,2,6,33,0x3a566d,.5)
+      for (let k=0;k<6;k++) {
+        const line=z-12.5+k*5
+        steel.plate(44*side,33,line,1,8,4.45,0x1a3449,.17)
+        lights.plate(43.42*side,34,line,.21,1.3,3.55,(i+k)%5===0?ember:blue)
+        steel.plate(25*side,54.8,line,6,.8,2,ink)
+      }
+      // Armoured transverse frames, alternating work lamps and hazard paint.
+      steel.plate(19.5*side,57,z-19,39,7,3,iron,.65)
+      steel.plate(19.5*side,56.4,z-17.5,39,2,.6,0x8093a5)
+      steel.plate(39.7*side,46,z-19,8,27,4,pewter,1,side*.56)
+      steel.plate(39.7*side,46,z-16.7,4,21,.7,ink,.16,side*.56)
+      lights.plate(39.7*side,46,z-16.25,1.1,16,.24,i%3?blue:ember,0,side*.56)
+      steel.plate(45*side,21,z-19,8,32,5,iron,1)
+      lights.plate(40.85*side,22,z-19,.36,11,2.6,ember)
+      for(let k=0;k<4;k++)steel.plate(44*side,12+k*1.75,z-16.36,5,.84,.46,k%2?stripe:ink,0,side*.32)
+    }
+    // Exterior armor and navigation bars around the recovery aperture.
+    steel.plate(side*78,47,94,60,70,27,iron,6)
+    steel.plate(side*77,44,109,50,54,4,ink,.8)
+    for(let k=0;k<6;k++) {
+      steel.plate(side*78,23+k*8,112,45,6,3,pewter,.65)
+      lights.plate(side*77,23+k*8,114,37,1,.9,k===5?ember:blue)
+    }
+    lights.plate(side*46,25,109,.92,48,2,blue)
+  }
+  steel.plate(0,66,104,131,20,16,iron,3)
+  lights.plate(0,57,113,80,1,1.2,blue)
+  steel.plate(0,55,-402,109,10,8,iron,2)
+  lights.plate(0,50,-397,74,1,1.3,blue)
+  const doors = [-1,1].map(side=>{
+    const slab = new Plating()
+    slab.plate(0,30,0,50.4,62,5,0x283c50,1.2)
+    for (let i=0;i<5;i++) {
+      const y = 6+i*11.6
+      slab.plate(0,y,3,45,11.2,2,0x465664,.6)
+      slab.plate(0,y,4.2,38,6.2,.7,0x253547,.18)
+      slab.plate(0,y,4.7,24,1.2,.35,0x6d8797)
+      slab.plate(-side*19,y,4.85,4.3,1,.46,ember,0,side*.72)
+    }
+    slab.plate(-side*24,29,4.1,2,57,2,ink)
+    slab.plate(-side*24,29,5.4,.71,56,.7,blue)
+    return new Mesh(slab.geometry(),new MeshBasicMaterial({vertexColors:true}))
+  })
+  const shadow = new Mesh(new PlaneGeometry(54,62),new ShaderMaterial({
+    transparent:true, depthWrite:false, side:DoubleSide,
+    uniforms:{ opacity:{value:1} },
+    vertexShader:`varying vec2 plane;
+      void main(){plane=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 plane; uniform float opacity;
+      void main(){
+        vec2 q=plane*vec2(1.,1.1);
+        float wing=length(vec2(q.x*1.6,(q.y+abs(q.x)*.46)*4.2));
+        float hull=length(q*vec2(3.35,1.68));
+        float occlusion=1.-smoothstep(.14,.67,min(wing,hull));
+        float exhaust=1.-smoothstep(0.,.13,length(vec2(abs(q.x)-.084,(q.y+.25)*.48)));
+        gl_FragColor=vec4(mix(vec3(.006,.009,.018),vec3(.09,.64,1.),exhaust),opacity*(occlusion*.78+.37*exhaust));
+      }`,
+  }))
+  shadow.rotation.x=-Math.PI/2
   const body = new Mesh(steel.geometry(),new MeshStandardMaterial({vertexColors:true, roughness:.54,metalness:.42,side:DoubleSide}))
   // World-scale brushing, contact falloff beside the walls and reflected
   // light from the landing guides. No texture load or additional pass.
@@ -174,14 +252,21 @@ function buildCarrier() {
       float ambient = mix(.66,1.,smoothstep(7.,54.,point.y));
       float lamp = 1./(1.+.11*pow(abs(point.x-13.),2.));
       float runner = 1.-smoothstep(.6,8.,abs(mod(vDeck.z+8.5,25.)-12.5));
-      diffuseColor.rgb *= tint * mix(ambient,1.-rail*.68,floorMix);
+      float inside = smoothstep(-412.,-389.,vDeck.z);
+      float frame = 1.-smoothstep(1.3,6.,abs(mod(vDeck.z-7.,40.)-20.));
+      float spill = smoothstep(31.,45.,point.x) * (1.-smoothstep(45.,59.,point.x));
+      diffuseColor.rgb *= tint * mix(ambient,1.-rail*.68,floorMix) * (1.-inside*(.19+.44*frame));
+      diffuseColor.rgb += vec3(.025,.092,.135) * spill * inside * (1.-frame) * (1.-smoothstep(0.,16.,abs(vDeck.y-32.)));
       diffuseColor.rgb += floorMix * lamp * runner * vec3(.01,.105,.15);
     `)
   }
   const signals = new Mesh(lights.geometry(), new MeshBasicMaterial({vertexColors:true,toneMapped:false}))
   const root = new Group()
-  root.add(body,signals)
-  return {root,dispose() {
+  root.add(body,signals,shadow,...doors)
+  return {root,doors,shadow,dispose() {
+    for(const door of doors){door.geometry.dispose();door.material.dispose()}
+    shadow.geometry.dispose()
+    shadow.material.dispose()
     body.geometry.dispose()
     body.material.dispose()
     signals.geometry.dispose()
@@ -210,10 +295,10 @@ function buildDrift() {
       void main() {
         float nearEnd = step(1.5,position.z);
         float q = fract(position.z-travel);
-        float z = q*5.4 - 1.12;
+        float z = q*6.8 - 1.10;
         float intensity = smoothstep(0.,.12,q) * (1.-smoothstep(.48,1.,q));
-        alpha = intensity * mix(.4,.06,nearEnd);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy,-z-nearEnd*(.013+.078*speed),1.);
+        alpha = intensity * mix(.76,.025,nearEnd);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy,-z-nearEnd*(.032+.16*speed),1.);
       }`,
     fragmentShader:`varying float alpha;
       void main() { gl_FragColor=vec4(.57,.82,1.,alpha); }`,
@@ -226,22 +311,33 @@ function buildDrift() {
 export class ChaseScenery {
   private readonly carrier = buildCarrier()
   private readonly dust = buildDrift()
+  private readonly tracers = createChaseTracers()
   readonly root = new Group()
   constructor() {
-    this.root.add(this.carrier.root,this.dust)
+    this.root.add(this.carrier.root,this.dust,this.tracers.mesh)
   }
   update(view: ChaseView, w: number, h: number) {
     const deck = this.carrier.root
+    const cx=view.eyeX(w), cy=h-view.eyeY(h)
+    this.tracers.mesh.position.set(cx,cy,0)
+    this.tracers.update(view.bolts,h,h*.5/Math.tan(CHASE_FOV*Math.PI/360))
     deck.visible = view.deck !== undefined
     if (deck.visible) {
       const travel = view.deck ?? 0
       deck.scale.setScalar(h/100)
-      deck.rotation.x = .065
-      deck.position.set(w/2,h*(.252 - travel*.065 - .68*view.launch**2),travel*h)
+      const rise=Math.max(0,(view.launch-.65)/.35)
+      deck.rotation.x = .018
+      deck.position.set(w/2,h*(.238-travel*.018-.86*rise*rise),travel*h)
+      const {doors,shadow}=this.carrier
+      doors[0].position.set(-25-54*view.opening,0,-191)
+      doors[1].position.set(25+54*view.opening,0,-191)
+      shadow.visible=travel>-.76 && travel<7.52
+      shadow.position.set(0,.48,-travel*100)
+      shadow.material.uniforms.opacity.value=1-rise
     }
     const dust = this.dust
     dust.visible = !view.reduced && !deck.visible
-    dust.position.set(w/2,h*.62,0)
+    dust.position.set(cx-view.cameraX*h,cy-view.cameraY*h,0)
     dust.scale.setScalar(h)
     dust.material.uniforms.travel.value = view.distance
     dust.material.uniforms.speed.value = view.speed
@@ -249,6 +345,7 @@ export class ChaseScenery {
   dispose() {
     this.root.removeFromParent()
     this.carrier.dispose()
+    this.tracers.dispose()
     this.dust.geometry.dispose()
     this.dust.material.dispose()
   }

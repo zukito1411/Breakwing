@@ -15,7 +15,7 @@ attribute vec4 aArmor;
 attribute float aCavity;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec4 uColor, uWorldColorAlpha, uRegistration;
-uniform vec2 uYaw, uRoll, uSlope;
+uniform vec2 uYaw, uRoll, uSlope, uPitch;
 uniform float uSpanRatio, uDistanceKm, uWidthKm;
 varying vec2 paint;
 varying vec3 normal, viewDirection;
@@ -27,8 +27,10 @@ void main() {
   // View the local hull before applying its screen heading, matching the
   // live ships and their Canvas weapon/exhaust attachment points.
   vec3 p = vec3(uYaw.x*local.x+uYaw.y*local.z,local.y,-uYaw.y*local.x+uYaw.x*local.z);
+  p.yz = mat2(uPitch.x,uPitch.y,-uPitch.y,uPitch.x)*p.yz;
   p = vec3(uRoll.x*p.x+uRoll.y*p.y,-uRoll.y*p.x+uRoll.x*p.y,p.z);
   vec3 n = vec3(uYaw.x*aNormal.x+uYaw.y*aNormal.z,aNormal.y,-uYaw.y*aNormal.x+uYaw.x*aNormal.z);
+  n.yz = mat2(uPitch.x,uPitch.y,-uPitch.y,uPitch.x)*n.yz;
   normal = vec3(uRoll.x*n.x+uRoll.y*n.y,uRoll.y*n.x-uRoll.x*n.y,n.z);
   viewDirection = vec3(-uSlope,1.);
   vec3 q = vec3(p.x,-p.y,p.z);
@@ -95,6 +97,7 @@ function createHullUniforms(registration: number[], paint: Float32Array, key: st
     uGroundColor: { value: new Float32Array(SHIP_LIGHTING_PALETTES[0].ground), type: 'vec3<f32>' },
     uLightGain: { value: new Float32Array([2.8, .34, .34, .36]), type: 'vec4<f32>' },
     uRegistration: { value: new Float32Array(registration), type: 'vec4<f32>' },
+    uPitch: { value: new Float32Array([1, 0]), type: 'vec2<f32>' },
     uYaw: { value: new Float32Array([1, 0]), type: 'vec2<f32>' },
     uRoll: { value: new Float32Array([1, 0]), type: 'vec2<f32>' },
     uSlope: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -240,8 +243,8 @@ export class SceneryHulls {
   }
 
   update(width: number, height: number, focal: number, landscape: boolean,
-    distanceFor: (anchor: Sprite) => number, keyFor: (anchor: Sprite) => string | undefined, lighting?: ShipLightingFrame, eclipseAt?: (x: number, y: number) => number) {
-    const defaultYaw = landscape ? LANDSCAPE_VIEW_YAW : 0, c = Math.cos(defaultYaw), s = Math.sin(defaultYaw)
+    distanceFor: (anchor: Sprite) => number, keyFor: (anchor: Sprite) => string | undefined, lighting?: ShipLightingFrame, eclipseAt?: (x: number, y: number) => number, chase = false) {
+    const defaultYaw = landscape ? LANDSCAPE_VIEW_YAW : chase ? -.29 : 0, c = Math.cos(defaultYaw), s = Math.sin(defaultYaw)
     for (const slot of this.slots) {
       const sprite = slot.anchor, active = hullKey(keyFor(sprite) ?? (slot.dynamic ? '' : slot.key)) === slot.key
       const visible = active && sprite.visible && slot.parts.length > 0
@@ -256,8 +259,13 @@ export class SceneryHulls {
         continue
       }
       const view = slot.distantView
-      const distance = view?.distanceKm ?? Math.max(.1, distanceFor(sprite)), size = Math.max(sprite.width, sprite.height)
+      const distance = view?.distanceKm ?? Math.max(.1, distanceFor(sprite))
+      const size = Math.max(sprite.width,sprite.height)*(chase && !view ? .75 : 1)
       const exposure = (view?.exposure ?? 1)*(lighting?.exposure ?? 1)
+      // Keep scripted background traffic clear of the fighter's exhaust
+      // and sight. Fade continuously near the flight path during crossings.
+      const lane = Math.hypot((sprite.x-width*.5)/width,Math.max(0,.45-sprite.y/height))
+      const clearance = chase ? Math.min(1,Math.max(0,(lane-.065-size*.16/width)*8)) : 1
       const yawCos = view ? Math.cos(view.yaw) : c, yawSin = view ? Math.sin(view.yaw) : s
       for (const part of slot.parts) {
         const mesh = part.mesh
@@ -271,11 +279,13 @@ export class SceneryHulls {
           u.uLightGain[2] = lighting.ambientIntensity * exposure; u.uLightGain[3] = lighting.reflectionIntensity * exposure
         }
         u.uSunVisibility = 1 - .92 * Math.max(0, Math.min(1, eclipseAt?.(sprite.x, sprite.y) ?? 0))
+        u.uPitch[0] = chase && !view ? .39 : 1
+        u.uPitch[1] = chase && !view ? -.921 : 0
         u.uYaw[0] = yawCos; u.uYaw[1] = yawSin; u.uRoll[0] = rc; u.uRoll[1] = rs
         u.uSlope[0] = slopeX; u.uSlope[1] = slopeY
         u.uSpanRatio = size / focal; u.uDistanceKm = distance; u.uWidthKm = size * distance / focal
         mesh.position.copyFrom(sprite.position); mesh.scale.set(size)
-        mesh.rotation = 0; mesh.alpha = sprite.alpha; mesh.tint = sprite.tint; mesh.zIndex = sprite.zIndex
+        mesh.rotation = 0; mesh.alpha = sprite.alpha*clearance*clearance*(3-2*clearance); mesh.tint = sprite.tint; mesh.zIndex = sprite.zIndex
       }
     }
   }

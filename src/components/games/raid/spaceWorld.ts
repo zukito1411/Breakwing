@@ -47,14 +47,16 @@ export class SpaceCamera {
   frame = 0
   deltaSeconds = 0
   reducedMotion = false
+  forward = false
   private previousSeconds: number | null = null
   private runToken: number | undefined
   private steeringX = 0
   private steeringY = 0
 
   setView(width: number, height: number, seconds: number, rush: number, reduced: boolean,
-    steerX = 0, steerY = 0, runToken = 0, landscape = false) {
-    if (this.runToken !== runToken) {
+    steerX = 0, steerY = 0, runToken = 0, landscape = false, forward = false) {
+    if (this.runToken !== runToken || forward !== this.forward) {
+      this.forward = forward
       this.runToken = runToken
       this.positionKm.fill(0)
       this.steeringX = 0; this.steeringY = 0
@@ -73,11 +75,11 @@ export class SpaceCamera {
     const y = Math.max(-1, Math.min(1, steerY)) * .18
     const dx = (x - this.steeringX) * blend, dy = (y - this.steeringY) * blend
     this.steeringX += dx; this.steeringY += dy
-    // Logical flight is toward the top of the playfield. Its existing 90-degree
-    // landscape transform turns this into rightward flight and leftward scenery.
-    // Depth is for perspective and layering, never a substitute for flight heading.
     this.positionKm[0] += dx
-    this.positionKm[1] += dy - dt * this.speed
+    if (forward) {
+      this.positionKm[1] += dy
+      this.positionKm[2] += dt*this.speed
+    } else this.positionKm[1] += dy - dt*this.speed
     for (let axis = 0; axis < 3; axis++) {
       this.starEye[axis] = this.positionKm[axis] / SPACE_DISTANCES.starUnitKm
       this.eye[axis] = this.positionKm[axis] / SPACE_DISTANCES.nebulaKm
@@ -142,6 +144,17 @@ export class SpaceCamera {
     const x = positiveModulo(seed, 1)
     out.zKm = this.positionKm[2] + distance
     out.xKm = this.positionKm[0] + (x - .5) * width * distance / this.focal
+    if (this.forward) {
+      // Fill a volume on both sides of the flight path. A recycled hull
+      // starts far away, outside the central firing lane, then passes abeam.
+      const depth = nextPass ? 1.1 : .6+.52*positiveModulo(seed*5.77,1)
+      const bearing = .18+.29*positiveModulo(seed*9.2,1)
+      out.zKm = this.positionKm[2] + distance*depth
+      out.xKm = this.positionKm[0] + (x<.5?-1:1)*bearing*width*distance*depth/this.focal
+      out.yKm = this.positionKm[1] + (positiveModulo(seed*3.14,1)-.5)*.88*height*distance*depth/this.focal
+      out.ageSeconds = 0
+      return
+    }
     // The full rotated footprint stays beyond the top until the camera reaches it.
     const paddingKm = Math.hypot(out.widthKm,out.heightKm)*.6 + 96*distance/this.focal
     out.yKm = this.positionKm[1] - height*.5*distance/this.focal - paddingKm

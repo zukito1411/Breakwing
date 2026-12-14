@@ -8,6 +8,8 @@ const start = runtime.indexOf("      if (shot.kind === 'squidBubble') {\n       
 const end = runtime.indexOf('      const shotX = shot.x, shotY = shot.y', start)
 assert.ok(start >= 0 && end > start)
 const code = ts.transpileModule([
+  read('chaseFlight.ts'),
+  'const flight = new ChaseFlight()',
   read('bubbleRecoil.ts').replace(/^import .*\n/gm, ''),
   'export function advanceBubble(shot, dt, target) { const getNearestLivingPlayerThisTick = () => target;',
   runtime.slice(start, end),

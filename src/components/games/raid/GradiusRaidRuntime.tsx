@@ -1,3 +1,4 @@
+import { ChaseFlight } from './chaseFlight'
 import { ChaseView, drawFlightSight } from './chaseView'
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
@@ -201,7 +202,8 @@ export function GradiusRaid({
   const landscape = flightView !== 'vertical'
   const flightViewRef = useRef(flightView)
   flightViewRef.current = flightView
-  const [chaseCamera] = useState(() => new ChaseView())
+  const [flight] = useState(() => new ChaseFlight())
+  const [chaseCamera] = useState(() => new ChaseView(flight))
   const shipSize = useRaidShipSize()
   const shipSizeRef = useRef(shipSize)
   shipSizeRef.current = shipSize
@@ -1783,11 +1785,10 @@ export function GradiusRaid({
     const root = rootRef.current
     if (!canvas || !root) return
 
-    // Retain the side-on crew and clamps until ignition. At that point the
-    // pilot takes the rear camera out through the full-sized launch rails.
+    // Keep the crew view for briefing and handover. Once the launch starts,
+    // stay inside the bay with the pilot through ignition and deck clearance.
     const mode = flightViewRef.current
     const docked = phaseRef.current === 'briefing' ||
-      (initialLaunchRef.current && stageEntryRef.current > CARRIER_LAUNCH_SECONDS - CARRIER_IGNITION_START) ||
       (!initialLaunchRef.current && (carrierStopRef.current?.remaining ?? Infinity) <= CARRIER_RECOVERY_SECONDS - CHASE_APPROACH_SECONDS)
     const chase = mode === 'chase' && !docked ? chaseCamera : undefined
     const sideView = mode === 'landscape' || (mode === 'chase' && docked)
@@ -1851,8 +1852,6 @@ export function GradiusRaid({
     const ionEvent = events.find(event => event.kind === 'ion')
     const solarEvent = events.find(event => event.kind === 'solar')
     const reducedMotion = prefersRaidReducedMotion()
-    const gravityField: GravityField | null = event && event.warning <= 0
-      ? { hole: getBlackHole(event), scaleX: cssWidth / WIDTH, scaleY: cssHeight / HEIGHT, reducedMotion, age: event.age, captures: event.captures } : null
     const startWarp = (body: Vec, target = ctx) => {
       if (!gravityField) return false
       return beginCanvasGravityWarp(target, gravityWarp(gravityField, body),
@@ -1893,8 +1892,15 @@ export function GradiusRaid({
         (CARRIER_LAUNCH_SECONDS - CARRIER_DEPARTURE_START) : undefined
       const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
       chase.update(time, sceneryRunTokenRef.current, ownShipRef ?? playerRef.current, phaseRef.current === 'paused',
-        reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach)
+        reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
+        (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START))
     } else chaseCamera.reset()
+    const hole = event && getBlackHole(event)
+    const horizon = chase && hole ? {...hole,x:chase.xAt(hole.x,hole.y),y:chase.yAt(hole.y),
+      radius:Math.abs(chase.xAt(hole.x+hole.radius,hole.y)-chase.xAt(hole.x,hole.y))} : hole
+    const gravityField: GravityField | null = event && horizon && event.warning <= 0
+      ? { hole:horizon, scaleX:cssWidth/WIDTH, scaleY:cssHeight/HEIGHT, reducedMotion, age:event.age,
+          captures:chase ? event.captures?.map(capture=>({...capture,contact:chase.impact(capture.contact)})) : event.captures } : null
     const toX = (value: number) => (value / WIDTH) * cssWidth
     const toY = (value: number) => (value / HEIGHT) * cssHeight
     // Actual viewport dimensions decide which sprites reach the renderer.
@@ -2002,10 +2008,21 @@ export function GradiusRaid({
       })
     }
 
-    const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive)
+    const visibleEnemies = chase && !carrier ? chase.list(enemiesRef.current,'enemy') : enemiesRef.current
+    const visibleShots = chase && !carrier ? chase.list(shotsRef.current,'bolt') : shotsRef.current
+    const visibleGuestLocalShots = chase && !carrier ? chase.list(guestLocalShotsRef.current,'bolt') : guestLocalShotsRef.current
+    const visibleEnemyShots = chase && !carrier ? chase.list(enemyShotsRef.current,'incoming') : enemyShotsRef.current
+    const visibleAsteroids = chase && !carrier ? chase.list(asteroidsRef.current,'rock') : asteroidsRef.current
+    const visibleAsteroidApproach = chase && !carrier ? chase.list(asteroidApproachRef.current,'rock') : asteroidApproachRef.current
+    const visibleRipples = chase && !carrier ? chase.list(ripplesRef.current,'effect') : ripplesRef.current
+    const visibleSparks = chase && !carrier ? chase.list(sparksRef.current,'effect') : sparksRef.current
+    const visibleMeteors = chase && !carrier ? chase.list(meteorsRef.current,'debris') : meteorsRef.current
+    const visiblePowerUps = chase && !carrier ? chase.list(powerUpsRef.current,'pickup') : powerUpsRef.current
+    const visibleWrecks = chase && !carrier ? chase.list(wrecksRef.current,'debris') : wrecksRef.current
+    const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive,chase)
     shipsRef.current?.render({ chase, width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
       lighting: pixiBackground?.getShipLighting(), dock: carrier?.backdrop ?? 0,
-      combat:carrierActive?undefined:{time,paused:!playing,ripples:ripplesRef.current,shots:shotsRef.current,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
+      combat:carrierActive?undefined:{chase,time,paused:!playing,ripples:visibleRipples,shots:visibleShots,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
       eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 })
     costs.backgroundMs = measured ? performance.now() - backgroundStart : 0
     // One WebGL pass now presents animated scenery and pooled foreground
@@ -2014,7 +2031,7 @@ export function GradiusRaid({
     const missileSmoke=missileSmokeRef.current ?? (missileSmokeRef.current=new MissileSmokeTrails())
     if (carrierActive || phaseRef.current!=='playing' && phaseRef.current!=='paused') missileSmoke.clear()
     else missileSmoke.update(time,phaseRef.current==='paused',sceneryRunTokenRef.current,
-      shotsRef.current,guestLocalShotsRef.current,cssWidth,cssHeight,visualScale)
+      visibleShots,visibleGuestLocalShots,cssWidth,cssHeight,visualScale)
     const gpuForegroundDrawn = pixiBackground?.renderForeground({
       width: cssWidth,
       height: cssHeight,
@@ -2033,17 +2050,17 @@ export function GradiusRaid({
       drawRipples: gfxProfile.drawRipples,
       maxRipples: gfxProfile.maxRipples,
       maxSparks: gfxProfile.maxSparks,
-      asteroids: carrierActive ? [] : asteroidsRef.current,
-      incomingAsteroids: carrierActive ? [] : asteroidApproachRef.current,
+      asteroids: carrierActive ? [] : visibleAsteroids,
+      incomingAsteroids: carrierActive ? [] : visibleAsteroidApproach,
       asteroidApproachProgress: 1 - asteroidSpawnDelayRef.current / ASTEROID_CLUSTER_SPAWN_DELAY_SECONDS,
-      enemies: carrierActive ? [] : enemiesRef.current,
-      shots: carrierActive ? [] : shotsRef.current,
-      guestShots: carrierActive ? [] : guestLocalShotsRef.current,
+      enemies: carrierActive ? [] : visibleEnemies,
+      shots: carrierActive ? [] : visibleShots,
+      guestShots: carrierActive ? [] : visibleGuestLocalShots,
       missileSmoke: missileSmoke.puffs,
       destructionEffects,
-      enemyShots: carrierActive ? [] : enemyShotsRef.current,
-      sparks: carrierActive ? [] : sparksRef.current,
-      ripples: carrierActive ? [] : ripplesRef.current,
+      enemyShots: carrierActive ? [] : visibleEnemyShots,
+      sparks: carrierActive ? [] : visibleSparks,
+      ripples: carrierActive ? [] : visibleRipples,
     }) ?? false
     costs.gpuSubmitMs = measured ? performance.now() - gpuStart : 0
     const canvasStart = measured ? performance.now() : 0
@@ -2733,7 +2750,7 @@ export function GradiusRaid({
     ctx.globalCompositeOperation = 'lighter'
 
     if (!gpuForegroundDrawn && gfxProfile.drawRipples) {
-      const ripples = ripplesRef.current
+      const ripples = visibleRipples
       const rippleStart = Math.max(0, ripples.length - gfxProfile.maxRipples)
       let lastRippleColor = ''
       ctx.lineWidth = 1.25
@@ -2793,7 +2810,7 @@ export function GradiusRaid({
       else if (shot.kind === 'needle') drawTrail(shot, 'rgba(125,249,255,0.9)', 42, 3.2)
       else drawPulseBolt(shot)
     }
-    const sparks = gpuForegroundDrawn ? [] : sparksRef.current
+    const sparks = gpuForegroundDrawn ? [] : visibleSparks
     const sparkStart = Math.max(0, sparks.length - gfxProfile.maxSparks)
     let lastSparkColor = ''
     const fragmentTexture = getRaidCombatFrame(COMBAT_TILE.fragment)
@@ -2823,7 +2840,7 @@ export function GradiusRaid({
 
     if (ionEvent) drawIonStorm(ctx, ionEvent, cssWidth, cssHeight, reducedMotion)
 
-    for (const asteroid of asteroidsRef.current) {
+    for (const asteroid of visibleAsteroids) {
       if (!raidObjectInView(drawBounds, asteroid.x, asteroid.y, asteroid.radius + 5)) continue
       if (!pixiBackground?.isAsteroidGpuRendered(asteroid.id)) {
         const warped = startWarp(asteroid)
@@ -2832,7 +2849,7 @@ export function GradiusRaid({
       }
     }
 
-    for (const wreck of wrecksRef.current) {
+    for (const wreck of visibleWrecks) {
       if (!raidObjectInView(drawBounds, wreck.x, wreck.y, wreck.width * 0.65, wreck.height * 0.65)) continue
       const warped = startWarp(wreck)
       drawDerelictWreck(ctx, wreck, toX, toY, cssWidth, time)
@@ -2860,19 +2877,19 @@ export function GradiusRaid({
     const normalEnemyFilter = getNormalEnemyFilter(time)
     const damageSmoke = gfxProfile.drawDecorativeOverlays && !reducedMotion ? getRaidCombatFrame(COMBAT_TILE.smoke) : undefined
     let damagedShipsDrawn = 0
-    for (const enemy of enemiesRef.current) {
+    for (const enemy of visibleEnemies) {
       if (enemy.hp<=0 && enemyHullKey(enemy)) continue
       const spriteMargin = enemy.isBoss ? 26 : enemy.isMiniBoss || enemy.eliteFighter ? 12 : landscapeRef.current ? 8 : 5
       if (!raidObjectInView(drawBounds, enemy.x, enemy.y, enemy.radius + spriteMargin)) continue
       if (damageSmoke && damagedShipsDrawn < 4 && !enemy.isBoss && enemy.hp > 0 && enemy.maxHp > 0 && enemy.hp / enemy.maxHp <= .4) {
-        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1)
+        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.scale(enemy) ?? 1)
         const drift = (time / 800 + enemy.id * .31) % 1
         drawRaidCombatTexture(ctx, damageSmoke, toX(enemy.x), toY(enemy.y) - size * (.28 + drift * .26),
           size * (.24 + drift * .14), size * (.27 + drift * .14), enemy.id, false, (1 - drift) * .32)
         damagedShipsDrawn += 1
       }
       if (enemy.cruiseManeuver === 'sweep' && enemy.hp > 0 && Math.abs(enemy.fighterBankVx ?? 0) > 8 && !reducedMotion) {
-        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1)
+        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.scale(enemy) ?? 1)
         const heading = Math.atan2(toX(enemy.fighterBankVx ?? 0), toY(enemy.vy))
         const throttle = Math.min(1, Math.abs(enemy.fighterBankVx ?? 0) / 44)
         const plume = getRaidCombatFrame(COMBAT_TILE.exhaust)
@@ -2880,7 +2897,7 @@ export function GradiusRaid({
           toY(enemy.y) - Math.cos(heading) * size * .42, size * .32, size * (.6 + throttle * .45), -heading, true, throttle * .86)
       }
       if (enemy.hp > 0 && enemy.fighterDefenseAge !== undefined) {
-        drawRaidFighterDefense(ctx, enemy, toX(enemy.x), toY(enemy.y), getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1), reducedMotion)
+        drawRaidFighterDefense(ctx, enemy, toX(enemy.x), toY(enemy.y), getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.scale(enemy) ?? 1), reducedMotion)
       }
       if (!chase && enemy.hp > 0 && (enemy.fighterShield || enemy.fighterShieldFlash)) {
         const warped = startWarp(enemy)
@@ -2890,7 +2907,7 @@ export function GradiusRaid({
       if (gpuForegroundDrawn && !enemy.isBoss && !enemy.isMiniBoss) {
         if (enemy.eliteFighter) {
           const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (cssWidth > 1100 ? .96 : 1)
-          drawRaidEliteFighterBar(ctx, enemy, toX(enemy.x), toY(enemy.y), size * (chase?.fighterScale(enemy.y) ?? 1), cssWidth, cssHeight, landscapeRef.current)
+          drawRaidEliteFighterBar(ctx, enemy, toX(enemy.x), toY(enemy.y), size * (chase?.scale(enemy) ?? 1), cssWidth, cssHeight, landscapeRef.current)
         }
         continue
       }
@@ -2909,11 +2926,12 @@ export function GradiusRaid({
       drawGodGundamPassiveStrikes(ctx, godMeleeStrikesRef.current, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current)
     }
     if (godBarrageRef.current) {
-      drawGodGundamBarrage(ctx, godBarrageRef.current, enemiesRef.current, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current)
+      drawGodGundamBarrage(ctx, godBarrageRef.current, visibleEnemies, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current)
     }
 
     let homingLockId: number | undefined
-    for (const shot of shotsRef.current) {
+    for (const shot of visibleShots) {
+      if (chase?.traced(shot)) continue
       if (!isGuestView && homingLockId === undefined && shot.kind === 'homing') homingLockId = shot.homingTargetId
       if (gpuForegroundDrawn && isGpuPlayerShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       if (!raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 12)) continue
@@ -2922,7 +2940,8 @@ export function GradiusRaid({
       endCanvasGravityWarp(ctx, warped)
     }
     // Preserve immediate visual feedback for locally predicted guest shots.
-    for (const shot of guestLocalShotsRef.current) {
+    for (const shot of visibleGuestLocalShots) {
+      if (chase?.traced(shot)) continue
       if (isGuestView && homingLockId === undefined && shot.kind === 'homing') homingLockId = shot.homingTargetId
       if (gpuForegroundDrawn && isGpuPlayerShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       if (!raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 12)) continue
@@ -2936,7 +2955,7 @@ export function GradiusRaid({
     // On the guest's screen playerRef = interpolated host, remotePlayerRef = own (guest) ship.
     // Always draw the player's OWN ship in PLAYER_COLOR (red) and the ally in ALLY_PLAYER_COLOR (cyan).
     if (phaseRef.current === 'playing' && homingLockId !== undefined) {
-      const locked = enemiesRef.current.find(enemy => enemy.id === homingLockId && enemy.hp > 0)
+      const locked = visibleEnemies.find(enemy => enemy.id === homingLockId && enemy.hp > 0)
       if (locked) drawHomingTargetLock(ctx, toX(locked.x), toY(locked.y), clamp(cssWidth * 0.025, 16, 30), time)
     }
     const allyShipRef = isGuestView ? playerRef.current : remotePlayerRef.current
@@ -2945,9 +2964,9 @@ export function GradiusRaid({
     const hideOwnShipForBarrage = Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
     const hideAllyShipForBarrage = Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
     const hideDevilAssistForBarrage = Boolean(devilAssistShipRef && !stageClearActive && isGodGundamBarragePilot(devilAssistShipRef, progressRef.current) && (devilAssistShipRef.godMeleeCloak ?? 0) > 0)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, ownShipRef, toX, toY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, allyShipRef, toX, toY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, devilAssistShipRef, toX, toY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, toX, toY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, toX, toY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(devilAssistShipRef) : devilAssistShipRef, toX, toY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
     const journeyRim = COSMIC_REGIONS[
       backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SQUID || stageRef.current === 4 ? 3
         : backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SNAKE || stageRef.current === 9 ? 1
@@ -2955,12 +2974,13 @@ export function GradiusRaid({
     ].rim
     const sameScreenIdentityAura = sameScreenCoopRef.current
     const sunlight = pixiBackground?.getOrbitalSunlight() ?? 0
-    drawResponse(ctx,enemiesRef.current,cssWidth,cssHeight,reducedMotion)
-    drawDodge(ctx,playerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
-    if(remotePlayerRef.current)drawDodge(ctx,remotePlayerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
-    scenePresentation.draw(ctx, time, phaseRef.current, toX, toY, cssWidth, reducedMotion, gfxQuality === 'low')
+    drawResponse(ctx,visibleEnemies,cssWidth,cssHeight,reducedMotion)
+    drawDodge(ctx,chase ? chase.pilot(playerRef.current) : playerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
+    if(remotePlayerRef.current)drawDodge(ctx,chase ? chase.pilot(remotePlayerRef.current) : remotePlayerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
+    scenePresentation.draw(ctx, time, phaseRef.current, toX, toY, cssWidth, reducedMotion, gfxQuality === 'low', chase)
     if(!gpuForegroundDrawn)drawDestructionEffects(ctx,destructionEffects,cssWidth,cssHeight)
-    const drawPilot = (pilot: Player, color: string, captured = false) => {
+    const drawPilot = (source: Player, color: string, captured = false) => {
+      const pilot = chase && !captured ? chase.pilot(source) : source
       drawRaidPlayer(ctx, pilot, captured ? 'playing' : phaseRef.current, toX, toY, cssWidth, time, color,
         getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
         sameScreenIdentityAura && !captured && color !== '#facc15' ? color : null, journeyRim,
@@ -2968,15 +2988,16 @@ export function GradiusRaid({
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx, chase ? cssHeight : 0)
       if (chase && pilot.hp > 0 && !captured) {
         shipsRef.current?.drawChaseEngines(ctx, color, .56 + (pilot.engineBoost ?? 0) * .34)
-        if (!stageClearActive && stageEntryRef.current <= 0 && (pilot === ownShipRef || sameScreenCoopRef.current))
-          drawFlightSight(ctx, pilot, cssWidth, cssHeight, pilot === ownShipRef ? '#84f4fe' : '#ffd480')
+        if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
+          drawFlightSight(ctx, chase, source, cssWidth, cssHeight, source === ownShipRef ? '#84f4fe' : '#ffd480')
       }
     }
-    const capturedBodies = gravityField ? event?.captures : undefined
+    const capturedBodies = gravityField?.captures
     const drawLivePilot = (pilot: Player | null, color: string, hidden: boolean, remote: boolean) => {
       if (!pilot || hidden || (pilot.hp <= 0 && capturedBodies?.some(capture => capture.kind === 'pilot' && capture.remote === remote))) return
-      const warped = pilot.hp > 0 && startWarp(pilot)
-      const exhaustWarped = warped && exhaustCtx !== ctx && startWarp(pilot, exhaustCtx)
+      const point = chase && gravityField ? chase.pilot(pilot) : pilot
+      const warped = pilot.hp > 0 && startWarp(point)
+      const exhaustWarped = warped && exhaustCtx !== ctx && startWarp(point, exhaustCtx)
       drawPilot(pilot, color)
       endCanvasGravityWarp(exhaustCtx, exhaustWarped)
       endCanvasGravityWarp(ctx, warped)
@@ -2995,8 +3016,9 @@ export function GradiusRaid({
       if (!playing || (flash.owner === ownShipRef ? hideOwnShipForBarrage
         : flash.owner === allyShipRef ? hideAllyShipForBarrage
           : flash.owner !== devilAssistShipRef || hideDevilAssistForBarrage)) continue
-      drawRaidMuzzleBloom(ctx, flash, toX(flash.owner.x + flash.x), toY(flash.owner.y + flash.y),
-        visualScale, progress, projectileGlow, reducedMotion)
+      const barrel = chase?.muzzle(flash.owner,flash.x,flash.y)
+      drawRaidMuzzleBloom(ctx, flash, toX(barrel?.x ?? flash.owner.x + flash.x), toY(barrel?.y ?? flash.owner.y + flash.y),
+        visualScale*(chase ? .62 : 1), progress, projectileGlow, reducedMotion)
     }
 
     if (gfxProfile.drawDecorativeOverlays && !(landscapeRef.current && (isWateryWorldTheme(backgroundStageTheme) || isVolcanicWorldTheme(backgroundStageTheme)))) {
@@ -3007,22 +3029,33 @@ export function GradiusRaid({
       }
     }
 
-    for (const powerUp of powerUpsRef.current) {
+    for (const powerUp of visiblePowerUps) {
       if (!raidObjectInView(drawBounds, powerUp.x, powerUp.y, powerUp.radius + 6)) continue
       const warped = startWarp(powerUp)
-      drawPowerUpCanvas(ctx, powerUp, toX, toY, cssWidth, time)
+      drawPowerUpCanvas(ctx, powerUp, toX, toY, cssWidth*Math.min(1.25,Math.max(.58,chase?.scale(powerUp) ?? 1)), time)
       endCanvasGravityWarp(ctx, warped)
       if (playing && ownShipRef && powerUp.type === 'repair') {
-        drawRecoveryCue(ctx, powerUp, ownShipRef, toX(powerUp.x), toY(powerUp.y), cssWidth)
+        drawRecoveryCue(ctx, powerUp, chase ? chase.pilot(ownShipRef) : ownShipRef, toX(powerUp.x), toY(powerUp.y), cssWidth)
       }
     }
 
-    drawFinalChargeLines(ctx, enemiesRef.current, toX, cssWidth, cssHeight, time)
-    drawDevilChargeWarnings(ctx, enemiesRef.current, toX, toY, cssWidth, cssHeight, time)
-    drawBossAttackZones(ctx,enemiesRef.current,cssWidth,cssHeight)
-    drawCruiseAttackWarnings(ctx, enemiesRef.current, toX, toY, cssHeight, reducedMotion)
+    const beamWarning = chase && flight.enabled && activeBoss && activeBoss.chargeTimer > 0 &&
+      (activeBoss.bossKind === 'final' || (activeBoss.bossKind === 'devil' &&
+        activeBoss.chargePattern !== 'cross' && activeBoss.chargePattern !== 'diagonal'))
+    if (chase && beamWarning) {
+      ctx.save()
+      chase.beamWarning(ctx,cssWidth,cssHeight)
+      drawFinalChargeLines(ctx, enemiesRef.current, toX, cssWidth, cssWidth, time)
+      drawDevilChargeWarnings(ctx, enemiesRef.current, toX, toX, cssWidth, cssWidth, time)
+      ctx.restore()
+    } else {
+      drawFinalChargeLines(ctx, visibleEnemies, toX, cssWidth, cssHeight, time)
+      drawDevilChargeWarnings(ctx, visibleEnemies, toX, toY, cssWidth, cssHeight, time)
+    }
+    drawBossAttackZones(ctx,visibleEnemies,cssWidth,cssHeight)
+    drawCruiseAttackWarnings(ctx, visibleEnemies, toX, toY, cssHeight, reducedMotion)
 
-    for (const meteor of meteorsRef.current) {
+    for (const meteor of visibleMeteors) {
       if (!raidObjectInView(drawBounds, meteor.x, meteor.y, meteor.radius + 9)) continue
       const warped = startWarp(meteor)
       drawMeteorHazard(ctx, meteor, toX, toY, cssWidth)
@@ -3031,25 +3064,27 @@ export function GradiusRaid({
 
     if (solarEvent) drawSolarFlare(ctx, solarEvent, cssWidth, cssHeight, reducedMotion)
     for (const strike of ionStrikesRef.current) {
-      drawIonStrike(ctx, strike, cssWidth, cssHeight, reducedMotion)
+      drawIonStrike(ctx, chase ? chase.ion(strike) : strike, cssWidth, cssHeight, reducedMotion)
     }
 
     if (nukeStrikeRef.current) {
-      const warped = gravityField ? startWarp(getNukeMissilePoint(nukeStrikeRef.current)) : false
-      drawNukeMissile(ctx, nukeStrikeRef.current, toX, toY, cssWidth, time, false, warped)
+      const strike = chase ? chase.nuke(nukeStrikeRef.current) : nukeStrikeRef.current
+      const warped = gravityField ? startWarp(getNukeMissilePoint(strike)) : false
+      drawNukeMissile(ctx, strike, toX, toY, cssWidth, time, false, warped)
       endCanvasGravityWarp(ctx, warped)
-      if (warped) drawNukeTarget(ctx, nukeStrikeRef.current, toX, toY, time)
+      if (warped) drawNukeTarget(ctx, strike, toX, toY, time)
     }
 
     if (nukeFlashRef.current > 0) {
+      const origin = chase ? chase.impact(nukeBlastOriginRef.current) : nukeBlastOriginRef.current
       drawNukeBlast(
         ctx,
         cssWidth,
         cssHeight,
         nukeFlashRef.current,
         time,
-        toX(nukeBlastOriginRef.current.x),
-        toY(nukeBlastOriginRef.current.y),
+        toX(origin.x),
+        toY(origin.y),
       )
     }
 
@@ -3098,7 +3133,8 @@ export function GradiusRaid({
       else drawOrb(shot, 'rgba(251,113,133,0.9)', 10)
     }
 
-    for (const shot of enemyShotsRef.current) {
+    for (const shot of visibleEnemyShots) {
+      if (chase?.traced(shot)) continue
       // Beam columns may cross the screen even when their origin is outside.
       if (shot.kind !== 'beam' && !raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 16)) continue
       if (gpuForegroundDrawn && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
@@ -3138,10 +3174,10 @@ export function GradiusRaid({
       }
     }
     shipsRef.current?.present()
-    if (event) drawBlackHole(ctx, event, cssWidth, cssHeight, landscapeRef.current, reducedMotion)
+    if (event) drawBlackHole(ctx, event, cssWidth, cssHeight, landscapeRef.current, reducedMotion, horizon)
 
     if (playing && ownShipRef && ownShipRef.hp > 0 && !stageClearActive && asteroidWarningRef.current <= 0 && !events.some(event => event.warning > 0)) {
-      const incoming = findIncomingHazard(asteroidsRef.current, meteorsRef.current, ownShipRef)
+      const incoming = findIncomingHazard(visibleAsteroids, visibleMeteors, chase ? chase.pilot(ownShipRef) : ownShipRef)
       if (incoming) drawIncomingHazard(ctx, incoming, cssWidth, cssHeight)
     }
     const landscapeAlerts = landscapeRef.current
@@ -3930,6 +3966,7 @@ export function GradiusRaid({
     const muzzleTime = canFireMain ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
+      flight.launch(shot,player)
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
     }
@@ -5207,6 +5244,9 @@ export function GradiusRaid({
     nearMissCooldownRef.current = Math.max(0, nearMissCooldownRef.current - dt)
 
     const player = playerRef.current
+    // Online games use one host collision plane, including mixed-camera
+    // clients. In solo third person the pilot has a separate altitude.
+    flight.begin(player, sceneryRunTokenRef.current, flightViewRef.current === 'chase' && !isCoOpActive())
     const scoreMult = scoreMultRef.current
     player.specialCooldown = Math.max(0, (player.specialCooldown ?? 0) - dt)
     const remotePlayerForCooldown = remotePlayerRef.current
@@ -5439,7 +5479,14 @@ export function GradiusRaid({
       pointerVisualRef.current = null
     }
     if (player.hp > 0 && !playerInGodBarrage) {
+      const beforeLift = flight.lift
+      if (flight.enabled) player.y = flight.controlY
       movePlayerWithInput(player, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(player, progressRef.current))
+      if (flight.enabled) {
+        flight.finishMove(player,previousPlayerY,dt)
+        flight.sight(player,enemiesRef.current,(player.x-previousPlayerX)/Math.max(.001,dt),
+          (flight.lift-beforeLift)/Math.max(.001,dt*.32))
+      }
     }
     const remotePlayer = remotePlayerRef.current
     const previousRemoteX = remotePlayer?.x ?? 0
@@ -5827,6 +5874,7 @@ export function GradiusRaid({
     const shots = shotsRef.current
     let liveShotCount = 0
     for (const shot of shots) {
+      if (flight.enabled) flight.track(shot,false,player,enemiesRef.current)
       if (shot.kind === 'homing') {
         shot.retargetTime = Math.max(0, (shot.retargetTime ?? 0) - dt)
         let target = shot.homingTargetId && homingTargets ? homingTargets.get(shot.homingTargetId) ?? null : null
@@ -5838,6 +5886,7 @@ export function GradiusRaid({
         }
 
         if (target) {
+          if (flight.enabled) flight.guide(shot,target,dt)
           const aimX = target.x - shot.x
           const aimY = target.y - shot.y
           const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
@@ -5868,6 +5917,7 @@ export function GradiusRaid({
     const enemyShots = enemyShotsRef.current
     let liveEnemyShotCount = 0
     for (const shot of enemyShots) {
+      if (flight.enabled) flight.track(shot,true,player,enemiesRef.current)
       if (shot.life !== undefined) {
         shot.life = Math.max(0, shot.life - dt)
         if (shot.life <= 0) {
@@ -5882,6 +5932,7 @@ export function GradiusRaid({
         shot.retargetTime = Math.max(0, (shot.retargetTime ?? 0) - dt)
         if (shot.bubbleRecoilRecovery) shot.bubbleRecoilRecovery = Math.max(0, shot.bubbleRecoilRecovery - dt)
         const target = getNearestLivingPlayerThisTick(shot)
+        if (flight.enabled) flight.guide(shot,target,dt)
         const aimX = target.x - shot.x
         const aimY = target.y - shot.y
         const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
@@ -6291,7 +6342,8 @@ export function GradiusRaid({
             const skillVolleyActive = beamVolleyLeft > 0
             chargeTimer = getDevilBossChargeDuration(chargePattern, skillVolleyActive)
             chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x+dodge, 16, 84) : clamp(target.x + (specialRoll(enemy,4) - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
-            chargeTargetY = chargePattern === 'diagonal' ? clamp(target.y, 32, 88) : clamp(target.y + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
+            const aimY = flight.enabled && chargePattern==='horizontal' ? flight.controlY : target.y
+            chargeTargetY = chargePattern === 'diagonal' ? clamp(aimY, 32, 88) : clamp(aimY + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
             chargeCooldown = 999
             addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
             spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
@@ -6372,7 +6424,7 @@ export function GradiusRaid({
             rapidCharge = beamVolleyLeft>0
             const windup = follow ? .99 : rapidCharge ? 1.24 : FINAL_BOSS_BEAM_CHARGE_SECONDS
             chargeTimer = windup + (raidDifficultyRef.current==='easy' ? .24 : 0)
-            chargeLane = mirageLane(chargePattern,pilot.x,pilot.y,dodge)
+            chargeLane = mirageLane(chargePattern,pilot.x,flight.enabled ? flight.controlY : pilot.y,dodge)
             chargeCooldown = 999
             const laneCount = getFinalBossBeamLaneCount(chargePattern)
             addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
@@ -6860,7 +6912,7 @@ export function GradiusRaid({
         if (
           Math.abs(shot.x - enemy.x) <= hitRange &&
           Math.abs(shot.y - enemy.y) <= hitRange &&
-          distSq(shot, enemy) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(shot, enemy, flight.shotLift(shot), flight.enemyLift(enemy)) : distSq(shot, enemy)) <= hitRange * hitRange
         ) {
           const shielded = isRaidBossShielded(enemy)
           if (shielded) continue
@@ -6915,7 +6967,7 @@ export function GradiusRaid({
         if (
           Math.abs(shot.x - bubble.x) <= hitRange &&
           Math.abs(shot.y - bubble.y) <= hitRange &&
-          distSq(shot, bubble) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(shot, bubble, flight.shotLift(shot), flight.shotLift(bubble)) : distSq(shot, bubble)) <= hitRange * hitRange
         ) {
           const bubbleLevel = bubble.splitLevel ?? 0
           const bubbleSplitHp = bubble.hp ?? 120
@@ -6952,7 +7004,7 @@ export function GradiusRaid({
         if (
           Math.abs(shot.x - asteroid.x) <= hitRange &&
           Math.abs(shot.y - asteroid.y) <= hitRange &&
-          distSq(shot, asteroid) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(shot, asteroid, flight.shotLift(shot), flight.rockLift(asteroid)) : distSq(shot, asteroid)) <= hitRange * hitRange
         ) {
           asteroid.hp -= shot.damage
           spawnSparks(shot.x, shot.y, '#fbbf24', asteroid.tier === 2 ? 5 : 3, asteroid.tier === 2 ? 5 : 3)
@@ -7461,7 +7513,7 @@ export function GradiusRaid({
         if (
           Math.abs(shot.x - enemy.x) <= hitRange &&
           Math.abs(shot.y - enemy.y) <= hitRange &&
-          distSq(shot, enemy) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(shot, enemy, flight.shotLift(shot), flight.enemyLift(enemy)) : distSq(shot, enemy)) <= hitRange * hitRange
         ) {
           const bossShielded = isRaidBossShielded(enemy)
           const fighterShielded = (enemy.fighterShield ?? 0) > 0
@@ -7662,6 +7714,7 @@ export function GradiusRaid({
 
     const nearMissAlly = remotePlayerRef.current
     for (const enemyShot of enemyShotsRef.current) {
+      if (flight.enabled) flight.track(enemyShot,true,player,enemiesRef.current)
       if (nearMissCooldownRef.current <= 0) {
         const pilot = player.hp > 0 && player.invuln <= .1 && passesNearPilot(enemyShot, player, dt) ? player
           : nearMissAlly && nearMissAlly.hp > 0 && nearMissAlly.invuln <= .1 && passesNearPilot(enemyShot, nearMissAlly, dt) ? nearMissAlly
@@ -7680,9 +7733,10 @@ export function GradiusRaid({
         const hitRange = enemyShot.radius + getRaidPlayerHitRadius(targetPlayer)
         if (enemyShot.kind === 'beam' && enemyShot.life !== undefined) {
           const beamHitRange = enemyShot.radius * 0.82 + getRaidPlayerHitRadius(targetPlayer) * 0.72
+          const beamY = flight.enabled ? flight.controlY : targetPlayer.y
           const beamHits = enemyShot.angle === undefined
             ? Math.abs(enemyShot.x - targetPlayer.x) <= beamHitRange
-            : Math.abs((targetPlayer.x - enemyShot.x) * Math.sin(enemyShot.angle) - (targetPlayer.y - enemyShot.y) * Math.cos(enemyShot.angle)) <= beamHitRange
+            : Math.abs((targetPlayer.x - enemyShot.x) * Math.sin(enemyShot.angle) - (beamY - enemyShot.y) * Math.cos(enemyShot.angle)) <= beamHitRange
           if (beamHits) {
             damagePlayer(enemyShot.damage, targetPlayer, enemyShot)
           }
@@ -7691,7 +7745,7 @@ export function GradiusRaid({
         if (
           Math.abs(enemyShot.x - targetPlayer.x) <= hitRange &&
           Math.abs(enemyShot.y - targetPlayer.y) <= hitRange &&
-          distSq(enemyShot, targetPlayer) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(enemyShot, targetPlayer, flight.shotLift(enemyShot), flight.pilotLift(targetPlayer)) : distSq(enemyShot, targetPlayer)) <= hitRange * hitRange
         ) {
           if (enemyShot.kind === 'squidBubble') {
             splitSquidBubble({ ...enemyShot })
@@ -7720,7 +7774,7 @@ export function GradiusRaid({
         if (
           Math.abs(enemy.x - targetPlayer.x) <= hitRange &&
           Math.abs(enemy.y - targetPlayer.y) <= hitRange &&
-          distSq(enemy, targetPlayer) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(enemy, targetPlayer, flight.enemyLift(enemy), flight.pilotLift(targetPlayer)) : distSq(enemy, targetPlayer)) <= hitRange * hitRange
         ) {
           if (enemy.isBoss) {
             destroyPlayer(targetPlayer)
@@ -7772,7 +7826,7 @@ export function GradiusRaid({
         if (
           Math.abs(asteroid.x - targetPlayer.x) <= hitRange &&
           Math.abs(asteroid.y - targetPlayer.y) <= hitRange &&
-          distSq(asteroid, targetPlayer) <= hitRange * hitRange
+          (flight.enabled ? flight.separation(asteroid, targetPlayer, flight.rockLift(asteroid), flight.pilotLift(targetPlayer)) : distSq(asteroid, targetPlayer)) <= hitRange * hitRange
         ) {
           damagePlayer(asteroid.tier === 2 ? 2 : 1, targetPlayer, asteroid)
           breakAsteroid(asteroid, false)
@@ -7949,7 +8003,7 @@ export function GradiusRaid({
         if (x || y) {
           const target = {
             x: clamp(pilotPlayer.x + (landscapeRef.current ? y : x) * GAMEPAD_POINTER_LEAD, 4, 96),
-            y: clamp(pilotPlayer.y + (landscapeRef.current ? -x : y) * GAMEPAD_POINTER_LEAD, 13, 93),
+            y: clamp((pilot==='p1' && flight.enabled ? flight.controlY : pilotPlayer.y) + (landscapeRef.current ? -x : y) * GAMEPAD_POINTER_LEAD, 13, 93),
           }
           targets[pilot] = target
           targetRef.current = target
@@ -8332,7 +8386,7 @@ export function GradiusRaid({
       pointerTargetRef.current = previous ? {
         x: clamp(current.x + (x - previous.x) * 1.45, 4, 96),
         y: clamp(current.y + (y - previous.y) * 1.25, 13, 93),
-      } : { x: own.x, y: own.y }
+      } : { x: own.x, y: flight.enabled ? flight.controlY : own.y }
       pointerVisualRef.current = { x, y }
       return
     }
