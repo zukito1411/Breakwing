@@ -16,7 +16,7 @@ type HomeSettingsDialogProps = {
 
 export function HomeSettingsDialog({ language, onLanguageChange, onClose }: HomeSettingsDialogProps) {
   const text = getRaidText(language).menu
-  const [landscape, setLandscape] = useRaidFlightView()
+  const [flightView, setFlightView] = useRaidFlightView()
   const [quality, setQuality] = useState(getGraphicsQuality)
   const [mix, setMix] = useState(getGameAudioMixSettings)
   const controls: { key: keyof AudioMixSettings; label: string }[] = [
@@ -39,7 +39,7 @@ export function HomeSettingsDialog({ language, onLanguageChange, onClose }: Home
               {LANGUAGE_OPTIONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
             </select>
           </label>
-          <FlightViewControls language={language} landscape={landscape} onChange={setLandscape} />
+          <FlightViewControls language={language} view={flightView} onChange={setFlightView} />
           <ShipSizeControls language={language} />
           <div className="raid__settings-section">
             <span className="raid__settings-heading">{text.graphics}</span>

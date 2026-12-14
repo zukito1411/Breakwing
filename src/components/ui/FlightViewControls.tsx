@@ -1,22 +1,32 @@
 import type { LanguageCode } from '../../i18n'
+import type { FlightView } from '../games/raid/flightView'
 
 const COPY = {
-  en: { title: 'Display & Raid flight', portrait: 'Portrait', landscape: 'Landscape', hint: 'Landscape uses side-view ships and horizontal flight. Turn your phone sideways if the display does not rotate automatically.' },
-  zh: { title: '显示与突击视角', portrait: '竖屏', landscape: '横屏', hint: '横屏采用侧视战机与横向飞行。如果画面未自动旋转，请横置手机。' },
-  ja: { title: '画面とレイド視点', portrait: '縦画面', landscape: '横画面', hint: '横画面では側面モデルで横方向に飛行します。自動で回転しない場合は端末を横にしてください。' },
-  ko: { title: '화면 및 레이드 시점', portrait: '세로', landscape: '가로', hint: '가로 모드에서는 측면 기체로 수평 비행합니다. 화면이 자동으로 회전하지 않으면 휴대폰을 가로로 돌려 주세요.' },
+  en: { title: 'Display & Raid flight', vertical: 'Portrait', landscape: 'Landscape', chase: 'Third person',
+    hint: 'Landscape uses a side view. Third person puts the camera behind your ship in landscape.',
+    controls: 'Drag, use the left stick or press WASD / arrows to climb, dive and steer. Forward flight and firing are automatic.' },
+  zh: { title: '显示与突击视角', vertical: '竖屏', landscape: '横屏', chase: '第三人称',
+    hint: '横屏使用侧视角。第三人称使用横屏机尾追踪视角。', controls: '拖动、使用左摇杆或按 WASD / 方向键上下左右飞行。自动前进和射击。' },
+  ja: { title: '画面とレイド視点', vertical: '縦画面', landscape: '横画面', chase: '三人称視点',
+    hint: '横画面は機体を横から、三人称視点は横画面で機体を後方から映します。', controls: 'ドラッグ、左スティック、WASD または矢印キーで上下左右に移動。前進と射撃は自動です。' },
+  ko: { title: '화면 및 레이드 시점', vertical: '세로', landscape: '가로', chase: '3인칭',
+    hint: '가로는 측면 시점이고 3인칭은 기체 뒤에서 보는 가로 화면입니다.', controls: '드래그, 왼쪽 스틱, WASD 또는 방향키로 상하좌우 이동합니다. 전진과 사격은 자동입니다.' },
 }
 
-export function FlightViewControls({ language, landscape, onChange }: { language: LanguageCode; landscape: boolean; onChange: (landscape: boolean) => void }) {
+export function FlightViewControls({ language, view, onChange }: {
+  language: LanguageCode; view: FlightView; onChange: (view: FlightView) => void
+}) {
   const copy = COPY[language]
   return (
     <div className="raid__settings-section">
       <span className="raid__settings-heading">{copy.title}</span>
       <div className="raid__gfx-row raid__gfx-row--settings" role="group" aria-label={copy.title}>
-        <button type="button" className={`raid__gfx-btn${!landscape ? ' raid__gfx-btn--active' : ''}`} aria-pressed={!landscape} onClick={() => onChange(false)}>{copy.portrait}</button>
-        <button type="button" className={`raid__gfx-btn${landscape ? ' raid__gfx-btn--active' : ''}`} aria-pressed={landscape} onClick={() => onChange(true)}>{copy.landscape}</button>
+        {(['vertical', 'landscape', 'chase'] as const).map(mode => (
+          <button key={mode} type="button" className={`raid__gfx-btn${view === mode ? ' raid__gfx-btn--active' : ''}`}
+            aria-pressed={view === mode} onClick={() => onChange(mode)}>{copy[mode]}</button>
+        ))}
       </div>
-      <p className="raid__flight-view-hint">{copy.hint}</p>
+      <p className="raid__flight-view-hint">{view === 'chase' ? copy.controls : copy.hint}</p>
     </div>
   )
 }

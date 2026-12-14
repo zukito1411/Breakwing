@@ -31,6 +31,7 @@ export type RaidGpuForegroundFrame = {
   dpr: number
   visualScale: number
   landscape?: boolean
+  chase?: import('./chaseView').ChaseView
   reducedMotion?: boolean
   time: number
   guestView: boolean
@@ -337,6 +338,7 @@ export class RaidGpuForeground {
       submitLiveHull({ id: 'enemy:' + alien.id, key,
         x: alien.x*sx, y: alien.y*sy, size, bank: fighterHullBank(alien.fighterBankVx), angle: heading,
         alpha: getRaidFighterOpacity(alien, frame.reducedMotion),
+        bossForceField: frame.chase?.fighterField(alien.fighterShield, alien.fighterShieldFlash),
         landscape: Boolean(frame.landscape), warp: warp ?? undefined, hit: Math.min(1, (alien.hitFlash ?? 0) / .16) })
       pair.ship.visible = false
       {
@@ -348,14 +350,15 @@ export class RaidGpuForeground {
         if (pair.glow.parent !== this.impacts) this.impacts.addChild(pair.glow)
         pair.glow.visible = Boolean(effect)
         if (effect) {
-          const edge = size * (hit ? .74 : muzzle ? .76 : .46)
+          const projected = size * (frame.chase?.fighterScale(alien.y) ?? 1)
+          const edge = projected * (hit ? .74 : muzzle ? .76 : .46)
           pair.glow.texture = effect
           pair.glow.blendMode = 'add'
           pair.glow.width = edge
           pair.glow.height = edge
           const gunHeading = fighterGunHeading(alien.fighterShotAngle, heading, frame.width, frame.height)
-          pair.glow.position.set(alien.x*sx+Math.sin(gunHeading)*size*(hit ? .02 : .34),
-            alien.y*sy+Math.cos(gunHeading)*size*(hit ? .02 : .34))
+          pair.glow.position.set(alien.x*sx+Math.sin(gunHeading)*projected*(hit ? .02 : .34),
+            alien.y*sy+Math.cos(gunHeading)*projected*(hit ? .02 : .34))
           pair.glow.alpha = hit || muzzle || charge
         }
       }
@@ -404,8 +407,10 @@ export class RaidGpuForeground {
     node.texture = getRaidProjectileTexture(material.texture, frame.projectileGlow)
     node.anchor.set(0.5)
     node.position.set(shot.x * sx, shot.y * sy)
-    node.width = material.width * frame.visualScale
-    node.height = material.height * frame.visualScale
+    const distance = frame.chase?.range(shot.y) ?? 1
+    const scale = frame.visualScale * (frame.chase ? Math.max(.65, 1.2 / Math.sqrt(distance)) : 1)
+    node.width = material.width * scale
+    node.height = material.height * scale
     node.rotation = material.directional ? heading : frame.time * 0.0003 + shot.id
     node.alpha = material.solid ? 1 : 0.94 + Math.sin(frame.time * 0.025 + shot.id) * 0.06
     node.blendMode = material.solid ? 'normal' : 'add'

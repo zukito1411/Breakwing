@@ -1,3 +1,4 @@
+import { ChaseView, drawFlightSight } from './chaseView'
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
 import { drawDestructionEffects, sparkLength } from './destructionEffects'
@@ -147,6 +148,8 @@ const DEVIL_ASSIST_KEYS = new Set<string>()
 
 // Convert stick strength to target distance for the existing pointer movement rate.
 const GAMEPAD_POINTER_LEAD = 48 / 10.5
+// Cut back to the crew as the recovery clamps engage.
+const CHASE_APPROACH_SECONDS = 4.9
 
 function getRaidEnemyScoreValue(enemy: Enemy, wave: number) {
   if (enemy.bossKind === 'devil') return 150000
@@ -194,12 +197,17 @@ export function GradiusRaid({
   const initialRaidMode: RaidMode = multiplayerSession || sameScreenCoop ? 'campaign' : initialMode
   const initialShip = SHIP_OPTIONS.find(ship => ship.key === initialShipKey) ?? SHIP_OPTIONS[0]
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const [landscape, setLandscape] = useRaidFlightView()
+  const [flightView, setFlightView] = useRaidFlightView()
+  const landscape = flightView !== 'vertical'
+  const flightViewRef = useRef(flightView)
+  flightViewRef.current = flightView
+  const [chaseCamera] = useState(() => new ChaseView())
   const shipSize = useRaidShipSize()
   const shipSizeRef = useRef(shipSize)
   shipSizeRef.current = shipSize
-  const landscapeRef = useRef(landscape)
-  landscapeRef.current = landscape
+  // Only the side camera uses a quarter-turned playfield. The chase lens
+  // shares portrait input axes while the HUD and device stay landscape.
+  const landscapeRef = useRef(flightView === 'landscape')
   const [shipRendererError, setShipRendererError] = useState<string | null>(null)
   const shipHostRef = useRef<HTMLDivElement | null>(null)
   const shipsRef = useRef<ThreeShipPresentation | null>(null)
@@ -1708,9 +1716,10 @@ export function GradiusRaid({
       if (!root) return
       root.style.setProperty('--raid-field-width', `${root.clientHeight}px`)
       root.style.setProperty('--raid-field-height', `${root.clientWidth}px`)
-      viewportMetricsRef.current = makeRaidViewportMetrics(root, graphicsQualityRef.current, isCoOpActive(), landscape)
+      viewportMetricsRef.current = makeRaidViewportMetrics(root, graphicsQualityRef.current, isCoOpActive(), landscapeRef.current)
     }
 
+    landscapeRef.current = flightView === 'landscape'
     refreshViewportMetrics()
     const root = rootRef.current
     const resizeObserver = typeof ResizeObserver !== 'undefined' && root ? new ResizeObserver(refreshViewportMetrics) : null
@@ -1721,7 +1730,7 @@ export function GradiusRaid({
       resizeObserver?.disconnect()
       window.removeEventListener('resize', refreshViewportMetrics)
     }
-  }, [landscape])
+  }, [flightView])
 
   useEffect(() => {
     const host = pixiBackgroundHostRef.current
@@ -1774,6 +1783,20 @@ export function GradiusRaid({
     const root = rootRef.current
     if (!canvas || !root) return
 
+    // Retain the side-on crew and clamps until ignition. At that point the
+    // pilot takes the rear camera out through the full-sized launch rails.
+    const mode = flightViewRef.current
+    const docked = phaseRef.current === 'briefing' ||
+      (initialLaunchRef.current && stageEntryRef.current > CARRIER_LAUNCH_SECONDS - CARRIER_IGNITION_START) ||
+      (!initialLaunchRef.current && (carrierStopRef.current?.remaining ?? Infinity) <= CARRIER_RECOVERY_SECONDS - CHASE_APPROACH_SECONDS)
+    const chase = mode === 'chase' && !docked ? chaseCamera : undefined
+    const sideView = mode === 'landscape' || (mode === 'chase' && docked)
+    if (sideView !== landscapeRef.current) {
+      landscapeRef.current = sideView
+      viewportMetricsRef.current = null
+    }
+    if (root.dataset.camera !== (chase ? 'chase' : mode === 'vertical' ? 'vertical' : 'side'))
+      root.dataset.camera = chase ? 'chase' : mode === 'vertical' ? 'vertical' : 'side'
     const gfxQuality = graphicsQualityRef.current
     const multiplayerActive = isCoOpActive()
     let viewport = viewportMetricsRef.current
@@ -1865,6 +1888,13 @@ export function GradiusRaid({
       root.style.setProperty('--carrier-shift-x', '0px')
       root.style.setProperty('--carrier-shift-y', '0px')
     }
+    if (chase) {
+      const launch = initialLaunchRef.current && !underway ? (carrierAge - CARRIER_DEPARTURE_START) /
+        (CARRIER_LAUNCH_SECONDS - CARRIER_DEPARTURE_START) : undefined
+      const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
+      chase.update(time, sceneryRunTokenRef.current, ownShipRef ?? playerRef.current, phaseRef.current === 'paused',
+        reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach)
+    } else chaseCamera.reset()
     const toX = (value: number) => (value / WIDTH) * cssWidth
     const toY = (value: number) => (value / HEIGHT) * cssHeight
     // Actual viewport dimensions decide which sprites reach the renderer.
@@ -1942,7 +1972,7 @@ export function GradiusRaid({
           : 0
 
       pixiBackground.render({
-        lens:gravityField?.hole, sectorAge:journeyStageAgeRef.current,
+        chase, lens:gravityField?.hole, sectorAge:journeyStageAgeRef.current,
         palette: paletteRef.current,
         width: cssWidth,
         height: cssHeight,
@@ -1973,7 +2003,7 @@ export function GradiusRaid({
     }
 
     const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive)
-    shipsRef.current?.render({ width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
+    shipsRef.current?.render({ chase, width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
       lighting: pixiBackground?.getShipLighting(), dock: carrier?.backdrop ?? 0,
       combat:carrierActive?undefined:{time,paused:!playing,ripples:ripplesRef.current,shots:shotsRef.current,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
       eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 })
@@ -1990,6 +2020,7 @@ export function GradiusRaid({
       height: cssHeight,
       dpr,
       visualScale,
+      chase,
       landscape: landscapeRef.current,
       reducedMotion,
       time,
@@ -2027,6 +2058,28 @@ export function GradiusRaid({
     }
     if (carrier) {
       worldStories.stop();scenePresentation.clearDestruction()
+      if (chase) {
+        const flyOut = (pilot: Player | null, color: string, slot: number) => {
+          if (!pilot) return
+          const desired = underway ? carrier.y : chase.launchY()
+          // Ease both co-op launch slots back to their simulation positions.
+          const blend = recovery ? recovery.closing : Math.min(1, stageEntryRef.current / 1.15)
+          const launchY = pilot.y + (desired - pilot.y) * blend
+          const x = pilot.x + (50 + slot * 18 - pilot.x) * blend
+          drawRaidPlayer(ctx, pilot, phaseRef.current, () => toX(x), () => toY(launchY),
+            cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
+            getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
+            { scale: 1, engine: carrier.engine, hideCombatFx: true }, false, exhaustCtx, cssHeight)
+          shipsRef.current?.drawChaseEngines(ctx, color, carrier.engine)
+        }
+        const second = isGuestView ? playerRef.current : remotePlayerRef.current
+        flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
+        flyOut(second, ALLY_PLAYER_COLOR, 1)
+        shipsRef.current?.present()
+        costs.bossMs = 0
+        costs.canvasMs = measured ? performance.now() - canvasStart : 0
+        return
+      }
       if (recovery && recovery.exteriorAlpha > 0) {
         drawLiveHull(ctx,'mesiahBlack',toX(50+recovery.exteriorLead*6),
           toY(22+recovery.exteriorLead*14),
@@ -2812,14 +2865,14 @@ export function GradiusRaid({
       const spriteMargin = enemy.isBoss ? 26 : enemy.isMiniBoss || enemy.eliteFighter ? 12 : landscapeRef.current ? 8 : 5
       if (!raidObjectInView(drawBounds, enemy.x, enemy.y, enemy.radius + spriteMargin)) continue
       if (damageSmoke && damagedShipsDrawn < 4 && !enemy.isBoss && enemy.hp > 0 && enemy.maxHp > 0 && enemy.hp / enemy.maxHp <= .4) {
-        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current)
+        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1)
         const drift = (time / 800 + enemy.id * .31) % 1
         drawRaidCombatTexture(ctx, damageSmoke, toX(enemy.x), toY(enemy.y) - size * (.28 + drift * .26),
           size * (.24 + drift * .14), size * (.27 + drift * .14), enemy.id, false, (1 - drift) * .32)
         damagedShipsDrawn += 1
       }
       if (enemy.cruiseManeuver === 'sweep' && enemy.hp > 0 && Math.abs(enemy.fighterBankVx ?? 0) > 8 && !reducedMotion) {
-        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current)
+        const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1)
         const heading = Math.atan2(toX(enemy.fighterBankVx ?? 0), toY(enemy.vy))
         const throttle = Math.min(1, Math.abs(enemy.fighterBankVx ?? 0) / 44)
         const plume = getRaidCombatFrame(COMBAT_TILE.exhaust)
@@ -2827,9 +2880,9 @@ export function GradiusRaid({
           toY(enemy.y) - Math.cos(heading) * size * .42, size * .32, size * (.6 + throttle * .45), -heading, true, throttle * .86)
       }
       if (enemy.hp > 0 && enemy.fighterDefenseAge !== undefined) {
-        drawRaidFighterDefense(ctx, enemy, toX(enemy.x), toY(enemy.y), getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current), reducedMotion)
+        drawRaidFighterDefense(ctx, enemy, toX(enemy.x), toY(enemy.y), getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.fighterScale(enemy.y) ?? 1), reducedMotion)
       }
-      if (enemy.hp > 0 && (enemy.fighterShield || enemy.fighterShieldFlash)) {
+      if (!chase && enemy.hp > 0 && (enemy.fighterShield || enemy.fighterShieldFlash)) {
         const warped = startWarp(enemy)
         drawRaidFighterShield(ctx, enemy, toX(enemy.x), toY(enemy.y), cssWidth, cssHeight, time, landscapeRef.current, reducedMotion)
         endCanvasGravityWarp(ctx, warped)
@@ -2837,13 +2890,13 @@ export function GradiusRaid({
       if (gpuForegroundDrawn && !enemy.isBoss && !enemy.isMiniBoss) {
         if (enemy.eliteFighter) {
           const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (cssWidth > 1100 ? .96 : 1)
-          drawRaidEliteFighterBar(ctx, enemy, toX(enemy.x), toY(enemy.y), size, cssWidth, cssHeight, landscapeRef.current)
+          drawRaidEliteFighterBar(ctx, enemy, toX(enemy.x), toY(enemy.y), size * (chase?.fighterScale(enemy.y) ?? 1), cssWidth, cssHeight, landscapeRef.current)
         }
         continue
       }
       const warped = enemy.isBoss ? false : startWarp(enemy)
       drawRaidEnemy(ctx, enemy, toX, toY, cssWidth, time, normalEnemyFilter, dpr,
-        gpuForegroundDrawn && Boolean(enemy.isBoss && pixiBackground?.isBossGpuRendered(enemy.id)), landscapeRef.current, !playing)
+        gpuForegroundDrawn && Boolean(enemy.isBoss && pixiBackground?.isBossGpuRendered(enemy.id)), landscapeRef.current, !playing, false, chase)
       endCanvasGravityWarp(ctx, warped)
       if (enemy.bossImpactTime && enemy.hp > 0) {
         drawBossImpact(ctx, enemy, toX(enemy.x), toY(enemy.y), cssWidth / WIDTH, cssHeight / HEIGHT,
@@ -2912,7 +2965,12 @@ export function GradiusRaid({
         getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
         sameScreenIdentityAura && !captured && color !== '#facc15' ? color : null, journeyRim,
         pixiBackground?.getEclipseAt(toX(pilot.x), toY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
-        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx)
+        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx, chase ? cssHeight : 0)
+      if (chase && pilot.hp > 0 && !captured) {
+        shipsRef.current?.drawChaseEngines(ctx, color, .56 + (pilot.engineBoost ?? 0) * .34)
+        if (!stageClearActive && stageEntryRef.current <= 0 && (pilot === ownShipRef || sameScreenCoopRef.current))
+          drawFlightSight(ctx, pilot, cssWidth, cssHeight, pilot === ownShipRef ? '#84f4fe' : '#ffd480')
+      }
     }
     const capturedBodies = gravityField ? event?.captures : undefined
     const drawLivePilot = (pilot: Player | null, color: string, hidden: boolean, remote: boolean) => {
@@ -3064,8 +3122,8 @@ export function GradiusRaid({
             break
           }
           case 'enemy':
-            drawRaidFighterShield(ctx, capture.body, toX(capture.body.x), toY(capture.body.y), cssWidth, cssHeight, time, landscapeRef.current, reducedMotion)
-            drawRaidEnemy(ctx, capture.body, toX, toY, cssWidth, time, normalEnemyFilter, dpr, false, landscapeRef.current, true, true)
+            if (!chase) drawRaidFighterShield(ctx, capture.body, toX(capture.body.x), toY(capture.body.y), cssWidth, cssHeight, time, landscapeRef.current, reducedMotion)
+            drawRaidEnemy(ctx, capture.body, toX, toY, cssWidth, time, normalEnemyFilter, dpr, false, landscapeRef.current, true, true, chase)
             break
           case 'shot': capture.hostile ? drawHostileShot(capture.body, true) : drawPlayerShot(capture.body); break
           case 'asteroid':
@@ -8157,6 +8215,11 @@ export function GradiusRaid({
         if (!event.repeat) activateNuke()
         return
       }
+      if (flightViewRef.current === 'chase' && (p1Keys.has(key) || p2Keys.has(key))) {
+        event.preventDefault()
+        pointerTargetRef.current = null
+        pointerVisualRef.current = null
+      }
       keysRef.current.add(worldKey(key))
     }
     const up = (event: KeyboardEvent) => {
@@ -8256,6 +8319,23 @@ export function GradiusRaid({
     if (!root) return
     const rect = root.getBoundingClientRect()
     const isMouse = pointerType === 'mouse'
+    if (flightViewRef.current === 'chase' && !isMouse) {
+      // Relative touch steering leaves the ship visible and lets a thumb
+      // reach the bottom edge without dragging through the system gesture bar.
+      const own = multiplayerSessionRef.current && !multiplayerSessionRef.current.isHost
+        ? remotePlayerRef.current : playerRef.current
+      if (!own) return
+      const x = (clientX - rect.left) * WIDTH / rect.width
+      const y = (clientY - rect.top) * HEIGHT / rect.height
+      const previous = steeringPointerIdRef.current === null ? null : pointerVisualRef.current
+      const current = previous && pointerTargetRef.current ? pointerTargetRef.current : own
+      pointerTargetRef.current = previous ? {
+        x: clamp(current.x + (x - previous.x) * 1.45, 4, 96),
+        y: clamp(current.y + (y - previous.y) * 1.25, 13, 93),
+      } : { x: own.x, y: own.y }
+      pointerVisualRef.current = { x, y }
+      return
+    }
     if (landscapeRef.current) {
       const x = clamp(((clientY - rect.top) / rect.height) * WIDTH, 3, 97)
       const offsetPx = isMouse ? 0 : Math.min(112, Math.max(72, rect.width * 0.12))
@@ -8703,13 +8783,12 @@ export function GradiusRaid({
       {settingsOpen && (snapshot.phase === 'paused' || snapshot.phase === 'select' || snapshot.phase === 'gameover') && (
         <GameDialog className="raid__settings-overlay" aria-label={menuText.settings} onDismiss={() => setSettingsOpen(false)}>
           <div className="raid__panel raid__panel--settings">
-            <div className="raid__kicker">{menuText.settings}</div>
-            <h2>{menuText.audioSettings}</h2>
-            <FlightViewControls language={language} landscape={landscape} onChange={next => {
+            <h2>{menuText.settings}</h2>
+            <FlightViewControls language={language} view={flightView} onChange={next => {
               keysRef.current.clear()
               remoteKeysRef.current.clear()
               clearPointer()
-              setLandscape(next)
+              setFlightView(next)
             }} />
             <ShipSizeControls language={language} />
             <div className="raid__settings-section">

@@ -768,6 +768,7 @@ export type PixiRaidBackgroundFrame = RaidJourneyInput & {
   stageRush: number
   bossIntensity: number
   devilCorruption: number
+  chase?: import('./chaseView').ChaseView
   playerX?: number
   playerY?: number
   finalBattleIntensity?: number
@@ -1457,6 +1458,15 @@ export class PixiRaidBackground {
       }
       if (this.orbitalCamera) this.sceneryHulls.update(width, height, this.orbitalCamera.focal,
         Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse)
+      // Only the scenery moves with the camera. Foreground rocks and
+      // projectiles stay registered with their gameplay bearings.
+      const chase = frame.chase
+      const moving = chase && !chase.reduced
+      this.scene.pivot.set(width * .5, height * .5)
+      this.scene.position.set(width * (.5 - (moving ? chase.pan * .038 : 0)),
+        height * (.5 - (moving ? chase.tilt * .046 : 0)))
+      this.scene.scale.set(moving ? 1.13 : 1)
+      this.scene.rotation = moving ? -chase.turn * .021 : 0
       // Present with the foreground once per rAF, not twice. Geometry,
       // scenery and textures are updated here on their existing cadence.
       return true

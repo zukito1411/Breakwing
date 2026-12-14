@@ -1018,7 +1018,8 @@
 }
 
 /* Keep both rendering layers in the same logical flight space. */
-.raid--landscape .raid__playfield {
+.raid[data-camera="chase"] .raid__launch-sequence { display: none; }
+.raid--landscape:not([data-camera="chase"]) .raid__playfield {
   inset: auto;
   left: 50%;
   top: 50%;

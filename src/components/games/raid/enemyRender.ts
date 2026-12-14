@@ -1,3 +1,4 @@
+import type { ChaseView } from './chaseView'
 import { getBossForceFieldStrength } from './bossDamageFx'
 import { authoredDefeatAlpha } from './destructionProfile'
 import type { EnemyBankMotion } from './enemyBanking'
@@ -79,9 +80,19 @@ function drawBossBanks(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y
 
 function drawRaidEnemyHealthBar(
   ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number, size: number,
-  viewportWidth: number, viewportHeight: number, landscape: boolean, command = false,
+  viewportWidth: number, viewportHeight: number, landscape: boolean, command = false, chase?: ChaseView,
 ) {
   const draw = command ? drawCommandBossHealthBar : drawCachedBossBar
+  if (chase && enemy.isBoss) {
+    // Reserve the row just below the flight HUD even when the flagship
+    // fills the view. Its integrity rails still use the same damage data.
+    const edge = Math.min(size, viewportWidth * .35, 300)
+    const offset = command ? 12 : enemy.bossKind === 'devil' ? 30 : enemy.bossKind === 'final' ? 20 : 16
+    const origin = (command ? 60 : 72) - .5 * edge - offset
+    draw(ctx, enemy, viewportWidth / 2, origin, edge)
+    drawBossBanks(ctx, enemy, viewportWidth / 2, origin, edge, command)
+    return
+  }
   if (!landscape) {
     const barY = y+(enemy.bossKind==='snake'?size*.1:0)
     draw(ctx, enemy, x, barY, size)
@@ -127,6 +138,7 @@ export function drawRaidEnemy(
   landscape = false,
   paused = false,
   captured = false,
+  chase?: ChaseView,
 ) {
   const x = toX(enemy.x)
   const y = toY(enemy.y)
@@ -159,7 +171,7 @@ export function drawRaidEnemy(
       if (enemy.hp > 0) {
         const bodyX = landscape ? x + size * 0.28 : x
         const barY = landscape ? y : y + size * 0.16
-        drawRaidEnemyHealthBar(ctx, enemy, bodyX, barY, size, viewportWidth, toY(100), landscape)
+        drawRaidEnemyHealthBar(ctx, enemy, bodyX, barY, size, viewportWidth, toY(100), landscape, false, chase)
       }
       return
     }
@@ -214,7 +226,7 @@ export function drawRaidEnemy(
         if (displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
           drawSnakeVenomTelegraph(ctx,enemy,toX,toY,size,time,landscape,true)
         }
-        drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape)
+        drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape, false, chase)
       }
       return
     }
@@ -239,7 +251,7 @@ export function drawRaidEnemy(
     if (enemy.hp > 0 && sampleCommandBossCloak(enemy) < .8) {
       ctx.save()
       ctx.globalAlpha *= hullOpacity
-      drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape, true)
+      drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape, true, chase)
       ctx.restore()
     }
     return
@@ -261,7 +273,7 @@ export function drawRaidEnemy(
     ctx.translate(x, y)
     drawBossResidualHit(ctx, enemy, size)
     ctx.restore()
-    if (!captured) drawRaidEnemyHealthBar(ctx, enemy, x, y, size * 0.82, viewportWidth, toY(100), landscape)
+    if (!captured) drawRaidEnemyHealthBar(ctx, enemy, x, y, size * (chase ? 1.42 / chase.range(enemy.y) : .82), viewportWidth, toY(100), landscape)
     return
   }
 
@@ -274,19 +286,20 @@ export function drawRaidEnemy(
     ctx.rotate(-heading)
     const opacity = enemy.fighterDefenseAge === undefined ? 1 : getRaidFighterOpacity(enemy, prefersRaidReducedMotion())
     drawLiveHull(ctx, key, 0, 0, size, bank, opacity, landscape, 'enemy:' + enemy.id,
-      { hit: Math.min(1, (enemy.hitFlash ?? 0) / .16) })
+      { hit: Math.min(1, (enemy.hitFlash ?? 0) / .16), bossForceField: chase?.fighterField(enemy.fighterShield, enemy.fighterShieldFlash) })
     ctx.restore()
   }
+  const projected = size * (chase?.fighterScale(enemy.y) ?? 1)
   const hit = Math.min(1, (enemy.hitFlash ?? 0) / .16)
   const charge = getRaidFighterCharge(enemy)
   const muzzle = Math.min(1, (enemy.fighterShotFlash ?? 0) / FIGHTER_FIRE_FLASH)
   const texture = hit ? getRaidCombatFrame(COMBAT_TILE.ionImpact)
     : muzzle ? getRaidCombatFrame(COMBAT_TILE.muzzle) : charge ? getRaidCombatFrame(COMBAT_TILE.charge) : undefined
   if (texture) {
-    const edge = size * (hit ? .74 : muzzle ? .76 : .46)
+    const edge = projected * (hit ? .74 : muzzle ? .76 : .46)
     const gunHeading = fighterGunHeading(enemy.fighterShotAngle, heading, viewportWidth, toY(100))
-    drawRaidCombatTexture(ctx, texture, x+Math.sin(gunHeading)*size*(hit ? .02 : .34),
-      y+Math.cos(gunHeading)*size*(hit ? .02 : .34), edge, edge, 0, true, hit || muzzle || charge)
+    drawRaidCombatTexture(ctx, texture, x+Math.sin(gunHeading)*projected*(hit ? .02 : .34),
+      y+Math.cos(gunHeading)*projected*(hit ? .02 : .34), edge, edge, 0, true, hit || muzzle || charge)
   }
-  if (enemy.eliteFighter && !captured) drawRaidEliteFighterBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape)
+  if (enemy.eliteFighter && !captured) drawRaidEliteFighterBar(ctx, enemy, x, y, projected, viewportWidth, toY(100), landscape)
 }

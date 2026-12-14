@@ -3,6 +3,7 @@ import { isRaidFighterPhased } from './stageEncounters'
 import { drawRaidExhaustBloom, warmRaidWeaponGlows } from './weaponPresentation'
 import { isRaid2DMech } from './mechArtwork'
 import { CARRIER_EXIT_SECONDS } from './carrierLaunch'
+import { chasePilotScale } from './chaseView'
 import { prepareLiveProtection, sampleLiveProtection } from './liveProtection'
 import { drawLiveHull, liveHullsEnabled, sampleLiveHullPoints } from './liveHullBridge'
 import { loadHull } from './liveHullAssets'
@@ -738,6 +739,7 @@ export function drawRaidPlayer(
   presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; dock?: number; service?: number },
   exhaustBloom = false,
   exhaustCtx = ctx,
+  chaseHeight = 0,
 ) {
   const x = toX(player.x)
   const y = toY(player.y)
@@ -751,6 +753,7 @@ export function drawRaidPlayer(
   ctx.save()
   try {
   const size = getRaidPlayerHullSize(player.ship.key, viewportWidth, landscape, player.sizeScale) * (presentation?.scale ?? 1)
+    * (chaseHeight && player.ship.key !== 'coreLander' ? chasePilotScale(viewportWidth, chaseHeight) : 1)
   const isDown = phase === 'gameover' || player.hp <= 0
   const rotation = isDown ? 28 * DEG : 0
   const scale = isDown ? 0.88 : 1
@@ -792,14 +795,14 @@ export function drawRaidPlayer(
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
   const nozzles = livePoints?.nozzles ?? (landscape ? getRaidSideShipNozzles(sideVisualKey) : undefined) ?? getRaidShipNozzles(sideVisualKey)
 
-  if (!isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
+  if (!chaseHeight && !isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
     exhaustCtx.save()
     exhaustCtx.globalAlpha *= presentation?.engine ?? 1
     drawHullExhaust(exhaustCtx, x, y, renderSize, time, engineBoost, visualShipKey, undefined, trailColor, cosmeticShipKey, landscape && Boolean(sideSprite?.loaded), livePoints?.nozzles, player, reducedMotion || phase !== 'playing' || !!presentation)
     exhaustCtx.restore()
   }
   const maneuverJet = pose.maneuverJet ?? 0
-  if (nozzles?.length && player.ship.key !== 'coreLander' && !presentation?.hideCombatFx && !isDown && phase === 'playing' && !reducedMotion && Math.abs(maneuverJet) > .065) {
+  if (!chaseHeight && nozzles?.length && player.ship.key !== 'coreLander' && !presentation?.hideCombatFx && !isDown && phase === 'playing' && !reducedMotion && Math.abs(maneuverJet) > .065) {
     const side = Math.sign(maneuverJet)
     const power = Math.abs(maneuverJet)
     const outlet = nozzles.reduce((outer, vent) => (vent[0] - outer[0]) * side < 0 ? vent : outer)
@@ -823,7 +826,16 @@ export function drawRaidPlayer(
     ctx.restore()
   }
   if (!isDown && !presentation?.hideCombatFx && cosmetics.aura) {
-    if (sideSprite?.loaded) {
+    if (chaseHeight && !coreLanderCombatModel) {
+      // Bloom behind the engines instead of a baked top-down mastery outline.
+      const paint = getMasteryVisualStyle(cosmeticShipKey, masteryPaintColor).paint
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      drawRadialEllipse(ctx, x, y + renderSize*.09, renderSize*.53, renderSize*.24, [
+        [0, hexToRgba(paint, .32)], [.66, hexToRgba(paint, .11)], [1, hexToRgba(paint, 0)],
+      ])
+      ctx.restore()
+    } else if (sideSprite?.loaded) {
       const blend = sideBurningSprite?.loaded ? coreLanderBurningBlend : 0
       ctx.save()
       ctx.globalAlpha *= 1 - blend
@@ -880,7 +892,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+    landscape, color, { pilot: true, attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
       service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
       bay: presentation ? 0 : clamp(Math.min(cycle/.17,(.38-cycle)/.064),0,1),
       pilotProtection: field > 0 || shield > 0 ? { field, shield,
@@ -958,7 +970,7 @@ export function drawRaidPlayer(
     }
     exhaustCtx.restore()
   }
-  if (exhaustBloom && !isDown && !presentation && (phase === 'playing' || phase === 'paused')) {
+  if (!chaseHeight && exhaustBloom && !isDown && !presentation && (phase === 'playing' || phase === 'paused')) {
     drawRaidExhaustBloom(exhaustCtx, x, y, renderSize, engineBoost / 1.35, coreLanderBurning, nozzles)
   }
   if (coreLanderCombatModel) {
