@@ -98,6 +98,7 @@ function createHullUniforms(registration: number[], paint: Float32Array, key: st
 }
 
 type HullBuffers = { geometry: Geometry; texture: Texture; paint: Float32Array }
+type HullPaint = HTMLImageElement | ImageBitmap | HTMLCanvasElement
 type HullModel = { object: Object3D; registration: number[]; parts: HullBuffers[] }
 type HullPart = { mesh: Mesh<Geometry, Shader>; params: ReturnType<typeof createHullUniforms> }
 type DistantHullView = { distanceKm: number; yaw: number; exposure: number }
@@ -107,7 +108,7 @@ type HullSlot = { anchor: Sprite; key: string; parts: HullPart[]; dynamic: boole
 export class SceneryHulls {
   private readonly models = new Map<string, HullModel>()
   private readonly slots: HullSlot[] = []
-  private readonly ownedTextures = new Set<Texture>()
+  private readonly paintTextures = new Map<HullPaint, Texture>()
   private destroyed = false
   private readonly hiddenAnchors = new Set<Sprite>()
 
@@ -119,7 +120,6 @@ export class SceneryHulls {
     const prepared=await Promise.allSettled([...new Set(this.slots.map(slot => slot.key))].map(async key => {
       let object: Object3D | undefined
       const parts: HullBuffers[] = []
-      const recurringFlyby = this.slots.some(slot => slot.key === key && slot.dynamic)
       try {
         await loadHull(key)
         if (this.destroyed) return
@@ -161,13 +161,19 @@ export class SceneryHulls {
             aNormal: { buffer: shadedNormals, format: 'float32x3' }, aUV: { buffer: paintUV, format: 'float32x2' },
           }, indexBuffer: source.index ? new Uint32Array(source.index.array) : undefined })
           geometry.autoGarbageCollect = false
-          const image = child.material.map?.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined
-          const texture = image ? Texture.from(image, true) : Texture.WHITE
+          const image = child.material.map?.image as HullPaint | undefined
+          let texture = Texture.WHITE
           if (image) {
-            // A flyby can return many stages after its last appearance.
-            // Its full-resolution GPU upload is owned by this renderer.
-            if (recurringFlyby) texture.source.autoGarbageCollect = false
-            this.ownedTextures.add(texture)
+            const cached = this.paintTextures.get(image)
+            if (cached) texture = cached
+            else {
+              // The fixed fleet is uploaded during preparation. A ship may be
+              // offscreen for many stages before its first pass. Eviction here
+              // forces a synchronous 2048² upload when it finally enters view.
+              texture = Texture.from(image, true)
+              texture.source.autoGarbageCollect = false
+              this.paintTextures.set(image, texture)
+            }
           }
           parts.push({ geometry, texture, paint: new Float32Array(child.material.color.toArray()) })
         })
@@ -270,8 +276,8 @@ export class SceneryHulls {
       for (const part of model.parts) part.geometry.destroy(true)
       releaseHull(key, model.object)
     }
-    for (const texture of this.ownedTextures) texture.destroy(true)
-    this.ownedTextures.clear()
+    for (const texture of this.paintTextures.values()) texture.destroy(true)
+    this.paintTextures.clear()
     this.models.clear(); this.slots.length = 0; this.hiddenAnchors.clear()
   }
 }

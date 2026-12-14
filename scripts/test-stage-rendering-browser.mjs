@@ -31,10 +31,23 @@ try {
     document.body.replaceChildren(host)
     const bg = new PixiRaidBackground()
     if (!await bg.init(host)) throw new Error('Background initialization failed')
+    // Reproduce a long flight before the distant fleet enters the camera.
+    // A discarded texture stalls the first visible frame during re-upload.
+    const renderer = bg.app.renderer
+    const paint = [...bg.sceneryHulls.paintTextures.values()]
+    const uploads = paint.map(texture => texture.source._gpuData[renderer.uid])
+    if (!paint.length || uploads.some(handle=>!handle)) throw Error('Fleet paint was not prepared')
+    for (const texture of paint) texture.source._gcLastUsed = performance.now()-3600000
+    renderer.gc.run()
+    const checkPaint = () => {
+      if (paint.some((texture,i)=>texture.source._gpuData[renderer.uid]!==uploads[i]))
+        throw Error('Fleet paint was evicted or re-uploaded during flight')
+    }
+    checkPaint()
     const sample = document.createElement('canvas')
     sample.width = 84; sample.height = 39
     const context = sample.getContext('2d', { willReadFrequently: true })
-    window.backgroundCheck = { bg, draw(stage, time, age, landscape) {
+    window.backgroundCheck = { bg, paint, checkPaint, draw(stage, time, age, landscape) {
       const theme = stage === 5 ? 9101 : stage === 10 ? 9102 : stage
       if (!bg.render({ width: landscape ? 844 : 393, height: landscape ? 390 : 852, dpr: 1, time, quality: 'high',
         palette: DEFAULT_RAID_PALETTE, stageTheme: theme, stageNumber: stage, stageAge: age,
@@ -71,7 +84,18 @@ try {
       }
     }
   }
-  await page.evaluate(() => { window.backgroundCheck.bg.destroy(); document.body.replaceChildren() })
+  const paintCount = await page.evaluate(() => {
+    const {bg,paint,checkPaint} = window.backgroundCheck
+    checkPaint()
+    if (paint.length!==bg.sceneryHulls.paintTextures.size) throw Error('Fleet texture pool grew')
+    bg.destroy()
+    if (bg.sceneryHulls.paintTextures.size || paint.some(texture=>!texture.destroyed))
+      throw Error('Fleet textures were not released with the background')
+    delete window.backgroundCheck
+    document.body.replaceChildren()
+    return paint.length
+  })
+  console.log('Fleet textures retained and released',paintCount)
   await page.evaluate(async () => {
     const { ThreeShipPresentation } = await import('/src/components/games/raid/threeShipPresentation.ts')
     const { createShipLightingFrame, sampleShipLighting } = await import('/src/components/games/raid/shipLighting.ts')

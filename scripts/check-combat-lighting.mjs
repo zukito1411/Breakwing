@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 
-/** Pixel comparisons use the same meshes, paint, camera and environment.
- * Legacy comparisons change only the prior fill-light uniforms in this fixture. */
+/** Compare the same meshes, paint, camera and reflection textures. Restore
+ * the previous light rig for the reference, including indirect light. */
 export async function checkCombatLighting(page, output) {
   const checks=await page.evaluate(async()=>{
     const scene=window.campaignReview.ships
@@ -22,6 +22,10 @@ export async function checkCombatLighting(page, output) {
       })
       if(legacy) {
         const state=scene.lighting,fill=scene.fillLight
+        // Before the space-lighting pass all three gains came straight from
+        // the blended palette. Leaving two boosted understates eclipse detail.
+        scene.ambientLight.intensity=state.ambientIntensity
+        scene.world.environmentIntensity=state.reflectionIntensity
         fill.color.setRGB(...state.fillColor);fill.intensity=state.fillIntensity
         scene.lightDirection.set(state.fillDirection[0],-state.fillDirection[1],state.fillDirection[2]).normalize()
         fill.position.copy(fill.target.position).addScaledVector(scene.lightDirection,1800)
@@ -54,6 +58,7 @@ export async function checkCombatLighting(page, output) {
     assert.equal(check.after.instanceBatches,check.before.instanceBatches,'Readability broke instancing')
     for(let i=0;i<check.after.hulls.length;i++) {
       const after=check.after.hulls[i],before=check.before.hulls[i]
+      assert.equal(after.pixels,before.pixels,after.key+' changed silhouette during lighting comparison')
       assert.ok(after.pixels>150,after.key+' failed to render')
       if(check.scenario==='dock')assert.ok(Math.abs(after.luma-before.luma)<.05,'Carrier lighting changed')
       else {
