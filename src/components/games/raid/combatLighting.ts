@@ -1,5 +1,5 @@
 import type { DestructionParticle } from './destructionEffects'
-import { Color, type MeshStandardMaterial } from 'three'
+import { Color, Vector3, type Matrix4, type MeshStandardMaterial } from 'three'
 import type { Player, Ripple, Shot } from './types'
 import { getWeaponIgnition, sampleRaidMuzzleFlash, type RaidMuzzleFlash } from './weaponPresentation'
 
@@ -18,7 +18,8 @@ export class CombatLightField {
   private readonly selected=new Int32Array(3)
   private readonly scores=new Float32Array(3)
   private readonly color=new Color()
-  update(width: number, height: number, input?: CombatLightInput) {
+  private readonly viewPoint=new Vector3()
+  update(width: number, height: number, view: Matrix4, input?: CombatLightInput) {
     this.count=0;this.positions.value.fill(0);this.colors.value.fill(0)
     if (!input) return
     // Delayed core/partial failures light nearby hulls at the actual blast,
@@ -67,6 +68,12 @@ export class CombatLightField {
       const warm=s.kind==='rocket'
       this.add(s.x*width/100,height-s.y*height/100,14,58,warm?1:.2,warm?.38:.65,warm?.08:1,.7)
     }
+    // Transform up to four light centers once per frame. The fourth component
+    // stores the radius in world units, unchanged by the rigid view transform.
+    const positions = this.positions.value
+    for (let i=0; i<this.count*4; i+=4) {
+      this.viewPoint.fromArray(positions,i).applyMatrix4(view).toArray(positions,i)
+    }
   }
   private add(x:number,y:number,z:number,r:number,red:number,green:number,blue:number,power:number) {
     const i=this.count++*4
@@ -81,30 +88,29 @@ export function bindCombatLighting(material: MeshStandardMaterial, field: Combat
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
     shader.uniforms.raidBlastPositions=field.positions;shader.uniforms.raidBlastColors=field.colors
-    shader.vertexShader='varying vec3 raidWorldPoint;\n'+shader.vertexShader
-    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
-      #include <project_vertex>
-      vec4 raidWorld = vec4(transformed,1.);
-      #ifdef USE_INSTANCING
-        raidWorld = instanceMatrix*raidWorld;
-      #endif
-      raidWorldPoint = (modelMatrix*raidWorld).xyz;
-    `)
-    shader.fragmentShader='varying vec3 raidWorldPoint;\nuniform vec4 raidBlastPositions[4], raidBlastColors[4];\n'+shader.fragmentShader
+    // StandardMaterial already projects each vertex, including instances and
+    // animated fragments. Reuse that view-space position for every local light.
+    shader.fragmentShader='uniform vec4 raidBlastPositions[4], raidBlastColors[4];\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       for(int raidLight=0;raidLight<4;raidLight++) {
         vec4 source=raidBlastPositions[raidLight];
         if(source.w>0.) {
-          vec3 delta=source.xyz-raidWorldPoint;
-          float range=max(0.,1.-dot(delta,delta)/(source.w*source.w));
-          vec3 direction=normalize(mat3(viewMatrix)*delta);
+          vec3 delta=source.xyz+vViewPosition;
+          float distance2=dot(delta,delta);
+          if(distance2>=source.w*source.w) continue;
+          float range=1.-distance2/(source.w*source.w);
+          vec3 direction=delta*inversesqrt(max(distance2,.00001));
           float incidence=max(0.,dot(normal,direction));
-          reflectedLight.directDiffuse += diffuseColor.rgb*raidBlastColors[raidLight].rgb*
-            raidBlastColors[raidLight].a*range*range*incidence;
+          vec3 radiance=raidBlastColors[raidLight].rgb*raidBlastColors[raidLight].a*range*range*incidence;
+          reflectedLight.directDiffuse += diffuseColor.rgb*radiance;
+          // A glint travels across facing panels as the blast passes.
+          float glint=max(0.,dot(reflect(-direction,normal),geometryViewDir));
+          glint*=glint; glint*=glint; glint*=glint;
+          reflectedLight.directSpecular += radiance*(glint*glint*(1.-material.roughness)*.48);
         }
       }
     `)
   }
-  material.customProgramCacheKey=()=>key+':local-blast-v1'
+  material.customProgramCacheKey=()=>key+':local-blast-v2'
 }

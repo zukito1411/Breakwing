@@ -7,11 +7,12 @@ import { chromium } from 'playwright'
 // Diagnostic setup stays in the browser fixture. Production simulation,
 // cameras, renderers, stage artwork and quality budgets are used unchanged.
 const base=process.env.RAID_TEST_URL ?? 'http://127.0.0.1:5200'
-const output=process.env.RAID_REVIEW_OUTPUT??'presentation-review/campaign-v1'
+const smoke=process.argv.includes('--smoke')
+const output=process.env.RAID_REVIEW_OUTPUT??(smoke?'presentation-review/campaign-smoke':'presentation-review/campaign-v1')
 const selectedStages=process.env.RAID_REVIEW_STAGES?.split(',').map(Number)
 const desktop=process.env.RAID_REVIEW_DESKTOP==='1'
 const profileOnly=process.argv.includes('--profile-only')
-const capturesOnly=process.argv.includes('--captures-only')||(!profileOnly&&!process.argv.includes('--profile'))
+const capturesOnly=process.argv.includes('--captures-only')||(!profileOnly&&!process.argv.includes('--profile')&&!smoke)
 const resume=process.argv.includes('--resume')
 const specialOnly=process.argv.includes('--special-only')
 const verifySpecial=specialOnly||process.argv.includes('--verify-special')
@@ -23,8 +24,11 @@ const verifyEnemyBanking=process.env.RAID_REVIEW_ENEMY_BANK_CHECK==='1'
 const verifyCloudsCrosswing=process.env.RAID_REVIEW_CLOUD_WING_CHECK==='1'
 const verifyMobs=process.argv.includes('--verify-mobs')
 const verifyAtmosphere=process.argv.includes('--verify-space-atmosphere')
-const frames=Number(process.env.RAID_REVIEW_FRAMES ?? 24)
-assert.ok(Number.isInteger(frames)&&frames>=12&&frames<=180)
+// Fast coverage of every scenario on software WebGL. Keep these short checks
+// identifiable and separate from longer diagnostic profiles.
+const warmup=smoke?2:8
+const frames=smoke?3:Number(process.env.RAID_REVIEW_FRAMES ?? 24)
+assert.ok(smoke||Number.isInteger(frames)&&frames>=12&&frames<=180)
 const source=await readFile('src/components/games/raid/GradiusRaidRuntime.tsx','utf8')
 const refNames=[...source.matchAll(/const (\w+Ref) = useRef/g)].map(match=>match[1])
 const resetRefs={
@@ -44,6 +48,9 @@ const exited=server ? once(server,'exit') : Promise.resolve()
 const results=[],captures=[],errors=[]
 if(resume&&!capturesOnly) {
   const previous=JSON.parse(await readFile(output+'/loads-v1.json','utf8'))
+  assert.equal(previous.warmup??8,warmup)
+  assert.deepEqual(previous.landscapeViewport??[844,390],desktop?[1920,1080]:[844,390])
+  assert.deepEqual(previous.selectedStages??null,selectedStages??null)
   assert.equal(previous.quality,'max')
   assert.equal(previous.deviceScaleFactor,1)
   assert.deepEqual(previous.errors,[])
@@ -65,7 +72,9 @@ try {
       deviceScaleFactor:1,hasTouch:!desktop,reducedMotion:'no-preference'})
     page.on('pageerror',error=>errors.push(view+': '+error.message))
     page.on('console',message=>{
-      if(message.type()==='error'&&/THREE\.|WebGL|shader|Air Raid frame failed/i.test(message.text())) {
+      const renderError = message.type()==='error' && /THREE\.|WebGL|shader|Air Raid frame failed/i.test(message.text())
+      const fallback = message.type()==='warning' && /Raid (?:background update|WebGL rendering|GPU foreground preparation) failed|Raid (?:volumetric sky|3D natural scenery) unavailable|Ship reflection probes unavailable/i.test(message.text())
+      if (renderError || fallback) {
         errors.push(message.text())
         if(verifyKeels)console.error(message.text())
       }
@@ -118,7 +127,7 @@ try {
       const actions={
         spawnBoss:find('const bossBaseHp'),update:find('const scoreMult = scoreMultRef.current','nearMissCooldownRef.current'),
         draw:find('RAID_FX_CANVAS_CONTEXT_SETTINGS','const carrierActive'),sync:find('const bossAlertBucket'),
-        formation:find('getRaidWingSize','spawnEnemyAt'),asteroids:find('asteroidsRef.current.push(...planned'),
+        formation:find('getRaidWingSize','spawnEnemyAt','maxActive - liveEnemies'),asteroids:find('asteroidsRef.current.push(...planned'),
         sparks:find('acquireSpark('),ripple:find('acquireRipple('),
       }
       const {CAMPAIGN_BOSS_ART,getCampaignBossKind}=await import('/src/components/games/raid/bossCatalog.ts')
@@ -142,11 +151,12 @@ try {
         }
       }
       const nativePresent=ships.present.bind(ships)
-      let shipCpu=0
+      let shipCpu=0, lastPixiStart=0, lastShipStart=0
       ships.present=()=>{const start=performance.now();nativePresent();shipCpu+=performance.now()-start}
       const player=structuredClone(r.playerRef.current)
       const review={r,actions,bosses,gpu,background,ships,player,
         reset(stage,scenario='capture') {
+          lastPixiStart=lastShipStart=performance.now()
           window.reviewSeed(stage*1009+17)
           for(const name of resetRefs.arrays)r[name].current=[]
           for(const name of resetRefs.numbers)r[name].current=0
@@ -180,7 +190,11 @@ try {
           if(scenario==='burst'||scenario==='coop') {
             for(const key of ['spread','laser','scatter','rocket','homing'])r.playerRef.current.weapons[key]=3
             r.playerRef.current.optionStacks=3;r.playerRef.current.optionTimer=30
-            while(r.asteroidsRef.current.length<16)actions.asteroids()
+            while(r.asteroidsRef.current.length<16) {
+              const count=r.asteroidsRef.current.length
+              actions.asteroids()
+              if(r.asteroidsRef.current.length===count)throw Error('Asteroid fixture failed to spawn a cluster')
+            }
             r.asteroidsRef.current.forEach((rock,i)=>Object.assign(rock,{y:12+(i%5)*13,x:12+(i*17)%78,hp:100000,maxHp:100000}))
             actions.sparks(50,45,'#67e8f9',45,7)
             for(let i=0;i<6;i++)actions.ripple(12+i*14,30+i*6,'#67e8f9',10)
@@ -199,10 +213,17 @@ try {
           const afterSim=performance.now()
           actions.draw(performance.now())
           const afterDraw=performance.now(),stats=ships.getShipStats(),costs=r.drawCostsRef.current
+          // Each WebGL timer resolves asynchronously. Attribute each result
+          // once and only to the scenario that submitted that query.
+          const sky=background.getRaidGpuStats()
+          const gpuMs=sky.gpuSubmittedAt>lastPixiStart?sky.gpuFrameMs:null
+          const shipGpuMs=stats.gpuSubmittedAt>lastShipStart?stats.gpuFrameMs:null
+          if(gpuMs!=null)lastPixiStart=sky.gpuSubmittedAt
+          if(shipGpuMs!=null)lastShipStart=stats.gpuSubmittedAt
           return {simulationMs:afterSim-start,drawMs:afterDraw-afterSim,backgroundMs:costs.backgroundMs,
             pixiSubmitMs:costs.gpuSubmitMs,canvasMs:costs.canvasMs,shipSubmitMs:shipCpu,bossMs:costs.bossMs,
             pixiCalls:gpu.calls,pixiTriangles:gpu.triangles,shipCalls:stats.drawCalls,shipTriangles:stats.triangles,
-            hulls:stats.hulls,shipTextures:stats.textures,gpuMs:background.getRaidGpuStats().gpuFrameMs,
+            hulls:stats.hulls,shipTextures:stats.textures,gpuMs,shipGpuMs,
             enemies:r.enemiesRef.current.length,shots:r.shotsRef.current.length,enemyShots:r.enemyShotsRef.current.length,
             asteroids:r.asteroidsRef.current.length,dpr:r.viewportMetricsRef.current.dpr}
         },
@@ -563,14 +584,16 @@ try {
     if(!capturesOnly) for(const stage of selectedStages??Array.from({length:15},(_,index)=>index+1)) {
       for(const scenario of ['waves','boss','burst','entry','transition',...([1,5,10,15].includes(stage)?['coop']:[])]) {
         if(resume&&results.some(row=>row.view===view&&row.stage===stage&&row.scenario===scenario))continue
-        const summary=await page.evaluate(async({stage,scenario,frames})=>{
+        const summary=await page.evaluate(async({stage,scenario,frames,warmup})=>{
           const review=window.campaignReview
           review.reset(stage,scenario)
           const samples=[]
-          for(let i=0;i<frames+8;i++) {
-            await new Promise(window.reviewRAF)
+          let previous=0
+          for(let i=0;i<frames+warmup;i++) {
+            const timestamp=await new Promise(window.reviewRAF)
             const sample=review.frame()
-            if(i>=8)samples.push(sample)
+            if(i>=warmup)samples.push({...sample,intervalMs:timestamp-previous})
+            previous=timestamp
             if(i%12===0)review.actions.sync()
             const boss=review.r.enemiesRef.current.find(enemy=>enemy.isBoss)
             if(boss)boss.hp=boss.maxHp*.6
@@ -579,15 +602,15 @@ try {
           const summary={samples:samples.length}
           for(const key of Object.keys(samples[0])) {
             const values=samples.map(sample=>sample[key]).filter(value=>typeof value==='number'&&Number.isFinite(value)).sort((a,b)=>a-b)
-            summary[key]=values.length?{mean:values.reduce((a,b)=>a+b,0)/values.length,p95:values[Math.floor(values.length*.95)],max:values.at(-1)}:null
+            summary[key]=values.length?{count:values.length,mean:values.reduce((a,b)=>a+b,0)/values.length,p95:values[Math.floor(values.length*.95)],max:values.at(-1)}:null
           }
           return summary
-        },{stage,scenario,frames})
+        },{stage,scenario,frames,warmup})
         results.push({view,stage,scenario,...summary})
         console.log('Profiled',view,stage,scenario,'CPU',summary.drawMs.mean.toFixed(2),'ms')
         // Keep partial evidence if a later scenario exposes a bug.
-        await writeFile(output+'/loads-v1.json',JSON.stringify({environment:'Headless Chromium / SwiftShader',quality:'max',deviceScaleFactor:1,selectedStages:selectedStages??null,landscapeViewport:desktop?[1920,1080]:[844,390],
-          note:'CPU calls and submitted work in controlled diagnostic states. GPU timers may be unavailable. Not a device FPS benchmark.',results,errors},null,2))
+        await writeFile(output+'/loads-v1.json',JSON.stringify({environment:'Headless Chromium / SwiftShader',quality:'max',deviceScaleFactor:1,warmup,selectedStages:selectedStages??null,landscapeViewport:desktop?[1920,1080]:[844,390],
+          note:smoke?'Short coverage checks only, not an FPS or tail latency benchmark.':'CPU calls and submitted work in controlled diagnostic states. GPU timers may be unavailable. Not a device FPS benchmark.',results,errors},null,2))
       }
     }
     await page.close()

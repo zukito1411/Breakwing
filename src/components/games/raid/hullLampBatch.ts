@@ -51,6 +51,10 @@ export class HullLampBatch{
  add(object:Object3D,bindings:readonly HullLampBinding[],size:number,opacity:number){
   if(!bindings.length||opacity<.03||this.count>=HULL_LAMP_CAPACITY)return
   object.updateWorldMatrix(true,true)
+  this.addPrepared(bindings,size,opacity)
+ }
+ addPrepared(bindings:readonly HullLampBinding[],size:number,opacity:number){
+  if(!bindings.length||opacity<.03||this.count>=HULL_LAMP_CAPACITY)return
   for(const binding of bindings)for(const site of binding.sites){
    if(this.count>=HULL_LAMP_CAPACITY)return
    this.point.set(site.point[0],site.point[1],site.point[2]).applyMatrix4(binding.mesh.matrixWorld)

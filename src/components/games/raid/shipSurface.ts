@@ -12,7 +12,7 @@ export type HullSurfaceBinding = { material: MeshStandardMaterial; opacity: numb
 
 /** Own material instances, sharing the original mesh buffers and paint. */
 export function prepareHullSurfaces(object: Object3D, key: string, renderer: WebGLRenderer,
-  preparedTextures: WeakSet<Texture>, combatLights?: CombatLightField) {
+  preparedTextures: WeakSet<Texture>, maskOnly: { value: boolean }, combatLights?: CombatLightField) {
   const owned: Material[] = [], bindings: HullSurfaceBinding[] = []
   object.traverse(child => {
     if (!(child instanceof Mesh)) return
@@ -46,12 +46,16 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
       renderer.initTexture(texture)
       preparedTextures.add(texture)
     }
-    const damageBlink = ENEMY_HULL_SPECS[key] ? undefined : { value: false }
+    const spec = ENEMY_HULL_SPECS[key]
+    const damageBlink = spec ? undefined : { value: false }
+    const plated = spec?.profile !== 'organic' && spec?.special !== 'squid' && spec?.special !== 'snake'
+    const sharedPaint = material.map && material.emissiveMap === material.map
     const sunVisibility = { value: 1 }, previousCompile = material.onBeforeCompile
     const baseKey = material.customProgramCacheKey()
     material.onBeforeCompile = (shader, context) => {
       previousCompile.call(material, shader, context)
       shader.uniforms.raidSunVisibility = sunVisibility
+      shader.uniforms.raidMaskOnly = maskOnly
       shader.vertexShader = `attribute float raidOcclusion;
 varying float raidCavity;
 #ifdef USE_INSTANCING
@@ -67,6 +71,7 @@ varying vec3 raidCondition;
         #endif
       `)
       shader.fragmentShader = `uniform float raidSunVisibility;
+uniform bool raidMaskOnly;
 varying float raidCavity;
 #ifdef USE_INSTANCING
 varying vec3 raidCondition;
@@ -92,7 +97,33 @@ varying vec3 raidCondition;
         float raidDeriv = max(length(dFdx(vPosition)),length(dFdy(vPosition)));
         if (diffuseColor.a < 1. && diffuseColor.a < getAlphaHashThreshold(vPosition,raidDeriv)) discard;
         #endif
+        // The protection pass samples only coverage. Use the same geometry,
+        // alpha test and dither, then skip reflections and all light loops.
+        if (raidMaskOnly) {
+          #ifdef OPAQUE
+            gl_FragColor = vec4(1.);
+          #else
+            gl_FragColor = vec4(1.,1.,1.,diffuseColor.a);
+          #endif
+          return;
+        }
       `)
+      // The models use the same texture, transform and color space for both
+      // layers. Keep the original texel, before panel paint, tints and damage.
+      if (sharedPaint) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          'totalEmissiveRadiance *= sampledDiffuseColor.rgb;')
+      }
+      if (plated) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
+          #include <metalnessmap_fragment>
+          // Exposed, bright plates take a tighter highlight. Recesses keep a
+          // broader response. Preserve glass and authored roughness changes.
+          float plate = smoothstep(.06,.64,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))) * raidCavity;
+          roughnessFactor *= 1.-.22*plate;
+          metalnessFactor = mix(metalnessFactor,.54,plate*.65);
+        `)
+      }
       // Eclipse occludes the sun, while sky and planetary bounce remain.
       // The key is first in the directional-light list, including warmup.
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
@@ -110,6 +141,20 @@ varying vec3 raidCondition;
         #include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= raidCavity;
         reflectedLight.indirectSpecular *= mix(.8, 1., raidCavity);
+        // Directional grazing reflections follow the bank and the scene's
+        // existing lights. The unlit flank retains only faint sky reflection.
+        #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
+          float edge = 1.-saturate(dot(normal,geometryViewDir));
+          float grazing = edge*edge*raidCavity*(1.-.65*material.roughness);
+          float facingSun = smoothstep(-.12,.86,dot(normal,directionalLights[0].direction));
+          #ifdef USE_INSTANCING
+            float sunVisible = raidCondition.y;
+          #else
+            float sunVisible = raidSunVisibility;
+          #endif
+          reflectedLight.directSpecular += directionalLights[0].color*(.145*facingSun*sunVisible*grazing);
+          reflectedLight.indirectSpecular += hemisphereLights[0].skyColor*(.64*grazing);
+        #endif
       `)
       if (damageBlink) {
         shader.uniforms.raidDamageBlink = damageBlink
@@ -125,7 +170,8 @@ varying vec3 raidCondition;
         `)
       }
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-cavity-v2:' + (damageBlink ? 'pilot:' : '') + baseKey
+    material.customProgramCacheKey = () => 'sid-hull-light-v3:' + (damageBlink ? 'pilot:' : '')
+      + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }

@@ -19,6 +19,15 @@ The default produces only the 16 landscape boss images. Keep routine review boun
 
 The runner starts its own Vite fixture unless `RAID_TEST_URL` supplies an existing server. `CHROMIUM_PATH` optionally selects the Chromium executable. `--captures-only` explicitly selects visual review. `RAID_REVIEW_FRAMES` controls profile samples per case (24 by default, 12–180 allowed). `--resume` retains completed cases and existing images after an interrupted run; use it only with the same production source, quality, browser and viewports, together with `--profile` or `--profile-only`. Each case records its sample count; short samples are diagnostic, not sustained performance measurements. Keep CPU/GPU benchmark runs separate from builds and other heavy host work.
 
+For a shorter coverage check, run both commands below. They use a separate directory under `presentation-review/campaign-smoke/` by default. Set `RAID_REVIEW_OUTPUT` to the same path for both commands to change it.
+
+```sh
+node scripts/review-raid-campaign-browser.mjs --smoke
+node scripts/summarize-raid-campaign-review.mjs --smoke
+```
+
+Each case runs two warm-up frames and three measured frames. The summary checks the 16 images and all 158 cases. It reports CPU work, animation callback intervals and fresh WebGL timer results separately. Short cases can finish before queries return. Missing GPU results have no duration. Use the longer profile or physical device traces to investigate frame pacing. To continue an interrupted check on the same revision, pass `--smoke --resume` to the first command.
+
 Outputs live in `presentation-review/campaign-v1/`:
 
 - `boss-01-landscape-v1.png` through `boss-16-landscape-v1.png`: gameplay captures, with 16 representing the Devil Gundam anomaly.

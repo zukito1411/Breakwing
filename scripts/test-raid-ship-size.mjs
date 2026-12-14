@@ -36,13 +36,15 @@ for(const scale of [1,1.2,1.5]) for(const landscape of [false,true]) for(const k
   close((80-shots[0].y)*844/100,size*.34)
 }
 const runtime=read('src/components/games/raid/GradiusRaidRuntime.tsx')
+assert.match(read('src/components/games/raid/events.ts'), /function ionStrikeHalfWidth[^}]+return strike\.width \* 0?\.62/)
 for (const text of [
   'enemyShot.radius + getRaidPlayerHitRadius(targetPlayer)',
   'enemyShot.radius * 0.82 + getRaidPlayerHitRadius(targetPlayer) * 0.72',
   'enemy.radius + getRaidPlayerHitRadius(targetPlayer)',
   'asteroid.radius + getRaidPlayerHitRadius(targetPlayer)',
   'meteor.radius + getRaidPlayerHitRadius(targetPlayer)',
-  'strike.width * 0.62 + getRaidPlayerHitRadius(targetPlayer)',
+  'const halfWidth = ionStrikeHalfWidth(strike)',
+  'Math.abs(pilot.x - strike.x) > halfWidth + getRaidPlayerHitRadius(pilot)',
   'wreck.width * 0.5 + getRaidPlayerHitRadius(targetPlayer)',
   'wreck.height * 0.58 + getRaidPlayerHitRadius(targetPlayer)',
   'shipSizeScale: shipSizeRef.current',
@@ -63,4 +65,8 @@ for (const [naturalWidth,naturalHeight] of [[200,100],[100,200],[100,100]]) {
   close(drawn[1]+drawn[3]/2,50)
   close(drawn[2]+drawn[4]/2,60)
 }
-assert.match(read('src/components/ProgressionScreen.css'),/\.progress-ship-preview__canvas\s*\{\s*width:\s*92px;\s*height:\s*auto;/)
+const css=read('src/compact-screens.css')
+const [,w,h]=css.match(/\.progress-ship-preview__art\s*\{[^}]*aspect-ratio:\s*(\d+)\s*\/\s*(\d+)/)
+assert.ok(profile.includes('const SHIP_PREVIEW_CANVAS_WIDTH = '+w))
+assert.ok(profile.includes('const SHIP_PREVIEW_CANVAS_HEIGHT = '+h))
+assert.match(css,/\.progress-ship-preview__canvas\s*\{[^}]*width:\s*100%;\s*height:\s*100%;/)

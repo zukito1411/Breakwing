@@ -11,6 +11,7 @@ export type PilotFieldFrame = PilotHullProtection & {
 
 /** Trace the rendered hull alpha, including animated appendages and camera banking. */
 export class BossForceField {
+  readonly maskOnly = { value: false }
   private readonly mask = new WebGLRenderTarget(1, 1)
   private readonly scene = new Scene()
   private readonly camera = new OrthographicCamera()
@@ -145,7 +146,9 @@ export class BossForceField {
       camera.layers.set(layer)
       renderer.setRenderTarget(this.mask)
       renderer.autoClear = true
-      renderer.render(world, camera)
+      this.maskOnly.value = true
+      try { renderer.render(world, camera) }
+      finally { this.maskOnly.value = false }
       renderer.setRenderTarget(null)
       renderer.autoClear = false
       uniforms.strength.value = strength

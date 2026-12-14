@@ -7,6 +7,8 @@ export class ShipGpuTimer {
   private lastSample = -Infinity
   private elapsed: number | null = null
   private sampledAt = 0
+  private measuredStart = -Infinity
+  get submittedAt() { return this.measuredStart }
   private disabled = false
   get milliseconds() { return this.elapsed }
   get age() { return this.elapsed === null ? null : performance.now() - this.sampledAt }
@@ -26,6 +28,7 @@ export class ShipGpuTimer {
       if (ext && this.query && gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)) {
         this.elapsed = Number(gl.getQueryParameter(this.query,gl.QUERY_RESULT)) / 1e6
         this.sampledAt = now
+        this.measuredStart = this.lastSample
         gl.deleteQuery(this.query); this.query = null
       }
       if (ext && !this.query && now - this.lastSample >= 300) {
@@ -41,6 +44,6 @@ export class ShipGpuTimer {
   reset() {
     if (this.query && this.gl && !this.gl.isContextLost()) this.gl.deleteQuery(this.query)
     this.query = null; this.gl = null; this.extension = null
-    this.elapsed = null; this.sampledAt = 0; this.lastSample = -Infinity; this.disabled = false
+    this.elapsed = null; this.sampledAt = 0; this.measuredStart = this.lastSample = -Infinity; this.disabled = false
   }
 }

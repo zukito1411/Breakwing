@@ -106,7 +106,7 @@ console.log('Boarding: cockpit and ladder close before ignition; attack atlases 
 
 // Run the actual barrage completion callback with simulated host and guest pilots.
 const raidRuntime = read('GradiusRaidRuntime.tsx')
-const barrageSource = raidRuntime.slice(raidRuntime.indexOf('  const finishBarrage ='), raidRuntime.indexOf('  const destroyPlayerByBossCollision'))
+const barrageSource = raidRuntime.slice(raidRuntime.indexOf('  const finishBarrage ='), raidRuntime.indexOf('  const destroyPlayer = useCallback('))
 const testBarrageSource = `
   const useCallback = fn => fn
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n))

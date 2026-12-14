@@ -6,6 +6,8 @@ import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, In
 export class HullInstances {
   readonly mesh: InstancedMesh<InstancedBufferGeometry, MeshStandardMaterial>
   private readonly state = new InstancedBufferAttribute(new Float32Array(64 * 3), 3).setUsage(DynamicDrawUsage)
+  private readonly matrixRange = { start: 0, count: 0 }
+  private readonly stateRange = { start: 0, count: 0 }
   private count = 0
   private constructor(body: Mesh<BufferGeometry, MeshStandardMaterial>) {
     const source = body.geometry, geometry = new InstancedBufferGeometry()
@@ -29,7 +31,7 @@ export class HullInstances {
   reset() { this.count = 0; this.mesh.visible = false; this.mesh.count = 0 }
   add(body: Mesh, opacity: number, sun: number, hit: number) {
     if (this.count >= 64) return false
-    body.updateWorldMatrix(true, false)
+    // The presentation updates the entire world once before collecting instances.
     this.mesh.setMatrixAt(this.count, body.matrixWorld)
     this.state.setXYZ(this.count++, opacity, sun, hit)
     body.visible = false
@@ -38,8 +40,10 @@ export class HullInstances {
   present() {
     this.mesh.count = this.count; this.mesh.visible = this.count > 0
     if (!this.count) return
-    this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, this.count * 16)
-    this.state.clearUpdateRanges(); this.state.addUpdateRange(0, this.count * 3)
+    this.matrixRange.count = this.count * 16
+    this.stateRange.count = this.count * 3
+    this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.updateRanges.push(this.matrixRange)
+    this.state.clearUpdateRanges(); this.state.updateRanges.push(this.stateRange)
     this.mesh.instanceMatrix.needsUpdate = true; this.state.needsUpdate = true
   }
   destroy() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.dispose() }

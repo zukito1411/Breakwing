@@ -832,6 +832,7 @@ export class PixiRaidBackground {
   private cancelForegroundPreparation: (() => void) | null = null
   private readonly scene = new Container()
   private readonly skyScene = new Container()
+  private readonly solarCorona = new Sprite(Texture.EMPTY)
   private readonly nebulaScene = new Container()
   private orbitalCamera: OrbitalCamera | null = null
   private orbitalStars: OrbitalStars | null = null
@@ -880,6 +881,7 @@ export class PixiRaidBackground {
   private readonly farStarSprites = Array.from({length: Math.ceil(BACKGROUND_STARS.length*.55)}, () => new Sprite(Texture.WHITE))
   private depthStarTexture: Texture | null = null
   private readonly depthStarSprites = Array.from({length: 99}, () => new Sprite(Texture.WHITE))
+  private readonly depthStarAlpha = new Float32Array(this.depthStarSprites.length)
   private readonly depthStarScratch: DepthStar = {x:0,y:0,size:0,alpha:0,rotation:0}
   private readonly speedLineGraphics = new Graphics()
   private readonly speedLineSprites = BACKGROUND_SPEED_LINES.map(() => new Sprite(Texture.WHITE))
@@ -936,6 +938,7 @@ export class PixiRaidBackground {
   private lastGpuSampleTime = 0
   private gpuTimerDisabled = false
   private lastGpuElapsedMs: number | null = null
+  private measuredGpuStart = -Infinity
 
   private hasLostContext(app: Application) {
     return app.renderer instanceof WebGLRenderer && app.renderer.context.isLost
@@ -985,8 +988,10 @@ export class PixiRaidBackground {
       if (starContext) {
         const glow = starContext.createRadialGradient(32,32,0,32,32,30)
         glow.addColorStop(0,'rgba(255,255,255,1)')
-        glow.addColorStop(0.12,'rgba(255,255,255,0.95)')
-        glow.addColorStop(0.32,'rgba(255,255,255,0.4)')
+        glow.addColorStop(.095,'rgba(255,255,255,.98)')
+        glow.addColorStop(.23,'rgba(255,255,255,.36)')
+        glow.addColorStop(.46,'rgba(255,255,255,.11)')
+        glow.addColorStop(.78,'rgba(255,255,255,.035)')
         glow.addColorStop(1,'rgba(255,255,255,0)')
         starContext.fillStyle = glow
         starContext.fillRect(0,0,64,64)
@@ -1031,6 +1036,7 @@ export class PixiRaidBackground {
         this.solidScenery.addChild(sprite)
         this.sceneryHulls.add(sprite, flyby.key, false, { distanceKm: CRUISE_SCENERY_DISTANCE_KM, yaw: flyby.yaw, exposure: .52 })
       }
+      this.prepareSolarCorona()
       this.sceneryBloomSprites.forEach((sprite) => { sprite.blendMode = 'add'; sprite.visible = false; this.solidScenery.addChild(sprite) })
       this.planetSprites.forEach((sprite, index) => { sprite.zIndex = PLANET_DEPTH[index]; this.solidScenery.addChild(sprite) })
       this.wreckSprites.forEach((sprite, index) => { sprite.zIndex = 35 + index * 0.01; this.solidScenery.addChild(sprite) })
@@ -1070,7 +1076,11 @@ export class PixiRaidBackground {
       this.orbitalCamera = new OrbitalCamera()
       this.orbitalStars = new OrbitalStars()
       this.skyScene.addChild(this.orbitalStars.mesh)
-      for (const anchor of this.nebulaSprites) this.gasVolumes.push(new CosmicGasVolume(anchor))
+      // The incoming plate covers the viewport and includes the opaque sky.
+      // The outgoing plate remains translucent for regional crossfades.
+      for (const [i, anchor] of this.nebulaSprites.entries()) {
+        this.gasVolumes.push(new CosmicGasVolume(anchor, false, i === 0 ? this.backdrop : undefined))
+      }
       for (const anchor of this.galaxySprites) this.gasVolumes.push(new CosmicGasVolume(anchor, true))
       for (const anchor of [...this.planetSprites, ...this.atmosphereMoons]) this.globes.push(new OrbitalGlobe(anchor))
       for (let i=0;i<this.planetSprites.length;i++) this.moonSystems.push(new OrbitalMoons(this.globes[i],i))
@@ -1098,6 +1108,7 @@ export class PixiRaidBackground {
       await this.loadAssets()
       if (this.destroyed || this.app !== app) return false
       const sceneryTextures = [...this.paintedStarMaps.values()]
+      if (this.solarCorona.texture !== Texture.EMPTY) sceneryTextures.push(this.solarCorona.texture)
       // A first or repeated upload of these images can block a flight frame.
       // Keep the shared scenery sources resident across quiet sectors.
       const returningScenery = [
@@ -1183,6 +1194,7 @@ export class PixiRaidBackground {
     this.combatRocks.destroy()
     this.sceneryHulls.destroy()
     this.sceneryShipKeys.clear()
+    if (this.solarCorona.texture !== Texture.EMPTY) this.solarCorona.texture.destroy(true)
     this.backdrop.destroy()
     this.asteroidBelt.destroy()
     this.astrophage.destroy()
@@ -1278,8 +1290,6 @@ export class PixiRaidBackground {
       }
 
       this.updateBaseGraphics(palette, width, height, quality, dpr)
-      // The dark sky stays opaque beneath the translucent nebula layer.
-      this.backdrop.mesh.visible = true
 
       // Graphics.clear() followed by complex gradients and polygon generation
       // is expensive on Android WebView. Rebuild these layers at 25 Hz,
@@ -1382,6 +1392,14 @@ export class PixiRaidBackground {
         for (const sprite of this.scenicSprites) {
           if (sprite.visible && sprite.texture === this.assetTextures.get('sun')) { sun = sprite; break }
         }
+        const corona = this.solarCorona
+        corona.visible = !!sun && !frame.hideSunDisc && corona.texture !== Texture.EMPTY
+        if (sun && corona.visible) {
+          corona.position.copyFrom(sun.position)
+          corona.width = corona.height = sun.width * 2.4
+          corona.zIndex = sun.zIndex - .01
+          corona.alpha = sun.alpha
+        }
         if (sectorLight && !sun) this.orbitalCamera.setSunDirection(...sectorLight.sun)
         else this.orbitalCamera.setSunPosition(sun?.x, sun?.y)
         const surface = isWateryWorldTheme(groundTheme) ? 1 : isVolcanicWorldTheme(groundTheme) ? 2 : 0
@@ -1392,6 +1410,7 @@ export class PixiRaidBackground {
           frame.stageNumber ?? 1,frame.runToken ?? 0,space && this.journey.worldAlpha < .1,celestialSeconds)
         for (const volume of this.gasVolumes) volume.update(width, height, this.orbitalCamera, this.orbitalSkyReady,starSeconds,this.paintedStarMaps.get(volume.anchor.texture))
       }
+      this.backdrop.mesh.visible = !this.gasVolumes[0]?.mesh.visible
       // Keep the projected light bearing while Solar Flare hides the disk.
       const sunTexture = this.assetTextures.get('sun')
       for (const sprite of this.scenicSprites) {
@@ -1439,7 +1458,7 @@ export class PixiRaidBackground {
 
   isBossGpuRendered(id: number) { return this.gpuForeground.isBossGpuRendered(id) }
 
-  getRaidGpuStats() { return { ...this.gpuForeground.getStats(), gpuFrameMs: this.lastGpuElapsedMs } }
+  getRaidGpuStats() { return { ...this.gpuForeground.getStats(), gpuFrameMs: this.lastGpuElapsedMs, gpuSubmittedAt: this.measuredGpuStart } }
 
   private renderWithGpuTimer(app: Application, measure: boolean, time: number) {
     if (!measure || this.gpuTimerDisabled) { app.render(); return }
@@ -1467,7 +1486,10 @@ export class PixiRaidBackground {
       if (gl && ext && this.gpuTimerQuery) {
         if (gl.getQueryParameter(this.gpuTimerQuery, gl.QUERY_RESULT_AVAILABLE)) {
           const disjoint = Boolean(gl.getParameter(ext.GPU_DISJOINT_EXT))
-          if (!disjoint) this.lastGpuElapsedMs = Number(gl.getQueryParameter(this.gpuTimerQuery, gl.QUERY_RESULT)) / 1000000
+          if (!disjoint) {
+            this.lastGpuElapsedMs = Number(gl.getQueryParameter(this.gpuTimerQuery, gl.QUERY_RESULT)) / 1000000
+            this.measuredGpuStart = this.lastGpuSampleTime
+          } else this.lastGpuElapsedMs = null
           gl.deleteQuery(this.gpuTimerQuery)
           this.gpuTimerQuery = null
         }
@@ -1699,57 +1721,61 @@ export class PixiRaidBackground {
 
   private updateStarfield(width: number, height: number, quality: GraphicsQuality, dpr: number, starTint: string, streak: string, stageTheme: number) {
     if (!shouldDrawRaidStars(stageTheme)) {
-      for (const sprite of this.farStarSprites) sprite.visible = false
-      for (const sprite of this.depthStarSprites) sprite.visible = false
+      if (this.starfieldKey !== 'off') {
+        for (const sprite of this.farStarSprites) sprite.visible = false
+        for (const sprite of this.depthStarSprites) sprite.visible = false
+      }
+      this.starfieldKey = 'off'
       return
     }
     const key = getRaidStarfieldCacheKey(width, height, quality, dpr, starTint, streak)
     const isLow = quality === 'low'
-    const isHigh = quality === 'high'
-    const isMedium = quality === 'medium'
-    const starLimit = isLow ? 40 : isMedium ? 100 : isHigh ? 160 : BACKGROUND_STARS.length
-    const farCount = isLow ? 28 : Math.ceil(starLimit * 0.55)
+    const starLimit = isLow ? 40 : quality === 'medium' ? 100 : quality === 'high' ? 160 : BACKGROUND_STARS.length
+    const farCount = isLow ? 28 : Math.ceil(starLimit * .55)
     const nearCount = starLimit - farCount
-    const farLayerHeight = height * 1.26
 
+    // These two fixed catalogues have zero travel and steering. Reproject
+    // only on resize, quality changes or return from an atmospheric arena.
     if (this.starfieldKey !== key) {
       this.starfieldKey = key
-      for (let index=0;index<this.farStarSprites.length;index++) {
-        const star = BACKGROUND_STARS[index],sprite = this.farStarSprites[index]
+      const farLayerHeight = height * 1.26, farOffset = -height*.13
+      for (let i = 0; i < this.farStarSprites.length; i++) {
+        const star = BACKGROUND_STARS[i], sprite = this.farStarSprites[i]
+        const y = ((star.y*farLayerHeight+farOffset+8)%farLayerHeight+farLayerHeight)%farLayerHeight-8
+        sprite.visible = i < farCount && y >= -8 && y <= height+8
+        if (!sprite.visible) continue
+        sprite.position.set(star.x*width,y)
         sprite.tint = star.tint > .94 ? parsePixiCssColor(starTint).color
           : star.tint > .6 ? 0xadcdff : star.tint < .12 ? 0xffdeb9 : 0xf1f6ff
         sprite.width = sprite.height = star.size*4.2
       }
+      for (let i = 0; i < this.depthStarSprites.length; i++) {
+        const sprite = this.depthStarSprites[i]
+        if (i >= nearCount) { sprite.visible = false; continue }
+        const seed = BACKGROUND_STARS[farCount + i], star = this.depthStarScratch
+        const depth = projectDepthStar(seed.x, seed.y, seed.tint, 0, width, height, 0, 0, star)
+        sprite.visible = star.alpha > .005
+        if (!sprite.visible) continue
+        this.depthStarAlpha[i] = star.alpha
+        sprite.position.set(star.x, star.y)
+        sprite.width = star.size * (4 + depth * (isLow ? .25 : 1.5))
+        sprite.height = star.size * 4
+        sprite.rotation = star.rotation
+      }
     }
 
-    // These original soft-glow stars stay at fixed catalogue positions.
-    // Flight travel must not scroll them; only their brightness changes.
-    const farOffset = -height*.13
-    for (let i=0;i<this.farStarSprites.length;i++) {
+    const seconds = this.starClock.seconds
+    for (let i = 0; i < farCount; i++) {
       const sprite = this.farStarSprites[i]
-      if (i >= farCount) { sprite.visible = false;continue }
-      const star = BACKGROUND_STARS[i]
-      const y = ((star.y*farLayerHeight+farOffset+8)%farLayerHeight+farLayerHeight)%farLayerHeight-8
-      sprite.position.set(star.x*width,y)
-      sprite.visible = y >= -8 && y <= height+8
-      const brightness = sampleStarBrightness(star.tint,this.starClock.seconds,this.reducedMotion)
-      sprite.alpha = Math.min(1,star.alpha*.52*brightness)
-    }
-    for (let i = 0; i < this.depthStarSprites.length; i++) {
-      const sprite = this.depthStarSprites[i]
-      if (i >= nearCount) { sprite.visible = false; continue }
-      const seed = BACKGROUND_STARS[farCount + i]
-      const depth = projectDepthStar(seed.x, seed.y, seed.tint, 0,
-        width, height, 0, 0, this.depthStarScratch)
-      const star = this.depthStarScratch
-      sprite.visible = star.alpha > 0.005
       if (!sprite.visible) continue
-      sprite.position.set(star.x, star.y)
-      sprite.width = star.size * (4 + depth * (isLow ? 0.25 : 1.5))
-      sprite.height = star.size * 4
-      const brightness = sampleStarBrightness(seed.tint,this.starClock.seconds,this.reducedMotion)
-      sprite.alpha = Math.min(1,star.alpha*brightness)
-      sprite.rotation = star.rotation
+      const star = BACKGROUND_STARS[i]
+      sprite.alpha = Math.min(1, star.alpha*.52*sampleStarBrightness(star.tint,seconds,this.reducedMotion))
+    }
+    for (let i = 0; i < nearCount; i++) {
+      const sprite = this.depthStarSprites[i]
+      if (!sprite.visible) continue
+      const seed = BACKGROUND_STARS[farCount + i]
+      sprite.alpha = Math.min(1, this.depthStarAlpha[i]*sampleStarBrightness(seed.tint,seconds,this.reducedMotion))
     }
   }
 
@@ -1838,6 +1864,32 @@ export class PixiRaidBackground {
       )
       sprite.alpha = 1
     }
+  }
+
+  private prepareSolarCorona() {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    const corona = this.solarCorona
+    corona.visible = false
+    if (!ctx) return
+    // The photosphere spans 73% of the source tile. Bake its hot inner
+    // corona and fainter amber envelope once, behind the opaque disc.
+    const light = ctx.createRadialGradient(128,128,0,128,128,128)
+    light.addColorStop(0, '#fff7ce')
+    light.addColorStop(.297, '#ffdb91')
+    light.addColorStop(.32, 'rgba(255,169,63,.68)')
+    light.addColorStop(.38, 'rgba(255,133,50,.32)')
+    light.addColorStop(.52, 'rgba(255,106,42,.14)')
+    light.addColorStop(.74, 'rgba(251,82,35,.045)')
+    light.addColorStop(1, 'rgba(236,72,28,0)')
+    ctx.fillStyle = light
+    ctx.fillRect(0,0,256,256)
+    corona.texture = Texture.from(canvas)
+    corona.texture.source.autoGarbageCollect = false
+    corona.anchor.set(.5)
+    corona.blendMode = 'add'
+    this.solidScenery.addChild(corona)
   }
 
   private updateSceneryBloom(stageTheme: number, isLow: boolean, isMedium: boolean) {
@@ -2598,7 +2650,8 @@ export class PixiRaidBackground {
         continue
       }
       sprite.zIndex = scenic?.layer === 'far' ? 5 : 40 + index * 0.01
-      sprite.tint = sceneryTint(region.tint, scenic?.asset === 'sun' ? 0.82 : 0.62)
+      // A self-luminous photosphere emits its own spectrum in every region.
+      sprite.tint = scenic?.asset === 'sun' ? 0xfff6e8 : sceneryTint(region.tint, .62)
       const pass = scenic ? Math.floor(seconds / scenic.speed + scenic.yOffset) : 0
       const art = scenic?.asset === 'spaceStation'
         ? getWreckTexture(sceneryWreckDesign(this.wreckSeed, index + 4, pass, 'station')) : undefined

@@ -8,23 +8,39 @@ export function prepareShipReflections(renderer: WebGLRenderer) {
   const generator = new PMREMGenerator(renderer), targets: WebGLRenderTarget[] = []
   try {
     generator.compileEquirectangularShader()
+    // All seven probes share a projection. Evaluate the directional lobes
+    // once per texel and reuse the factors when applying each palette.
+    const width = 128, height = 64
+    const lobes = new Float32Array(width * height * 6)
+    for (let y = 0; y < height; y++) {
+      const latitude = ((y + .5) / height - .5) * Math.PI
+      const ny = Math.sin(latitude), radial = Math.cos(latitude)
+      const ceiling = Math.exp(-(((ny - .68) / .15) ** 2))
+      for (let x = 0; x < width; x++) {
+        const longitude = ((x + .5) / width - .5) * Math.PI * 2
+        const nx = radial * Math.cos(longitude), nz = radial * Math.sin(longitude)
+        const i = (y * width + x) * 6
+        lobes[i] = .025 + .13 * Math.max(0, ny)
+        lobes[i+1] = .26 * Math.max(0, -ny)
+        lobes[i+2] = Math.max(0, nx * -.61 + ny * .49 + nz * .62) ** 24 * 2.2
+        lobes[i+3] = Math.max(0, nx * .72 - ny * .3 + nz * .55) ** 5 * .18
+        lobes[i+4] = ceiling * (.45 + .55 * nz * nz) * 1.7
+        // An inclined bright cloud band shows up in curved metal and glass
+        // as the ship banks. Its orientation follows the rotated space probe.
+        const band = ny - .38*nx + .17*nz
+        lobes[i+5] = Math.exp(-band*band*38) * (.5 + 1.4*nx*nx)
+      }
+    }
     for (let preset = 0; preset < SHIP_LIGHTING_PALETTES.length; preset++) {
-      const palette = SHIP_LIGHTING_PALETTES[preset], width = 128, height = 64
+      const palette = SHIP_LIGHTING_PALETTES[preset]
       const pixels = new Float32Array(width * height * 4)
-      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-        const longitude = ((x + .5) / width - .5) * Math.PI * 2, latitude = ((y + .5) / height - .5) * Math.PI
-        const nx = Math.cos(latitude) * Math.cos(longitude), ny = Math.sin(latitude), nz = Math.cos(latitude) * Math.sin(longitude)
-        const upper = Math.max(0, ny), lower = Math.max(0, -ny)
-        const key = Math.max(0, nx * -.61 + ny * .49 + nz * .62)
-        const flank = Math.max(0, nx * .72 - ny * .3 + nz * .55)
-        // Broad sources reflect softly on rough painted metal. Dock ceiling
-        // strips are brighter, while space retains dark negative reflections.
-        const ceiling = preset === 6 ? Math.exp(-(((ny - .68) / .15) ** 2)) * (.45 + .55 * nz * nz) : 0
-        const i = (y * width + x) * 4
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j += 6) {
+        const key = lobes[j+2] + (preset === 6 ? lobes[j+4] : 0)
+        const fill = lobes[j+3] + (preset < 4 ? lobes[j+5] : 0)
         for (let channel = 0; channel < 3; channel++) {
-          pixels[i + channel] = palette.sky[channel] * (.025 + .13 * upper)
-            + palette.ground[channel] * lower * .26 + palette.key[channel] * (key ** 24 * 2.2 + ceiling * 1.7)
-            + palette.fill[channel] * flank ** 5 * .18
+          pixels[i + channel] = palette.sky[channel] * lobes[j]
+            + palette.ground[channel] * lobes[j+1] + palette.key[channel] * key
+            + palette.fill[channel] * fill
         }
         pixels[i + 3] = 1
       }

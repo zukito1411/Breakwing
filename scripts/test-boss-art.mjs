@@ -6,12 +6,17 @@ import ts from 'typescript'
 // material selection, shared special-shot geometry and Canvas draw arguments.
 let source = readFileSync(new URL('../src/components/games/raid/combatArt.ts', import.meta.url), 'utf8')
 source = source.replace("import { Assets, Color, Rectangle, Texture } from 'pixi.js'", `
+const document = { createElement: () => ({getContext:()=>null}) }
 class Rectangle { constructor(x,y,width,height) { Object.assign(this,{x,y,width,height}) } }
 class Texture { constructor(o) { Object.assign(this,o) } }
 class Color { toNumber() { return 0xffffff } }
 const Assets = { load: async () => ({width:1024,height:1024,source:{pixelWidth:1024,pixelHeight:1024,resolution:1,resource:{}}}) }
 `)
 source = source.replace("import { getPublicAssetUrl } from '../sound'", 'const getPublicAssetUrl = (path) => path')
+for (const module of ['missilePresentation','hostileProjectileArt']) {
+  const dependency = readFileSync(new URL('../src/components/games/raid/'+module+'.ts', import.meta.url), 'utf8')
+  source = source.replace(new RegExp(`^import .* from '[.]/${module}'`, 'm'), () => dependency)
+}
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const art = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 await art.preloadRaidCombatArt()
@@ -53,7 +58,8 @@ console.log('Boss art: six shared special textures, Canvas geometry, solid fangs
 const rocket=art.getRaidProjectileMaterial('rocket')
 const homing=art.getRaidProjectileMaterial('homing')
 assert.notEqual(rocket.texture.frame.y,homing.texture.frame.y,'rocket and homing must use distinct artwork')
-assert.ok(rocket.width>=74 && homing.width>=66,'missile silhouettes must be readable')
+assert.deepEqual([rocket.width,rocket.height],[76*.8,42*.8],'preserve the rocket launch silhouette')
+assert.deepEqual([homing.width,homing.height],[68*.8,38*.8],'preserve the homing launch silhouette')
 assert.ok(rocket.solid && homing.solid,'missiles should preserve their mechanical detail with normal blending')
 
 const bossFxDraws=[]

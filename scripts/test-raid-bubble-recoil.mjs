@@ -5,13 +5,15 @@ import ts from 'typescript'
 const read = (name) => readFileSync(new URL('../src/components/games/raid/' + name, import.meta.url), 'utf8')
 const runtime = read('GradiusRaidRuntime.tsx')
 const start = runtime.indexOf("      if (shot.kind === 'squidBubble') {\n        shot.retargetTime")
-const end = runtime.indexOf('      const beamMargin', start)
+const end = runtime.indexOf('      const shotX = shot.x, shotY = shot.y', start)
 assert.ok(start >= 0 && end > start)
 const code = ts.transpileModule([
   read('bubbleRecoil.ts').replace(/^import .*\n/gm, ''),
   'export function advanceBubble(shot, dt, target) { const getNearestLivingPlayerThisTick = () => target;',
   runtime.slice(start, end),
+  'advanceRaidEventShot(shot, dt, null)',
   '}',
+  read('events.ts').match(/export function advanceRaidEventShot[\s\S]*?\n}/)[0],
 ].join('\n'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const { registerSquidBubbleHit, advanceBubble } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 

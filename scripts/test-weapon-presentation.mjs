@@ -1,21 +1,44 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
-const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
-const js=ts.transpileModule(read('src/components/games/raid/weaponPresentation.ts').replace(/^import .*\n/gm,''),{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText
-const {getWeaponIgnition}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
-const kinds=['pulse','laser','spread','scatter','rocket','homing','coreBlast','spiegelKunai']
-assert.ok(new Set(kinds.map(k=>getWeaponIgnition(k).tile)).size>=4)
-for(const kind of kinds){const f=getWeaponIgnition(kind);assert.ok(f.duration>0&&f.duration<=110);assert.ok(f.width<=30&&f.height<=30)}
-const source=read('src/components/games/raid/GradiusRaidRuntime.tsx')
-const push=source.slice(source.indexOf('  const pushShot = useCallback'),source.indexOf('  const emitCommandBossShot'))
-const code=ts.transpileModule(`let now=100;const performance={now:()=>now},useCallback=f=>f,shotsRef={current:[]},fireCaptureRef={current:null},graphicsQualityRef={current:'high'},activeShotOwnerRef={current:{x:50,y:80,hp:3}},muzzleFlashesRef={current:[]},lastMuzzleFlashRef={current:new WeakMap()},missileLaunchScale=()=>1;let shotId=0;\n${push}\nexport {pushShot,muzzleFlashesRef,activeShotOwnerRef};`,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText
-const m=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
-m.pushShot({x:50,y:76,vx:0,vy:-90,kind:'pulse'})
-assert.equal(m.muzzleFlashesRef.current.length,1)
-const f=m.muzzleFlashesRef.current[0]
-m.activeShotOwnerRef.current.x=60
-assert.equal(f.owner.x+f.x,60,'ignition must follow the moving ship')
-m.pushShot({x:60,y:76,vx:0,vy:-90,kind:'pulse'})
-assert.equal(m.muzzleFlashesRef.current.length,1,'one flash per volley budget')
-console.log('Weapon presentation: distinct cached materials, short lifetimes, attached origins and volley budget passed')
+
+const read = name => readFileSync(new URL('../src/components/games/raid/'+name, import.meta.url), 'utf8')
+const source = read('GradiusRaidRuntime.tsx')
+const push = source.slice(source.indexOf('    const pushMainShot = '), source.indexOf('    const emitMainShot = '))
+const js = ts.transpileModule(`
+  const WIDTH=100, HEIGHT=100, viewport={cssWidth:844,cssHeight:390}, muzzleTime=100
+  export const player={x:50,y:80}, muzzleFlashesRef={current:[]}, shots=[]
+  const pushShot=shot=>shots.push(shot)
+  ${read('weaponPresentation.ts').replace(/^import .*\n/gm,'')}
+  ${push}
+  export { pushMainShot }
+`, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+const {getWeaponIgnition, pushMainShot, player, muzzleFlashesRef, shots, sampleRaidMuzzleFlash} =
+  await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
+const kinds = ['pulse','laser','spread','scatter','rocket','homing','coreBlast','spiegelKunai']
+const styles = kinds.map(getWeaponIgnition)
+assert.equal(new Set(styles).size, 3, 'ion, laser and hot exhaust share three cached light styles')
+assert.equal(new Set(styles.map(style=>style.color)).size, 3)
+for (const style of styles) {
+  assert.ok(style.duration>0 && style.duration<=170 && style.size>0 && style.size<=60)
+  assert.ok(style.rgb.length===3 && style.rgb.every(c=>c>=0 && c<=1))
+}
+const fire = (kind,x) => pushMainShot({x,y:76,vx:0,vy:-90,kind})
+const flashes = muzzleFlashesRef.current
+fire('pulse',50)
+assert.equal(flashes.length,1)
+const flash = flashes[0]
+player.x = 60
+assert.equal(flash.owner.x+flash.x,60,'ignition must follow the moving ship')
+fire('laser',60)
+fire('pulse',60)
+assert.equal(flashes.length,1,'overlapping mounts should share a flash')
+assert.equal(flash.kind,'laser','a simultaneous weak shot must preserve the brighter light')
+assert.equal(sampleRaidMuzzleFlash(98,flash),0)
+assert.equal(sampleRaidMuzzleFlash(100+getWeaponIgnition('laser').duration,flash),1)
+fire('rocket',65)
+assert.equal(flashes.length,2,'separate hardpoints keep separate flashes')
+for (let i=0;i<12;i++) fire('homing',10+3*i)
+assert.equal(flashes.length,6,'the flash pool must stay bounded')
+assert.equal(shots.length,16,'flash merging must never discard projectiles')
+console.log('Weapon presentation passed for attached origins, light lifetimes, priority and volley budget')

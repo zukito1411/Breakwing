@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { access, readFile, writeFile } from 'node:fs/promises'
 
-const directory='presentation-review/campaign-v1'
+const smoke=process.argv.includes('--smoke')
+const directory=smoke?(process.env.RAID_REVIEW_OUTPUT??'presentation-review/campaign-smoke'):'presentation-review/campaign-v1'
 const evidence=JSON.parse(await readFile(directory+'/loads-v1.json','utf8'))
 const bosses=JSON.parse(await readFile(directory+'/bosses-v1.json','utf8'))
 assert.deepEqual(evidence.errors,[])
@@ -18,7 +19,7 @@ for(const view of ['landscape','portrait'])for(let stage=1;stage<=15;stage++) {
     if(!matches)missing.push(`${view}/${stage}/${scenario}`)
   }
 }
-if(!partial)assert.equal(results.length,158,`Missing ${missing.length} cases; use --allow-partial to report incomplete coverage`)
+if(!partial)assert.ok(results.length===158 && !missing.length,`Missing ${missing.length} cases; use --allow-partial to report incomplete coverage`)
 const maximum=(rows,key,stat='max')=>Math.max(...rows.map(row=>row[key]?.[stat]??0))
 const median=values=>{
   const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2)
@@ -27,6 +28,41 @@ const median=values=>{
 const decimal=value=>value.toFixed(2)
 const count=value=>Math.round(value).toLocaleString('en-US')
 const views=['landscape','portrait']
+if (smoke) {
+  assert.equal(evidence.warmup,2)
+  assert.equal(evidence.quality,'max')
+  for (const row of results) {
+    assert.equal(row.samples,3)
+    assert.equal(row.dpr.mean,1)
+    assert.ok(row.intervalMs?.count===3 && row.pixiCalls.mean>0 && row.shipCalls.mean>0,
+      'Incomplete presentation at '+[row.view,row.stage,row.scenario].join('/'))
+  }
+  const lines = ['# Campaign rendering checks','',
+    `The review exercised ${results.length} of 158 controlled cases on ${evidence.environment} at Max quality and DPR 1. Each case used two warm-up frames and three measured frames.`,
+    '', 'The table shows medians of case means in milliseconds. Draw includes layer submission. Animation callback intervals include host and software renderer delays. These short runs cannot establish sustained performance or physical device FPS.', '',
+    '| View | Cases | Update CPU | Draw CPU | Background CPU | Canvas CPU | Pixi submit CPU | Three submit CPU | Callback interval |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+  for (const view of views) {
+    const rows=results.filter(row=>row.view===view)
+    if (!rows.length) continue
+    const values=['simulationMs','drawMs','backgroundMs','canvasMs','pixiSubmitMs','shipSubmitMs','intervalMs']
+      .map(key=>decimal(median(rows.map(row=>row[key].mean))))
+    lines.push(`| ${view} | ${rows.length} | ${values.join(' | ')} |`)
+  }
+  lines.push('', '## WebGL timer queries', '',
+    'Only fresh results submitted within the same case count. A missing result means that no valid query returned in time. Neither pass includes browser compositing.', '')
+  for (const [key,label] of [['gpuMs','Pixi'],['shipGpuMs','Three']]) {
+    const times=results.map(row=>row[key]).filter(Boolean)
+    const total=times.reduce((sum,s)=>sum+s.count,0)
+    const mean=total ? decimal(times.reduce((sum,s)=>sum+s.mean*s.count,0)/total)+' ms mean' : 'no execution time available'
+    lines.push(`- ${label} returned ${total} samples, ${mean}.`)
+  }
+  if (missing.length) lines.push('', '## Missing cases','',missing.join(', '))
+  await writeFile(directory+'/smoke-summary.md',lines.join('\n')+'\n')
+  console.log(lines.join('\n'))
+} else await writeProfile()
+
+async function writeProfile() {
 const table=[]
 for(let stage=1;stage<=15;stage++)for(const view of views) {
   const rows=results.filter(row=>row.stage===stage&&row.view===view)
@@ -53,19 +89,19 @@ const content=`# Raid campaign rendering review v1
 
 ## Evidence and scope
 
-- **Coverage: ${results.length}/158 planned workload cases; ${missing.length ? 'sampling stopped early at the user\'s request. All 15 landscape stages were covered; portrait coverage is partial.' : 'all planned campaign cases completed.'}** Missing cases: ${missing.length?missing.join(', '):'none'}.
-- Max quality, DPR 1: ${results.reduce((sum,row)=>sum+row.samples,0)} measured frames. Each completed case has eight warm-up frames and ${samples.join(' or ')} measured frames; sample counts are retained per case. These are short diagnostic samples, unsuitable for sustained FPS or rare-stutter certification. A TypeScript check ran concurrently with part of the landscape sampling, so these CPU values are not an isolated benchmark.
+- **Coverage: ${results.length}/158 planned workload cases; ${missing.length ? 'some planned cases were omitted.' : 'all planned campaign cases completed.'}** Missing cases: ${missing.length?missing.join(', '):'none'}.
+- Max quality, DPR 1: ${results.reduce((sum,row)=>sum+row.samples,0)} measured frames. Each completed case has eight warm-up frames and ${samples.join(' or ')} measured frames; sample counts are retained per case. These are short diagnostic samples, unsuitable for sustained FPS or rare-stutter certification.
 - Native stage formations, native boss updates/attacks, combined weapon/option effects, 16 combat asteroids, impact bursts, stage entry/clear states, and local co-op at stages 1/5/10/15. The burst setup combines native workloads deliberately; it is not a natural-play frequency estimate.
 - **16 actual landscape gameplay images**, including Devil Gundam: [gallery](../${directory}/bosses-v1.md). Normal game cameras, body scale, HUD and stage artwork are retained. Boss placement/HP/timers are controlled for inspection. Special bodies 5/10/15/Devil were not redesigned.
 - Browser: ${evidence.environment}. Viewports: landscape 844×390, portrait 393×852. No captured page errors or shader/WebGL frame errors. External service calls are blocked in this isolated fixture.
-- Source review includes the frame scheduler, simulation/collision, Canvas overlay, Pixi scenery/foreground, Three ship presentation, preloading/pools, planetary atmosphere, cosmic shaders, carrier deck/clamps, and cleanup. This turn adds diagnostic tooling and review instructions; it does not change production graphics, gameplay or frame-rate settings.
+- Source review includes the frame scheduler, simulation/collision, Canvas overlay, Pixi scenery/foreground, Three ship presentation, preloading/pools, planetary atmosphere, cosmic shaders, carrier deck/clamps, and cleanup.
 
 Raw evidence: [loads-v1.json](../${directory}/loads-v1.json). Re-run with [the workflow](raid-render-review-workflow.md). The diagnostic resumes interrupted runs; it does not claim a baseline/candidate optimization comparison.
 
 ## Findings across the game
 
 1. **Stage number is not a sufficient explanation for frame cost.** The same stage has different costs during waves, boss attacks, impacts and transitions. Review scenario distributions and submitted work together, rather than ranking one screenshot or one stage. Dense formations and combined effects use the shared combat/rendering paths across the campaign.
-2. **There are three rendering surfaces.** Pixi draws scenery/projectiles/particles, Three draws live hulls, and Canvas draws overlays and special animations. GPU work, blending and browser compositing can remain expensive even when JavaScript submission is short. The current GPU timer measures only the Pixi render pass. Its asynchronous last-result value can carry across cases; raw GPU samples must not be interpreted as fresh per-frame or total GPU time.
+2. **There are three rendering surfaces.** Pixi draws scenery/projectiles/particles, Three draws live hulls, and Canvas draws overlays and special animations. GPU work, blending and browser compositing can remain expensive even when JavaScript submission is short. The current runner records separate asynchronous Pixi and Three query results when available. Older reports with only a Pixi timer may repeat a previous result. Neither timer covers the full frame.
 3. **The preserved special bosses need a separate CPU review.** Squid, Snake and Final retain continuous native Canvas animation. The table below reports their measured body-drawing work without suggesting flattened animation frames or reduced detail. Devil remains 2D; its visual capture is included, but its attack phases are outside this campaign timing matrix.
 4. **Shared GPU fill matters as much as triangles.** Cosmic gas uses three authored-art samples; galaxy discs integrate eight layers, while globes/atmospheres and transparent combat effects can overlap. Screen coverage and overdraw change with scenery and combat. Preserve these visuals; use hardware traces to determine whether shader arithmetic, texture bandwidth, blending, geometry or compositing is limiting each device before changing the path.
 5. **Preparation and pooling already exist and must remain intact.** Three admits two hull preparations at a time, reserves pooled enemies and warms screen shader variants/buffers. Pixi pools projectiles/particles; foreground textures and live hull assets have retirement limits. Formation bursts can exceed the initial hull reserve, so first-use instance allocation/upload and long-run pool behavior deserve explicit cold/warm traces. This short warm-state run does not prove absence of allocation spikes or leaks.
@@ -113,3 +149,4 @@ ${table.join('\n')}
 `
 await writeFile('docs/raid-campaign-render-audit-v1.md',content)
 console.log(`Wrote whole-campaign audit: ${results.length} cases; ${bosses.length} landscape boss captures`)
+}

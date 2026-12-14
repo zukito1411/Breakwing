@@ -19,12 +19,12 @@ export type ShipLightingFrame = {
   sun: Float32Array; fillDirection: Float32Array
   keyColor: Float32Array; skyColor: Float32Array; groundColor: Float32Array; fillColor: Float32Array
   sunIntensity: number; ambientIntensity: number; fillIntensity: number; reflectionIntensity: number
-  probe: number; seconds: number
+  spaceWeight: number; probe: number; seconds: number
 }
 export function createShipLightingFrame(): ShipLightingFrame {
   const out = { sun: new Float32Array([-.61, -.49, .62]), fillDirection: new Float32Array([.7, .35, .55]),
     keyColor: new Float32Array(3), skyColor: new Float32Array(3), groundColor: new Float32Array(3), fillColor: new Float32Array(3),
-    sunIntensity: 2.8, ambientIntensity: .34, fillIntensity: .34, reflectionIntensity: .36, probe: 0, seconds: 0 }
+    sunIntensity: 2.8, ambientIntensity: .34, fillIntensity: .34, reflectionIntensity: .36, spaceWeight: 1, probe: 0, seconds: 0 }
   sampleShipLighting(out, out.sun, 0, 0, 0, 0)
   return out
 }
@@ -52,6 +52,7 @@ export function sampleShipLighting(out: ShipLightingFrame, sun: Float32Array, re
   out.ambientIntensity = space.ambient + (ground.ambient - space.ambient) * t
   out.fillIntensity = space.bounce + (ground.bounce - space.bounce) * t
   out.reflectionIntensity = space.reflection + (ground.reflection - space.reflection) * t
+  out.spaceWeight = 1 - t
   out.probe = t > .5 ? surface === 1 ? 4 : 5 : index
   out.seconds = seconds
 }

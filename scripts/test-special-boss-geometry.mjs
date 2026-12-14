@@ -95,5 +95,9 @@ assert.ok(!/drawCachedStageBossBody|drawFinalBossSpriteBody|drawSquidWhipStrike/
 const enemySource=readFileSync('src/components/games/raid/enemyHulls.ts','utf8')
 assert.ok(enemySource.includes("enemy.bossKind === 'devil') return null"),'Devil must remain 2D')
 assert.ok(!render.includes('drawBossShield('),'boss-wide shield ring returned')
-assert.ok(!readFileSync('src/components/games/raid/commandBossRender.ts','utf8').includes('BOSS_FX.pulse'),'boss charge/phase ring returned')
+const commands=readFileSync('src/components/games/raid/commandBossRender.ts','utf8')
+// The brief cloak reveal is the only intentional pulse, separate from charge and phase changes.
+const reveal=commands.match(/else if \(elapsed >= COMMAND_CLOAK_REVEAL_AT && elapsed < COMMAND_CLOAK_SECONDS\) \{[^}]*\}/)?.[0]
+assert.ok(reveal?.includes('BOSS_FX.pulse'),'missing cloak reveal')
+assert.ok(!commands.replace(reveal,'').includes('BOSS_FX.pulse'),'boss charge/phase ring returned')
 console.log('Organic GPU buffers, normals, eight limbs, continuous serpent, attack uniforms, pool reset, and 2D Devil boundary verified')

@@ -123,7 +123,6 @@ try {
     assert.ok(score.count > 300, score.key + ' did not render')
     assert.ok(score.luma > 25, score.key + ' became unreadably dark')
   }
-  await page.screenshot({path:'presentation-review/enemy-hulls-backlit.png'})
   // All regular capital hulls must remain live meshes with bounded draws;
   // this catches missing armor textures, shader failures and mesh-splitting regressions.
   await page.setViewportSize({width:1440,height:960})
@@ -149,6 +148,81 @@ try {
     assert.ok(stats.drawCalls<=23+(stats.lampDraws??0),'boss details split into excessive draws')
     assert.ok(stats.triangles>735872,'boss reconstruction lost the original mesh detail')
     await page.screenshot({path:'presentation-review/boss-hulls-v1-'+(landscape?'landscape':'portrait')+'.png'})
+  }
+  // Compare coverage on the real render target, including alpha-hashed panels.
+  // Also verify that masks, lamps and repeated fighters share one transform pass.
+  const coverage = await page.evaluate(() => {
+    const {scene} = window.shipCheck
+    const {renderer, world, bossForceField: field} = scene
+    const draw = renderer.render, update = world.updateMatrixWorld
+    let optimized, updates, masks
+    world.updateMatrixWorld = function (...args) { updates++; return update.apply(this, args) }
+    renderer.render = function (...args) {
+      if (renderer.getRenderTarget() !== field.mask) return draw.apply(this, args)
+      if (!field.maskOnly.value) throw Error('Mask draw did not request the coverage shader')
+      field.maskOnly.value = optimized
+      draw.apply(this,args)
+      const {width,height} = field.mask
+      const bytes = new Uint8Array(width*height*4)
+      renderer.readRenderTargetPixels(field.mask,0,0,width,height,bytes)
+      masks.push(bytes)
+    }
+    function render(landscape,fast) {
+      optimized = fast
+      updates = 0
+      masks = []
+      const [width,height] = landscape ? [844,390] : [393,852]
+      const pilot = {x:25,y:40,hp:3}
+      scene.render({width,height,dpr:1,landscape,eclipseAt:x=>x<width/2 ? 1 : 0,
+        combat:{time:100,paused:false,ripples:[],shots:[],
+          muzzles:[{owner:pilot,x:0,y:0,kind:'laser',at:98}]}})
+      const light = scene.combatLights.positions.value
+      const eye = scene.camera.position
+      if (Math.hypot(light[0]+eye.x-width*.25,light[1]+eye.y-height*.6,light[2]+eye.z-20)>.001)
+        throw Error('Muzzle light detached from pilot after resize')
+      const submit = (id,key,x,y,props) => {
+        if (!scene.submitHull({id,key,x:x*width,y:y*height,size:142,bank:.26,
+          angle:landscape?-Math.PI/2:0,alpha:1,landscape,...props})) throw Error('Missing '+key)
+      }
+      submit('pilot','dreadnought',.25,.4,{pilotProtection:{field:1,shield:.8}})
+      submit('boss','commandHull1',.75,.4,{bossForceField:.9})
+      submit('left','fighterCinder',.2,.8,{alpha:.65})
+      submit('right','fighterCinder',.8,.8,{hit:.4})
+      scene.present()
+      if (updates!==1 || masks.length!==2 || field.maskOnly.value)
+        throw Error('Unexpected transform or shield passes '+[updates,masks.length,field.maskOnly.value])
+      const mesh = scene.batches.get('fighterCinder').instances.mesh
+      if (mesh.count!==2) throw Error('Fighter instancing failed')
+      const states = mesh.geometry.getAttribute('raidHullState')
+      for (const [i,id] of ['left','right'].entries()) {
+        const body = scene.hulls.get(id).body
+        if (body.matrixWorld.elements.some((value,k)=>Math.abs(value-mesh.instanceMatrix.array[i*16+k])>.001))
+          throw Error('Batched hull transform diverged from the source pose')
+        if (Math.abs(states.getY(i)-(i===0?.08:1))>.001) throw Error('Per-hull eclipse lost')
+      }
+      return masks
+    }
+    try {
+      return [true,false].map(landscape=>{
+        const reference=render(landscape,false), fast=render(landscape,true)
+        return fast.map((bytes,index)=>{
+          let pixels=0, changes=0
+          for (let i=3;i<bytes.length;i+=4) {
+            if (bytes[i]) pixels++
+            if (bytes[i]!==reference[index][i]) changes++
+          }
+          return {pixels,changes}
+        })
+      })
+    } finally {
+      renderer.render = draw
+      world.updateMatrixWorld = update
+    }
+  })
+  console.log('Shield coverage per view',coverage)
+  for (const {pixels,changes} of coverage.flat()) {
+    assert.ok(pixels>100,'shield mask empty')
+    assert.equal(changes,0,'coverage shader changed the shield silhouette')
   }
   await page.evaluate(() => window.shipCheck.scene.destroy())
   assert.deepEqual(errors, [])

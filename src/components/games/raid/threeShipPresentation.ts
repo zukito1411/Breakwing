@@ -146,7 +146,12 @@ export class ThreeShipPresentation implements LiveHullSink {
   }
   private readonly reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-  constructor(private readonly reportError: (message: string | null) => void = () => {}) { this.deathRoot.add(this.deathObject) }
+  constructor(private readonly reportError: (message: string | null) => void = () => {}) {
+    // present() updates the whole scene once after all poses are submitted.
+    // Reuse those same matrices in the instanced, lamp and shield passes.
+    this.world.matrixWorldAutoUpdate = false
+    this.deathRoot.add(this.deathObject)
+  }
 
   prepareHull(key:string):Promise<void>{
     if (isRaid2DMech(key)) return Promise.resolve()
@@ -166,7 +171,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     const asset = acquireHull(key)
     if (!asset) return
     const warmup = new Scene()
-    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.combatLights)
     warmup.add(asset.object)
     let compiled = false
     try {
@@ -337,7 +342,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (!this.reduced.matches && !frame.combat?.paused) this.fieldTime = frame.combat?.time ?? 0
     this.deathCount=0
     for(const batch of this.destruction.values())batch.reset()
-    this.combatLights.update(frame.width,frame.height,frame.combat)
     this.measureGpu = Boolean(frame.measureGpu)
     this.cpuSubmitMs = 0
     if (frame.width !== this.width || frame.height !== this.height || frame.dpr !== this.density) {
@@ -348,8 +352,10 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.camera.aspect = this.width/this.height
       this.camera.position.set(this.width*.5, this.height*.5, raidCameraFocal(this.height))
       this.camera.updateProjectionMatrix()
+      this.camera.updateMatrixWorld()
       this.bossForceField.resize(renderer, this.width, this.height)
     }
+    this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat)
     this.lamps.begin(frame.lighting?.seconds??0,frame.height,frame.dpr,this.reduced.matches)
     this.updateLighting(frame.lighting ?? this.neutralLighting, frame.dock ?? 0, Boolean(frame.landscape))
     this.eclipseAt = frame.eclipseAt
@@ -388,12 +394,16 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.keyLight.color.setRGB(state.keyColor[0],state.keyColor[1],state.keyColor[2])
     this.keyLight.intensity = state.sunIntensity
     this.fillLight.color.setRGB(state.fillColor[0],state.fillColor[1],state.fillColor[2])
-    // Space has a directional stellar key and weak environment fill, rather
-    // than a bright camera-mounted headlight. Planet/carrier bounce stays local.
-    this.fillLight.intensity = state.fillIntensity
+    // Broad reflected light from the opposite cloud bank. Adapt to a sun
+    // behind the hull without increasing the direct key, weapon flashes or
+    // dock lighting. Use the smoothed irradiance through world transitions.
+    state.spaceWeight += (target.spaceWeight-state.spaceWeight)*blend
+    const space = (1-indoor)*state.spaceWeight
+    const backlight = Math.max(0, -state.sun[2])
+    this.fillLight.intensity = state.fillIntensity + space*(1.42 + backlight*1.55)
     this.ambientLight.color.setRGB(state.skyColor[0],state.skyColor[1],state.skyColor[2])
     this.ambientLight.groundColor.setRGB(state.groundColor[0],state.groundColor[1],state.groundColor[2])
-    this.ambientLight.intensity = state.ambientIntensity
+    this.ambientLight.intensity = state.ambientIntensity + space*(.4 + .26*backlight)
     this.keyLight.target.position.set(this.width*.5,this.height*.5,0)
     this.fillLight.target.position.copy(this.keyLight.target.position)
     this.lightDirection.set(state.sun[0],-state.sun[1],state.sun[2]).normalize()
@@ -401,13 +411,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     const probe = this.reflectionTargets[indoor > .5 ? 6 : target.probe]
     if (probe) {
       this.world.environment = probe.texture
-      this.world.environmentIntensity = state.reflectionIntensity
+      this.world.environmentIntensity = state.reflectionIntensity + space*(.42 + .33*backlight)
       if (indoor < .5 && target.probe < 4) {
         this.reflectionTurn.setFromUnitVectors(this.reflectionAxis,this.lightDirection)
         this.world.environmentRotation.setFromQuaternion(this.reflectionTurn)
       } else this.world.environmentRotation.set(0,0,0)
     }
-    this.lightDirection.set(state.fillDirection[0],-state.fillDirection[1],state.fillDirection[2]).normalize()
+    this.lightDirection.set(state.fillDirection[0],-state.fillDirection[1],state.fillDirection[2]+space*.36).normalize()
     this.fillLight.position.copy(this.fillLight.target.position).addScaledVector(this.lightDirection,1800)
   }
 
@@ -420,7 +430,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     group.add(asset.object)
     group.visible = false
     group.userData.registration = asset.registration.registration
-    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.combatLights)
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     return { bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
@@ -583,31 +593,28 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.shieldedHulls.length = 0
     this.protectedPilots.length = 0
     let visible = this.deathCount>0
-    for (const node of this.hulls.values()) if (node.group.visible) { visible = true; break }
-    if (visible) {
-      for (const node of this.hulls.values()) {
-        if (node.group.visible) {
-          if (node.bossForceField > 0) {
-            this.shieldedHulls.push(node)
-            continue
-          }
-          if (node.pilotProtection) {
-            this.protectedPilots.push(node)
-            continue
-          }
-          const batch = this.batches.get(node.key)
-          if (batch) batch.count++
-        }
+    for (const node of this.hulls.values()) {
+      if (!node.group.visible) continue
+      visible = true
+      if (node.bossForceField > 0) this.shieldedHulls.push(node)
+      else if (node.pilotProtection) this.protectedPilots.push(node)
+      else {
+        const batch = this.batches.get(node.key)
+        if (batch) batch.count++
       }
+    }
+    if (visible) {
+      this.world.updateMatrixWorld()
       for (const node of this.hulls.values()) {
+        if (!node.group.visible) continue
+        if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
+        if (node.bossForceField || node.pilotProtection) continue
         const batch = this.batches.get(node.key), surface = node.surfaces[0]
-        if (node.group.visible && !node.bossForceField && !node.pilotProtection && node.body && surface && batch && batch.count > 1) {
+        if (node.body && surface && batch && batch.count > 1) {
           batch.instances.add(node.body, surface.material.opacity / Math.max(.0001, surface.opacity),
             surface.sunVisibility.value, node.hit)
         }
       }
-      for (const node of this.hulls.values())if(node.group.visible&&!node.transient)
-        this.lamps.add(node.object,node.lamps,node.lampSize,node.lampOpacity)
       this.lamps.present()
       for (const batch of this.batches.values()) batch.instances.present()
       this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
@@ -645,7 +652,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       textures: this.renderer?.info.memory.textures ?? 0,
       drawCalls: this.renderer?.info.render.calls ?? 0,
       triangles: this.renderer?.info.render.triangles ?? 0,
-      cpuSubmitMs: this.cpuSubmitMs, gpuFrameMs: this.gpuTimer.milliseconds, gpuSampleAgeMs: this.gpuTimer.age,
+      cpuSubmitMs: this.cpuSubmitMs, gpuFrameMs: this.gpuTimer.milliseconds, gpuSubmittedAt: this.gpuTimer.submittedAt, gpuSampleAgeMs: this.gpuTimer.age,
       instanceBatches: [...this.batches.values()].filter(batch => batch.instances.mesh.visible).length }
   }
 

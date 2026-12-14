@@ -10,12 +10,12 @@ void main() {
   uv = aPosition;
   gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.)).xy,0.,1.);
 }`
-const fragment = `
-precision highp float;
-varying vec2 uv;
+// The primary gas layer composites this sky directly. The standalone program
+// also covers atmospheric transitions, loading and missing nebula artwork.
+export const BACKDROP_GLSL = `
 uniform vec4 uTop, uMid, uBottom, uGlowA, uGlowB;
 uniform float uGlows;
-void main() {
+vec3 skyColor(vec2 uv) {
   // Evaluate continuously at native pixel resolution, rather than stretching
   // an 8-bit gradient lookup into visible columns after landscape rotation.
   vec3 color = uv.y < .45 ? mix(uTop.rgb,uMid.rgb,uv.y/.45)
@@ -34,12 +34,20 @@ void main() {
   // Stationary sub-quantization dither breaks dark-sky bands without animated
   // noise, new textures, blur, or a post-processing pass.
   float noise = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-  gl_FragColor = vec4(clamp(color+noise/255.,0.,1.),1.);
+  return clamp(color+noise/255.,0.,1.);
+}`
+
+const fragment = `
+precision highp float;
+varying vec2 uv;
+${BACKDROP_GLSL}
+void main() {
+  gl_FragColor = vec4(skyColor(uv),1.);
 }`
 
 /** One opaque background quad; all buffers/programs are retained until cleanup. */
 export class SpaceBackdrop {
-  private readonly params = new UniformGroup({
+  readonly params = new UniformGroup({
     uTop: { value: new Float32Array([0,0,0,1]), type: 'vec4<f32>' },
     uMid: { value: new Float32Array([0,0,0,1]), type: 'vec4<f32>' },
     uBottom: { value: new Float32Array([0,0,0,1]), type: 'vec4<f32>' },

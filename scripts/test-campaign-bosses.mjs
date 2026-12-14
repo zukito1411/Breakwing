@@ -136,6 +136,10 @@ const RAID_ALIEN_SPRITE_COUNT=LEGACY_FIGHTER_COUNT+RAID_FIGHTER_ASSETS.length,RA
 const hasProgressionUnlockOverride=()=>false;
 const getRaidAlienSpriteUrl=i=>'normal:'+i,getRaidEliteSpriteUrl=i=>'elite:'+i,getPublicAssetUrl=p=>p;
 function BossBriefingCanvas(){}
+function ScreenSections(){}
+let group
+const useState=initial=>[group??initial,next=>{group=next}]
+export function selectGroup(next) {group=next}
 `+part('const NORMAL_ALIEN_VARIANTS','type ShipPreviewVisualStyle')+
 part('const RAID_BOSS_STAGES:','export function ProgressionScreen(')+
 part('function getRaidBestStage(','function getViewTitle(')+
@@ -158,7 +162,10 @@ for(const language of ['en','zh','ja','ko']) {
   assert.equal(card.kind,a.kind);assert.equal(card.name,a.name);assert.equal(card.behavior.length,3);assert.ok(card.behavior.includes(text.enemyAlmanac.stageTactics[a.stage]))
  }
  for(const best of [0,4,9,15]) {
-  const node=almanac.EnemyAlmanac({text,progress:{bestStageByMode:{gradius_solo:best,gradius_multiplayer:0},codex:{}},stageBossEntries:list})
+  const node=['normal','elite','pool','bosses'].map(group=>{
+   almanac.selectGroup(group)
+   return almanac.EnemyAlmanac({text,progress:{bestStageByMode:{gradius_solo:best,gradius_multiplayer:0},codex:{}},stageBossEntries:list})
+  })
   assert.equal(walk(node,n=>n.type==='p'&&n.children.includes(text.enemyAlmanac.phaseAdvice)).length,1)
   const normal = walk(node, n => n.type === 'article' && n.props.className.startsWith('enemy-almanac__entry') && n.children[0]?.props.src?.startsWith('normal:'))
   assert.equal(normal.length, 14)

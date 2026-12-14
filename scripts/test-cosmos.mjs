@@ -70,8 +70,8 @@ try {
 } finally {delete globalThis.__failAllRemasters}
 // Use real scene methods, stubbing Pixi objects only: no browser/device FPS claim.
 let source=read('src/components/games/raid/background.ts').replace(/^import .*\n/gm,'')
-source=read('src/components/games/raid/wreckVariety.ts')+read('src/components/games/raid/flightEffects.ts')+`
-const unit=v=>Math.max(0,Math.min(1,v));
+const sceneHelpers=['depthProjection','starVariability','sectorAtmosphere','stage13At5','cruiseTiming','wreckVariety','flightEffects']
+source=sceneHelpers.map(name=>read('src/components/games/raid/'+name+'.ts').replace(/^import .*\n/gm,'')).join('\n')+`
 const sceneryTint=${material.sceneryTint.toString()};
 const createRaidJourneyView=${journey.createRaidJourneyView.toString()};
 const ease=n=>{const t=unit(n);return t*t*(3-2*t)};
@@ -109,6 +109,13 @@ class Container {constructor(){this.position={set(){}};this.pivot={set(){}};this
 class Graphics {constructor(){this.position={set(){}}} clear(){} }
 class WebGLRenderer {}
 class RaidGpuForeground {}
+class AsteroidBelt {}
+class AstrophageField {update(){}}
+class OrbitalCombatRocks {}
+class SceneryHulls {restoreAnchors(){}}
+class SpaceBackdrop {mesh={visible:false}}
+const CRUISE_HULL_KEYS=['rockyFlyby','graceFlyby']
+const createShipLightingFrame=()=>({})
 class LandscapePlanetAtmosphere {root=new Container();seconds=0;warm(){} update(w,h,time){this.seconds=time/1000} hide(){} destroy(){}}
 class CelestialScenery {root=new Container();nebulaRoot=new Container();update(){}hide(){}destroy(){}}
 class CelestialClock {advance(time){return time/1000}}
@@ -119,6 +126,35 @@ const scene=new background.PixiRaidBackground()
 scene.planetSprites.forEach((sprite,i)=>sprite.zIndex=material.PLANET_DEPTH[i])
 for(const key of ['galaxy','galaxy2','galaxy3','galaxy4','asteroid','planet1','planet2','planet3','planet4','planet5','planetNebula','spaceStation','sun'])scene.assetTextures.set(key,{width:400,height:400})
 const count=background.sprites
+// The soft glow catalogue is static. Its brightness must continue to change
+// without rewriting positions, even after rotation or a surface transition.
+const stars=[...scene.farStarSprites,...scene.depthStarSprites]
+let writes=0
+for (const sprite of stars) {
+ const set=sprite.position.set
+ sprite.position.set=(x,y)=>{writes++;set(x,y)}
+}
+const updateStars=(width,height,quality,theme,time)=>{
+ scene.starClock.seconds=time
+ scene.updateStarfield(width,height,quality,1,'#bde5ff','#ffffff',theme)
+ return stars.filter(s=>s.visible)
+}
+for (const [width,height] of [[844,390],[393,852]]) {
+ for (const quality of ['max','high','medium','low']) {
+  writes=0
+  const visible=updateStars(width,height,quality,1,0)
+  assert.ok(writes>0 && visible.length>10)
+  const initial=visible.map(s=>s.alpha)
+  writes=0
+  assert.equal(updateStars(width,height,quality,1,1).length,visible.length)
+  assert.equal(writes,0,'unchanged stars rewrote their screen transforms')
+  assert.ok(visible.every(s=>Number.isFinite(s.alpha) && s.alpha>=0 && s.alpha<=1))
+  assert.ok(visible.some((s,i)=>s.alpha!==initial[i]),'cached stars stopped twinkling')
+  assert.equal(updateStars(width,height,quality,9101,2).length,0)
+  assert.equal(updateStars(width,height,quality,9102,3).length,0)
+  assert.equal(updateStars(width,height,quality,1,4).length,visible.length)
+ }
+}
 for(const [stage,region] of [[1,0],[5,1],[9,2],[13,3],[9101,1],[9102,2],[9103,3]]) for(const quality of ['low','medium','high']) {
  scene.cosmosRegion=region;scene.cosmosPrevious=(region+3)%4;scene.cosmosEntered=0
  for(const seconds of [0,.5,2,3,8,25,91,1e6]) {
@@ -140,7 +176,7 @@ for(const [stage,region] of [[1,0],[5,1],[9,2],[13,3],[9101,1],[9102,2],[9103,3]
     assert.equal(galaxies[i].texture,scene.assetTextures.get(authored[i].asset),'galaxy was assigned a nebula plate')
     assert.equal(galaxies[i].alpha,authored[i].alpha*(quality==='medium'?.78:1),'nebula opacity leaked into the original galaxy material')
    }
-   assert.equal(scene.baseGraphics!==undefined,true)
+   assert.equal(scene.backdrop.mesh!==undefined,true)
   } else {
    assert.equal(galaxies.length,0,'space art must not overwrite surface arenas')
    assert.equal(nebulae.length,0,'nebula must not overwrite surface arenas')
@@ -178,10 +214,12 @@ for (const drift of [.8,-.8]) {
 scene.cosmosEntered=0
 scene.updateBackgroundObjects(390,844,9,1,false,false)
 const flyby = scene.asteroidSprites.find(s=>s.visible&&s.zIndex===80)
-assert.ok(flyby?.texture.id>=0 && flyby.texture.id<4,'the near slot should reuse a cached ship wreck')
+assert.equal(scene.sceneryShipKeys.get(flyby),'dreadnought','the near slot should reuse a live cruiser hull')
 assert.equal(flyby.alpha,1,'the wreck must occlude the starfield')
 scene.updateBackgroundObjects(390,844,9,1,false,true)
-assert.equal(scene.asteroidSprites.find(s=>s.visible&&s.zIndex===80)?.texture.id,undefined,'medium keeps the smaller asteroid flyby')
+const rock=scene.asteroidSprites.find(s=>s.visible&&s.zIndex===80)
+assert.equal(rock.texture,scene.assetTextures.get('asteroid'),'medium keeps the smaller asteroid flyby')
+assert.ok(!scene.sceneryShipKeys.has(rock),'asteroid retained a stale cruiser key')
 assert.equal(background.sprites,count,'steering and wreck passes should reuse the sprite pool')
 scene.reducedMotion=true;scene.updateSpeedLines(1000,500,false,false,1)
 assert.ok(scene.speedLineSprites.every(s=>!s.visible))
@@ -260,7 +298,7 @@ assert.equal(travelFrame(5,9101,0,0,2.4),true)
 assert.ok(Math.abs(scene.planetSprites[0].width-approachWidth)<.001,'orbital/surface handoff jumped in render dimensions')
 assert.equal(travelFrame(5,9101,3),true)
 assert.equal(scene.skyScene.visible,false);assert.equal(scene.solidScenery.visible,false);assert.equal(scene.worldScene.alpha,1)
-assert.equal(scene.getOrbitalSunlight(),0,'orbital lighting persisted on the surface')
+assert.equal(Math.abs(scene.getOrbitalSunlight()),0,'orbital lighting persisted on the surface')
 assert.ok(scene.dustFlybys.every(sprite=>!sprite.visible),'space dust appeared on the surface')
 assert.equal(travelFrame(5,9101,40,1e-8),true)
 const departureX=scene.planetSprites[1].x,departureSize=scene.planetSprites[1].width
@@ -271,35 +309,26 @@ assert.equal(travelFrame(6,6,0,0,1.18),true);assert.equal(JSON.stringify(scene.j
 assert.equal(background.sprites,wreckSpriteCount,'journey render allocated additional sprites')
 scene.fillRadial=()=>{};scene.drawFinalBattleWeaponProfile=()=>{};scene.drawFinalBattleCruiserTrail=()=>{}
 delete scene.updateFinalBattleLayer
-const portraitHull={width:128,height:128}
-const sideHull={width:192,height:72}
-scene.finalBattleTextures.get=()=>portraitHull
-for(const key of ['dreadnought','mesiah','rocket','laser','xwing','spaceEt']) scene.backgroundSideShipTextures.set(key,sideHull)
-scene.updateFinalBattleLayer(1000,500,10,9103,'high',.68)
-const portraitRotation=scene.finalBattleCruiserSprites[0].rotation
-const allyRotation=scene.finalBattleSprites[0].rotation
-const enemyRotation=scene.finalBattleSprites[4].rotation
-assert.equal(scene.finalBattleCruiserSprites[0].texture,portraitHull)
+// The final fleet uses 3D hulls. Sprite anchors share the same world
+// heading in both orientations. Redrawing FX must not rotate them again.
+scene.updateFinalBattleLayer(1000,500,1,9103,'high',.68,false)
+scene.updateFinalBattleLayer(1000,500,10,9103,'high',.68,false)
+const poses=()=>[...scene.finalBattleSprites,...scene.finalBattleCruiserSprites].map(s=>[s.x,s.y,s.rotation,s.alpha])
+const beforeRedraw=poses()
 scene.updateFinalBattleLayer(1000,500,10,9103,'high',.68,true)
-for(const sprite of [...scene.finalBattleSprites,...scene.finalBattleCruiserSprites].filter(s=>s.visible))assert.equal(sprite.alpha,1,'background battle hull became transparent')
-assert.equal(scene.finalBattleCruiserSprites[0].texture,sideHull)
-assert.equal(scene.finalBattleCruiserSprites[0].rotation,portraitRotation-Math.PI/2)
-assert.equal(scene.finalBattleSprites[0].texture,sideHull)
-assert.equal(scene.finalBattleSprites[0].rotation,allyRotation-Math.PI/2)
-assert.equal(scene.finalBattleSprites[4].texture,portraitHull)
-assert.equal(scene.finalBattleSprites[4].rotation,enemyRotation)
+assert.deepEqual(poses(),beforeRedraw)
+assert.ok(beforeRedraw.length>=10 && beforeRedraw.every(p=>p.every(Number.isFinite)))
+assert.ok(beforeRedraw.some(([,y,,a])=>a>0 && y>0 && y<500),'fleet failed to enter the arena')
 scene.updateOrbitalEffects(390,844,3,11,0,0,false,false,false)
 assert.ok(scene.capitalFlyby.visible)
-assert.equal(scene.capitalFlyby.texture,portraitHull)
-const flybyRotation=scene.capitalFlyby.rotation
-const flybyPosition=[scene.capitalFlyby.x,scene.capitalFlyby.y]
-scene.updateOrbitalEffects(390,844,3,11,0,0,false,false,false,true)
-assert.equal(scene.capitalFlyby.texture,sideHull)
-assert.ok(Math.abs(scene.capitalFlyby.rotation-(flybyRotation-Math.PI*1.5))<1e-10)
-assert.deepEqual([scene.capitalFlyby.x,scene.capitalFlyby.y],flybyPosition)
-assert.ok(scene.capitalFlyby.scale.x<0,'side art must face the direction of the pass')
+assert.equal(scene.sceneryShipKeys.get(scene.capitalFlyby),'mesiah')
+const flybyPosition=[scene.capitalFlyby.x,scene.capitalFlyby.y,scene.capitalFlyby.rotation]
 scene.updateOrbitalEffects(390,844,3,11,0,0,false,false,false)
-assert.equal(scene.capitalFlyby.texture,portraitHull,'switching back to portrait kept the side hull')
+assert.deepEqual([scene.capitalFlyby.x,scene.capitalFlyby.y,scene.capitalFlyby.rotation],flybyPosition)
+scene.updateOrbitalEffects(390,844,4,11,0,0,false,false,false)
+assert.equal(scene.sceneryShipKeys.get(scene.capitalFlyby),'dreadnought')
+scene.updateOrbitalEffects(390,844,3,11,0,1,false,false,false)
+assert.equal(scene.capitalFlyby.visible,false,'flyby remained visible over the boss')
 // Exercise the actual ground render methods and UV assignments in both orientations.
 const ground=new background.PixiRaidBackground()
 globalThis.__surfaceTestTexture=new RealTexture({source:new TextureSource({width:512,height:512})})

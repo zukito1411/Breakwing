@@ -82,7 +82,10 @@ vec3 turn(vec3 p) {
 void main() {
   vec3 p = turn(aSurface);
   vec3 n = turn(aNormal);
-  facing = dot(n,vec3(-uViewSlope-p.xy*uPerspective,1.-p.z*uPerspective));
+  // Actual incidence toward the camera also locates the limb of an
+  // off-axis globe. Evaluate once per vertex on the existing sphere.
+  vec3 toEye = vec3(-uViewSlope-p.xy*uPerspective,1.-p.z*uPerspective);
+  facing = dot(n,normalize(toEye));
   terrain = normalize(aSurface);
   normal = vec3(uRoll.x*n.x-uRoll.y*n.y,uRoll.y*n.x+uRoll.x*n.y,n.z);
   surfacePoint = vec3(uRoll.x*p.x-uRoll.y*p.y,uRoll.y*p.x+uRoll.x*p.y,p.z);
@@ -199,10 +202,12 @@ void main() {
   }
   // Airless surfaces have a true night side; atmospheric twilight is separate.
   vec3 color = pigment * mix(vec3(.10,.13,.19),vec3(1.22,1.16,1.09),day) * (1.+detail);
-  float rim = pow(1.-max(0.,n.z),3.1);
-  color += uAir*rim*(.16+.52*day)*(1.-uRock)*visibility;
+  float grazing = 1.-clamp(facing,0.,1.);
+  float rim = grazing*grazing*grazing;
   float twilight = 1.-smoothstep(.02,.29,abs(incidence));
-  color += uAir*twilight*rim*.2*(1.-uRock)*visibility;
+  // Filter the last direct light through a long, warm atmospheric path.
+  // Keep coastlines and cloud detail in the existing day/night material.
+  color *= 1.-vec3(.0,.15,.29)*twilight*visibility;
   float fissure = smoothstep(.05,.40,pigment.r-pigment.b)*uLava;
   color += pigment*fissure*(.24+.28*(1.-day));
   if (uRock < .5 && uWeatherAmount > .001) {
@@ -222,6 +227,10 @@ void main() {
     float specular = pow(max(0.,dot(n,uHalfLight)),64.);
     color += vec3(.38,.57,.68)*specular*ocean*day;
   }
+  // The air sits above the clouds. Both the thin bright limb and the
+  // warmer terminator are extinguished by an intervening moon.
+  vec3 twilightAir = mix(uAir,vec3(1.,.54,.26),.45);
+  color += (uAir*(.09+.74*day) + twilightAir*(.36*twilight))*rim*visibility;
   if (uAstrophage > 0.) {
     // Crimson filaments in Adrian's paint pick up a little emission without a second layer.
     float traces = smoothstep(.29,.66,pigment.r-pigment.g);
@@ -371,11 +380,13 @@ void main() {
   float day = smoothstep(-.22,.7,incidence);
   float optical = 1.-exp(-path*5.);
   float coverage = 1.-smoothstep(outer*outer-.004,outer*outer,closest2);
-  // AT-5's tenuous crimson haze is visible only where sunlight reaches it.
-  // Preserve the original twilight and optical depth for every other globe.
+  // AT-5 keeps its tenuous crimson haze. Elsewhere the brighter daylight
+  // limb cools into blue shadow as the optical path crosses the terminator.
   float scattering = mix(.12+.6*day,.55*smoothstep(0.,.75,incidence),uThinAtmosphere);
   float alpha = optical*scattering*coverage;
   vec3 color = mix(uAir*.45,uAir*1.3,day);
+  float limb = smoothstep(.78,1.,closest2)*(1.-uThinAtmosphere);
+  color += (vec3(.42,.56,.74)*day + uAir*.22)*limb;
   gl_FragColor = vec4(color*alpha,alpha)*tint;
 }`
 

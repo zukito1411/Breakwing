@@ -4,6 +4,7 @@ import { SpaceCamera, SPACE_DISTANCES } from './spaceWorld'
 import type { Renderer } from 'pixi.js'
 import type { SpacePlacement } from './spaceWorld'
 import { STAR_VARIABILITY_GLSL } from './starVariability'
+import { BACKDROP_GLSL, type SpaceBackdrop } from './spaceBackdrop'
 import { getSurfaceTerrain } from './surfaceArt'
 
 // Author the initial composition once, then project persistent kilometre positions.
@@ -224,15 +225,22 @@ function gasGeometry() {
 
 const gasVertex = quadVertex.replace('void main()', `
 uniform vec2 uView;
-uniform vec3 uEye;
+uniform vec3 uEye, uBearing;
+varying float lightPath;
 varying vec2 distantUV, midUV, nearUV;
 void main()`).replace('  uv = aPosition;', `
   uv = aPosition;
   vec2 slope = (aPosition-.5)*uView;
   vec3 ray = normalize(vec3(slope,1.));
-  distantUV = .5 + ray.xy*.99 + uEye.xy*.006;
-  midUV = .5 + (slope*(8.-uEye.z)+uEye.xy)*.092;
-  nearUV = .5 + (slope*(4.-uEye.z)+uEye.xy)*.137 + vec2(.08,-.055);
+  // Fit the painted cloud banks to the gate in both flight orientations.
+  // The previous 35 degree lens cropped most of the luminous outer arms.
+  // Preserve ray curvature and the three different parallax distances.
+  vec2 gate = aPosition-.5;
+  vec2 field = mix(gate,ray.xy/max(uView,vec2(.001)),.36);
+  distantUV = .5 + field*.987 + uEye.xy*.006;
+  midUV = .5 + field*.84 + (uEye.xy-slope*uEye.z)*.092;
+  nearUV = .5 + field*.69 + (uEye.xy-slope*uEye.z)*.137 + vec2(.08,-.055);
+  lightPath = smoothstep(-.48,.52,dot(gate,uBearing.xy));
 `)
 
 const skyFragment = `
@@ -245,7 +253,8 @@ uniform vec2 uView;
 uniform float uGalaxy;
 uniform float uTime, uVariability;
 uniform sampler2D uStarMap;
-uniform vec3 uEye;
+uniform vec3 uEye, uBearing;
+varying float lightPath;
 varying vec2 distantUV, midUV, nearUV;
 ${STAR_VARIABILITY_GLSL}
 vec3 nebula(vec2 p) {
@@ -263,15 +272,24 @@ void main() {
     ray.yz = mat2(c,-s,s,c)*ray.yz;
     origin.yz = mat2(c,-s,s,c)*origin.yz;
     float middle = -origin.z/min(-.001,ray.z);
+    // The middle intersects z=0. The eight depths have symmetric optical
+    // weights at ±1, ±3, ±5, ±7 steps, so one exponential suffices.
+    vec2 center = origin.xy+ray.xy*middle;
+    float stepFalloff = exp(-abs(ray.z)*(18.*.09/7.));
+    float pairFalloff = stepFalloff*stepFalloff;
+    vec4 weights = vec4(stepFalloff);
+    weights.y = weights.x*pairFalloff;
+    weights.z = weights.y*pairFalloff;
+    weights.w = weights.z*pairFalloff;
     vec4 sum = vec4(0.);
     float transmission = 1.;
     for (int i=0; i<8; i++) {
       float depth = (float(i)/7.-.5)*.18;
-      vec3 point = origin+ray*(middle+depth);
-      vec2 st = clamp(.5+point.xy*.5,.002,.998);
+      vec2 point = center+ray.xy*depth;
+      vec2 st = clamp(.5+point*.5,.002,.998);
       vec4 layer = texture2D(uArt,uFrame.xy+st*uFrame.zw);
       float edge = 1.-smoothstep(.7,1.25,length(point.xy));
-      float density = exp(-abs(point.z)*18.)*edge;
+      float density = weights[i < 4 ? 3-i : i-4]*edge;
       // Front-to-back extinction separates the luminous stellar disc from
       // the dark dust lanes, using the same eight authored-art samples.
       float luminance = dot(layer.rgb,vec3(.2126,.7152,.0722));
@@ -283,7 +301,7 @@ void main() {
     sum.rgb *= 1.25+.28*exp(-dot(p,p)*5.);
     // Compact stars painted into the galaxy also dim and flare individually.
     // A precomputed map avoids high-pass filtering or extra passes in flight.
-    vec2 stellarUV = clamp(.5+(origin+ray*middle).xy*.5,.002,.998);
+    vec2 stellarUV = clamp(.5+center*.5,.002,.998);
     vec3 stellar = texture2D(uStarMap,uFrame.xy+stellarUV*uFrame.zw).rgb;
     float seed = (stellar.g*255.+stellar.b*65280.)/65535.;
     sum.rgb *= 1.+stellar.r*(starBrightness(seed,uTime,uVariability)-1.);
@@ -302,17 +320,27 @@ void main() {
   color += gas*(.25+.18*density) + veil*(.07+.14*nearDensity);
   float luma = dot(color,vec3(.2126,.7152,.0722));
   color = max(vec3(0.),mix(vec3(luma),color,1.16));
-  // Deepen low-density gaps while preserving luminous cloud rims and detail.
-  // Existing stars render above this gas, so their peaks stay bright in the void.
-  color *= mix(.26,1.,smoothstep(.06,.30,luma));
+  // Golden dust and ionized gas scatter most strongly on the sunward
+  // bank. The front veil absorbs some starlight in the dark filaments.
+  float bank = smoothstep(.035,.265,luma);
+  color *= mix(.34,1.02+.36*lightPath,bank);
+  color += distant * (bank * (.22+.23*lightPath) * (1.-nearDensity));
+  // Soft shoulder retains color in the brightest emission peaks.
+  vec3 excess = max(vec3(0.),color-.66);
+  color -= excess*excess/(.34+excess);
   float noise = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
   color = clamp(color+noise/255.,0.,1.);
-  gl_FragColor = vec4(color,1.) * tint;
+  #ifdef COMPOSITE_SKY
+    gl_FragColor = vec4(color*tint.rgb + skyColor(uv)*(1.-tint.a),1.);
+  #else
+    gl_FragColor = vec4(color,1.) * tint;
+  #endif
 }`
 
 export class CosmicGasVolume {
   private readonly params = new UniformGroup({
     uView: { value: new Float32Array(2), type:'vec2<f32>' },
+    uBearing: { value: new Float32Array(3), type:'vec3<f32>' },
     uGalaxy: { value: 0, type:'f32' },
     uTime: { value: 0, type:'f32' }, uVariability: { value: 1, type:'f32' },
     uEye: { value: new Float32Array(3), type:'vec3<f32>' },
@@ -320,12 +348,15 @@ export class CosmicGasVolume {
   })
   private readonly shader: Shader
   readonly mesh: Mesh<MeshGeometry, Shader>
-  constructor(readonly anchor: Sprite, private readonly galaxy = false) {
+  constructor(readonly anchor: Sprite, private readonly galaxy = false, backdrop?: SpaceBackdrop) {
     this.params.uniforms.uGalaxy = galaxy ? 1 : 0
-    const fragment = skyFragment.replace('uniform float uGalaxy;',
+    const source = backdrop
+      ? skyFragment.replace('uniform float uGalaxy;', '#define COMPOSITE_SKY\n' + BACKDROP_GLSL + '\nuniform float uGalaxy;')
+      : skyFragment
+    const fragment = source.replace('uniform float uGalaxy;',
       `const float uGalaxy = ${galaxy ? '1.' : '0.'};`)
     this.shader = new Shader({ glProgram: GlProgram.from({ vertex: gasVertex, fragment }),
-      resources: { volume: this.params, uArt: Texture.WHITE.source, uStarMap: Texture.EMPTY.source } })
+      resources: { ...(backdrop && { sky: backdrop.params }), volume: this.params, uArt: Texture.WHITE.source, uStarMap: Texture.EMPTY.source } })
     this.mesh = new Mesh({ geometry: galaxy ? new MeshGeometry({}) : gasGeometry(), shader: this.shader })
     if (galaxy) this.mesh.pivot.set(.5)
     this.mesh.visible = false
@@ -347,6 +378,7 @@ export class CosmicGasVolume {
     this.params.uniforms.uView[0] = width/camera.focal
     this.params.uniforms.uView[1] = height/camera.focal
     this.params.uniforms.uEye.set(camera.eye)
+    this.params.uniforms.uBearing.set(camera.sunDirection)
     if (this.galaxy) {
       mesh.position.copyFrom(anchor.position)
       mesh.rotation = anchor.rotation
@@ -386,10 +418,11 @@ uniform vec2 uViewport;
 uniform float uFocal, uTime, uDensity, uSpeed, uVariability;
 varying vec2 corner;
 varying vec3 spectrum;
-varying float gain;
+varying float gain, diffraction;
 ${STAR_VARIABILITY_GLSL}
 void main() {
   corner = aPosition;
+  diffraction = 0.;
   bool dust = aStar.w < 0.;
   float seed = abs(aStar.w);
   if (seed > uDensity) {
@@ -426,7 +459,11 @@ void main() {
   if (dust) gain *= .30*smoothstep(.75,2.,z)*(1.-smoothstep(12.,15.7,z));
   vec2 direction = vec2(0.,1.);
   float streak = dust ? min(7.,uFocal*uSpeed*.025/distance) : 0.;
-  vec2 offset = aPosition*size*2.4;
+  // Open the existing quad around the few brilliant stellar sources.
+  // Keep their core size fixed as the optics spread light into the wings.
+  diffraction = dust ? 0. : smoothstep(.926,.998,magnitude);
+  corner *= 1.+diffraction*1.55;
+  vec2 offset = corner*size*2.4;
   offset += direction*dot(aPosition,direction)*streak;
   gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(pos+offset,1.)).xy,0.,1.);
 }`
@@ -434,14 +471,23 @@ const starFragment = `
 precision highp float;
 varying vec2 corner;
 varying vec3 spectrum;
-varying float gain;
+varying float gain, diffraction;
 void main() {
   float r2 = dot(corner,corner);
   float core = exp(-23.*r2);
   // Bright peaks spread into the existing optical halo in the same star draw.
   float halo = .16+.10*min(1.5,max(0.,gain-1.));
   float light = (core + halo*exp(-5.6*r2)) * gain * (1.-smoothstep(.5184,1.,r2));
-  gl_FragColor = vec4(mix(spectrum,vec3(1.),core*.62)*light,light);
+  vec3 rgb = mix(spectrum,vec3(1.),core*.62)*light;
+  if (diffraction > 0.) {
+    vec2 axis = abs(corner);
+    float rays = max(0.,1.-min(axis.x,axis.y)*17.);
+    float falloff = max(0.,1.-r2/(1.+diffraction*1.55)/(1.+diffraction*1.55));
+    float scattered = (.13*rays*rays + .057/(1.+3.*r2))*falloff*falloff*diffraction*gain;
+    rgb += spectrum*scattered;
+    light += scattered;
+  }
+  gl_FragColor = vec4(rgb,light);
 }`
 
 export class OrbitalStars {
