@@ -1,7 +1,7 @@
 import { planetCloudX } from './planetCloudMotion'
 import { PlanetFlightSurface } from './planetFlightSurface'
 import { PlanetFlightTerrain } from './planetFlightTerrain'
-import { planetFlightTravel, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
+import { PLANET_FLIGHT_VIEW, planetFlightTravel, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
 import { samplePlanetMountain } from './planetTerrainGeometry'
 import type { ShipLightingFrame } from './shipLighting'
 import { Container, Graphics, Sprite, Texture, type Renderer } from 'pixi.js'
@@ -86,6 +86,7 @@ export class LandscapePlanetAtmosphere {
   private readonly terrain = new Map<PlanetAtmosphereKind, PlanetFlightTerrain>()
   private readonly attachment: PlanetFlightPoint = { x: 0, y: 0, scale: 1 }
   private readonly clouds = cloudBanks.map(() => new Sprite(Texture.WHITE))
+  private readonly silverLinings = cloudBanks.map(() => new Sprite(Texture.WHITE))
   private readonly shadows = cloudBanks.map(() => new Sprite(Texture.WHITE))
   private readonly ventHeights: number[] = []
   private readonly mist = [new Sprite(Texture.WHITE), new Sprite(Texture.WHITE)]
@@ -109,7 +110,8 @@ export class LandscapePlanetAtmosphere {
   private readonly frame: LandscapeAtmosphereFrame = { width: 1, height: 1, horizon: 1, seconds: 0, cloudCount: 0, moteCount: 0 }
   constructor() {
     this.root.visible = false
-    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.shadows, ...this.vents, ...this.plumes, ...this.mist, ...this.spray, ...this.clouds, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
+    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.shadows, ...this.vents, ...this.plumes, ...this.mist, ...this.spray, ...this.silverLinings, ...this.clouds, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
+    for (const rim of this.silverLinings) { rim.anchor.set(.5); rim.blendMode = 'add' }
     for (const sprite of [...this.shadows, ...this.clouds, ...this.mist, ...this.vents, ...this.plumes, ...this.motes, ...this.speedLines, ...this.spray]) sprite.anchor.set(.5)
     for (const sprite of [...this.vents, ...this.motes]) sprite.blendMode = 'add'
     this.root.eventMode = 'none'
@@ -186,13 +188,16 @@ export class LandscapePlanetAtmosphere {
     this.water.alpha = .96 + Math.sin(t * .33) * .025
     for (const [terrainKind, terrain] of this.terrain) {
       terrain.mesh.visible = terrainKind === kind
-      if (terrain.mesh.visible) terrain.update(w,h,t,lighting)
+      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced)
     }
     const sunX = -(lighting?.sun[1] ?? -.49), sunY = lighting?.sun[0] ?? -.61
-    const elevation = Math.max(.33,lighting?.sun[2] ?? .62)
+    const [c,s] = PLANET_FLIGHT_VIEW
+    const elevation = Math.max(.18,c*(lighting?.sun[2] ?? .62) - s*sunY)
+    const field = lighting?.field, opacity = 1-(lighting?.spaceWeight ?? 0)
+    const scatter = wet ? 0xffecd1 : 0xffb174
     for (let i = 0; i < this.clouds.length; i++) {
       const sprite = this.clouds[i], shadow = this.shadows[i]
-      sprite.visible = shadow.visible = i < frame.cloudCount
+      sprite.visible = shadow.visible = this.silverLinings[i].visible = i < frame.cloudCount
       if (!sprite.visible) continue
       const bank = cloudBanks[i], span = bank.span * w
       const x = planetCloudX(i,t,w,span), y = h*(bank.y+Math.sin(t*.035+i)*.021)
@@ -206,7 +211,17 @@ export class LandscapePlanetAtmosphere {
       // Project down to the surface, away from the source in the rotated
       // viewport. Higher banks cast a wider, less dense footprint.
       const altitude = .054+.083*bank.span, shift = h*altitude/elevation
-      shadow.position.set(x-shift*sunX,y+h*altitude*.6-shift*sunY)
+      shadow.position.set(x-shift*sunX,y+h*altitude*s-shift*sunY)
+      // At flight altitude the penumbra sits between the bank and its
+      // ground projection. Undo the clockwise display rotation for ships.
+      field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
+        sprite.height*.54,sprite.width*.52,-opacity*sprite.alpha*1.2)
+      const rim = this.silverLinings[i]
+      rim.texture = sprite.texture
+      rim.position.set(x+sunX*sprite.width*.032,y+sunY*sprite.height*.065)
+      rim.width=sprite.width; rim.height=sprite.height; rim.rotation=sprite.rotation
+      rim.tint=scatter
+      rim.alpha=sprite.alpha*(.12+.27*Math.max(0,1-elevation))
       shadow.width = span*billow*(.89+altitude); shadow.height = sprite.height*(.68+altitude)
       shadow.rotation = sprite.rotation; shadow.tint = wet ? 0x030921 : 0x160917
       shadow.alpha = (.26+.13*edge-altitude)*(.5+.5*elevation)
@@ -230,6 +245,7 @@ export class LandscapePlanetAtmosphere {
       const visible = point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
       vent.visible = visible
       vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*.035
+      if (visible) field?.add(point.y,logicalHeight-point.x,point.scale*.44,point.scale*.52,opacity)
       vent.tint = 0xff632b; vent.alpha = .32 + Math.sin(t*.7+i*2)*.055
       for (let p = 0; p < 2; p++) {
         const smoke = this.plumes[i*2+p]; smoke.visible = visible

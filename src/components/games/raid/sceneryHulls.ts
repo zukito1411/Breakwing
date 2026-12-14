@@ -257,7 +257,7 @@ export class SceneryHulls {
       }
       const view = slot.distantView
       const distance = view?.distanceKm ?? Math.max(.1, distanceFor(sprite)), size = Math.max(sprite.width, sprite.height)
-      const exposure = view?.exposure ?? 1
+      const exposure = (view?.exposure ?? 1)*(lighting?.exposure ?? 1)
       const yawCos = view ? Math.cos(view.yaw) : c, yawSin = view ? Math.sin(view.yaw) : s
       for (const part of slot.parts) {
         const mesh = part.mesh

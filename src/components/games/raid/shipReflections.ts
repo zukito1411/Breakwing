@@ -22,10 +22,8 @@ export function prepareShipReflections(renderer: WebGLRenderer) {
         const i = (y * width + x) * 6
         lobes[i] = .025 + .13 * Math.max(0, ny)
         lobes[i+1] = .36 * Math.max(0, -ny)
-        const cosine = Math.max(0, nx * -.61 + ny * .49 + nz * .62)
-        // A small bright source above a broad penumbra resolves into a sharp
-        // glint on clear coats but a wide highlight on rough plates.
-        lobes[i+2] = cosine ** 24 * 1.65 + cosine ** 168 * 8
+        // Soft sky only. Direct solar highlights follow the live sun.
+        lobes[i+2] = .11*Math.max(0,ny) + .03
         lobes[i+3] = Math.max(0, nx * .72 - ny * .3 + nz * .55) ** 5 * .18
         lobes[i+4] = ceiling * (.45 + .55 * nz * nz) * 1.7
         // An inclined bright cloud band shows up in curved metal and glass

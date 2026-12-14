@@ -1,6 +1,7 @@
+import { planetLighting, reflectionLighting, type HullRadiance } from './hullRadiance'
 import { isFlightPaint } from './flightPanelAtlas'
 import { bindCombatLighting, type CombatLightField } from './combatLighting'
-import { ShaderChunk, Material, Mesh, MeshStandardMaterial, type Object3D, type Texture, type Vector3, type WebGLRenderer } from 'three'
+import { ShaderChunk, Material, Mesh, MeshStandardMaterial, Vector4, Vector3, type Object3D, type Texture, type WebGLRenderer } from 'three'
 import { prepareVolumeSurface } from './volumeSurface'
 import { prepareBossArmor } from './bossHullMaterials'
 import { rigMechHull } from './mechHullRig'
@@ -9,11 +10,11 @@ import { prepareMobHullSurface } from './mobHullDetail'
 import { ENEMY_HULL_SPECS } from './enemyHulls'
 
 export const isMechHull = (key: string) => key === 'godGundam' || key === 'godGundamBurning' || key === 'spiegel'
-export type HullSurfaceBinding = { material: MeshStandardMaterial; opacity: number; emissiveIntensity: number; sunVisibility: { value: number }; damageBlink?: { value: boolean } }
+export type HullSurfaceBinding = { local: Vector4; material: MeshStandardMaterial; opacity: number; emissiveIntensity: number; sunVisibility: { value: number }; damageBlink?: { value: boolean } }
 
 /** Own material instances, sharing the original mesh buffers and paint. */
 export function prepareHullSurfaces(object: Object3D, key: string, renderer: WebGLRenderer,
-  preparedTextures: WeakSet<Texture>, maskOnly: { value: boolean }, sunRay: Vector3, combatLights?: CombatLightField) {
+  preparedTextures: WeakSet<Texture>, maskOnly: { value: boolean }, sunRay: Vector3, radiance: HullRadiance, combatLights?: CombatLightField) {
   const owned: Material[] = [], bindings: HullSurfaceBinding[] = []
   object.traverse(child => {
     if (!(child instanceof Mesh)) return
@@ -21,6 +22,8 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
       const copy = material.clone()
       copy.alphaHash = true
       copy.userData.flightFittings = child.geometry.hasAttribute('raidFinish')
+      copy.userData.spill = child.geometry.hasAttribute('raidSpill')
+      copy.userData.coreTint = child.geometry.userData.coreTint
       owned.push(copy)
       return copy
     })
@@ -60,17 +63,34 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     const structural = isFlightPaint(material.map)
     const sharedPaint = material.map && material.emissiveMap === material.map
     const sunVisibility = { value: 1 }, previousCompile = material.onBeforeCompile
+    const local = new Vector4(0,0,0,0)
+    const spill = material.userData.spill
+    const core = material.userData.coreTint
     const baseKey = material.customProgramCacheKey()
     material.onBeforeCompile = (shader, context) => {
       previousCompile.call(material, shader, context)
       shader.uniforms.raidSunVisibility = sunVisibility
       shader.uniforms.raidMaskOnly = maskOnly
       shader.uniforms.raidSunRay = {value:sunRay}
+      shader.uniforms.raidIncoming = radiance.incoming
+      shader.uniforms.raidBlend = radiance.blend
+      shader.uniforms.raidGround = radiance.ground
+      shader.uniforms.raidBounce = radiance.bounce
+      shader.uniforms.raidPlanet = radiance.planet
+      shader.uniforms.raidLocal = {value:local}
+      if (core) {
+        shader.uniforms.raidReactor = {value:new Vector3().fromArray(core)}
+        shader.uniforms.raidPulse = radiance.pulse
+      }
+      shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',reflectionLighting)
       shader.vertexShader = `attribute vec4 raidOcclusion;
 uniform vec3 raidSunRay;
+uniform vec4 raidLocal;
+varying vec3 raidLocalLight;
+${spill ? 'attribute float raidSpill; varying float raidLeak;' : ''}
 varying float raidCavity, raidDirect;
 #ifdef USE_INSTANCING
-attribute vec3 raidHullState;
+attribute vec4 raidHullState;
 varying vec3 raidCondition;
 #endif
 ` + shader.vertexShader
@@ -78,6 +98,7 @@ varying vec3 raidCondition;
         #include <begin_vertex>
         // The open-sky direction is baked into each vertex at admission.
         // Rotate it with the actual ship or batch instance, including banks.
+        ${spill ? 'raidLeak = raidSpill;' : ''}
         vec3 skyAxis = raidOcclusion.yzw - vec3(128./255.);
         #ifdef USE_INSTANCING
           skyAxis = mat3(instanceMatrix)*skyAxis;
@@ -88,11 +109,19 @@ varying vec3 raidCondition;
         raidDirect = 1.-min(.83,cover*3.8)*(1.-penumbra);
         raidCavity = raidOcclusion.x*raidOcclusion.x;
         #ifdef USE_INSTANCING
-        raidCondition = raidHullState;
+        raidCondition = raidHullState.xyz;
+        raidLocalLight = vec3(floor(raidHullState.w/256.), mod(raidHullState.w,256.),0.)/255.;
+        #else
+        raidLocalLight = vec3(raidLocal.xy, dot((mat3(modelMatrix)*transformed).xy,raidLocal.zw));
         #endif
       `)
       shader.fragmentShader = `uniform float raidSunVisibility;
 uniform bool raidMaskOnly;
+uniform vec4 raidGround, raidPlanet;
+uniform vec3 raidBounce;
+varying vec3 raidLocalLight;
+${spill ? 'varying float raidLeak;' : ''}
+${core ? 'uniform vec3 raidReactor; uniform float raidPulse;' : ''}
 varying float raidCavity, raidDirect;
 #ifdef USE_INSTANCING
 varying vec3 raidCondition;
@@ -251,6 +280,18 @@ varying vec3 raidCondition;
         `)
       }
       if (plated) {
+        // Brushed alloy follows each panel's UVs. Resolve fine scratches only
+        // where the footprint is wide enough. Leave glazing and lenses clean.
+        if (material.map) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
+          vec2 grainUV = vMapUv * ${structural ? 'vec2(15.,68.)' : 'vec2(7.,28.)'};
+          float grainPhase = grainUV.y+.11*sin(grainUV.x);
+          float resolved = 1.-smoothstep(.13,.48,fwidth(grainPhase));
+          float wear = sin(6.283185*grainPhase)*.65+sin(grainPhase*3.731+grainUV.x)*.35;
+          float metal = smoothstep(.16,.55,metalnessFactor);
+          ${fittings ? 'if (fitting.a > .5) resolved = 0.;' : ''}
+          roughnessFactor = clamp(roughnessFactor+wear*resolved*mix(.025,.094,metal),.098,.92);
+          #include <lights_physical_fragment>
+        `)
         shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
           #include <metalnessmap_fragment>
           // Exposed, bright plates take a tighter highlight. Recesses keep a
@@ -295,7 +336,7 @@ varying vec3 raidCondition;
             #ifdef USE_INSTANCING
             directLight.color *= raidCondition.y;
             #else
-            directLight.color *= raidSunVisibility;
+            directLight.color *= clamp(raidSunVisibility+raidLocalLight.z,.08,1.);
             #endif
           #else
             directLight.color *= mix(.53,1.,raidCavity);
@@ -315,10 +356,16 @@ varying vec3 raidCondition;
           #ifdef USE_INSTANCING
             float sunVisible = raidCondition.y;
           #else
-            float sunVisible = raidSunVisibility;
+            float sunVisible = clamp(raidSunVisibility+raidLocalLight.z,.08,1.);
           #endif
           reflectedLight.directSpecular += directionalLights[0].color*(.205*facingSun*sunVisible*raidDirect*grazing);
           reflectedLight.indirectSpecular += hemisphereLights[0].skyColor*(.48*grazing);
+          ${planetLighting}
+          ${spill ? `
+          vec3 spill = ${core ? 'raidReactor*raidPulse*1.42' :
+            'mix(vec3(1.,.34,.068),vec3(.16,.64,1.),raidLocalLight.y)*(.56+1.57*raidLocalLight.y)'};
+          reflectedLight.indirectDiffuse += spill*raidLeak*(.08+material.diffuseColor)*raidCavity;
+          reflectedLight.indirectSpecular += spill*raidLeak*(.18+.46*edge)*polish;` : ''}
         #endif
       `)
       if (damageBlink) {
@@ -335,10 +382,10 @@ varying vec3 raidCondition;
         `)
       }
     }
-    material.customProgramCacheKey = () => 'sid-hull-light-v6:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
+    material.customProgramCacheKey = () => 'sid-hull-light-v7:' + (core ? 'reactor:' : spill ? 'turbine:' : '') + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
       + (lined ? 'lined:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights,true)
-    bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
+    bindings.push({ local, material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }
   return { owned, bindings }
 }

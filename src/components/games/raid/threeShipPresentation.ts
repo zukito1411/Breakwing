@@ -1,3 +1,4 @@
+import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
 import { HullDestructionBatch } from './hullDestruction'
@@ -64,9 +65,12 @@ export class ThreeShipPresentation implements LiveHullSink {
       }
     }
   }
+  private localField?: ShipLightingFrame['field']
   private eclipseAt: ((x: number,y: number) => number) | undefined
   private readonly world = new Scene()
   private readonly lamps = new HullLampBatch()
+  private readonly radiance = new HullRadiance()
+  private readonly horizon = new Quaternion()
   private readonly combatLights = new CombatLightField()
   private readonly destruction = new Map<string,HullDestructionBatch>()
   private readonly deathPoses = Array.from({length:12},()=>({id:'',used:-1,age:0,matrix:new Matrix4()}))
@@ -126,6 +130,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (!renderer || this.disposed) return
     try {
       for (const target of this.reflectionTargets) target.dispose()
+      this.radiance.clear()
       this.reflectionTargets = []
       this.world.environment = null
       try {
@@ -180,7 +185,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     const asset = acquireHull(key)
     if (!asset) return
     const warmup = new Scene()
-    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.radiance,this.combatLights)
     warmup.add(asset.object)
     let compiled = false
     try {
@@ -366,8 +371,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
     this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat)
     this.lamps.begin(frame.lighting?.seconds??0,frame.height,frame.dpr,this.reduced.matches)
-    this.updateLighting(frame.lighting ?? this.neutralLighting, frame.dock ?? 0, Boolean(frame.landscape))
     this.eclipseAt = frame.eclipseAt
+    this.updateLighting(frame.lighting ?? this.neutralLighting, frame.dock ?? 0, Boolean(frame.landscape))
     for (const node of this.hulls.values()) {
       node.group.visible = false
       if (node.body) node.body.visible = true
@@ -416,14 +421,20 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.fillLight.target.position.copy(this.keyLight.target.position)
     this.keyDirection.set(state.sun[0],-state.sun[1],state.sun[2]).normalize()
     this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(this.keyDirection,1800)
-    const probe = this.reflectionTargets[indoor > .5 ? 6 : target.probe]
+    const coverage = this.eclipseAt?.(this.width*.5,this.height*.5) ?? 0
+    const probe = this.radiance.update(target,state,indoor,landscape,dt,blend === 1,this.reduced.matches,
+      coverage,this.reflectionTargets)
+    if (this.renderer) this.renderer.toneMappingExposure = 1+(this.radiance.exposure-1)*(1-indoor)
+    this.localField = target.field
     if (probe) {
-      this.world.environment = probe.texture
+      this.world.environment = probe
       this.world.environmentIntensity = state.reflectionIntensity + space*(.42 + .33*backlight)
-      if (indoor < .5 && target.probe < 4) {
-        this.reflectionTurn.setFromUnitVectors(this.reflectionAxis,this.keyDirection)
-        this.world.environmentRotation.setFromQuaternion(this.reflectionTurn)
-      } else this.world.environmentRotation.set(0,0,0)
+      this.reflectionTurn.setFromUnitVectors(this.reflectionAxis,this.keyDirection)
+      const g = this.radiance.ground.value
+      this.horizon.setFromUnitVectors(this.flightAxis,this.lightDirection.set(g.x,g.y,g.z))
+      this.reflectionTurn.slerp(this.horizon,1-state.spaceWeight)
+      this.reflectionTurn.slerp(this.horizon.identity(),indoor)
+      this.world.environmentRotation.setFromQuaternion(this.reflectionTurn)
     }
     this.lightDirection.set(state.fillDirection[0],-state.fillDirection[1],state.fillDirection[2]+space*.36).normalize()
     this.fillLight.position.copy(this.fillLight.target.position).addScaledVector(this.lightDirection,1800)
@@ -438,7 +449,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     group.add(asset.object)
     group.visible = false
     group.userData.registration = asset.registration.registration
-    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.combatLights)
+    const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.radiance,this.combatLights)
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     return { bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
@@ -543,7 +554,19 @@ export class ThreeShipPresentation implements LiveHullSink {
     // The existing instance state uses negative hit values for the pilot's red flash.
     node.hit = draw.damageBlink ? -1 : Math.max(0, Math.min(1, draw.hit ?? 0))
     const eclipse = Math.max(0, Math.min(1, this.eclipseAt?.(draw.x,draw.y) ?? 0)) * (1-this.dockBlend)
+    const heat = this.localField?.sample(draw.x,draw.y,true) ?? 0
+    const drive = Math.min(1,Math.max(0,(draw.engineBoost ?? .18)/1.35))*(1-dock)
+    // Large hulls enter the penumbra a wing at a time. Sample the local
+    // gradient in CSS pixels and interpolate it in the existing vertex pass.
+    let dx = 0, dy = 0
+    if (this.eclipseAt && draw.size >= 80 && !node.transient) {
+      const r = draw.size*.24
+      const scale = .92*(1-this.dockBlend)/(2*r*perspective)
+      dx = (this.eclipseAt(draw.x-r,draw.y)-this.eclipseAt(draw.x+r,draw.y))*scale
+      dy = (this.eclipseAt(draw.x,draw.y+r)-this.eclipseAt(draw.x,draw.y-r))*scale
+    }
     for (const surface of node.surfaces) {
+      surface.local.set(heat,drive,dx,dy)
       surface.material.opacity = draw.alpha * surface.opacity
       surface.material.emissiveIntensity = surface.emissiveIntensity + Math.max(0, node.hit) * .38
       if (surface.damageBlink) surface.damageBlink.value = node.hit < 0
@@ -626,9 +649,10 @@ export class ThreeShipPresentation implements LiveHullSink {
         const batch = this.batches.get(node.key), surface = node.surfaces[0]
         if (node.body && surface && batch && batch.count > 1) {
           batch.instances.add(node.body, surface.material.opacity / Math.max(.0001, surface.opacity),
-            surface.sunVisibility.value, node.hit)
+            surface.sunVisibility.value, node.hit, surface.local.x, surface.local.y)
         }
       }
+      this.lamps.addFlashes(this.combatLights.worldPositions,this.combatLights.colors.value)
       this.lamps.present()
       for (const batch of this.batches.values()) batch.instances.present()
       this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
@@ -686,6 +710,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.warmedMaterials.clear()
     for (const target of this.reflectionTargets) target.dispose()
     this.reflectionTargets.length = 0
+    this.radiance.clear()
     this.lamps.destroy()
     this.uploadTarget.dispose()
     this.bossForceField.dispose()

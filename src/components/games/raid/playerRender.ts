@@ -150,7 +150,7 @@ export function drawRaidOptions(
         }
       } else {
         ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.translate(-x,-y)
-        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side)
+        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side, { engineBoost: throttle })
         ctx.restore()
       }
     }
@@ -191,7 +191,7 @@ export function drawRaidOptions(
       const banking = getRaidBankingFrame(droneShipKey, idle ? 0 : clamp(drone.rotation, -.14, .14), landscape, false)
       drawSupportEngineTrail(exhaustCtx, x, y, drawSize * scale, time, idle ? 0 : drone.rotation, idle ? 0.7 : 0.92, droneShipKey, idle ? .06 : .70, landscape, banking?.nozzles)
       ctx.save();ctx.translate(x,y);ctx.rotate(idle?0:drone.rotation);ctx.translate(-x,-y)
-      drawLiveHull(ctx,droneShipKey,x,y,drawSize*scale,idle?0:clamp(drone.rotation,-.14,.14),alpha,landscape,color+':drone:'+drone.side)
+      drawLiveHull(ctx,droneShipKey,x,y,drawSize*scale,idle?0:clamp(drone.rotation,-.14,.14),alpha,landscape,color+':drone:'+drone.side, { engineBoost: idle ? .06 : .70 })
       ctx.restore()
     }
   }
@@ -208,7 +208,7 @@ export function drawRaidOptions(
         const banking = getRaidBankingFrame(scoutShipKey, clamp(scout.rotation, -.14, .14), landscape, false)
         drawSupportEngineTrail(exhaustCtx, x, y, scoutSize, time, scout.rotation, 0.9, scoutShipKey, scout.canFire ? .48 : .78, landscape, banking?.nozzles)
         ctx.save();ctx.translate(x,y);ctx.rotate(scout.rotation);ctx.translate(-x,-y)
-        drawLiveHull(ctx,scoutShipKey,x,y,scoutSize,clamp(scout.rotation,-.14,.14),1,landscape,color+':scout:'+scout.stack+':'+scout.side)
+        drawLiveHull(ctx,scoutShipKey,x,y,scoutSize,clamp(scout.rotation,-.14,.14),1,landscape,color+':scout:'+scout.stack+':'+scout.side, { engineBoost: scout.canFire ? .48 : .78 })
         ctx.restore()
       }
     } else {
@@ -879,7 +879,7 @@ export function drawRaidPlayer(
   const field = protectionVisible ? clamp(player.forceField / capacity, 0, 1) : 0
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { attack, crouch, damageBlink, dock: presentation?.dock,
+    landscape, color, { attack, crouch, damageBlink, engineBoost, dock: presentation?.dock,
       pilotProtection: field > 0 || shield > 0 ? { field, shield } : undefined })
   let conditionHull: ProtectionHull | null = null
   let conditionSize = renderSize, conditionY = y

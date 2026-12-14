@@ -1,3 +1,6 @@
+import { PLANET_FLIGHT_VIEW } from './planetFlightCamera'
+import { SurfaceLighting } from './surfaceLighting'
+
 /** Shared presentation-only lighting in the background's X-right/Y-down frame.
  * Colors are linear RGB. No collision, stage, or ship-stat state lives here. */
 type RGB = readonly [number, number, number]
@@ -20,16 +23,18 @@ export type ShipLightingFrame = {
   keyColor: Float32Array; skyColor: Float32Array; groundColor: Float32Array; fillColor: Float32Array
   sunIntensity: number; ambientIntensity: number; fillIntensity: number; reflectionIntensity: number
   spaceWeight: number; probe: number; seconds: number
+  exposure: number; planet: Float32Array; field: SurfaceLighting
 }
 export function createShipLightingFrame(): ShipLightingFrame {
   const out = { sun: new Float32Array([-.61, -.49, .62]), fillDirection: new Float32Array([.7, .35, .55]),
     keyColor: new Float32Array(3), skyColor: new Float32Array(3), groundColor: new Float32Array(3), fillColor: new Float32Array(3),
-    sunIntensity: 2.8, ambientIntensity: .34, fillIntensity: .34, reflectionIntensity: .36, spaceWeight: 1, probe: 0, seconds: 0 }
+    sunIntensity: 2.8, ambientIntensity: .34, fillIntensity: .34, reflectionIntensity: .36, spaceWeight: 1, probe: 0, seconds: 0,
+    exposure: 1, planet: new Float32Array(4), field: new SurfaceLighting() }
   sampleShipLighting(out, out.sun, 0, 0, 0, 0)
   return out
 }
 export function sampleShipLighting(out: ShipLightingFrame, sun: Float32Array, region: number,
-  surface: 0 | 1 | 2, surfaceAlpha: number, seconds: number) {
+  surface: 0 | 1 | 2, surfaceAlpha: number, seconds: number, landscape = false) {
   const index = Math.max(0, Math.min(3, region)), space = SHIP_LIGHTING_PALETTES[index]
   const ground = SHIP_LIGHTING_PALETTES[surface === 1 ? 4 : surface === 2 ? 5 : index]
   const t = surface ? Math.max(0, Math.min(1, surfaceAlpha)) : 0
@@ -41,6 +46,18 @@ export function sampleShipLighting(out: ShipLightingFrame, sun: Float32Array, re
     out.skyColor[axis] = space.sky[axis] + (ground.sky[axis] - space.sky[axis]) * t
     out.groundColor[axis] = space.ground[axis] + (ground.ground[axis] - space.ground[axis]) * t
     out.fillColor[axis] = space.fill[axis] + (ground.fill[axis] - space.fill[axis]) * t
+  }
+  out.planet.fill(0)
+  out.field.reset()
+  // The oblique camera sees a different local vertical. Ease the source
+  // above the terrain horizon as the ground comes into view. Every consumer
+  // receives this same bearing, including the cloud shadow projection.
+  if (landscape && t > 0) {
+    const [c,s] = PLANET_FLIGHT_VIEW
+    const altitude = c*out.sun[2] - s*out.sun[0]
+    const lift = t*Math.max(0, (surface === 2 ? .26 : .38)-altitude)
+    out.sun[0] -= s*lift
+    out.sun[2] += c*lift
   }
   const length = Math.hypot(out.sun[0], out.sun[1], out.sun[2])
   for (let axis = 0; axis < 3; axis++) out.sun[axis] /= length
@@ -55,4 +72,15 @@ export function sampleShipLighting(out: ShipLightingFrame, sun: Float32Array, re
   out.spaceWeight = 1 - t
   out.probe = t > .5 ? surface === 1 ? 4 : 5 : index
   out.seconds = seconds
+}
+
+// Meter persistent sky radiance and shadow coverage, excluding flashes.
+// Darkness adaptation is slower than the recovery into direct daylight.
+export function adaptExposure(previous: number, light: ShipLightingFrame, coverage: number,
+  dt: number, reset: boolean) {
+  const sky = light.skyColor
+  const meter = Math.max(0,-light.sun[2])*.15 + coverage*.21 +
+    (.52-(.2126*sky[0]+.7152*sky[1]+.0722*sky[2]))*.26
+  const goal = 1+Math.min(.29,Math.max(-.06,meter))
+  return previous+(goal-previous)*(reset ? 1 : 1-Math.exp(-dt*(goal>previous ? 1.1 : 3.4)))
 }

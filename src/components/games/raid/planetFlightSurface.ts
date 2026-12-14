@@ -16,6 +16,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D uGround;
+uniform float uExposure;
 uniform vec2 uViewport, uView, uTexel;
 uniform vec3 uSun, uKey, uSky, uBounce;
 uniform float uFocal, uTravel, uWet, uAltitude;
@@ -51,16 +52,30 @@ void main() {
   vec3 lit = linearPaint*(uSky*.38+uBounce*.24+uKey*daylight*.72);
   float glint = pow(max(0.,dot(n,normalize(uSun+eye))),mix(12.,42.,uWet));
   lit += uKey*glint*mix(.018,.074+.37*glint*glint,uWet);
+  // A short, bright reflection path breaks across the two existing wave
+  // trains. Fade sub-pixel sparkles as their projected footprint shrinks.
+  float detail = 1.-smoothstep(.0015,.013,max(fwidth(uv.x),fwidth(uv.y)));
+  if (uWet > .5) {
+    float sparkle = glint*glint*glint*glint;
+    // Sub-texel facets broaden the narrow glint into a path along the
+    // sun's bearing. High waves catch light while the troughs stay blue.
+    float offset = screen.x-(.5+.51*uSun.x)+.22*n.x;
+    float path = exp2(-offset*offset*11.);
+    float crest = smoothstep(.015,.095,abs(dx)*2.+abs(dz));
+    lit += uKey*detail*(sparkle*sparkle*.83+path*crest*crest*.29);
+    lit += vec3(.003,.044,.062)*daylight*(.3+crest);
+  }
   float edge = 1.-clamp(dot(n,eye),0.,1.);
   float fresnel = .02+.98*edge*edge*edge*edge*edge;
   lit += (uSky*vec3(.38,.3,.63))*fresnel*uWet;
   // Preserve emissive lava in the authored terrain without lighting basalt.
   float lava = max(0.,paint.r-max(paint.g,paint.b)*1.65)*(1.-uWet);
   lit += vec3(1.,.14,.025)*lava*.6;
-  vec3 fog = uSky*.22+uBounce*.13;
+  float towardLight = max(0.,dot(-eye,uSun));
+  vec3 fog = uSky*.22+uBounce*.13 + uKey*(.018+.21*pow(towardLight,4.));
   float air = max(0.,depth-1.9);
   lit = mix(lit,fog,1.-exp(-.012*depth-air*air*.046));
-  finalColor = vec4(pow(max(lit,vec3(0.)),vec3(1./2.2)),1.);
+  finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2)),1.);
 }`
 
 /** One native-resolution perspective material. No render target or reflection
@@ -75,6 +90,7 @@ export class PlanetFlightSurface {
     uSky: { value: new Float32Array([.35,.5,.65]), type: 'vec3<f32>' },
     uBounce: { value: new Float32Array([.1,.2,.3]), type: 'vec3<f32>' },
     uAltitude: { value: PLANET_FLIGHT_ALTITUDE, type: 'f32' },
+    uExposure: { value: 1, type: 'f32' },
     uFocal: { value: 1, type: 'f32' }, uTravel: { value: 0, type: 'f32' }, uWet: { value: 1, type: 'f32' },
   })
   readonly mesh: Mesh<Geometry,Shader>
@@ -100,6 +116,7 @@ export class PlanetFlightSurface {
     u.uTravel = planetFlightTravel(seconds)
     if (this.mesh.texture !== paint) { this.mesh.texture = paint; this.mesh.shader!.resources.uGround = paint.source }
     if (lighting) {
+      u.uExposure = lighting.exposure ?? 1
       u.uSun[0] = -lighting.sun[1]; u.uSun[1] = -lighting.sun[0]; u.uSun[2] = lighting.sun[2]
       u.uKey.set(lighting.keyColor); u.uSky.set(lighting.skyColor); u.uBounce.set(lighting.groundColor)
     }

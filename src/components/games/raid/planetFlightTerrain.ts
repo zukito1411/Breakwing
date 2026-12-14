@@ -14,7 +14,7 @@ in vec2 aCenter;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec2 uViewport, uView;
 uniform float uFocal, uTravel, uAltitude, uPeriod;
-out vec3 normal;
+out vec3 normal, scatterRay;
 out vec2 paint, local;
 out float coast, up, distanceToCamera, geology, sunlit, exposure;
 void main() {
@@ -24,6 +24,7 @@ void main() {
   vec2 screen = uViewport*.5+vec2(x,-y)*uFocal/z;
   vec2 projected = (uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(screen,1.)).xy;
   gl_Position = vec4(projected*z,0.,z);
+  scatterRay = vec3(x,y,-z);
   normal = vec3(aNormal.x,uView.y*aNormal.y+uView.x*aNormal.z,uView.x*aNormal.y-uView.y*aNormal.z);
   vec3 source = vec3(uSun.x,uView.y*uSun.y+uView.x*uSun.z,uView.x*uSun.y-uView.y*uSun.z);
   vec4 bearing = max(vec4(source.x,-source.x,source.z,-source.z),vec4(0.));
@@ -38,21 +39,31 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D uGround;
+uniform float uExposure;
+uniform float uMotion;
 uniform vec3 uSun, uKey, uSky, uBounce;
 uniform float uWet, uTravel, uPeriod;
 uniform vec4 uWorldColorAlpha;
-in vec3 normal;
+in vec3 normal, scatterRay;
 in vec2 paint, local;
 in float coast, up, distanceToCamera, geology, sunlit, exposure;
 out vec4 finalColor;
 void main() {
   if (coast < -.29) discard;
-  vec3 texel = texture(uGround,paint).rgb;
+  // Refract the registered rock paint over a hot vent without warping
+  // the silhouette, projectiles or HUD. Phase wraps with the camera circuit.
+  float phase = 6.2831853*67.*uTravel/uPeriod;
+  vec2 refraction = vec2(0.);
+  if (uWet < .5) {
+    float rising = sin(local.y*46.+phase);
+    float cone = 1.-smoothstep(.025,.42,dot(local,local));
+    refraction = vec2(rising,sin(local.x*17.+phase+rising))*cone*.0036*uMotion;
+  }
+  vec3 texel = texture(uGround,paint+refraction).rgb;
   vec3 detail = texture(uGround,paint*3.7+vec2(0.,.09*max(0.,coast))).rgb;
   float grain = clamp(dot(detail,vec3(1.3,2.5,1.2)),.12,1.);
   float rock = clamp(dot(texel,vec3(1.3,2.5,1.2)),.12,1.);
   float margin = coast+.086*(grain-.55)+.08*(rock-.55);
-  float phase = 6.2831853*67.*uTravel/uPeriod;
   vec3 n = normalize(normal);
   float incidence = max(0.,dot(n,uSun));
   vec3 light = (uSky*.25+uBounce*.19+vec3(.08,.09,.13)*max(0.,n.z))*exposure
@@ -77,7 +88,8 @@ void main() {
   } else {
     // Incandescent fissures branch off the summit and dim into a basalt
     // apron. Warp with the registered rock tile to break up radial symmetry.
-    float r = length(local), a = atan(local.y,local.x);
+    vec2 summit = local+refraction*3.6;
+    float r = length(summit), a = atan(summit.y,summit.x);
     float bend = sin(r*15.+a*3.+geology)*.29+sin(r*29.-a*7.)*.14+(rock-.55)*.56;
     float path = abs(sin(a*3.+bend+geology*2.));
     float split = abs(sin(a*5.+r*2.6-bend+geology));
@@ -93,11 +105,13 @@ void main() {
     lit += vec3(.5,.31,.05)*heat*heat*heat*grain;
     alpha = smoothstep(-.18,.15,margin);
   }
-  vec3 fog = uSky*.22+uBounce*.13;
+  // The thin forward-scatter lobe tints haze along the bearing of the key.
+  float towardLight = max(0.,dot(normalize(scatterRay),uSun));
+  vec3 fog = uSky*.22+uBounce*.13 + uKey*(.018+.21*pow(towardLight,4.));
   float air = max(0.,distanceToCamera-1.9);
   lit = mix(lit,fog,1.-exp(-.012*distanceToCamera-air*air*.046));
   alpha *= uWorldColorAlpha.a;
-  finalColor = vec4(pow(max(lit,vec3(0.)),vec3(1./2.2))*alpha,alpha);
+  finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
 
 /** Native Pixi geometry uses the surface's perspective basis and lighting.
@@ -110,6 +124,8 @@ export class PlanetFlightTerrain {
     uView: { value: new Float32Array(PLANET_FLIGHT_VIEW), type: 'vec2<f32>' },
     uFocal: { value: 1, type: 'f32' }, uTravel: { value: 0, type: 'f32' },
     uAltitude: { value: PLANET_FLIGHT_ALTITUDE, type: 'f32' }, uPeriod: { value: PLANET_FLIGHT_PERIOD, type: 'f32' },
+    uMotion: { value: 1, type: 'f32' },
+    uExposure: { value: 1, type: 'f32' },
     uWet: { value: 0, type: 'f32' },
     uSun: { value: new Float32Array([.48,.65,.72]), type: 'vec3<f32>' },
     uKey: { value: new Float32Array([1,.8,.65]), type: 'vec3<f32>' },
@@ -143,11 +159,13 @@ export class PlanetFlightTerrain {
       renderer.render({ container: scene, target, clear: true })
     } finally { mesh.visible = visible; parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame) {
+  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame, reduced = false) {
     const u = this.parameters.uniforms
+    u.uMotion = reduced ? 0 : 1
     u.uViewport[0] = width; u.uViewport[1] = height
     u.uFocal = raidCameraFocal(width); u.uTravel = planetFlightTravel(seconds)
     if (lighting) {
+      u.uExposure = lighting.exposure ?? 1
       u.uSun[0] = -lighting.sun[1]; u.uSun[1] = -lighting.sun[0]; u.uSun[2] = lighting.sun[2]
       u.uKey.set(lighting.keyColor); u.uSky.set(lighting.skyColor); u.uBounce.set(lighting.groundColor)
     }

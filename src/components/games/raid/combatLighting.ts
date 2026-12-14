@@ -12,6 +12,7 @@ export type CombatLightInput = {
 /** Four analytic light lobes, evaluated inside existing hull draws. No shadow
  * maps, extra light objects, postprocessing or light-dependent shader variants. */
 export class CombatLightField {
+  readonly worldPositions = new Float32Array(16)
   readonly positions = {value:new Float32Array(16)}
   readonly colors = {value:new Float32Array(16)}
   private count=0
@@ -71,6 +72,7 @@ export class CombatLightField {
     // Transform up to four light centers once per frame. The fourth component
     // stores the radius in world units, unchanged by the rigid view transform.
     const positions = this.positions.value
+    this.worldPositions.set(positions)
     for (let i=0; i<this.count*4; i+=4) {
       this.viewPoint.fromArray(positions,i).applyMatrix4(view).toArray(positions,i)
     }

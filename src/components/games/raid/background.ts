@@ -8,7 +8,7 @@ import { AstrophageField } from './astrophage'
 import { CRUISE_FLYBY_START, GRACE_FLYBY_START, GRACE_FLYBY_LENGTH } from './cruiseTiming'
 import { AT5_PASS_START, AT5_PASS_DURATION, AT5_RADIUS_KM, at5DistanceKm, at5PassProgress, isAt5Campaign } from './stage13At5'
 import { CRUISE_HULL_KEYS } from './liveHullAssets'
-import { createShipLightingFrame, sampleShipLighting } from './shipLighting'
+import { adaptExposure, createShipLightingFrame, sampleShipLighting } from './shipLighting'
 import { SceneryHulls } from './sceneryHulls'
 import { createSpacePlacement, SPACE_DISTANCES } from './spaceWorld'
 import type { SpacePlacement, SpacePlacementMode } from './spaceWorld'
@@ -1400,8 +1400,11 @@ export class PixiRaidBackground {
         if (sectorLight && !sun) this.orbitalCamera.setSunDirection(...sectorLight.sun)
         else this.orbitalCamera.setSunPosition(sun?.x, sun?.y)
         const surface = isWateryWorldTheme(groundTheme) ? 1 : isVolcanicWorldTheme(groundTheme) ? 2 : 0
+        const coverage = this.getEclipseAt(width*.5,height*.5)
         sampleShipLighting(this.shipLighting, this.orbitalCamera.sunDirection, this.cosmosRegion,
-          surface, this.journey.enabled ? this.journey.worldAlpha : surface ? 1 : 0, celestialSeconds)
+          surface, this.journey.enabled ? this.journey.worldAlpha : surface ? 1 : 0, celestialSeconds, Boolean(frame.landscape))
+        this.shipLighting.exposure = adaptExposure(this.shipLighting.exposure,this.shipLighting,coverage,
+          this.orbitalCamera.deltaSeconds,this.reducedMotion || this.orbitalCamera.frame === 1)
         this.astrophage.illuminate(this.shipLighting)
         this.asteroidBelt.update(this.orbitalCamera,this.assetTextures.get('asteroid'),this.shipLighting,
           frame.stageNumber ?? 1,frame.runToken ?? 0,space && this.journey.worldAlpha < .1,celestialSeconds)
@@ -1841,6 +1844,23 @@ export class PixiRaidBackground {
     this.worldScene.position.set(width * 0.5, height * 0.5)
     this.worldScene.scale.set(zoom)
     const kind = isWateryWorldTheme(groundTheme) ? 0 : 1
+    if (world && !atmospheric && alpha > 0 && quality !== 'low') {
+      const { field, sun } = this.shipLighting
+      const clouds = kind ? this.volcanicCloudSprites : this.wateryCloudSprites
+      for (const cloud of clouds) {
+        if (!cloud.visible) continue
+        const x = width*.5 + (cloud.x-width*.5)*zoom
+        const y = height*.5 + (cloud.y-height*.5)*zoom
+        const offset = width*.055/Math.max(.35,sun[2])
+        field.add(x-sun[0]*offset,y-sun[1]*offset,cloud.width*zoom*.52,cloud.height*zoom*.5,
+          -Math.min(.48,cloud.alpha*1.7)*alpha)
+      }
+      if (kind) for (const vent of this.volcanicIslandSprites) {
+        if (!vent.visible) continue
+        field.add(width*.5+(vent.x-width*.5)*zoom,height*.5+(vent.y-height*.5)*zoom,
+          vent.width*zoom*.72,vent.height*zoom*.72,alpha*.86)
+      }
+    }
     const texture = world ? (getSurfaceTerrain(kind) ?? getJourneySurface(kind)) : undefined
     const sprite = this.journeySurfaceSprite
     sprite.visible = Boolean(texture && world && !atmospheric)
@@ -2514,7 +2534,8 @@ export class PixiRaidBackground {
   }
 
   getEclipseAt(x: number, y: number) {
-    return Math.max(orbitalShadowCoverage(this.orbitalShadow, x, y), orbitalShadowCoverage(this.wreckShadow, x, y))
+    const eclipse = Math.max(orbitalShadowCoverage(this.orbitalShadow, x, y), orbitalShadowCoverage(this.wreckShadow, x, y))
+    return eclipse + (1-eclipse)*this.shipLighting.field.sample(x,y)
   }
 
   getShipLighting() { return this.shipLighting }
@@ -2559,6 +2580,13 @@ export class PixiRaidBackground {
     if (planet.visible && !surface && (this.journey.phase === 'approach' || this.journey.phase === 'descent')) {
       sampleOrbitalShadow(shadow, planet.x, planet.y, Math.min(planet.width, planet.height), width, height, this.journey.approach, this.orbitalCamera?.sunDirection)
       shadow.strength *= 1 - this.journey.worldAlpha
+      // Direction of the approaching globe in Three's Y-up camera frame.
+      const disc = this.shipLighting.planet
+      const scale = Math.max(1, Math.min(width,height))
+      disc[0] = (planet.x-width*.5)/scale
+      disc[1] = (height*.5-planet.y)/scale
+      disc[2] = Math.min(1, Math.min(planet.width,planet.height)/scale)*planet.alpha
+      disc[3] = this.journey.destination === 10 ? 1 : 0
     }
     this.eclipseSprite.visible = !!this.eclipseTexture && shadow.strength > .01
     if (this.eclipseSprite.visible && this.eclipseTexture) {

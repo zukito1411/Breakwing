@@ -10,7 +10,7 @@ export type PilotHullProtection = { field: number; shield: number }
 type LiveHullPose = {
   bossForceField?: number; pilotProtection?: PilotHullProtection
   attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose
-  spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
+  engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
 }
 export type LiveHullDraw = LiveHullPose & {
   id: string; key: string; x: number; y: number; size: number; bank: number

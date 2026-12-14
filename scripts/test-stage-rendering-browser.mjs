@@ -94,6 +94,30 @@ try {
           window.backgroundCheck.draw(stage,time,age,landscape), {stage,time,age,landscape})
         assert.ok(stats.colors > 45, `Stage ${stage} became a flat field (${JSON.stringify(stats)})`)
         if (stage !== 5 && stage !== 10) assert.ok(stats.orange < .25, `Stage ${stage} lost the sky`)
+        if (age===25 && [4,9].includes(stage)) {
+          const disc = await page.evaluate(() => Array.from(window.backgroundCheck.bg.getShipLighting().planet))
+          assert.ok(disc.every(Number.isFinite) && disc[2]>0,'Approaching planet missing at stage '+stage)
+          assert.equal(disc[3],stage===9?1:0,'Wrong planet reflected at stage '+stage)
+        }
+        if (age===25 && [5,6,10,11].includes(stage)) {
+          const field = await page.evaluate(() => {
+            const {bg}=window.backgroundCheck
+            const {width,height}=bg.app.screen
+            const {field}=bg.getShipLighting()
+            let cloud=0, heat=0
+            for (let i=0;i<24;i++) for (let j=0;j<24;j++) {
+              const x=width*(i+.5)/24, y=height*(j+.5)/24
+              const shade=field.sample(x,y)
+              if (bg.getEclipseAt(x,y)+.0001<shade) throw Error('Cloud shadow did not reach ships')
+              cloud=Math.max(cloud,shade)
+              heat=Math.max(heat,field.sample(x,y,true))
+            }
+            return {cloud,heat}
+          })
+          console.log('Surface light',stage,landscape?'landscape':'portrait',field)
+          assert.equal(field.cloud>.01,stage===5||stage===10,'Cloud coverage at stage '+stage)
+          assert.equal(field.heat>.01,stage===10,'Vent coverage at stage '+stage)
+        }
         if (landscape && stage===2 && age===25) {
           await page.screenshot({path:'presentation-review/stage-transition-fixed.png'})
         }
@@ -298,6 +322,67 @@ try {
     assert.ok(pixels>100,'shield mask empty')
     assert.equal(changes,0,'coverage shader changed the shield silhouette')
   }
+  // Lock the cameras, poses and bank. Isolate the atmospheric crossing
+  // from particles and gameplay motion at the actual campaign handoff.
+  const continuity = await page.evaluate(async () => {
+    const {scene}=window.shipCheck
+    const {createShipLightingFrame,sampleShipLighting}=await import('/src/components/games/raid/shipLighting.ts')
+    const {getRaidSectorLight}=await import('/src/components/games/raid/sectorAtmosphere.ts')
+    const {sampleRaidJourney,createRaidJourneyView}=await import('/src/components/games/raid/journey.ts')
+    const {cosmicRegionIndex}=await import('/src/components/games/raid/cosmos.ts')
+    const light=createShipLightingFrame(), route=createRaidJourneyView(), results=[]
+    const keys=['rocket','mesiahBlack','dreadnought']
+    await Promise.all(keys.map(key=>scene.prepareHull(key)))
+    const canvas=document.createElement('canvas'),width=canvas.width=720,height=canvas.height=370
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    function draw(landscape,engineBoost=.18) {
+      scene.render({width,height,dpr:1,landscape,lighting:light})
+      keys.forEach((key,i)=>{
+        if(!scene.submitHull({id:'light'+key,key,x:120+i*240,y:176,size:166,bank:.041,
+          angle:landscape?-Math.PI/2:0,alpha:1,engineBoost,landscape}))throw Error('Missing '+key)
+      })
+      scene.present()
+      ctx.clearRect(0,0,width,height)
+      ctx.drawImage(scene.renderer.domElement,0,0)
+      return ctx.getImageData(0,0,width,height).data
+    }
+    function difference(a,b) {
+      let common=0,jump=0
+      for(let i=0;i<a.length;i+=4){
+        if(a[i+3]<240 || b[i+3]<240)continue
+        common++
+        if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>=15)jump++
+      }
+      return {common,jump}
+    }
+    for(const landscape of [false,true])for(const stage of [4,9]){
+      // The previous case used a different sun and camera. Start on its own timeline.
+      scene.previousLightSeconds=null
+      const before=[]
+      for(const offset of [-.5,.5]){
+        const seconds=3.15*(.475/.6)+offset/60
+        sampleRaidJourney({stageTheme:stage,stageNumber:stage,stageAge:65,raidMode:'campaign',
+          clearRemaining:3.15-seconds},route,stage-1)
+        sampleShipLighting(light,Float32Array.from(getRaidSectorLight(stage).sun),
+          cosmicRegionIndex(route.skyTheme),stage===4?1:2,route.worldAlpha,seconds,landscape)
+        before.push(draw(landscape))
+      }
+      const d=difference(...before)
+      results.push({stage,landscape,...d})
+    }
+    const engines=difference(draw(true,0),draw(true,1.35))
+    light.field.add(360,176,120,120,1)
+    const hot=draw(true,0)
+    light.field.reset()
+    const heat=difference(draw(true,0),hot)
+    return {results,engines,heat}
+  })
+  for (const result of continuity.results) {
+    assert.ok(result.common>12000 && result.jump<result.common*.01,'Reflection discontinuity '+JSON.stringify(result))
+  }
+  assert.ok(continuity.engines.jump>15,'Throttle no longer illuminates the rear plating')
+  assert.ok(continuity.heat.jump>15,'Crater light did not reach the hull')
+  console.log('Atmospheric change, engine spill and vent reflection',JSON.stringify(continuity))
   await page.evaluate(() => window.shipCheck.scene.destroy())
   assert.deepEqual(errors, [])
   console.log('Stage transitions retained detailed sky in both views. Backlit player and enemy hulls stayed readable.', scores)
