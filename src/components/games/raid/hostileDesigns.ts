@@ -1,10 +1,10 @@
 import { HullLoft, type Station, type Style } from './hullLoft'
 import { MOB_HULL_DESIGNS } from './mobHullDesigns'
+import { bossPlating, elitePlating, type HullPalette as Palette } from './bossPlating'
 import { BOSS_FOCI } from './bossHullDesigns'
 
 // Coordinates in hundredths of each painting. The section widths are in
 // flight units, so a narrow insect can have a taller crest than a wide crab.
-type Palette=[shell:number, rim:number, core:number]
 const steel=0xabc2da, pearl=0xdbeafb, gold=0xf4b441
 const swarm:Palette[]=[
   [0xb11b49,0xff7b69,0xff1c68],[0x205e99,0x92cfff,0x26dfff],
@@ -13,8 +13,8 @@ const swarm:Palette[]=[
   [0x8b2884,0xee89fa,0xe632ff],[0x682954,0xff6946,0xff312e],
 ]
 const hunters:Palette[]=[
-  [0x98203b,0xffac60,0xff0866],[0xa32b48,0xff8d48,0xff235a],[0x7f1434,0xff8978,0xff1978],
-  [0x82213b,0xff8450,0xff3269],[0x991335,0xf6975c,0xff126e],
+  [0xa21940,0xffb453,0xff2068],[0x863043,0xff9352,0xff5425],[0x43225a,0xed966c,0xe539fb],
+  [0x5e173d,0xf481af,0xff3269],[0xa03522,0xffc059,0xff7d28],
 ]
 type Fighter = { paint:Palette; wing:Station[]; spine:Station[] }
 const fighters:Record<string,Fighter>={
@@ -79,8 +79,8 @@ const capitals:Record<number,Capital>={
     bow:[[52,15,.5,3],[58,31,10,16],[60,50,9,17],[55,64,.4,2]]},
   14:{paint:[0xaba2cc,gold,0xff16cd],radial:8,
     wing:[[56,34,1,4],[70,33,14,17],[85,25,11,15],[90,17,.5,2]]},
-  15:{paint:[0xc8721d,0xffce55,0xff2852],radial:12,
-    wing:[[51,13,1,4],[60,12,10,15],[67,15,9,14],[69,18,1,4]]},
+  15:{paint:[0xc8721d,0xffce55,0xff2852],radial:8,
+    wing:[[55,30,2,5],[62,22,12,17],[64,18,15,23],[66,14,15,24],[68,10,10,19],[71,4,.7,6]]},
 }
 
 const special:Record<string,number>={abyssSquidHull:5,serpentGuardianHull:10,mirageMothershipHull:15}
@@ -89,33 +89,37 @@ export function sculptHostile(key:string,[ax,ay]:[number,number],deck:(x:number,
   const loft=new HullLoft(deck)
   const x=(u:number)=>(u-50)*2.88*ax, y=(v:number)=>(50-v)*2.88*ay
   function rail(path:Station[],paint:Palette,style:Style,mirror=true,steps=4) {
-    loft.sweep(path.map(([u,v,w,h,z])=>[x(u),y(v),w,h,z]),paint[0],paint[1],style,mirror,steps)
+    loft.sweep(path.map(([u,v,w,h,z])=>[x(u),y(v),w,h,z]),paint[0],paint[1],style,mirror,steps,paint[2])
   }
   const mob=MOB_HULL_DESIGNS[key]
   const fighter=fighters[key]
-  if(mob?.shell) {
-    const elite=key.startsWith('elite')
-    const i=Number(key.slice(-1)), palette=(elite?hunters:swarm)[i]
+  if(mob?.shell && key.startsWith('eliteHull')) {
+    const i=Number(key.slice(-1)), paint=hunters[i]
+    const [v,rx,ry]=mob.shell.eye
+    elitePlating(i,paint,rail)
+    loft.lens(0,y(v*100),rx*ax*342,ry*ay*308,12,paint[2],paint[1],'iris')
+    if(i===2||i===4)loft.lens(x(82),y(43),9,10,7,paint[2],paint[1],'port',true)
+  } else if(mob?.shell) {
+    const i=Number(key.slice(-1)), palette=swarm[i]
     const [body,,glow]=palette
     const {eye:[cy,rx,ry],plates,sweep}=mob.shell
     const [back]=mob.forms
-    const v=cy*100, span=back.rx*100, wide=elite&&(i===2||i===4)
+    const v=cy*100, span=back.rx*100
     // Paired chitin scales wrap the shoulder and overlap like folded wings.
     // Height is sampled along each rib so that it grows out of that species.
     for(let j=0;j<plates;j++){
       const t=(j+.45)/plates
       const half=span*(.61+.37*Math.sin(t*Math.PI))
-      const row=v-ry*100-(1-t)*(wide?14:22)
-      const breadth=wide?12:plates===3?8:10
+      const row=v-ry*100-(1-t)*22
+      const breadth=plates===3?8:10
       rail([[51,row+5,1,3],[50+half*.31,row+1,breadth*.81,10],
         [50+half*.68,row-sweep*10,breadth,12],[50+half*.91,row-10*sweep-6,breadth*.64,9],
         [50+half,row-17*sweep-8,.45,3]],palette,'scale',true,3)
     }
-    const width=wide?33:i===7?21:17
+    const width=i===7?21:17
     rail([[55,v+5,.7,3],[52+width*.6,v+9,7,11],[51+width,v+19,6,12],
-      [50+width*.88,v+29,4,9],[50+width*.58,v+(wide?35:40),.4,2]],palette,'tine')
+      [50+width*.88,v+29,4,9],[50+width*.58,v+40,.4,2]],palette,'tine')
     loft.lens(0,y(v),rx*ax*342,ry*ay*308,11,glow,body,'eye')
-    if(wide)loft.lens(x(82),y(43),9,10,6,glow,body,'port',true)
   } else if(fighter&&mob?.canopy) {
     const {paint,wing,spine}=fighter
     const [u,v,rx,ry]=mob.canopy
@@ -127,6 +131,7 @@ export function sculptHostile(key:string,[ax,ay]:[number,number],deck:(x:number,
       loft.lens(x(u),y(v),w*.42,w*.54,4,paint[2],steel,'port',true,loft.level(x(u),y(v))+wing[2][3]*.77)
     }
   } else {
+    if (!special[key] && !key.startsWith('commandHull')) return
     const stage=special[key]??Number(key.slice('commandHull'.length))
     const capital=capitals[stage]
     if(!capital)return
@@ -138,19 +143,20 @@ export function sculptHostile(key:string,[ax,ay]:[number,number],deck:(x:number,
         const theta=2*Math.PI*n/radial
         const c=Math.cos(theta),s=Math.sin(theta)
         rail(wing.map(([u,v,w,h])=>[50+(u-50)*c-(v-50)*s,50+(u-50)*s+(v-50)*c,w,h]),paint,
-          stage===14?'scale':'foil',false,3)
+          stage===15?'plate':'blade',false,stage===15?2:3)
       }
     } else {
       const organic=stage===5||stage===10
-      rail(wing,paint,organic?'scale':stage===6||stage===12?'cowl':'foil')
-      if(bow)rail(bow,paint,organic?'tine':'scale')
+      rail(wing,paint,organic?'crest':[1,6,7,12].includes(stage)?'plate':'blade')
+      if(bow)rail(bow,paint,organic?'tine':stage===3||stage===9?'crest':'blade')
       if(stage===6||stage===12||stage===13) {
         const [u,v,w,h]=wing[2]
         loft.lens(x(u),y(v),w*.55,w*.75,5,paint[2],paint[1],'port',true,loft.level(x(u),y(v))+h*.76)
       }
     }
+    bossPlating(stage,paint,rail)
     const [offset,v,rx,ry]=BOSS_FOCI[stage]
-    const kind=stage===5||stage===10?'eye':stage===8||stage===9?'prism':'core'
+    const kind=stage===5||stage===10?'iris':stage===8||stage===9?'crystal':'reactor'
     const grow=stage===10 ? .91:stage===15?1.71:1.18
     loft.lens(x(50+100*offset),y(v*100),288*rx*ax*grow,288*ry*ay*grow,
       stage===10?3:radial?14:10,paint[2],stage===10?0x8c1425:paint[1],kind,offset>0)

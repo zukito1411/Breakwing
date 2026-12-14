@@ -13,12 +13,13 @@ const { outputFiles } = await build({
                export * from './hullFairing'
                export * from './airframeDesigns'
                export * from './hostileDesigns'
+               export * from './enemyHulls'
                export * from './mobHullDesigns'`,
     resolveDir: process.cwd() + '/src/components/games/raid',
   },
   bundle: true, platform: 'node', format: 'esm', write: false,
 })
-const { projectHull, buildFlightDetails, fairHull, sculptFlight, sculptHostile, MOB_HULL_DESIGNS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+const { projectHull, buildFlightDetails, fairHull, sculptFlight, sculptHostile, MOB_HULL_DESIGNS, ENEMY_HULL_SPECS, enemyHullKey } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 
 function readLander(path) {
   const { position: points, index } = readHull(path)
@@ -137,9 +138,20 @@ for (let row=0; row<side; row++) {
     if (row && col) gridIndices.push(v-side-1,v-side,v, v-side-1,v,v-1)
   }
 }
+assert.equal(enemyHullKey({ isBoss: true, bossKind: 'devil' }), null)
+assert.equal(sculptHostile('devil', [1, 1], () => 0), undefined)
+const bossShapes = new Set()
 for (const key of keys) {
   const { deck, stamp } = projectHull(grid, gridIndices)
-  checkSculpt(key, sculptHostile(key, [.8, 1], deck), 0, deck, stamp)
+  const hull = sculptHostile(key, [.8, 1], deck)
+  checkSculpt(key, hull, 0, deck, stamp)
+  if (ENEMY_HULL_SPECS[key].family === 'normal') continue
+  // A paint swap alone should never be the difference between two bosses.
+  bossShapes.add(createHash('sha256').update(hull.position).digest('hex'))
+  const { finish, uv } = hull
+  assert.ok(finish.some((v, i) => i % 4 === 3 && v === 255 && uv[(i >> 2) * 2] >= 2),
+    key + ' missing light inserts on the shell')
 }
+assert.equal(bossShapes.size, 20)
 assert.equal(keys.length, 34)
 console.log('Verified armor, lenses, attachment and triangle budgets for all 34 hostile designs')

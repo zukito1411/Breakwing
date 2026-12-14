@@ -60,7 +60,9 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
   const panel=organic ? stage===5 ? [.39,.65,.2,.19] : [.12,.47,.22,.18]
     : [7,8,12,14,15].includes(stage) ? [.51,.51,.48,.48] : [.01,.51,.48,.48]
   const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey()
-  material.customProgramCacheKey=()=>previousKey+(rounded?':rounded-saucer-v1':lower?':ventral-armor-v2:'+(lower.warm?'warm':'cool'):':capital-paint-v1')
+  const variant = organic ? ':chitin-v1' : rounded ? ':rounded-saucer-v1'
+    : lower ? ':ventral-armor-v2:'+(lower.warm?'warm':'cool') : ':capital-paint-v1'
+  material.customProgramCacheKey=()=>previousKey+variant
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
     shader.uniforms.bossFocus={value:BOSS_FOCI[stage]}
@@ -91,6 +93,14 @@ export function prepareBossArmor(material: MeshStandardMaterial) {
         ${rounded?'panelPaint=texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb;':''}
         diffuseColor.rgb=mix(diffuseColor.rgb,panelPaint,bossFlank);
       }
+      // Fitted plate UVs use the same local panel coordinates as the bevel
+      // shader. Reuse the filtered capital atlas for seams and relief.
+      ${organic?'':`
+      if (vMapUv.x >= 2. && vMapUv.x <= 5.) {
+        vec2 panel = vec2(vMapUv.x >= 4. ? vMapUv.x-4. : vMapUv.x-2., vMapUv.y);
+        vec3 enamel = texture2D(bossArmorArt,vec2(.51,.51)+panel*.48).rgb;
+        diffuseColor.rgb *= .52 + 1.5*enamel;
+      }`}
       ${rounded?'if(bossUnderside>0.)diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb,bossUnderside);':''}
       ${lower?`
       if(bossUnderside>0.) {
