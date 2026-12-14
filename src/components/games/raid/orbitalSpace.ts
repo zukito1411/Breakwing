@@ -9,6 +9,9 @@ import { getSurfaceTerrain } from './surfaceArt'
 
 // Author the initial composition once, then project persistent kilometre positions.
 export class OrbitalCamera extends SpaceCamera {
+  readonly lens = new Float32Array(4)
+  zone=0
+  age=0
   project(node: Sprite, out: SpacePlacement, width: number, height: number, epoch: number,
     physicalWidthKm = 0, radiusKm = 0, scripted = false, fixed = false) {
     const refresh = !out.admitted || out.texture !== node.texture.uid || out.epoch !== epoch
@@ -152,7 +155,7 @@ export class OrbitalGlobe {
     const detail = Math.max(0, Math.min(1, (magnification - .8) / .9))
     this.surface.setDetail(detail > 0 ? getSurfaceTerrain(this.style.softDetail ? 0 : 1) : undefined,
       detail * detail * (3 - 2 * detail), this.style.softDetail ? .096 : .112)
-    this.surface.setWeather(weather, seconds, this.style.weather ?? 0)
+    this.surface.setWeather(weather, seconds, this.style.weather ?? 0,sprite.width*rx*resolution)
     this.surface.setBloodOcean(Boolean(this.style.bloodOcean))
     this.surface.setAstrophage(this.style.astrophage ? .92 + .08 * Math.sin(seconds * 1.12) : 0)
     let light = camera?.sunDirection
@@ -253,6 +256,7 @@ uniform vec2 uView;
 uniform float uGalaxy;
 uniform float uTime, uVariability;
 uniform sampler2D uStarMap;
+uniform vec4 uBend;
 uniform vec3 uEye, uBearing;
 varying float lightPath;
 varying vec2 distantUV, midUV, nearUV;
@@ -309,9 +313,15 @@ void main() {
     gl_FragColor = sum*tint;
     return;
   }
-  vec3 distant = nebula(distantUV);
-  vec3 gas = nebula(midUV);
-  vec3 veil = nebula(nearUV);
+  vec2 shift=vec2(0.);
+  if(uBend.z>0.) {
+    vec2 delta=(uv-uBend.xy)*uView;
+    float d2=dot(delta,delta);
+    shift=-delta/uView*(uBend.z*uBend.z/max(.00001,d2+uBend.z*uBend.z*.32))*uBend.w;
+  }
+  vec3 distant = nebula(distantUV+shift);
+  vec3 gas = nebula(midUV+shift*.74);
+  vec3 veil = nebula(nearUV+shift*.51);
   float density = smoothstep(.12,.72,max(max(gas.r,gas.g),gas.b));
   float nearDensity = smoothstep(.09,.64,max(veil.r,max(veil.g,veil.b)));
   // The near veil absorbs background light before scattering its own color.
@@ -339,6 +349,7 @@ void main() {
 
 export class CosmicGasVolume {
   private readonly params = new UniformGroup({
+    uBend:{value:new Float32Array(4),type:'vec4<f32>'},
     uView: { value: new Float32Array(2), type:'vec2<f32>' },
     uBearing: { value: new Float32Array(3), type:'vec3<f32>' },
     uGalaxy: { value: 0, type:'f32' },
@@ -379,6 +390,7 @@ export class CosmicGasVolume {
     this.params.uniforms.uView[1] = height/camera.focal
     this.params.uniforms.uEye.set(camera.eye)
     this.params.uniforms.uBearing.set(camera.sunDirection)
+    this.params.uniforms.uBend.set(camera.lens)
     if (this.galaxy) {
       mesh.position.copyFrom(anchor.position)
       mesh.rotation = anchor.rotation
@@ -414,6 +426,8 @@ attribute vec2 aPosition;
 attribute vec4 aStar;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec3 uStarEye, uDustEye;
+uniform vec4 uLens;
+uniform float uZone,uAge;
 uniform vec2 uViewport;
 uniform float uFocal, uTime, uDensity, uSpeed, uVariability;
 varying vec2 corner;
@@ -424,7 +438,9 @@ void main() {
   corner = aPosition;
   diffraction = 0.;
   bool dust = aStar.w < 0.;
-  float seed = abs(aStar.w);
+  bool cluster = aStar.w>=2.;
+  bool nova = aStar.w>3.;
+  float seed = cluster ? fract(aStar.w) : abs(aStar.w);
   if (seed > uDensity) {
     gain = 0.; spectrum = vec3(0.);
     gl_Position = vec4(2.,2.,0.,1.);
@@ -442,6 +458,18 @@ void main() {
   vec2 relative = dust ? mod(aStar.xy*span/17.-uDustEye.xy+span*.5,span)-span*.5
     : aStar.xy-uStarEye.xy;
   vec2 pos = .5*uViewport + relative*uFocal/distance;
+  if(cluster) {
+    // Six loose associations, with parallax in the same camera as the field.
+    float a = aStar.z*2.4+uZone*1.39;
+    vec2 centroid = .5+vec2(cos(a)*.34,sin(a*1.35)*.37);
+    pos = uViewport*centroid + (aStar.xy-uStarEye.xy)*uFocal*.06;
+  }
+  if(!dust && uLens.z>0.) {
+    vec2 delta = pos-uLens.xy*uViewport;
+    float radius = uLens.z*uFocal;
+    float dist = max(1.,length(delta));
+    pos += delta*(.5*(sqrt(1.+4.*radius*radius/(dist*dist))-1.)*uLens.w);
+  }
   // Reject offscreen catalogue points before computing their radiance.
   if (pos.x < -48. || pos.y < -48. || pos.x > uViewport.x+48. || pos.y > uViewport.y+48.) {
     gain = 0.; spectrum = vec3(0.);
@@ -456,6 +484,13 @@ void main() {
   spectrum = mix(warm,vec3(.53,.74,1.),smoothstep(.48,1.,temperature));
   // Dust scatters light, it does not have a stellar colour temperature.
   gain = (.52+.48*magnitude) * starBrightness(seed,uTime,uVariability);
+  if(cluster) {
+    float flare = nova ? smoothstep(11.,11.45,uAge)*(1.-smoothstep(11.45,16.5,uAge)) : 0.;
+    spectrum=mix(spectrum,mix(vec3(.46,.82,1.),vec3(1.,.59,.28),step(.5,mod(uZone,2.))),.48);
+    size=nova?2.4+flare*5.:.56+magnitude*.62;
+    gain*=nova?1.4+flare*3.1:.33;
+    magnitude=nova?.997:min(magnitude,.92);
+  }
   if (dust) {
     spectrum = mix(vec3(.48,.62,.82),vec3(1.,.87,.7),temperature);
     gain *= .46*smoothstep(.75,1.7,z)*(1.-smoothstep(12.,15.7,z));
@@ -496,6 +531,8 @@ void main() {
 
 export class OrbitalStars {
   private readonly params = new UniformGroup({
+    uLens:{value:new Float32Array(4),type:'vec4<f32>'},
+    uZone:{value:0,type:'f32'},uAge:{value:0,type:'f32'},
     uStarEye: {value:new Float32Array(3),type:'vec3<f32>'},
     uDustEye: {value:new Float32Array(3),type:'vec3<f32>'},
     uViewport: {value:new Float32Array(2),type:'vec2<f32>'},
@@ -508,7 +545,7 @@ export class OrbitalStars {
     resources:{stars:this.params}})
   readonly mesh: Mesh<Geometry, Shader>
   constructor() {
-    const starCount = 1650, count = starCount + 144, corners = new Float32Array(count*8), stars = new Float32Array(count*16)
+    const starCount = 1650, fieldCount = starCount + 144, count = fieldCount + 144, corners = new Float32Array(count*8), stars = new Float32Array(count*16)
     const indices = new Uint16Array(count*6)
     let state = 84717
     const random = () => { state = (Math.imul(state,1664525)+1013904223) >>> 0; return state/4294967296 }
@@ -519,7 +556,10 @@ export class OrbitalStars {
       const bandY = x*.38+(random()+random()+random()-1.5)*2.7
       const y = i < starCount && i%5 < 2 ? bandY : uniformY
       const seed = i < starCount ? random() : -Math.max(.0001, random())
-      for (let j=0;j<4;j++) stars.set([x,y,z,seed],i*16+j*4)
+      const index=i-fieldCount, theta=index<0?0:random()*Math.PI*2
+      const radius=index<=0?0:random()**1.58*.91
+      const point=index<0?[x,y,z,seed]:[Math.cos(theta)*radius,Math.sin(theta)*radius*.72,6+index%6,index===0?3.19:2+random()*.96]
+      for (let j=0;j<4;j++) stars.set(point,i*16+j*4)
       corners.set([-1,-1,1,-1,1,1,-1,1],i*8)
       const v = i*4
       indices.set([v,v+1,v+2,v,v+2,v+3],i*6)
@@ -542,6 +582,9 @@ export class OrbitalStars {
     const u = this.params.uniforms
     u.uViewport[0] = width
     u.uViewport[1] = height
+    u.uLens.set(camera.lens)
+    u.uZone=camera.zone
+    u.uAge=reduced?0:camera.age
     u.uStarEye.set(camera.starEye)
     u.uDustEye.set(camera.dustEye)
     u.uFocal = camera.focal

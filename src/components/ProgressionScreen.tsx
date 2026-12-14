@@ -47,6 +47,7 @@ import { RaidShipSprite, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, getRaidMe
 import { getPublicAssetUrl } from './games/sound'
 import './ProgressionScreen.css'
 
+import { SectorChart } from './games/raid/SectorChart'
 type ProgressionView = 'profile' | 'missions' | 'achievements' | 'codex' | 'stageMap'
 type ProgressionScreenProps = {
   view: ProgressionView
@@ -224,6 +225,7 @@ export function ProgressionScreen({
       <section className={`progress-panel${scrollable ? ' progress-panel--scrollable' : ''}${showMastery ? ' progress-panel--mastery' : ''}`} aria-labelledby="progress-title">
         <header className="progress-panel__header">
           <h1 id="progress-title">{title}</h1>
+          {view==='stageMap' && <SectorChart language={language} progress={getRaidBestStage(progress)}/>}
           <GameButton tone="quiet" className="progress-panel__back" onClick={onBack}>{text.back}</GameButton>
         </header>
 

@@ -25,6 +25,7 @@ export class BossForceField {
       time: { value: 0 },
       region: { value: new Vector4(0, 0, 1, 1) },
       pilot: { value: new Vector4() },
+      contact: { value: new Vector4() },
       heading: { value: new Vector2(1, 0) },
     },
     vertexShader: `
@@ -44,6 +45,7 @@ export class BossForceField {
       uniform float time;
       uniform vec4 pilot;
       uniform vec2 heading;
+      uniform vec4 contact;
       varying vec2 screenUv;
       varying vec2 localUv;
       float hull(vec2 at) {
@@ -70,11 +72,22 @@ export class BossForceField {
         float width = isPilot && hasShield ? 1.28 : 1.;
         float far = nearby(screenUv, 9. * shell * width);
         if (far < .02) discard;
-        float glass = nearby(screenUv, 5.5 * shell * width);
-        float rim = max(0., nearby(screenUv, 7. * shell * width) - glass);
+        vec2 refraction = screenUv;
+        float wave = 0.;
+        if(isPilot && contact.z>0.){
+          // Refract the same projected silhouette used for the shield edge.
+          // The travelling compression starts on the struck side and decays.
+          vec2 pt = localUv/pixel;
+          vec2 delta = pt - contact.xy*contact.w*.39;
+          float phase = length(delta)/contact.w - (1.-contact.z)*.88;
+          wave = contact.z*(1.-smoothstep(.015,.2,abs(phase)));
+          refraction += pixel*delta/max(1.,length(delta))*wave*3.2;
+        }
+        float glass = nearby(refraction, 5.5 * shell * width);
+        float rim = max(0., nearby(refraction, 7. * shell * width) - glass);
         vec2 p = screenUv / pixel;
         if (isPilot) {
-          p = localUv / pixel;
+          p = (localUv + refraction-screenUv) / pixel;
           p = vec2(dot(p, heading), dot(p, vec2(-heading.y, heading.x)));
         }
         vec2 scale = vec2(1., 1.73205);
@@ -95,7 +108,8 @@ export class BossForceField {
           base = vec3(.92, .54, .13);
           light = vec3(1., .93, .67);
         }
-        vec3 color = mix(base, light, edge);
+        vec3 color = mix(base, light, min(1.,edge+wave));
+        alpha += (1.-alpha)*wave*.7;
         if (linked) {
           float inner = max(0., nearby(screenUv, 5.5 * shell) - nearby(screenUv, 3.5 * shell));
           float gold = inner * (.36 + .15 * sweep) * (1. - center) * strength;
@@ -136,7 +150,9 @@ export class BossForceField {
       const px = uniforms.pixel.value.x, py = uniforms.pixel.value.y
       uniforms.region.value.set((x - extent) * px, 1 - (y + extent) * py, extent * 2 * px, extent * 2 * py)
       uniforms.pilot.value.set(field, shield, Math.max(.55, Math.min(1.4, size / 145)), 0)
-      uniforms.heading.value.set(Math.cos(angle), Math.sin(angle))
+      const c=Math.cos(angle),s=Math.sin(angle),dx=pilot.dx??0,dy=pilot.dy??0
+      uniforms.heading.value.set(c,s)
+      uniforms.contact.value.set(c*dx+s*dy,s*dx-c*dy,(pilot.wave??0)/.38,Math.max(1,size))
     } else {
       uniforms.region.value.set(0, 0, 1, 1)
       uniforms.pilot.value.set(0, 0, 0, 0)

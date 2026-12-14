@@ -49,6 +49,7 @@ const required = [
   'assets/raid-fx/destination-worlds-v1.webp',
   'assets/raid-fx/cosmos-regions-v1.webp',
   'assets/raid-fx/cosmos-regions-remaster-v2.webp',
+  'assets/raid-fx/cosmos-regions-remaster-v3.webp',
   'assets/raid-fx/cosmos-landmarks-remaster-v2.webp',
   'assets/raid-fx/destination-worlds-remaster-v2.webp',
   'assets/raid-fx/wreck-ships-remaster-v2.webp',

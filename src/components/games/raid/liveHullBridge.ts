@@ -7,7 +7,7 @@ import { projectHullDocking } from './hullDocking'
 import { getHullDocking, getHullRegistration } from './liveHullAssets'
 import type { StructuralWear } from './types'
 import type { OrganicBossPose } from './specialBossGeometry'
-export type PilotHullProtection = { field: number; shield: number }
+export type PilotHullProtection = { field:number; shield:number; wave?:number; dx?:number; dy?:number }
 type LiveHullPose = {
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
@@ -17,6 +17,7 @@ type LiveHullPose = {
 export type LiveHullDraw = LiveHullPose & {
   id: string; key: string; x: number; y: number; size: number; bank: number
   angle: number; alpha: number; landscape: boolean
+  inspection?: {pitch:number; focus:number}
   warp?: GravityWarp
 }
 export type LiveHullDestruction = { id: string; sourceId: string; key: string; x: number; y: number; size: number;

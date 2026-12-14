@@ -107,6 +107,13 @@ const MINI_BOSS_TIMING: Record<MiniBossAttack, { warning: number; recovery: numb
 export function beginCruiseEliteAttack(enemy: Enemy, target: Vec, canLaunch: boolean) {
   const profile = MINI_BOSS_PROFILES[enemy.miniBossKind ?? 'stalker']
   let index = enemy.miniBossAttackIndex ?? 0
+  // A lost escort changes only the next move. Lancers screen the retreat
+  // with crossfire, stalkers flank, and brood carriers replenish their wing.
+  if (enemy.respondToLoss) {
+    const move = enemy.miniBossKind === 'brood' ? 0 : 1
+    index += (move - index % profile.length + profile.length) % profile.length
+    enemy.respondToLoss = undefined
+  }
   let attack = profile[index % profile.length]
   if (attack === 'launch' && !canLaunch) {
     index++
@@ -121,7 +128,8 @@ export function beginCruiseEliteAttack(enemy: Enemy, target: Vec, canLaunch: boo
   enemy.bossReadX = target.x
   const lead = attack==='rail'||attack==='drill' ? travel*.7 : attack==='flank' ? -travel*.45
     : attack==='screen' ? -travel : 0
-  enemy.chargeLane = Math.max(laneInset, Math.min(100 - laneInset, target.x+lead))
+  const bias = (attack === 'flank' || attack === 'screen' ? -1 : 1) * (enemy.leadBias ?? 0)
+  enemy.chargeLane = Math.max(laneInset, Math.min(100 - laneInset, target.x+lead+bias))
   enemy.chargeTargetY = target.y
   enemy.miniBossAttackOriginX = attack === 'flank'
     ? Math.max(10, Math.min(90, target.x + (enemy.x < target.x ? 28 : -28)))

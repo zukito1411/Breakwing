@@ -740,7 +740,9 @@ export function drawRaidPlayer(
   exhaustCtx = ctx,
 ) {
   const x = toX(player.x)
-  const y = toY(player.y)
+  // Recoil is a short travel along the thrust axis. Keep aim and collisions fixed.
+  const kick = reducedMotion || presentation ? 0 : (player.kick ?? 0)/.18
+  const y = toY(player.y) + Math.sin(kick*Math.PI)*kick*Math.min(5,viewportWidth*.009)
   let pose = flightPoses.get(color)
   if (!pose) {
     if (flightPoses.size >= 8) flightPoses.delete(flightPoses.keys().next().value!)
@@ -883,7 +885,8 @@ export function drawRaidPlayer(
     landscape, color, { attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
       service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
       bay: presentation ? 0 : clamp(Math.min(cycle/.17,(.38-cycle)/.064),0,1),
-      pilotProtection: field > 0 || shield > 0 ? { field, shield } : undefined })
+      pilotProtection: field > 0 || shield > 0 ? { field, shield,
+        wave:reducedMotion?0:player.waveTime,dx:player.feedback?.dx,dy:player.feedback?.dy } : undefined })
   let conditionHull: ProtectionHull | null = null
   let conditionSize = renderSize, conditionY = y
   if (protectionVisible && (player.feedback || (!liveHullDrawn && (field > 0 || shield > 0)))) {

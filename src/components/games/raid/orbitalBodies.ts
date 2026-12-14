@@ -111,7 +111,7 @@ uniform vec4 uWeatherFrame;
 uniform vec2 uWeatherTurn;
 uniform float uWeatherAmount;
 uniform float uRock, uLava, uAstrophage;
-uniform float uBloodOcean;
+uniform float uBloodOcean, uPolarTime, uCityFootprint;
 uniform vec4 uOccluder0, uOccluder1;
 varying vec3 normal;
 varying vec2 paint;
@@ -210,6 +210,21 @@ void main() {
   color *= 1.-vec3(.0,.15,.29)*twilight*visibility;
   float fissure = smoothstep(.05,.40,pigment.r-pigment.b)*uLava;
   color += pigment*fissure*(.24+.28*(1.-day));
+  // The grid follows the sphere, not the screen. Fade the unresolved
+  // point sources to the district mean as their footprints grow.
+  vec3 coord = normalize(terrain);
+  float footprint = uCityFootprint/max(.32,facing);
+  if (uWeatherAmount > .001 && incidence < .15) {
+    float darkness = 1.-smoothstep(-.45,.15,incidence);
+    float land = 1.-smoothstep(.06,.27,pigment.b-pigment.r);
+    vec3 district = coord*46.;
+    vec3 center = fract(district)-.5;
+    float lights = smoothstep(.68,.96,at5Hash(floor(district)));
+    float cluster = smoothstep(.49,.71,at5Hash(floor(coord*9.)));
+    float lamps = 1.-smoothstep(.01,.145,dot(center,center));
+    float filtered = mix(lamps,.101, smoothstep(.28,1.12,footprint));
+    color += vec3(1.,.64,.265)*lights*cluster*filtered*land*darkness*.86;
+  }
   if (uRock < .5 && uWeatherAmount > .001) {
     vec3 p = normalize(terrain);
     // The cloud pattern turns separately from the painted ground, with no
@@ -226,6 +241,15 @@ void main() {
     float ocean = smoothstep(.04,.24,pigment.b-pigment.r)*(1.-coverage);
     float specular = pow(max(0.,dot(n,uHalfLight)),64.);
     color += vec3(.38,.57,.68)*specular*ocean*day;
+  }
+  if(uWeatherAmount>.001 && abs(coord.y)>.56 && incidence<.3) {
+    float wave=coord.x*13.+coord.z*4.;
+    float lat=.798+.069*sin(wave+uPolarTime*.19)+.023*sin(2.7*wave-uPolarTime*.34);
+    float height=abs(coord.y)-lat;
+    float band=(1.-smoothstep(.011,.084,abs(height)))*smoothstep(.57,.68,abs(coord.y));
+    float folds=.64+.36*sin(wave*6.7+.73*uPolarTime+height*10.);
+    vec3 ions=mix(vec3(.046,.68,.52),vec3(.36,.14,.75),smoothstep(.0,.07,height));
+    color+=ions*folds*band*(.39+rim*.56)*(1.-smoothstep(-.25,.3,incidence));
   }
   // The air sits above the clouds. Both the thin bright limb and the
   // warmer terminator are extinguished by an intervening moon.
@@ -260,6 +284,8 @@ export class OrbitalSurface {
     uRock: { value: 0, type: 'f32' }, uLava: { value: 0, type: 'f32' },
     uAstrophage: { value: 0, type: 'f32' },
     uBloodOcean: { value: 0, type: 'f32' },
+    uCityFootprint: {value:1,type:'f32'},
+    uPolarTime: { value: 0, type: 'f32' },
     uPerspective: { value: .055, type: 'f32' },
   })
   private readonly shader: Shader
@@ -310,8 +336,10 @@ export class OrbitalSurface {
     this.params.uniforms.uDetailMidtone = midtone
     this.shader.resources.uDetail = texture.source
   }
-  setWeather(texture: Texture | undefined, seconds: number, amount: number) {
+  setWeather(texture: Texture | undefined, seconds: number, amount: number, radius = 1) {
     const u = this.params.uniforms
+    u.uCityFootprint = 46/Math.max(1,radius)
+    u.uPolarTime = seconds
     u.uWeatherAmount = texture ? amount : 0
     const angle = seconds * .009
     u.uWeatherTurn[0] = Math.cos(angle); u.uWeatherTurn[1] = Math.sin(angle)

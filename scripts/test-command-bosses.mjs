@@ -466,7 +466,7 @@ const asteroidsRef={current:[]},meteorsRef={current:[]},ionStrikesRef={current:[
 export const enemiesRef={current:[]},enemyShotsRef={current:[]};
 const HEIGHT=100,NUKE_FLASH_SECONDS=1;
 const addRipple=()=>{},spawnSparks=()=>{},triggerScreenShake=()=>{},playGameSound=()=>{},syncSnapshot=()=>{};
-const scenePresentation={defeat(){}};
+const scenePresentation={defeat(){}},sortie={damage(){}};
 `+nuke+'\nexport {detonateNuke};')
 const charged={...boss(12),bossEncounterAge:8,bossAttackState:'warning',bossAttackTimer:.1,bossAttackPattern:'twinBeam',bossLastVolleyAge:7.95}
 nukeHarness.enemiesRef.current.push(charged);nukeHarness.enemyShotsRef.current.push({})

@@ -1,3 +1,5 @@
+import { FlightDeck } from './components/games/raid/FlightDeck'
+import { SectorChart } from './components/games/raid/SectorChart'
 import { getRaidSideShipNozzles, getRaidSideShipSpriteUrl } from './components/games/raid/sideArtwork'
 import { getRaidBankingNozzles, raidBankingPreviewNozzle } from './components/games/raid/bankingArt'
 import { getRaidExhaustScale, getRaidShipNozzles } from './components/games/raid/shipArtwork'
@@ -1130,6 +1132,7 @@ function App() {
             <header className="raid-hangar__intro">
               <h1>{text.raidHangar.title}</h1>
               <div className="raid-hangar__actions">
+                <SectorChart language={language} progress={Math.max(progress.bestStageByMode.gradius_solo,progress.bestStageByMode.gradius_multiplayer)}/>
                 <GameButton tone="primary" className="raid-hangar__launch" disabled={!isSelectedUnlocked} onClick={() => startRocketRaidSingle('campaign')}>
                   {text.rocketMode.start}
                 </GameButton>
@@ -1141,31 +1144,34 @@ function App() {
 
             <div className="raid-hangar__layout">
               <div className="raid-hangar__preview">
-                <div className={isSelectedUnlocked ? 'raid-hangar__display' : 'raid-hangar__display raid-hangar__display--locked'}>
-                  <div className={selectedCosmetics.aura ? 'raid-hangar__aura raid-hangar__aura--active' : 'raid-hangar__aura'} />
-                  <div className={selectedCosmetics.frame ? 'raid-hangar__frame raid-hangar__frame--active' : 'raid-hangar__frame'} />
-                  {previewTrailOverHull && <RaidShipSprite shipKey={selectedSpriteKey} size={previewSize} sideView={previewSide} />}
-                  {previewNozzles ? previewNozzles.map(([x, y, width]) => (
-                    <div
-                      className={`${trailClass} raid-hangar__trail--nozzle`}
-                      key={`${x}:${y}`}
-                      style={{
-                        left: `calc(50% + ${(bankedPreviewNozzles ? raidBankingPreviewNozzle(x, y, landscapeScreen).x : previewSide ? -y : x) * previewSize}px)`,
-                        top: `calc(50% + ${(bankedPreviewNozzles ? raidBankingPreviewNozzle(x, y, landscapeScreen).y : previewSide ? x : y) * previewSize}px)`,
-                        ...((previewSide || (landscapeScreen && bankedPreviewNozzles)) ? { transform: 'translateX(-50%) rotate(90deg)', transformOrigin: 'top center' } : {}),
-                        width: width * previewSize,
-                        height: previewSize * getRaidExhaustScale(selectedSpriteKey, previewNozzles.length) * (selectedCosmetics.trail ? .57 : .42),
-                      }}
-                    />
-                  )) : <div className={trailClass} />}
-                  {!previewTrailOverHull && <RaidShipSprite shipKey={selectedSpriteKey} size={previewSize} />}
-                </div>
-                <div className={`raid-hangar__attack raid-hangar__attack--${selectedAttackClass}`} aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                  <span />
-                </div>
+                <FlightDeck ship={selectedSpriteKey} language={language} name={selectedShipCopy.name}
+                  cosmetics={selectedCosmetics} unlocked={isSelectedUnlocked}>
+                  <div className={isSelectedUnlocked ? 'raid-hangar__display' : 'raid-hangar__display raid-hangar__display--locked'}>
+                    <div className={selectedCosmetics.aura ? 'raid-hangar__aura raid-hangar__aura--active' : 'raid-hangar__aura'} />
+                    <div className={selectedCosmetics.frame ? 'raid-hangar__frame raid-hangar__frame--active' : 'raid-hangar__frame'} />
+                    {previewTrailOverHull && <RaidShipSprite shipKey={selectedSpriteKey} size={previewSize} sideView={previewSide} />}
+                    {previewNozzles ? previewNozzles.map(([x, y, width]) => (
+                      <div
+                        className={`${trailClass} raid-hangar__trail--nozzle`}
+                        key={`${x}:${y}`}
+                        style={{
+                          left: `calc(50% + ${(bankedPreviewNozzles ? raidBankingPreviewNozzle(x, y, landscapeScreen).x : previewSide ? -y : x) * previewSize}px)`,
+                          top: `calc(50% + ${(bankedPreviewNozzles ? raidBankingPreviewNozzle(x, y, landscapeScreen).y : previewSide ? x : y) * previewSize}px)`,
+                          ...((previewSide || (landscapeScreen && bankedPreviewNozzles)) ? { transform: 'translateX(-50%) rotate(90deg)', transformOrigin: 'top center' } : {}),
+                          width: width * previewSize,
+                          height: previewSize * getRaidExhaustScale(selectedSpriteKey, previewNozzles.length) * (selectedCosmetics.trail ? .57 : .42),
+                        }}
+                      />
+                    )) : <div className={trailClass} />}
+                    {!previewTrailOverHull && <RaidShipSprite shipKey={selectedSpriteKey} size={previewSize} />}
+                  </div>
+                  <div className={`raid-hangar__attack raid-hangar__attack--${selectedAttackClass}`} aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <span />
+                  </div>
+                </FlightDeck>
               </div>
 
               <div className="raid-hangar__details">

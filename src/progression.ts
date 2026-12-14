@@ -26,6 +26,7 @@ export type RunResult = {
   visualShipKey?: string
   pilots?: RunResultPilot[]
   durationMs?: number
+  flightReport?: import('./components/games/raid/sortie').FlightReport
   enemiesDestroyed?: number
   bossesDefeated?: number
   devilBossEncountered?: boolean

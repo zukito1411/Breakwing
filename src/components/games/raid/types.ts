@@ -83,6 +83,10 @@ export type StructuralWear = {
 export type Player = Vec & StructuralWear & {
   bayCycle?: number
   /** Cosmetic contact event, copied by host snapshots; it never changes collision or damage. */
+  kick?:number
+  dodge?:number
+  dodgeSide?:number
+  waveTime?:number
   feedback?: PlayerFeedback
   /** Visual and collision scale; missing on older multiplayer clients. */
   sizeScale?: number
@@ -231,6 +235,18 @@ export type Enemy = Vec & StructuralWear & {
   cruiseManeuver?: CruiseManeuver
   cruiseFlank?: number
   cruiseEliteAge?: number
+  scorch?:number
+  scarX?:number
+  scarY?:number
+  wingPilot?: number
+  orderX?: number
+  orderY?: number
+  orderHold?: boolean
+  repairTarget?: number
+  retreating?: boolean
+  ambush?: number
+  leadBias?: number
+  respondToLoss?: boolean
   tacticX?: number
   tacticSpeed?: number
   tacticHoldFire?: boolean
@@ -442,6 +458,7 @@ export type MultiplayerInput = {
 export type MultiplayerHostState = {
   sentAt?: number
   guestInputAck?: {seq:number;x:number;y:number}
+  sortie?: {report:import('./sortie').FlightReport;rescue:import('./sortie').Rescue}
   presentationEvents?: DestructionPresentationEvent[]
   seq: number
   phase: GamePhase

@@ -368,6 +368,7 @@ export function advanceRaidFighterY(enemy: Enemy, target: Vec, dt: number) {
       }
     }
   }
+  if (enemy.orderY !== undefined && role !== RAM) destination = Math.min(frontLimit, enemy.orderY)
   const closingSpeed = Math.max(-enemy.vy * 1.85, Math.min(forwardSpeed, (destination - enemy.y) * response))
   return enemy.y + closingSpeed * dt
 }

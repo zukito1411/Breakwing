@@ -1,3 +1,4 @@
+import { drawCapitalBreak } from './fleetAction'
 import { destructionProfile, destructionHullAlpha, type DestructionProfile } from './destructionProfile'
 import { DestructionEffects } from './destructionEffects'
 import { AdaptiveScore, SampleScene, warmImmersionAudio } from '../presentationAudio'
@@ -194,6 +195,8 @@ export class RaidScenePresentation {
       const seconds=(this.clock-burst.at)/1000,profile=burst.profile
       const shape={isBoss:tier==='capital',isMiniBoss:Boolean(burst.elite),eliteFighter:burst.eliteFighter,variant:burst.variant ?? 0,bossKind:burst.bossKind ?? null} as Enemy
       const size=getEnemyCanvasSize(shape,width,this.landscape)*(shape.isBoss && !['squid','snake','final','devil'].includes(shape.bossKind ?? '')?1.04:width>1100?.96:1)
+      if(tier==='capital' && burst.bossKind!=='devil' && !reduced && profile.style!==6)
+        drawCapitalBreak(_ctx,toX(burst.x),toY(burst.y),size,seconds,profile.finale,burst.seed)
       if(profile.style===6) {
         const t=Math.min(1,seconds/2.85),side=burst.seed%2?1:-1,escape=t*t
         const angle=(this.landscape?Math.PI/2:0)+(reduced?0:side*Math.sin(t*Math.PI)*.16)

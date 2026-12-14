@@ -6,7 +6,12 @@ import { GameDialog } from './ui/GameDialog'
 import { ExitConfirmationDialog } from './ui/ExitConfirmationDialog'
 import { getCommandText } from '../commandText'
 import { useState } from 'react'
+import { flightText } from './games/raid/flightText'
+import './games/raid/flightHud.css'
 import { PagedItems } from './ui/PagedItems'
+
+const damageSources = ['kinetic','energy','missile','special','blast','contact'] as const
+const flightStats = ['hull','absorbed','dodges','armor','rescues','assists'] as const
 
 type RunResultsOverlayProps = {
   result: RunResult
@@ -19,9 +24,12 @@ type RunResultsOverlayProps = {
 
 export function RunResultsOverlay({ result, update, language, onClose, onExit, onRetry }: RunResultsOverlayProps) {
   const landscape = useLandscapeScreen()
-  const [section, setSection] = useState<'summary' | 'pilots' | 'rewards'>('summary')
+  const [section, setSection] = useState<'summary' | 'pilots' | 'rewards' | 'flight'>('summary')
   const [confirmingExit, setConfirmingExit] = useState(false)
   const text = getReleaseText(language)
+  const flight = result.flightReport
+  const log = flightText(language)
+  const dealt = flight ? damageSources.reduce((total,key) => total + flight[key], 0) : 0
   const commands = getCommandText(language)
   const defeated = result.status === 'gameover'
   const dismiss = defeated ? () => setConfirmingExit(true) : onClose
@@ -55,6 +63,24 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
         </div>
 
         <div className="result-overlay__report">
+          {section === 'flight' && flight && (
+            <section className="flight-readout" aria-label={log.record}>
+              <div>
+                <h3>{log.damage} <strong>{Math.round(dealt).toLocaleString()}</strong></h3>
+                {damageSources.map(key => (
+                  <div className="flight-source" key={key}>
+                    <span>{log[key]}</span>
+                    <i aria-hidden="true"><i style={{width: (dealt ? 100 * flight[key] / dealt : 0) + '%'}} /></i>
+                    <b>{Math.round(flight[key]).toLocaleString()}</b>
+                  </div>
+                ))}
+              </div>
+              <div className="result-overlay__stats">
+                {flightStats.map(key => <div key={key}><b>{log[key]}</b>
+                  <strong>{flight[key].toLocaleString(undefined, {maximumFractionDigits: 1})}</strong></div>)}
+              </div>
+            </section>
+          )}
           {section === 'summary' && (
             <>
               <div className="result-overlay__stats">
@@ -122,6 +148,11 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
         </div>
 
         <div className="result-overlay__actions">
+          {flight && (
+            <GameButton tone="quiet" aria-pressed={section === 'flight'} onClick={() => setSection(section === 'flight' ? 'summary' : 'flight')}>
+              {section === 'flight' ? text.compactSections.summary : log.record}
+            </GameButton>
+          )}
           {hasPilots && (
             <GameButton tone="quiet" aria-pressed={section === 'pilots'} onClick={() => setSection(section === 'pilots' ? 'summary' : 'pilots')}>
               {section === 'pilots' ? text.compactSections.summary : text.pilotBreakdown}

@@ -131,6 +131,10 @@ export class EnemyTactics {
         }
       }
     }
+    for (const e of enemies) {
+      if(e.orderX !== undefined)e.tacticX=e.orderX
+      if(e.orderHold)e.tacticHoldFire=true
+    }
   }
   /** Surviving escorts break away after command loss instead of freezing in place. */
   retreat(enemies:readonly Enemy[],dt:number) {

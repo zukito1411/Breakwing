@@ -1,0 +1,354 @@
+/* Admission, inspection and the campaign chart share the carrier's light. */
+.deck-view,
+.deck-view > .deck-model,
+.deck-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.deck-view {
+  cursor: grab;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.deck-view[data-locked='true'] .deck-model {
+  filter: grayscale(0.95) brightness(0.42);
+}
+.deck-view :is(.raid-hangar__aura, .raid-hangar__frame) {
+  width: 85cqmin;
+}
+.deck-view .raid-hangar__aura {
+  width: 130cqmin;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-view .raid-hangar__aura--active {
+    animation: none;
+  }
+}
+.deck-view:active {
+  cursor: grabbing;
+}
+.deck-view canvas {
+  pointer-events: none;
+  display: block;
+}
+.deck-view[data-ready='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.deck-view[data-ready='true'] {
+  animation: deck-up 0.38s ease-out both;
+}
+@keyframes deck-up {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+#root .raid-hangar__preview,
+.deck-bay,
+.sector-map {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 56% 42%, #21455980, transparent 65%),
+    linear-gradient(#72cef30a 1px, transparent 1px) 50% 50%/31px 31px,
+    linear-gradient(90deg, #72cef30a 1px, transparent 1px) 50% 50%/31px 31px,
+    #07121f;
+}
+#root .raid-hangar__preview:before,
+.deck-bay:before,
+.sector-map:before {
+  content: '';
+  position: absolute;
+  inset: 8% 12%;
+  pointer-events: none;
+  border: 1px solid #79c5e62e;
+  border-radius: 50%;
+  transform: rotate(-14deg) scaleY(0.73);
+  box-shadow:
+    0 0 0 10px #87d4ee05,
+    0 0 0 28px #a0d6ff05;
+}
+.flight-dialog,
+#root .deck-inspect,
+#root .deck-route {
+  font-family: var(--ui-sans, system-ui, sans-serif);
+  color: #edfaff;
+}
+.flight-dialog button,
+#root .deck-inspect,
+#root .deck-route {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid #689ab082;
+  background: #091c2cef;
+  color: #caf5ff;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 4px;
+  line-height: 1.15;
+}
+#root .deck-inspect {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 4;
+  min-height: 31px;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+#root .deck-inspect b,
+.flight-dialog small {
+  color: #7dece5;
+}
+#root .deck-route {
+  min-height: 32px;
+  padding: 7px 10px;
+}
+.flight-dialog button:hover,
+#root .deck-inspect:hover,
+#root .deck-route:hover,
+.flight-dialog button[aria-pressed='true'] {
+  color: #fff;
+  border-color: #8ce9fa;
+  background-color: #154057;
+}
+.flight-dialog button:focus-visible {
+  outline: 2px solid #fed38f;
+  outline-offset: 1px;
+}
+.flight-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 9900;
+  display: grid;
+  place-items: center;
+  background: #010710f5;
+  padding: max(9px, env(safe-area-inset-top)) max(9px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+    max(9px, env(safe-area-inset-left));
+}
+.deck-full {
+  width: min(1100px, 100%);
+  height: min(100%, 860px);
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  border: 1px solid #304b63;
+  border-radius: 7px;
+  padding: clamp(9px, 2vmin, 24px);
+  background: linear-gradient(105deg, #0f2435, #07101c 70%);
+  box-shadow: 0 20px 60px #0008;
+}
+.flight-dialog {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.deck-full > header,
+.deck-controls,
+.deck-controls > div,
+.sector-key {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.deck-full h2,
+.deck-full h3,
+.deck-full p {
+  margin: 0;
+}
+.deck-full h2 {
+  font-size: clamp(19px, 4vmin, 36px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.deck-full small,
+.deck-legend b {
+  font: 650 11px/1.4 var(--ui-mono, monospace);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.deck-bay,
+.sector-map,
+.sector-intel {
+  border: 1px solid #254057;
+  border-radius: 4px;
+}
+.deck-legend {
+  position: absolute;
+  inset: auto auto 12px 12px;
+  display: grid;
+  gap: 4px;
+  pointer-events: none;
+  color: #b5cddb;
+  font-size: 12px;
+  text-shadow: 0 1px 3px black;
+}
+.deck-legend b {
+  color: #f9c981;
+}
+.sector-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 29%;
+  gap: 10px;
+  min-height: 0;
+}
+.sector-map > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sector-map .sector-pin {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  min-height: 0;
+  width: clamp(33px, 7vmin, 54px);
+  aspect-ratio: 1;
+  background: #0a1829;
+  box-shadow: 0 2px 10px #04101b;
+  border-color: currentColor;
+  font: 650 clamp(11px, 2.3vmin, 16px)/1 var(--ui-mono, monospace);
+}
+.sector-map .sector-pin[aria-pressed='true'] {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+  background: #163b51;
+  box-shadow: 0 0 21px #65cfe366;
+}
+.sector-intel {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: clamp(10px, 2vmin, 24px);
+  background: radial-gradient(ellipse at 60% 26%, #2853705e, transparent 65%), #081623;
+}
+.sector-intel img {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  animation: deck-up 0.32s ease both;
+}
+.sector-intel h3 {
+  font-size: clamp(16px, 3vmin, 25px);
+  line-height: 1.15;
+  margin: 5px 0;
+}
+.sector-intel p {
+  font-size: clamp(12px, 2vmin, 16px);
+  color: #c0d5df;
+  line-height: 1.4;
+}
+.sector-key {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  font-size: clamp(10px, 2vmin, 14px);
+}
+.sector-key span:before {
+  content: '◆';
+  font-size: 9px;
+  margin-right: 6px;
+}
+@media (max-width: 760px) {
+  .deck-controls {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .deck-controls > div {
+    width: 100%;
+  }
+  .deck-controls button {
+    flex: auto;
+    padding: 7px;
+    font-size: 12px;
+  }
+  .deck-controls > div:first-child button {
+    padding: 6px;
+  }
+  #root .deck-inspect {
+    bottom: 4px;
+    right: 4px;
+  }
+}
+@media (orientation: portrait) {
+  .sector-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 26%;
+  }
+  .sector-intel {
+    grid-template-columns: 32% minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+  }
+  .sector-key {
+    grid-template-columns: 1fr 1fr;
+  }
+  #root .raid-hangar__actions .deck-route svg {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  .deck-full {
+    gap: 7px;
+    padding: 8px;
+  }
+  .deck-full h2 {
+    font-size: 17px;
+  }
+  .deck-controls {
+    flex-direction: row;
+  }
+  .deck-controls > div {
+    width: auto;
+    gap: 4px;
+  }
+  .deck-controls button {
+    min-height: 31px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  .sector-intel {
+    gap: 4px;
+    padding: 7px;
+  }
+  .sector-intel p {
+    font-size: 11px;
+  }
+  .sector-intel h3 {
+    font-size: 14px;
+  }
+  .sector-intel small,
+  .deck-legend b {
+    font-size: 9px;
+  }
+  #root .deck-inspect {
+    min-height: 27px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-view,
+  .sector-intel img {
+    animation: none !important;
+  }
+}

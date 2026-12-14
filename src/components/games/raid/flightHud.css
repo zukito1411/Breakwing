@@ -1,0 +1,206 @@
+/* Keep the instruments legible over bright limbs without tinting the sky. */
+#root .raid .raid__hud .raid__stat span {
+  display: flex;
+  align-items: center;
+  gap: 0.44em;
+  color: #c1d4e7;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+}
+.raid__stat svg {
+  width: 1.12em;
+  height: 1.12em;
+  stroke: #79e4f7;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  flex: none;
+  fill: none;
+}
+.raid__stat:first-child svg,
+.raid__stat--level svg {
+  stroke: #ffd078;
+}
+#root .raid .raid__hud :is(.raid__stat, .raid__crew-pilot, .raid__pilot-heading) {
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 2px #010611,
+    0 0 5px #010815;
+}
+#root .raid .raid__hud .raid__stat b {
+  font-weight: 750;
+  letter-spacing: 0.012em;
+}
+#root .raid .raid__hud .raid__pause-mark {
+  display: block;
+  width: 10px;
+  height: 12px;
+  box-sizing: border-box;
+  border-inline: 3px solid #ddf6ff;
+  transform: none;
+}
+.flight-vibration {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  font-size: 0.81rem;
+  color: #d6ecff;
+  cursor: pointer;
+}
+.flight-vibration input {
+  accent-color: #6afce1;
+  width: 18px;
+  height: 18px;
+}
+.flight-intel {
+  position: absolute;
+  left: 50%;
+  top: max(21%, 83px);
+  width: min(81%, 490px);
+  transform: translateX(-50%);
+  z-index: 34;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 12px 16px;
+  color: #ffeecc;
+  pointer-events: none;
+  overflow: hidden;
+  border-block: 1px solid #ffb26891;
+  background: linear-gradient(90deg, transparent, #090e1df0 11%, #260f14f5 60%, #150b18ed 89%, transparent);
+  text-shadow: 0 1px 4px #000;
+}
+.flight-intel div {
+  display: grid;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.flight-intel span {
+  font: 700 10px/1.12 var(--ui-mono);
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  color: #ff9965;
+}
+.flight-intel b {
+  font: 800 clamp(15px, 3.8vmin, 21px)/1.08 var(--ui-font);
+  letter-spacing: 0.018em;
+}
+.flight-intel p {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid #fa905bb5;
+  max-width: 42%;
+  color: #edf8ff;
+  font: 600 clamp(12px, 2.9vmin, 14px)/1.3 var(--ui-font);
+}
+.raid--landscape .flight-intel {
+  top: 26%;
+  left: 60%;
+  width: min(75%, 455px);
+}
+@media (orientation: portrait), (max-width: 550px) {
+  .flight-intel {
+    text-align: center;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+  }
+  .flight-intel p {
+    padding: 0;
+    border: 0;
+    max-width: 86%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flight-intel {
+    animation: flight-open 0.35s cubic-bezier(0.16, 0.8, 0.24, 1) both;
+  }
+  .flight-intel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 39%, #ffd19526 50%, transparent 51%);
+    animation: flight-scan 1.4s ease-out both;
+  }
+}
+@keyframes flight-open {
+  from {
+    clip-path: inset(49% 33%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes flight-scan {
+  from {
+    transform: translateX(-68%);
+  }
+  to {
+    transform: translateX(68%);
+  }
+}
+
+.flight-readout {
+  display: grid;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.result-overlay__report .flight-readout h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #aceaff;
+  font-size: 0.8rem;
+  border-bottom: 1px solid #284053;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.flight-readout h3 strong {
+  color: #ffda87;
+  font: 700 1.1rem var(--ui-mono);
+}
+.flight-source {
+  display: grid;
+  grid-template-columns: 5.2rem 1fr 4.6rem;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.77rem;
+  line-height: 1.65;
+  color: #c1d3e6;
+}
+.flight-source b {
+  text-align: right;
+  color: #f0f7ff;
+}
+.flight-source i {
+  display: block;
+  height: 5px;
+  background: #193043;
+}
+.flight-source i i {
+  background: linear-gradient(90deg, #2592bd, #87f8e6);
+}
+.flight-source:nth-child(3n) i i {
+  background: linear-gradient(90deg, #8667e4, #b8cfff);
+}
+.flight-source:nth-child(3n + 1) i i {
+  background: linear-gradient(90deg, #da773a, #ffd475);
+}
+@media (orientation: landscape) and (min-width: 660px) {
+  .flight-readout {
+    grid-template-columns: minmax(240px, 1.4fr) 1fr;
+  }
+  .flight-readout .result-overlay__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .result-overlay__actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .result-overlay__actions:has(> :nth-child(5)) > :last-child {
+    grid-column: 1/-1;
+  }
+}

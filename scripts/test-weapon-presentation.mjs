@@ -7,7 +7,7 @@ const source = read('GradiusRaidRuntime.tsx')
 const push = source.slice(source.indexOf('    const pushMainShot = '), source.indexOf('    const emitMainShot = '))
 const js = ts.transpileModule(`
   const WIDTH=100, HEIGHT=100, viewport={cssWidth:844,cssHeight:390}, muzzleTime=100
-  export const player={x:50,y:80}, muzzleFlashesRef={current:[]}, shots=[]
+  export const player={x:50,y:80,ship:{key:'rocket'}}, muzzleFlashesRef={current:[]}, shots=[]
   const pushShot=shot=>shots.push(shot)
   ${read('weaponPresentation.ts').replace(/^import .*\n/gm,'')}
   ${push}

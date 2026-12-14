@@ -772,6 +772,8 @@ export type PixiRaidBackgroundFrame = RaidJourneyInput & {
   playerY?: number
   finalBattleIntensity?: number
   hideSunDisc?: boolean
+  lens?: import('./events').BlackHole
+  sectorAge?:number
   cruiseAge?: number
   runToken?: number
 }
@@ -1332,6 +1334,15 @@ export class PixiRaidBackground {
       this.updateGalaxies(width, height, seconds, stageTheme, isLow, isMedium)
       this.orbitalCamera?.setView(width, height, celestialSeconds, this.travel.rush, this.reducedMotion,
         this.travel.x, this.travel.y, frame.runToken ?? 0, Boolean(frame.landscape))
+      if(this.orbitalCamera){
+        const cam=this.orbitalCamera,hole=frame.lens
+        cam.age=frame.sectorAge??0;cam.zone=Math.max(0,this.cosmosRegion)
+        if(hole && !this.reducedMotion){
+          cam.lens[0]=hole.x*.01;cam.lens[1]=hole.y*.01
+          cam.lens[2]=hole.radius*.016*Math.min(width,height)/cam.focal
+          cam.lens[3]=hole.strength
+        }else cam.lens[2]=0
+      }
       // Keep the original soft-glow catalogue alive alongside the 3D points.
       // Rendering can begin during async sky preparation; previously these
       // sprites remained visible but froze when the GPU catalogue became ready.
@@ -1398,7 +1409,8 @@ export class PixiRaidBackground {
           corona.position.copyFrom(sun.position)
           corona.width = corona.height = sun.width * 2.4
           corona.zIndex = sun.zIndex - .01
-          corona.alpha = sun.alpha
+          corona.rotation=this.reducedMotion?0:celestialSeconds*.016
+          corona.alpha = sun.alpha*(1-.68*this.getEclipseAt(sun.x,sun.y))
         }
         if (sectorLight && !sun) this.orbitalCamera.setSunDirection(...sectorLight.sun)
         else this.orbitalCamera.setSunPosition(sun?.x, sun?.y)
@@ -1912,6 +1924,22 @@ export class PixiRaidBackground {
     light.addColorStop(1, 'rgba(236,72,28,0)')
     ctx.fillStyle = light
     ctx.fillRect(0,0,256,256)
+    // Bake braided prominence loops once into the existing corona.
+    ctx.save()
+    ctx.translate(128,128)
+    ctx.globalCompositeOperation='lighter'
+    for(let i=0;i<9;i++){
+      ctx.rotate(2.4)
+      const height=48+Math.sin(i*3.77)*7
+      for(let j=0;j<4;j++){
+        ctx.beginPath();ctx.moveTo(-6-j,36)
+        ctx.bezierCurveTo(-13,height+j*2,15+j,height-3,8,36)
+        ctx.lineWidth=j===0?1.6:.8
+        ctx.strokeStyle=j===0?'rgba(255,142,54,.62)':'rgba(255,79,24,.32)'
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
     corona.texture = Texture.from(canvas)
     corona.texture.source.autoGarbageCollect = false
     corona.anchor.set(.5)

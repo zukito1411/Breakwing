@@ -62,7 +62,7 @@ export class WorldStories {
     const span=Math.min(width,height)
     let label:string
     if(type===0){
-      label='SUPPLY CONVOY · Escorts clearing the sector'
+      label='EVACUATION CONVOY · Civilian transports outbound'
       hull('mesiahBlack',15,carrierY,span*.32,'supply')
       hull('rocket',8,carrierY+11,span*.13,'escort-left')
       hull('rocket',23,carrierY+15,span*.13,'escort-right')
@@ -70,7 +70,7 @@ export class WorldStories {
       const wreckY=125-age*7,blend=clamp((age-8.6)/1.4)
       const eased=blend*blend*(3-2*blend),incoming=135-Math.max(0,age-5)*18
       const catchUp=incoming+(wreckY+4-incoming)*eased
-      label=age<10?'RESCUE BEACON · Recovery craft approaching':'RECOVERY CHANNEL · Disabled ship secured'
+      label=age<10?'TOW REQUEST · Recovery craft approaching':'RECOVERY CHANNEL · Disabled ship secured'
       hull('rocket',17,wreckY,span*.17,'disabled',reduced?0:Math.sin(age*.48)*.07,.24,alpha*.9)
       if(age>=5)hull('mesiahBlack',21,catchUp,span*.27,'recovery')
       const tether=getRaidCombatFrame(COMBAT_TILE.plasma)

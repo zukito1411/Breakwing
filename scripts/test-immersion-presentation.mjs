@@ -144,7 +144,7 @@ function findDamage(node) {
 findDamage(runtimeAst)
 assert.ok(damageArrow)
 const damageSource = ts.transpileModule('const damage = ' + damageArrow.getText(runtimeAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const damageContext = { ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
+const damageContext = { sortie:{report:{hull:0,absorbed:0}}, impulse(){}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
   spawnSparks() {}, addRipple() {}, triggerScreenShake() {}, needsRepair: () => false, playGameSound() {} }
 vm.createContext(damageContext)
 vm.runInContext(damageSource + '\nglobalThis.damagePlayer = damage', damageContext)
@@ -206,6 +206,7 @@ for(let i=0;i<32;i++)sampleDebris()
 assert.equal(effects.particles.length,DESTRUCTION_FX_CAPACITY)
 
 const { RaidScenePresentation } = load('raid/scenePresentation.ts', {
+  './fleetAction': { drawCapitalBreak(){} },
   '../presentationAudio': fakeAudio, '../sound': sound, './playerCondition': condition,
   './combatArt': { COMBAT_TILE: {} }, './cosmos': { cosmicRegionIndex: () => 0 }, './flightEffects': { raidStereoPan: () => 0 },
   './destructionProfile': load('raid/destructionProfile.ts'),

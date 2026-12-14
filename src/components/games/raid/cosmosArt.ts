@@ -1,7 +1,7 @@
 import { bakeSceneryLighting } from './sceneryLighting'
 import { Assets, Rectangle, Texture } from 'pixi.js'
 import { getPublicAssetUrl } from '../sound'
-export const COSMOS_ART_URLS = ['assets/raid-fx/cosmos-regions-remaster-v2.webp', 'assets/raid-fx/cosmos-landmarks-remaster-v2.webp', 'assets/raid-fx/destination-worlds-remaster-v2.webp'].map(getPublicAssetUrl)
+export const COSMOS_ART_URLS = ['assets/raid-fx/cosmos-regions-remaster-v3.webp', 'assets/raid-fx/cosmos-landmarks-remaster-v2.webp', 'assets/raid-fx/destination-worlds-remaster-v2.webp'].map(getPublicAssetUrl)
 export const COSMOS_FALLBACK_ART_URLS = ['assets/raid-fx/cosmos-regions-v1.webp', 'assets/raid-fx/cosmos-landmarks-v1.webp', 'assets/raid-fx/destination-worlds-v1.webp'].map(getPublicAssetUrl)
 export const COSMOS_BACKDROP_FALLBACK_URL = COSMOS_FALLBACK_ART_URLS[0]
 const frames: Texture[][] = [[], [], []]

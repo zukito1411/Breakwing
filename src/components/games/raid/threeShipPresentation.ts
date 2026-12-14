@@ -155,7 +155,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   }
   private readonly reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-  constructor(private readonly reportError: (message: string | null) => void = () => {}) {
+  constructor(private readonly reportError: (message: string | null) => void = () => {}, private readonly inspection=false) {
     // present() updates the whole scene once after all poses are submitted.
     // Reuse those same matrices in the instanced, lamp and shield passes.
     this.world.matrixWorldAutoUpdate = false
@@ -170,7 +170,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.warmedMaterials.has(key)) {
       // The smaller contour cache can evict a ship while its materials remain
       // warm. Recheck it before the first frame when switching back to a hull.
-      return needsProtectionContour(key)
+      return !this.inspection && needsProtectionContour(key)
         ? loadHull(key).then(asset => prepareLiveProtection(key, asset))
         : Promise.resolve()
     }
@@ -192,7 +192,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     try {
       await Promise.all([
         renderer.compileAsync(warmup, this.camera, this.world),
-        needsProtectionContour(key) ? prepareLiveProtection(key, source) : undefined,
+        !this.inspection && needsProtectionContour(key) ? prepareLiveProtection(key, source) : undefined,
       ])
       compiled = !this.disposed
     } finally {
@@ -201,7 +201,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         this.warmedMaterials.delete(key)
         this.warmedMaterials.set(key,prepared.owned)
         if (this.warmedMaterials.size > 48) {
-          const oldest = [...this.warmedMaterials.keys()].find(candidate => !ENEMY_HULL_SPECS[candidate] && candidate!=='rocket' && candidate!=='mesiahBlack'
+          const oldest = [...this.warmedMaterials.keys()].find(candidate => !ENEMY_HULL_SPECS[candidate] && candidate!=='rocket' && candidate!=='mesiahBlack' && candidate!=='gatling' && candidate!=='dreadnought'
             && ![...this.hulls.values()].some(node => node.key === candidate))
           if (oldest) {
             const retired = this.nodePools.get(oldest)
@@ -218,7 +218,9 @@ export class ThreeShipPresentation implements LiveHullSink {
       releaseHull(key, asset.object)
     }
     const pool: HullNode[] = []
-    const reserve=ENEMY_HULL_SPECS[key]?.family === 'boss' ? 1 : ENEMY_HULL_SPECS[key]?.family === 'elite' ? 2 : 4
+    const family = ENEMY_HULL_SPECS[key]?.family
+    const reserve = this.inspection || family === 'boss' ? 1 : family === 'elite' ? 2
+      : key === 'rocket' ? 10 : key === 'gatling' ? 7 : 4
     while(!this.disposed&&pool.length<reserve){
       const node=this.createNode(key)
       if(!node)break
@@ -228,7 +230,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     // Shader compilation alone does not upload vertex/index buffers or create
     // the vertex-array bindings used by the actual pooled material instances.
     // Do that before admitting this hull to a visible frame.
-    if (ENEMY_HULL_SPECS[key]?.family !== 'boss' && !this.batches.has(key)) {
+    if (!this.inspection && ENEMY_HULL_SPECS[key]?.family !== 'boss' && !this.batches.has(key)) {
       const owner = this.createNode(key)
       const instances = owner ? HullInstances.create(owner.object) : null
       if (instances && owner) this.batches.set(key, { instances, owner, count: 0 })
@@ -326,11 +328,14 @@ export class ThreeShipPresentation implements LiveHullSink {
         console.warn('Ship reflection probes unavailable; retaining direct lighting:', error)
       }
       host.replaceChildren(renderer.domElement)
-      bindLiveHulls(this)
+      if(!this.inspection)bindLiveHulls(this)
       await this.lamps.prepare(renderer,this.camera,this.uploadTarget)
+      if(this.inspection)return !this.disposed
       await this.bossForceField.prepare(renderer)
-      await this.prepareHull('rocket')
-      await this.prepareHull('mesiahBlack')
+      await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack')])
+      // The distant patrols share instanced flight frames. Warm the second
+      // wing and orbital station before either can enter a visible frame.
+      await Promise.all([this.prepareHull('gatling'), this.prepareHull('dreadnought')])
       // Mesh extraction, native-paint uploads and shader compilation finish before
       // gameplay. Two admissions at a time bound decode/worker/driver pressure.
       let nextEnemy = 0
@@ -368,7 +373,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.camera.position.set(this.width*.5, this.height*.5, raidCameraFocal(this.height))
       this.camera.updateProjectionMatrix()
       this.camera.updateMatrixWorld()
-      this.bossForceField.resize(renderer, this.width, this.height)
+      if(!this.inspection)this.bossForceField.resize(renderer, this.width, this.height)
     }
     this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat)
     this.lamps.begin(frame.lighting?.seconds??0,frame.height,frame.dpr,this.reduced.matches)
@@ -439,6 +444,43 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
     this.lightDirection.set(state.fillDirection[0],-state.fillDirection[1],state.fillDirection[2]+space*.36).normalize()
     this.fillLight.position.copy(this.fillLight.target.position).addScaledVector(this.lightDirection,1800)
+  }
+
+  /** The inspector's ignition layer follows the same perspective as the
+   * active frame, even while interpolating a close-up or rolling the ship. */
+  inspectEngines(ctx: CanvasRenderingContext2D, power:number, gold:boolean) {
+    const node=this.hulls.get('inspection')
+    if(!node || !this.inspection)return
+    const ports=getHullRegistration(node.key)?.nozzles
+    if(!ports?.length)return
+    const d=this.density,w=this.width,h=this.height
+    const cw=Math.ceil(w*d),ch=Math.ceil(h*d)
+    if(ctx.canvas.width!==cw)ctx.canvas.width=cw
+    if(ctx.canvas.height!==ch)ctx.canvas.height=ch
+    ctx.setTransform(d,0,0,d,0,0)
+    ctx.clearRect(0,0,w,h)
+    const project=(x:number,y:number,z:number)=>{
+      const p=new Vector3(x,y,z).applyMatrix4(node.object.matrixWorld).project(this.camera)
+      return [(1+p.x)*w*.5,(1-p.y)*h*.5]
+    }
+    for(const [x,y,z,r] of ports) {
+      const [cx,cy]=project(x,y,z),[tx,ty]=project(x,y-r*(gold?5.6:4.2),z)
+      const radius=Math.max(1,node.group.scale.x*r)
+      const length=Math.hypot(tx-cx,ty-cy)*power
+      ctx.save()
+      ctx.translate(cx,cy)
+      ctx.rotate(Math.atan2(ty-cy,tx-cx))
+      ctx.scale(radius+length,radius*1.5)
+      const plume=ctx.createRadialGradient(0,0,0,0,0,1)
+      plume.addColorStop(0,'#ffffff')
+      plume.addColorStop(.18,gold?'#fff4bc':'#a4f7ff')
+      plume.addColorStop(.41,gold?'#ffb84e99':'#20d4ff91')
+      plume.addColorStop(1,gold?'#ff4b1600':'#1186f600')
+      ctx.globalAlpha=Math.min(1,power*1.3)
+      ctx.fillStyle=plume
+      ctx.fillRect(-.12,-1,1.12,2)
+      ctx.restore()
+    }
   }
 
   private createNode(key: string): HullNode | undefined {
@@ -516,6 +558,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     // This matches the Canvas hardpoints and keeps a sideways enemy's length.
     const dock = Math.max(0,Math.min(1,draw.dock ?? 0))
     group.quaternion.copy(this.headingTurn)
+    if(draw.inspection)group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
     if (draw.landscape) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
@@ -535,6 +578,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       }
     }
     node.object.position.set((144*sx+ox-224)/sx,(224-144*sy-oy)/sy,0)
+    if(draw.inspection)node.object.position.y -= draw.inspection.focus*288
     let bank = draw.bank*(1-dock)
     if (draw.enemyBank && ENEMY_HULL_SPECS[key]) {
       const motion = draw.enemyBank
@@ -555,6 +599,9 @@ export class ThreeShipPresentation implements LiveHullSink {
     // The existing instance state uses negative hit values for the pilot's red flash.
     node.hit = draw.damageBlink ? -1 : Math.max(0, Math.min(1, draw.hit ?? 0))
     const eclipse = Math.max(0, Math.min(1, this.eclipseAt?.(draw.x,draw.y) ?? 0)) * (1-this.dockBlend)
+    // Background actors lose contrast with distance. Keep their metal solid
+    // so small panels don't turn into stippled pixels as the camera moves.
+    const exposure = depth > 0 && draw.id.startsWith('story:') ? 1/(1+depth*.0024) : 1
     const heat = this.localField?.sample(draw.x,draw.y,true) ?? 0
     const drive = Math.min(1,Math.max(0,(draw.engineBoost ?? .18)/1.35))*(1-dock)
     // Large hulls enter the penumbra a wing at a time. Sample the local
@@ -574,7 +621,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       if (surface.damageBlink) surface.damageBlink.value = node.hit < 0
       // Shadow the incident light, leaving the painted albedo and weak
       // environment reflection intact on the night side.
-      surface.sunVisibility.value = 1-.92*eclipse
+      surface.sunVisibility.value = exposure*(1-.92*eclipse)
     }
     return true
   }

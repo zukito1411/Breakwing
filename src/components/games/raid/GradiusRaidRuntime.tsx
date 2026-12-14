@@ -1,6 +1,12 @@
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
 import { drawDestructionEffects, sparkLength } from './destructionEffects'
+import { drawSectorAction, drawRescue, drawResponse, drawDodge } from './fleetAction'
+import { flightBrief, flightText } from './flightText'
+import { campaignContact } from './campaignContact'
+import './flightHud.css'
+import { Sortie, vibrationEnabled, damageSource, impulse, precisionDodge, recordMark, tickPilotFx, type DamageSource } from './sortie'
+import { SquadOrders } from './squadOrders'
 import { EnemyTactics } from './enemyTactics'
 import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
@@ -390,6 +396,8 @@ export function GradiusRaid({
   useEffect(() => () => fleetAudio.stop(), [fleetAudio])
 
   const [scenePresentation] = useState(() => new RaidScenePresentation())
+  const [sortie] = useState(() => new Sortie())
+  const [orders] = useState(() => new SquadOrders())
   const [enemyTactics] = useState(() => new EnemyTactics())
   const [worldStories] = useState(() => new WorldStories())
   const raidBgmElementRef = useRef<HTMLAudioElement | null>(null)
@@ -636,6 +644,7 @@ export function GradiusRaid({
     sentAt: performance.now(),
     guestInputAck: guestInputAckRef.current ? {...guestInputAckRef.current} : undefined,
     presentationEvents: scenePresentation.snapshot(),
+    sortie:{report:sortie.report,rescue:sortie.rescue},
     phase: phaseRef.current,
     hostPlayer: compactPlayer(playerRef.current),
     guestPlayer: remotePlayerRef.current ? compactPlayer(remotePlayerRef.current) : null,
@@ -811,6 +820,10 @@ export function GradiusRaid({
       }
     } else {
       remotePlayerRef.current = nextGuestPlayer
+    }
+    if (state.sortie?.report && state.sortie.rescue) {
+      sortie.report={...state.sortie.report}
+      sortie.rescue={...state.sortie.rescue}
     }
     if (Array.isArray(state.presentationEvents)) scenePresentation.ingest(state.presentationEvents)
     scenePresentation.observePlayer(state.hostPlayer)
@@ -1138,6 +1151,7 @@ export function GradiusRaid({
     keepNetworkVisibleInPlace(shotsRef.current)
 
     const ownPilot = remotePlayerRef.current
+    if(ownPilot)tickPilotFx(ownPilot,dt)
     nearMissCooldownRef.current = Math.max(0, nearMissCooldownRef.current - dt)
     compactInPlace(enemyShotsRef.current, shot => {
       if (shot.kind === 'beam' && shot.angle !== undefined && shot.spin) {
@@ -1146,6 +1160,7 @@ export function GradiusRaid({
       if (!advanceRaidEventShot(shot, dt, hole)) return false
       if (ownPilot && ownPilot.hp > 0 && ownPilot.invuln <= .1 && nearMissCooldownRef.current <= 0 && passesNearPilot(shot, ownPilot, dt)) {
         nearMissCooldownRef.current = .65
+        precisionDodge(ownPilot,shot);impulse('graze')
         playRaidCue('flyby', (landscapeRef.current ? ownPilot.y - shot.y : shot.x - ownPilot.x) / 8)
       }
       return true
@@ -1163,7 +1178,8 @@ export function GradiusRaid({
         enemy.phase += dt
         enemy.shieldTime = Math.max(0, enemy.shieldTime - dt)
         enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
-        if (enemy.fractureTime) updateFracture(enemy,dt)
+        if (enemy.scorch)enemy.scorch=Math.max(0,enemy.scorch-dt)||undefined
+      if (enemy.fractureTime) updateFracture(enemy,dt)
         if (enemy.bossImpactTime) enemy.bossImpactTime = Math.max(0, enemy.bossImpactTime - dt)
         enemy.chargeTimer = Math.max(0, enemy.chargeTimer - dt)
         if (enemy.isBoss) {
@@ -1926,6 +1942,7 @@ export function GradiusRaid({
           : 0
 
       pixiBackground.render({
+        lens:gravityField?.hole, sectorAge:journeyStageAgeRef.current,
         palette: paletteRef.current,
         width: cssWidth,
         height: cssHeight,
@@ -2769,6 +2786,13 @@ export function GradiusRaid({
       endCanvasGravityWarp(ctx, warped)
     }
 
+    if ((playing || phaseRef.current==='paused') && !activeBoss && stageClearRef.current<=0 &&
+      raidModeRef.current==='campaign') {
+      if (!isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme)) {
+        drawSectorAction(ctx,cssWidth,cssHeight,landscapeRef.current,stageRef.current,journeyStageAgeRef.current,reducedMotion)
+      }
+      if (sortie.rescue.stage === stageRef.current) drawRescue(ctx,sortie.rescue,flightText(language),cssWidth,cssHeight,landscapeRef.current,reducedMotion)
+    }
     worldStories.draw(ctx,time,journeyStageAgeRef.current,stageRef.current,sceneryRunTokenRef.current,
       landscapeRef.current,phaseRef.current==='paused',playing && !activeBoss && stageClearRef.current<=0 && raidModeRef.current!=='bossRush'
         && !isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme),
@@ -2899,6 +2923,9 @@ export function GradiusRaid({
     ].rim
     const sameScreenIdentityAura = sameScreenCoopRef.current
     const sunlight = pixiBackground?.getOrbitalSunlight() ?? 0
+    drawResponse(ctx,enemiesRef.current,cssWidth,cssHeight,reducedMotion)
+    drawDodge(ctx,playerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
+    if(remotePlayerRef.current)drawDodge(ctx,remotePlayerRef.current,cssWidth,cssHeight,landscapeRef.current,flightText(language),reducedMotion)
     scenePresentation.draw(ctx, time, phaseRef.current, toX, toY, cssWidth, reducedMotion, gfxQuality === 'low')
     if(!gpuForegroundDrawn)drawDestructionEffects(ctx,destructionEffects,cssWidth,cssHeight)
     const drawPilot = (pilot: Player, color: string, captured = false) => {
@@ -3253,6 +3280,7 @@ export function GradiusRaid({
           enemy.chargeTimer = 0
         }
         interruptCommandBoss(enemy)
+        sortie.damage(enemy,damage,'blast',1)
         enemy.hp = Math.max(1, enemy.hp - damage)
         survivors.push(enemy)
         addRipple(enemy.x, enemy.y, '#fbbf24', enemy.bossKind === 'final' ? 26 : 20)
@@ -3262,6 +3290,7 @@ export function GradiusRaid({
       if (enemy.isMiniBoss || enemy.eliteFighter) {
         const damage = getNukeBossDamage(enemy, stageRef.current)
         enemy.shieldTime = 0
+        sortie.damage(enemy,damage,'blast',1)
         enemy.hp = Math.max(1, enemy.hp - damage)
         survivors.push(enemy)
         if (enemy.fighterShield) {
@@ -3274,6 +3303,7 @@ export function GradiusRaid({
       }
 
       destroyed += 1
+      sortie.damage(enemy,enemy.hp,'blast')
       enemy.hp = 0
       enemiesDestroyedRef.current += 1
       scenePresentation.defeat(enemy)
@@ -3682,6 +3712,7 @@ export function GradiusRaid({
     leaderboardSubmittedRef.current = false
     runStartTimeRef.current = performance.now()
     runReportedRef.current = false
+    sortie.reset()
     enemiesDestroyedRef.current = 0
     bossesDefeatedRef.current = 0
     devilBossEncounteredRef.current = false
@@ -3862,6 +3893,9 @@ export function GradiusRaid({
     const muzzleTime = canFireMain ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
+      if (shot.kind === 'rocket' || shot.kind === 'homing' || shot.kind === 'coreBlast' || player.ship.key === 'dreadnought') {
+        if(!player.kick || player.kick<.04)player.kick=.18
+      }
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
     }
@@ -4831,6 +4865,7 @@ export function GradiusRaid({
       visualShipKey: getRaidPlayerVisualShipKey(session && !session.isHost && remotePlayer ? remotePlayer : player, progressRef.current),
       pilots: sameScreenPilots,
       durationMs: performance.now() - runStartTimeRef.current,
+      flightReport: {...sortie.report},
       enemiesDestroyed: enemiesDestroyedRef.current,
       bossesDefeated: bossesDefeatedRef.current,
       pickupsCollected: pickupsCollectedRef.current,
@@ -4881,6 +4916,11 @@ export function GradiusRaid({
     const player = targetPlayer
     if (player.hp <= 0 || player.invuln > 0) return
     const scaledAmount = Math.max(1, Math.round(amount * enemyDamageMultRef.current))
+    if (player === playerRef.current || sameScreenCoopRef.current) impulse('hit',player === playerRef.current?0:1)
+    if(player.forceField>0 || player.shield>0) {
+      player.waveTime=.38
+      sortie.report.absorbed+=scaledAmount
+    } else sortie.report.hull+=Math.min(player.hp,scaledAmount)
     if (player.forceField > 0) {
       const combined = player.shield > 0
       player.forceField = Math.max(0, player.forceField - scaledAmount)
@@ -5140,6 +5180,9 @@ export function GradiusRaid({
     const scoreMult = scoreMultRef.current
     player.specialCooldown = Math.max(0, (player.specialCooldown ?? 0) - dt)
     const remotePlayerForCooldown = remotePlayerRef.current
+    if (player.kick===.18)impulse('heavy')
+    tickPilotFx(player,dt)
+    if(remotePlayerForCooldown)tickPilotFx(remotePlayerForCooldown,dt)
     if (player.fractureTime) updateFracture(player,dt)
     if (player.bayCycle) player.bayCycle = Math.max(0,player.bayCycle-dt) || undefined
     if (remotePlayerForCooldown?.fractureTime) updateFracture(remotePlayerForCooldown,dt)
@@ -5510,6 +5553,8 @@ export function GradiusRaid({
     if (!bossActive && !ambushActive) {
       bossTimerRef.current = Math.max(0, bossTimerRef.current - dt)
     }
+    if(raidModeRef.current==='campaign')sortie.update(stageRef.current,journeyStageAgeRef.current,dt,
+      !bossActive && bossTimerRef.current>CRUISE_BOSS_APPROACH_SECONDS,livingPlayersThisTick)
     const activeBossForBgm = bossActive ? enemiesRef.current.find((enemy) => enemy.isBoss) ?? null : null
     const desiredBgmMode: RaidBgmMode = bossActive ? 'boss' : enemiesRef.current.length > 0 ? 'combat' : 'cruise'
     if (!getGameSoundEnabled()) {
@@ -5921,6 +5966,13 @@ export function GradiusRaid({
     }
     wrecks.length = liveWreckCount
 
+    const distress = orders.update(enemiesRef.current,asteroidsRef.current,livingPlayersThisTick,
+      stageRef.current,sceneryRunTokenRef.current,dt)
+    if (distress && canSpawnStageEnemies && !bossActive && !ambushActive && !scoutOpening &&
+      bossTimerRef.current > CRUISE_BOSS_APPROACH_SECONDS && enemiesRef.current.length < RAID_STAGE_ENEMY_LIMIT) {
+      spawnEnemyAt(clamp(distress.x,12,88),-6,waveRef.current,0,distress.trainSlot+1,
+        { variant:LEGACY_FIGHTER_COUNT+4, squadId:distress.squadId },null)
+    }
     const enemies = enemiesRef.current
     let reinforcements: Enemy[] | undefined
     let liveEnemyCount = 0
@@ -6006,7 +6058,8 @@ export function GradiusRaid({
       }
       const ordinaryEnemy = !enemy.isBoss && !enemy.isMiniBoss
       const fighter = ordinaryEnemy ? getRaidFighter(enemy.variant) : undefined
-      const fighterTarget = ordinaryEnemy ? getNearestLivingPlayerThisTick(enemy) : undefined
+      const assignedPilot = enemy.wingPilot === undefined ? undefined : livingPlayersThisTick[enemy.wingPilot]
+      const fighterTarget = ordinaryEnemy ? assignedPilot ?? getNearestLivingPlayerThisTick(enemy) : undefined
       if (fighter && fighterTarget) {
         enemy.formationAge = (enemy.formationAge ?? 0) + dt
         commitRaidFighterManeuver(enemy, fighterTarget)
@@ -6020,12 +6073,12 @@ export function GradiusRaid({
             enemy.pattern === 2 ? enemy.originX + Math.sin(trainT * 0.72) * enemy.amplitude * 0.7 :
               enemy.originX + Math.cos(trainT) * enemy.amplitude
       const miniKind = enemy.miniBossKind ?? 'stalker'
-      const eliteTarget = enemy.isMiniBoss ? getNearestLivingPlayerThisTick(enemy) : player
+      const eliteTarget = enemy.isMiniBoss ? assignedPilot ?? getNearestLivingPlayerThisTick(enemy) : player
       const miniBossX = !enemy.isMiniBoss ? enemy.x :
         miniKind === 'brood' ? enemy.originX + Math.sin(t * 0.72) * enemy.amplitude + Math.sin(t * 1.9) * 4 + (eliteTarget.x - enemy.originX) * 0.1 :
           miniKind === 'lancer' ? eliteTarget.x + Math.sin(t * 1.55) * enemy.amplitude :
             eliteTarget.x + Math.sin(t * 1.05) * enemy.amplitude
-      const miniBossYTarget = !enemy.isMiniBoss ? enemy.y :
+      const miniBossYTarget = !enemy.isMiniBoss ? enemy.y : enemy.orderY !== undefined ? Math.max(enemy.orderY,enemy.y-dt*8) :
         miniKind === 'brood' ? clamp(eliteTarget.y - 58 + Math.sin(t * 0.8) * 4, 18, 34) :
           miniKind === 'lancer' ? clamp(eliteTarget.y - 50 + Math.cos(t * 1.35) * 5, 20, 40) :
             clamp(eliteTarget.y - 54 + Math.sin(t * 1.2) * 5, 18, 36)
@@ -6582,6 +6635,7 @@ export function GradiusRaid({
       enemy.mirageCooldown = mirageCooldown
       enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
       if (enemy.bossImpactTime) enemy.bossImpactTime = Math.max(0, enemy.bossImpactTime - dt)
+      if (enemy.scorch)enemy.scorch=Math.max(0,enemy.scorch-dt)||undefined
       if (enemy.fractureTime) updateFracture(enemy,dt)
       const enemyMargin = enemy.isBoss || enemy.isMiniBoss ? 90 : 28
       const enemyOnField = enemy.y > -(fighter ? 40 : enemyMargin) && enemy.y < HEIGHT + enemyMargin && enemy.x > -enemyMargin && enemy.x < WIDTH + enemyMargin
@@ -6698,18 +6752,19 @@ export function GradiusRaid({
       }
     }
 
-    const directHit = (enemy: Enemy, x: number, damage: number) => {
-      if (!enemy.isBoss) return damage
+    const directHit = (enemy: Enemy, x: number, damage: number, source:DamageSource='special') => {
+      if (!enemy.isBoss) return sortie.damage(enemy,damage,source)
       const previous = enemy.fractureSide
       const dealt = strikeBoss(enemy,x,damage)
       const bank = enemy.fractureSide
+      if (bank !== undefined && previous !== bank) sortie.report.armor++
       if (bank !== undefined && previous !== bank && enemy.hp > dealt) {
         const sx = enemy.x + bank * enemy.radius * .62
         spawnSparks(sx, enemy.y, '#ffca76', 32, 9, bank < 0 ? Math.PI : 0)
         addRipple(sx, enemy.y, '#ff7942', 12)
         playRaidCue('heavy',raidStereoPan(sx,enemy.y,landscapeRef.current))
       }
-      return dealt
+      return sortie.damage(enemy,dealt,source)
     }
     const spawnedAsteroids = spawnedAsteroidsRef.current
     spawnedAsteroids.length = 0
@@ -6782,6 +6837,7 @@ export function GradiusRaid({
           if (shielded) continue
           const damage = enemy.isBoss ? Math.max(1, Math.ceil(splashDamage * 0.45)) : absorbRaidFighterShield(enemy, splashDamage)
           if (damage <= 0) continue
+          sortie.damage(enemy,damage,damageSource(shot.kind),enemy.isBoss?1:0)
           enemy.hp = enemy.isBoss ? Math.max(1, enemy.hp - damage) : enemy.hp - damage
           playBossCriticalStinger(enemy)
           enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, enemy.isBoss ? 0.18 : enemy.isMiniBoss ? 0.14 : 0.1)
@@ -7387,11 +7443,14 @@ export function GradiusRaid({
             scenePresentation.enemyHullHit(shot)
           }
           if (damage > 0) {
-            enemy.hp -= directHit(enemy,shot.x,damage)
+            recordMark(enemy,shot)
+            enemy.hp -= directHit(enemy,shot.x,damage,damageSource(shot.kind))
             playBossCriticalStinger(enemy)
             enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, enemy.isBoss ? 0.24 : enemy.isMiniBoss ? 0.18 : 0.12)
           }
-          const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
+          const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff'
+            : isOrganicBoss(enemy) ? (enemy.bossKind==='snake'?'#b8f571':'#fb87e6')
+            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
           spawnSparks(shot.x, shot.y, hitColor, enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
             bossShielded ? undefined : getHullImpactDirection(shot.x - enemy.x, shot.y - enemy.y, shot.vx, shot.vy))
@@ -7500,6 +7559,7 @@ export function GradiusRaid({
     if (bossDefeatedThisFrame) {
       collectPendingLevelUpRewards()
       const defeatedBoss = enemiesRef.current.find((enemy) => enemy.isBoss && enemy.hp <= 0)
+      if(defeatedBoss && defeatedBoss.bossKind!=='devil')impulse('finish')
       if(defeatedBoss && !isOrganicBoss(defeatedBoss))triggerScreenShake(defeatedBoss.bossKind === 'devil' || defeatedBoss.bossKind === 'final' ? 4 : 3, 520)
       if (completedRun) {
         shotsRef.current = []
@@ -7572,7 +7632,7 @@ export function GradiusRaid({
       addRipple(player.x, player.y, '#fca5a5', 12)
     }
 
-    const nearMissAlly = sameScreenCoopRef.current ? remotePlayerRef.current : null
+    const nearMissAlly = remotePlayerRef.current
     for (const enemyShot of enemyShotsRef.current) {
       if (nearMissCooldownRef.current <= 0) {
         const pilot = player.hp > 0 && player.invuln <= .1 && passesNearPilot(enemyShot, player, dt) ? player
@@ -7580,7 +7640,12 @@ export function GradiusRaid({
           : null
         if (pilot) {
           nearMissCooldownRef.current = .65
-          playRaidCue('flyby', (landscapeRef.current ? pilot.y - enemyShot.y : enemyShot.x - pilot.x) / 8)
+          precisionDodge(pilot,enemyShot)
+          sortie.report.dodges++
+          if (pilot === player || sameScreenCoopRef.current) {
+            impulse('graze',pilot===player?0:1)
+            playRaidCue('flyby', (landscapeRef.current ? pilot.y - enemyShot.y : enemyShot.x - pilot.x) / 8)
+          }
         }
       }
       for (const targetPlayer of livingPlayersThisTick) {
@@ -7637,6 +7702,9 @@ export function GradiusRaid({
           } else if (targetPlayer.forceField > 0) {
             if ((enemy.isBoss || armoredElite) && targetPlayer.invuln > 0) continue
             const armorCost = enemy.isBoss ? 2 : 1
+            targetPlayer.waveTime=.38
+            sortie.report.absorbed+=armorCost
+            sortie.damage(enemy,enemy.isBoss?28+waveRef.current*8:armoredElite?34+waveRef.current*7:enemy.hp,'contact',enemy.isBoss||armoredElite?1:0)
             targetPlayer.forceField = Math.max(0, targetPlayer.forceField - armorCost)
             scenePresentation.playerEvent(targetPlayer, targetPlayer.forceField <= 0
               ? targetPlayer.shield > 0 ? 'combined-break' : 'field-break'
@@ -7654,8 +7722,10 @@ export function GradiusRaid({
             if (enemy.isBoss || armoredElite) playGameSound('hit',raidAudioPosition(enemy.x,enemy.y,landscapeRef.current,playerRef.current))
           } else {
             if (enemy.isBoss || armoredElite) {
-              enemy.hp = Math.max(1, enemy.hp - (enemy.isBoss ? 22 + waveRef.current * 6 : 30 + waveRef.current * 6))
+              const collision=enemy.isBoss?22+waveRef.current*6:30+waveRef.current*6
+              enemy.hp = Math.max(1, enemy.hp - sortie.damage(enemy,collision,'contact',1))
             } else {
+              sortie.damage(enemy,enemy.hp,'contact')
               enemy.hp = 0
             }
             damagePlayer(enemy.isBoss ? 2 : 1, targetPlayer, enemy)
@@ -8290,6 +8360,8 @@ export function GradiusRaid({
   const nukeDisplay = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
   const nukeHint = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown : hudText.space
   const bossIncoming = snapshot.bossAlert > 0 && snapshot.bossMessage === 'incoming'
+  const contact = bossIncoming && snapshot.enemies.find(e => e.isBoss)?.bossKind !== 'devil'
+    ? campaignContact(snapshot.stageTheme) : undefined
   const bossClear = snapshot.bossAlert > 0 && snapshot.bossMessage === 'clear'
   const bossRetreated = snapshot.enemies.some(enemy=>enemy.isBoss && enemy.hp<=0 && isOrganicBoss(enemy))
   const bossEntranceSlam = snapshot.phase === 'playing'
@@ -8464,7 +8536,7 @@ export function GradiusRaid({
       {coopAlly ? (
         <div className={`raid__hud raid__hud--crew${sameScreenCoop?' raid__hud--same-screen':''}`} inert={snapshot.phase !== 'playing'}>
           <div className="raid__crew-mission">
-            <span>{hudText.stage}</span><b>{snapshot.stageTheme}</b>
+            <span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M1 9 8 2 15 9 8 14Z M4.5 6 8 9 11.5 6" /></svg>{hudText.stage}</span><b>{snapshot.stageTheme}</b>
             {isNetworkMultiplayer && <span className={`raid__crew-link raid__crew-link--${multiplayerConnection.quality}`}
               role="status" aria-label={multiplayerConnection.label} title={multiplayerConnection.label}>
               <i aria-hidden="true" /><span>{multiplayerConnection.rtt===null?'—':`${Math.round(multiplayerConnection.rtt)}ms`}</span>
@@ -8473,12 +8545,12 @@ export function GradiusRaid({
           {renderPilotHud(player,ownPilotKey)}
           {renderPilotHud(coopAlly,ownPilotKey==='p1'?'p2':'p1')}
           <button className="raid__pause raid__crew-pause" type="button" disabled={!canControlOverlay}
-            onClick={pauseGame} aria-label={hudText.pause} title={hudText.pause}><span className="raid__pause-mark" aria-hidden="true">Ⅱ</span></button>
+            onClick={pauseGame} aria-label={hudText.pause} title={hudText.pause}><span className="raid__pause-mark" aria-hidden="true" /></button>
         </div>
       ) : (
         <div className="raid__hud" inert={snapshot.phase !== 'playing'}>
           <div className="raid__stat">
-            <span>{hudText.score}</span>
+            <span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 10 5.4 15 6 11.4 9.4 12.3 14.6 8 12.1 3.7 14.6 4.6 9.4 1 6 6 5.4Z" /></svg>{hudText.score}</span>
             <b>{player.score.toLocaleString()}</b>
           </div>
           <div className="raid__stat">
@@ -8486,11 +8558,11 @@ export function GradiusRaid({
             <b>{snapshot.stageTheme}</b>
           </div>
           <div className="raid__stat raid__stat--level">
-            <span>{hudText.level}</span>
+            <span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 12 8 8 14 12 M2 7 8 3 14 7" /></svg>{hudText.level}</span>
             <b key={player.rank}>LV {player.rank} ATK {playerBaseAttack.toFixed(1)}</b>
           </div>
           <div className="raid__stat raid__stat--weapon">
-            <span>{hudText.stack}</span>
+            <span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 15 5 8 9 1 5Z M1 8 8 12 15 8 M1 11 8 15 15 11" /></svg>{hudText.stack}</span>
             <b>
               {weaponEntries.length
                 ? weaponEntries.map((key) => `${key[0].toUpperCase()}${player.weapons[key]}`).join(' ')
@@ -8515,7 +8587,7 @@ export function GradiusRaid({
               <small>{nukeHint}</small>
             </span>
           </button>
-          <button className="raid__pause" type="button" onClick={pauseGame} aria-label={hudText.pause} title={`${hudText.pause} (Esc)`}><span className="raid__pause-mark" aria-hidden="true">Ⅱ</span></button>
+          <button className="raid__pause" type="button" onClick={pauseGame} aria-label={hudText.pause} title={`${hudText.pause} (Esc)`}><span className="raid__pause-mark" aria-hidden="true" /></button>
         </div>
       )}
 
@@ -8601,7 +8673,14 @@ export function GradiusRaid({
         </div>
       )}
 
-      {bossIncoming && (
+      {contact && (
+        <div className="flight-intel" role="alert">
+          <div><span>{flightText(language).incoming} &nbsp; / &nbsp; {String(snapshot.stageTheme).padStart(2,'0')}</span>
+            <b>{contact.name}</b></div>
+          <p>{flightBrief(language,snapshot.stageTheme)}</p>
+        </div>
+      )}
+      {bossIncoming && !contact && (
         <div className={bossEntranceSlamActive ? 'raid__boss-warning raid__boss-warning--slam' : 'raid__boss-warning'} role="alert" aria-live="assertive">
           <div className="raid__boss-warning-panel raid__boss-warning-panel--top">
             <span>{hudText.attention}</span>
@@ -8664,6 +8743,13 @@ export function GradiusRaid({
               setLandscape(next)
             }} />
             <ShipSizeControls language={language} />
+            <label className="flight-vibration">
+              <input type="checkbox" defaultChecked={vibrationEnabled()} onChange={event => {
+                try { localStorage.setItem('raid-vibration', event.currentTarget.checked ? 'on' : 'off') }
+                catch { event.currentTarget.checked = false }
+              }} />
+              {flightText(language).vibration}
+            </label>
             <div className="raid__settings-section">
               <span className="raid__settings-heading">{menuText.graphics}</span>
               <div className="raid__gfx-row raid__gfx-row--settings">
