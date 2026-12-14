@@ -303,7 +303,12 @@ export function interpolateEnemyVisual(previous: Enemy, next: Enemy, t: number) 
   visual.chargeCooldown = Math.max(0, previous.chargeCooldown + (next.chargeCooldown - previous.chargeCooldown) * t)
   const crossfireTransition = next.cruiseManeuver === 'crossfire' && (previous.chargeTimer > 0) !== (next.chargeTimer > 0)
   const sameEliteAttack = !next.isMiniBoss || (previous.miniBossAttackIndex === next.miniBossAttackIndex && previous.miniBossAttack === next.miniBossAttack)
-  if (!crossfireTransition && sameEliteAttack) {
+  // Boss charges are committed events. Never slide a warning from an old
+  // target or interpolate the last charged frame past the actual strike.
+  const sameCharge = !next.isBoss || (previous.specialStep===next.specialStep &&
+    previous.mirageKind===next.mirageKind && previous.chargePattern===next.chargePattern &&
+    (previous.chargeTimer>0)===(next.chargeTimer>0))
+  if (!crossfireTransition && sameEliteAttack && sameCharge) {
     visual.chargeTimer = Math.max(0, previous.chargeTimer + (next.chargeTimer - previous.chargeTimer) * t)
     visual.chargeLane = previous.chargeLane + (next.chargeLane - previous.chargeLane) * t
     visual.chargeTargetY = (previous.chargeTargetY ?? previous.y) + ((next.chargeTargetY ?? next.y) - (previous.chargeTargetY ?? previous.y)) * t
@@ -319,7 +324,8 @@ export function interpolateEnemyVisual(previous: Enemy, next: Enemy, t: number) 
   }
   // Interpolate warning progress only within the same committed attack/state.
   // A packet switching attacks must never draw a warning at the previous target.
-  if (previous.bossAttackSerial === next.bossAttackSerial && previous.bossAttackState === next.bossAttackState && next.bossAttackTimer !== undefined) {
+  if (previous.bossAttackSerial === next.bossAttackSerial && previous.bossAttackState === next.bossAttackState &&
+    previous.bossBurstIndex === next.bossBurstIndex && next.bossAttackTimer !== undefined) {
     visual.bossAttackTimer = Math.max(0, (previous.bossAttackTimer ?? next.bossAttackTimer) +
       (next.bossAttackTimer - (previous.bossAttackTimer ?? next.bossAttackTimer)) * t)
   }

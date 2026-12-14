@@ -164,7 +164,7 @@ export function drawRaidEnemy(
             size*.24,size*.17,.7,0,true)
         }
         if (displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
-          drawSnakeVenomTelegraph(ctx, x, y, toX(enemy.chargeLane), toY(enemy.chargeTargetY ?? enemy.y + 34), size, viewportWidth, time, enemy.chargeTimer, enemy.chargePattern, enemy.beamVolleyRecovery ?? 0, landscape, true)
+          drawSnakeVenomTelegraph(ctx,enemy,toX,toY,size,time,landscape,true)
         }
         drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape)
       }

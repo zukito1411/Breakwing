@@ -190,6 +190,14 @@ export type Enemy = Vec & {
   bossAimX?: number
   bossAimY?: number
   bossGapX?: number
+  bossCycleStart?: number
+  specialStep?: number
+  formStep?: number
+  mirageLastKind?: MirageBossKind
+  mirageBeamStep?: number
+  bossReadX?: number
+  bossReadSlot?: number
+  bossDodgeX?: number
   bossBurstIndex?: number
   bossBurstCount?: number
   bossBurstInterval?: number

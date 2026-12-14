@@ -8,6 +8,8 @@ const source='const PLAYER_MAX_RANK=20;\n'+strip(read('src/components/games/raid
 const m=await load(source)
 const boss=(stage,hp=1)=>({isBoss:true,bossKind:m.getCampaignBossKind(stage),bossArtStage:stage,id:1,x:50,y:20,hp:10000*hp,maxHp:10000,shieldTime:0,phase:0,radius:12,chargeLane:50,chargeTimer:0,chargeCooldown:0,fireCooldown:0})
 assert.equal(m.COMMAND_BOSS_PROFILES.length,12)
+assert.equal(new Set(m.COMMAND_BOSS_PROFILES.map(profile=>profile.sequence[1])).size,12)
+assert.equal(new Set(m.COMMAND_BOSS_PROFILES.map(profile=>profile.movement)).size,12)
 assert.equal(new Set(m.COMMAND_BOSS_PROFILES.map(profile => profile.sequence[0])).size, 12)
 for(const profile of m.COMMAND_BOSS_PROFILES) {
  const kind = m.getCampaignBossKind(profile.stage)
@@ -144,6 +146,27 @@ for(let i=0;i<1200;i++) {
 }
 assert.ok(bait.length>4);assert.ok(bait.every((x,i)=>x===(i%2?82:18)))
 const draft=m.createCommandVolley()
+// Reverse after the second warning. An evasive change must not steer
+// a response that was already shown to the pilot.
+for (const p of m.COMMAND_BOSS_PROFILES) {
+ const e=boss(p.stage,.55),pilot={x:35,y:82},released=[]
+ for (let tick=0;tick<720 && e.bossAttackSerial!==1;tick++) {
+  if(e.bossAttackState==='recovery')pilot.x=Math.min(70,pilot.x+.55)
+  m.advanceCommandBoss(e,1/60,[pilot],'normal',120,()=>{})
+ }
+ assert.equal(e.bossAttackPattern,p.sequence[1])
+ assert.ok(e.bossDodgeX>2 && e.bossDodgeX<=12)
+ const expected=[]
+ for(let i=0;i<e.bossBurstCount;i++) {
+  const n=m.writeCommandVolley(e,draft,i)
+  assert.ok(n>0 && n<=12)
+  expected.push(...draft.slice(0,n).map(s=>({...s})))
+ }
+ pilot.x=8
+ for(let tick=0;tick<300 && e.bossAttackState!=='recovery';tick++)
+  m.advanceCommandBoss(e,1/60,[pilot],'normal',120,shot=>released.push({...shot}))
+ assert.deepEqual(released,expected,'response changed after lock at stage '+p.stage)
+}
 for(const p of m.COMMAND_BOSS_PROFILES)for(const pattern of p.sequence)for(const aimX of [8,50,92]) {
  const e={...boss(p.stage),bossAttackPattern:pattern,bossAimX:aimX,bossAimY:82,bossGapX:aimX < 25 ? aimX + 18 : aimX - 18,bossCombatPhase:2,bossShotSpeed:40,bossBurstCount:3}
  const count=m.writeCommandVolley(e,draft)
@@ -450,6 +473,13 @@ nukeHarness.enemiesRef.current.push(charged);nukeHarness.enemyShotsRef.current.p
 nukeHarness.detonateNuke()
 assert.equal(nukeHarness.enemyShotsRef.current.length,0)
 assert.equal(charged.bossLastVolleyAge,undefined);assert.equal(charged.hp,10000-nukeHarness.getNukeBossDamage(charged,12));assert.equal(charged.bossAttackState,'recovery');assert.equal(charged.bossAttackTimer,.9)
+for(const bossKind of ['squid','snake']) {
+ const organic={...boss(bossKind==='squid'?5:10),chargeTimer:.7,chargeCooldown:999}
+ nukeHarness.enemiesRef.current.push(organic)
+ nukeHarness.detonateNuke()
+ assert.equal(organic.chargeTimer,0)
+ assert.ok(organic.chargeCooldown>=1 && organic.chargeCooldown<=2,'interruption stalled a special')
+}
 const promoted = { eliteFighter: true, x: 64, y: 30, hp: 320, maxHp: 320, fighterShield: 30 }
 nukeHarness.enemiesRef.current.push(promoted)
 nukeHarness.detonateNuke()

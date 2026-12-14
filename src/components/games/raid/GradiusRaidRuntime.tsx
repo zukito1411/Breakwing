@@ -38,6 +38,7 @@ import { absorbRaidFighterShield, advanceRaidFighterDefense, advanceRaidFighterF
 import { drawBossImpact, isRaidBossShielded, recordBossImpact } from './bossDamageFx'
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawIncomingHazard, drawRecoveryCue, findIncomingHazard, needsRepair, passesNearPilot } from './flightCues'
+import { commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPattern, serpentRecovery, specialRoll, squidPressure, squidRecovery, watchBossTarget } from './bossTactics'
 import { advanceCommandBoss, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
 import { pickGameplayWreckVariant } from './wreckVariety'
@@ -3235,7 +3236,11 @@ export function GradiusRaid({
       if (enemy.isBoss) {
         const damage = getNukeBossDamage(enemy, stageRef.current)
         enemy.shieldTime = 0
-        if (enemy.bossKind !== 'final' && enemy.bossKind !== 'devil') enemy.chargeTimer = 0
+        if (enemy.bossKind !== 'final' && enemy.bossKind !== 'devil') {
+          // Interrupted organic attacks must release the in-charge cooldown.
+          if (enemy.chargeTimer>0) enemy.chargeCooldown = 1.45
+          enemy.chargeTimer = 0
+        }
         interruptCommandBoss(enemy)
         enemy.hp = Math.max(1, enemy.hp - damage)
         survivors.push(enemy)
@@ -5937,12 +5942,16 @@ export function GradiusRaid({
       const commandProfile = getCommandBossProfile(enemy)
       const bossKind = enemy.bossKind ?? 'carrier'
       const bossRushAggressive = enemy.isBoss && raidModeRef.current === 'bossRush'
-      const bossMotionT = bossRushAggressive ? nowSeconds * BOSS_RUSH_MOTION_SCALE + enemy.phase : t
+      const special = enemy.isBoss && !commandProfile
+      const pilot = special ? watchBossTarget(enemy,livingPlayersThisTick,player,dt) : player
+      if (special) enemy.bossEncounterAge = (enemy.bossEncounterAge ?? 0)+dt
+      const bossMotionT = (special ? enemy.bossEncounterAge! : nowSeconds) *
+        (bossRushAggressive ? BOSS_RUSH_MOTION_SCALE : 1) + enemy.phase
       const bossFireDrain = bossRushAggressive ? BOSS_RUSH_SPECIAL_RECHARGE_SCALE : 1
       const bossAttackCooldownScale = bossRushAggressive ? BOSS_RUSH_ATTACK_COOLDOWN_SCALE : 1
       if (enemy.isBoss && enemy.hp > 0) playBossCriticalStinger(enemy)
       const finalRage = bossKind === 'final' ? clamp((0.55 - enemy.hp / Math.max(1, enemy.maxHp)) / 0.55, 0, 1) : 0
-      const bossX = !enemy.isBoss || (commandProfile && enemy.bossEncounterAge !== undefined) ? enemy.x :
+      let bossX = !enemy.isBoss || (commandProfile && enemy.bossEncounterAge !== undefined) ? enemy.x :
         bossKind === 'devil' ? 50 :
           bossKind === 'carrier' ? 50 + Math.sin(bossMotionT * 0.7) * 26 :
             bossKind === 'orb' ? 50 + Math.sin(bossMotionT * 1.4) * 18 :
@@ -5954,7 +5963,7 @@ export function GradiusRaid({
                         bossKind === 'gate' ? 50 + Math.sin(bossMotionT * 0.38) * 14 :
                           bossKind === 'final' ? 50 + Math.sin(bossMotionT * (0.26 + finalRage * 0.08)) * (24 + finalRage * 2.5) + Math.sin(bossMotionT * (0.92 + finalRage * 0.18)) * (3.5 + finalRage * 1.5) :
                             50 + Math.sin(bossMotionT * 0.42) * 30
-      const bossYTarget = !enemy.isBoss ? enemy.y :
+      let bossYTarget = !enemy.isBoss ? enemy.y :
         bossKind === 'devil' ? 21 + Math.sin(bossMotionT * 0.42) * 1.8 :
           bossKind === 'final' ? 17 + Math.sin(bossMotionT * (0.52 + finalRage * 0.16)) * (2.2 + finalRage * 0.9) :
             bossKind === 'squid' ? 18 + Math.sin(bossMotionT * 0.75) * 3 :
@@ -5966,6 +5975,16 @@ export function GradiusRaid({
                         bossKind === 'serpent' ? 20 + Math.cos(bossMotionT * 1.1) * 5 :
                           bossKind === 'orb' ? 17 + Math.sin(bossMotionT * 1.8) * 4 :
                             18
+      if (special && bossKind!=='devil') {
+        // Keep the origin fixed from the first warning through release. Between
+        // attacks the squid boxes the pilot in, the serpent hunts the flank,
+        // and the mothership sails counter to the pilot's lateral position.
+        const style = enemy.mirageKind ?? bossKind
+        const offset = style==='snake' ? (pilot.x-50)*.34 : style==='squid' ? (pilot.x-50)*.25 : (50-pilot.x)*.19
+        const speed = style==='snake' ? 46 : style==='squid' ? 22 : 16
+        bossX = enemy.x + clamp(bossX+offset-enemy.x,-speed*dt,speed*dt)
+        if (enemy.chargeTimer>0) { bossX=enemy.x; bossYTarget=enemy.y }
+      }
       const ordinaryEnemy = !enemy.isBoss && !enemy.isMiniBoss
       const fighter = ordinaryEnemy ? getRaidFighter(enemy.variant) : undefined
       const fighterTarget = ordinaryEnemy ? getNearestLivingPlayerThisTick(enemy) : undefined
@@ -6007,11 +6026,13 @@ export function GradiusRaid({
       let fireCooldown = enemy.fireCooldown
       let mirageActive = enemy.isBoss && bossKind === 'final' && mirageKind !== null && mirageTimer > 0
       if (mirageActive) {
-        mirageTimer = Math.max(0, mirageTimer - dt)
+        // Complete the visible strike and its retraction before shedding a form.
+        mirageTimer = Math.max(chargeTimer>0 || beamVolleyRecovery>0 ? .01 : 0, mirageTimer-dt)
         if (mirageTimer <= 0) {
           mirageKind = null
           mirageActive = false
-          mirageCooldown = 7.5 + Math.random() * 7.5
+          mirageCooldown = 13.5-finalRage*3
+          enemy.formStep = 0
           chargeTimer = 0
           chargeCooldown = 1.15
           beamVolleyLeft = 0
@@ -6021,10 +6042,15 @@ export function GradiusRaid({
           addRipple(enemy.x, enemy.y, '#38bdf8', 38)
           playGameSound('countdown')
         }
-      } else if (enemy.isBoss && bossKind === 'final' && mirageCooldown <= 0 && chargeTimer <= 0 && beamVolleyLeft <= 0 && Math.random() < 0.3) {
-        mirageKind = Math.random() < 0.5 ? 'squid' : 'snake'
-        mirageTimer = 10 + Math.random() * 2.75
-        mirageCooldown = mirageTimer + 8 + Math.random() * 8
+      } else if (enemy.isBoss && bossKind === 'final' && mirageCooldown <= 0 && chargeTimer <= 0 &&
+        beamVolleyLeft <= 0 && enemy.shieldTime<=0 && !enemyShotsRef.current.some(shot=>shot.kind==='beam')) {
+        // Herd a stationary pilot, ambush a moving one. Then alternate forms.
+        mirageKind = enemy.mirageLastKind ? (enemy.mirageLastKind==='squid' ? 'snake' : 'squid')
+          : Math.abs(pilot.x-(enemy.bossReadX ?? pilot.x))>3 ? 'snake' : 'squid'
+        enemy.mirageLastKind = mirageKind
+        enemy.formStep = 0
+        mirageTimer = 10.8
+        mirageCooldown = mirageTimer
         mirageActive = true
         chargeTimer = 0
         chargeCooldown = 0.45
@@ -6036,13 +6062,9 @@ export function GradiusRaid({
         playGameSound('countdown')
       }
       const attackBossKind: BossKind | MirageBossKind = mirageActive && mirageKind ? mirageKind : bossKind
-      if (enemy.isBoss && bossKind === 'devil' && enemy.y >= bossYTarget - 0.5) {
+      const ready = chargeTimer>0 || (enemy.shieldTime<=0 && enemyShotsRef.current.length<=COMMAND_SHOT_LIMIT-12)
+      if (enemy.isBoss && bossKind === 'devil' && ready && (chargeTimer>0 || enemy.y >= bossYTarget - 0.5)) {
         if (chargeTimer > 0) {
-          if (chargePattern === 'diagonal') {
-            const target = getNearestLivingPlayerThisTick(enemy)
-            chargeLane = clamp(target.x, 16, 84)
-            chargeTargetY = clamp(target.y, 32, 88)
-          }
           const beforeCharge = chargeTimer
           chargeTimer = Math.max(0, chargeTimer - dt)
           if (beforeCharge > 0 && chargeTimer <= 0) {
@@ -6133,23 +6155,24 @@ export function GradiusRaid({
               ? 0.18
               : beamVolleyLeft > 0
               ? (hpRatio <= 0.36 ? 0.92 : 1.08)
-              : chargePattern === 'cross' ? 4.8 + Math.random() * 1.2 : chargePattern === 'rotate' ? 5.8 + Math.random() * 1.2 : 4.2 + Math.random() * 1.2
+              : (chargePattern === 'cross' ? 4.8 : chargePattern === 'rotate' ? 5.8 : 4.2) + specialRoll(enemy,6)*1.2
             beamVolleyRecovery = chargePattern === 'diagonal' && devilSnakeBurstLeft > 0 ? 0.32 : beamVolleyLeft > 0 ? 1.08 : 0.86
             fireCooldown = Math.max(fireCooldown, 1.45)
           }
         } else {
           chargeCooldown = Math.max(0, chargeCooldown - dt * bossFireDrain)
           if (chargeCooldown <= 0) {
-            const target = getNearestLivingPlayerThisTick(enemy)
+            const target = pilot
+            const dodge = commitSpecial(enemy,target,raidDifficultyRef.current)
             const hpRatio = enemy.hp / Math.max(1, enemy.maxHp)
             const volleyActive = beamVolleyLeft > 0
-            const roll = Math.random()
+            const roll = specialRoll(enemy,0)
             if (devilSnakeBurstLeft > 0) {
               chargePattern = 'diagonal'
             } else {
               if (!volleyActive) {
                 const volleyChance = hpRatio <= 0.36 ? 0.68 : hpRatio <= 0.62 ? 0.40 : hpRatio <= 0.78 ? 0.23 : 0.12
-                if (Math.random() < volleyChance) beamVolleyLeft = hpRatio <= 0.36 ? 3 + Math.floor(Math.random() * 2) : hpRatio <= 0.62 ? 2 + Math.floor(Math.random() * 2) : 2
+                if (specialRoll(enemy,1) < volleyChance) beamVolleyLeft = hpRatio <= 0.36 ? 3 + Math.floor(specialRoll(enemy,2) * 2) : hpRatio <= 0.62 ? 2 + Math.floor(specialRoll(enemy,2) * 2) : 2
               }
               const skillVolleyActive = beamVolleyLeft > 0
               chargePattern = skillVolleyActive
@@ -6159,12 +6182,12 @@ export function GradiusRaid({
                 : hpRatio < 0.36
                   ? roll < 0.16 ? 'diagonal' : roll < 0.34 ? 'horizontal' : roll < 0.54 ? 'trident' : roll < 0.74 ? 'cross' : roll < 0.88 ? 'rotate' : 'scatter'
                   : roll < 0.14 ? 'diagonal' : roll < 0.36 ? 'trident' : roll < 0.58 ? 'horizontal' : roll < 0.78 ? 'cross' : roll < 0.92 ? 'scatter' : 'rotate'
-              if (chargePattern === 'diagonal') devilSnakeBurstLeft = hpRatio <= 0.36 ? 4 : 2 + Math.floor(Math.random() * 2)
+              if (chargePattern === 'diagonal') devilSnakeBurstLeft = hpRatio <= 0.36 ? 4 : 2 + Math.floor(specialRoll(enemy,3) * 2)
             }
             const skillVolleyActive = beamVolleyLeft > 0
             chargeTimer = getDevilBossChargeDuration(chargePattern, skillVolleyActive)
-            chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x, 16, 84) : clamp(target.x + (Math.random() - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
-            chargeTargetY = chargePattern === 'diagonal' ? clamp(target.y, 32, 88) : clamp(target.y + (Math.random() - 0.5) * 8, 28, 84)
+            chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x+dodge, 16, 84) : clamp(target.x + (specialRoll(enemy,4) - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
+            chargeTargetY = chargePattern === 'diagonal' ? clamp(target.y, 32, 88) : clamp(target.y + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
             chargeCooldown = 999
             addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
             spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
@@ -6172,7 +6195,7 @@ export function GradiusRaid({
           }
         }
       }
-      if (enemy.isBoss && bossKind === 'final' && !mirageActive && enemy.y >= bossYTarget - 0.5) {
+      if (enemy.isBoss && bossKind === 'final' && ready && !mirageActive && enemy.y >= bossYTarget - 0.5) {
         if (chargeTimer > 0) {
           const beforeCharge = chargeTimer
           chargeTimer = Math.max(0, chargeTimer - dt)
@@ -6220,63 +6243,31 @@ export function GradiusRaid({
             }
             spawnSparks(enemy.x, enemy.y + 8, '#38bdf8', 84, 9)
             markBossAttack(enemy, 'beam')
-            if (wasRapidCharge && beamVolleyLeft > 0) {
-              beamVolleyLeft -= 1
-              chargeCooldown = 0.42 + Math.random() * 0.28
-              fireCooldown = Math.max(fireCooldown, 2.15)
-            } else {
-              chargeCooldown = wasRapidCharge
-                ? chargePattern === 'rotate' ? 2.6 + Math.random() * 0.7 :
-                  chargePattern === 'cross' ? 2.4 + Math.random() * 0.65 :
-                    chargePattern === 'horizontal' || chargePattern === 'diagonal' ? 2.05 + Math.random() * 0.55 :
-                      chargePattern === 'scatter' || chargePattern === 'trident' ? 2.25 + Math.random() * 0.65 :
-                        1.8 + Math.random() * 0.5
-                : chargePattern === 'rotate' ? 3.45 + Math.random() * 0.9 :
-                  chargePattern === 'cross' ? 3.25 + Math.random() * 0.8 :
-                    chargePattern === 'horizontal' || chargePattern === 'diagonal' ? 2.95 + Math.random() * 0.8 :
-                      chargePattern === 'scatter' ? 3.45 + Math.random() * 1.1 :
-                        chargePattern === 'trident' ? 3.05 + Math.random() * 1 :
-                          chargePattern === 'pincer' ? 2.85 + Math.random() * 0.9 :
-                            2.45 + Math.random() * 0.85
-              if (wasRapidCharge) beamVolleyRecovery = 4.4 + Math.random() * 1.1
-              fireCooldown = Math.max(fireCooldown, wasRapidCharge ? 3.15 : chargePattern === 'rotate' || chargePattern === 'cross' ? 5.4 : 4.8)
-            }
+            if (wasRapidCharge) beamVolleyLeft = Math.max(0,beamVolleyLeft-1)
+            const linked = beamVolleyLeft>0
+            chargeCooldown = linked ? .48 : (chargePattern==='rotate' || chargePattern==='cross' ? 2.95 : 2.38)-finalRage*.48
+            if (!linked && wasRapidCharge) beamVolleyRecovery = 4.2
+            fireCooldown = Math.max(fireCooldown,linked ? 1.1 : 1.65)
           }
         } else {
           chargeCooldown = Math.max(0, chargeCooldown - dt * bossFireDrain)
           if (chargeCooldown <= 0) {
-            const hpRatio = enemy.hp / enemy.maxHp
-            const roll = Math.random()
-            const volleyChance = hpRatio < 0.36 ? 0.52 : hpRatio < 0.72 ? 0.34 : 0.24
-            if (beamVolleyRecovery <= 0 && beamVolleyLeft <= 0 && Math.random() < volleyChance) {
-              beamVolleyLeft = 2 + Math.floor(Math.random() * (hpRatio < 0.36 ? 3 : 2))
+            const hpRatio = enemy.hp / Math.max(1,enemy.maxHp)
+            const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
+            const step = enemy.mirageBeamStep ?? 0
+            const follow = beamVolleyLeft>0
+            chargePattern = miragePattern(step,hpRatio,dodge,chargePattern,follow)
+            if (!follow) {
+              enemy.mirageBeamStep = step+1
+              // Count the initial beam in a pair. Never stack two live cuts.
+              if (beamVolleyRecovery<=0 && step%3===1 && chargePattern!=='rotate') {
+                beamVolleyLeft = hpRatio<.34 && raidDifficultyRef.current!=='easy' ? 3 : 2
+              }
             }
-            rapidCharge = beamVolleyLeft > 0 || Math.random() < (hpRatio < 0.36 ? 0.42 : hpRatio < 0.72 ? 0.28 : 0.16)
-            chargeTimer = rapidCharge ? FINAL_BOSS_BEAM_CHARGE_SECONDS * (beamVolleyLeft > 0 ? 0.34 + Math.random() * 0.1 : 0.5 + Math.random() * 0.14) : FINAL_BOSS_BEAM_CHARGE_SECONDS
-            chargePattern = beamVolleyLeft > 0
-              ? roll < 0.16 ? 'single' : roll < 0.32 ? 'pincer' : roll < 0.52 ? 'diagonal' : roll < 0.68 ? 'horizontal' : roll < 0.84 ? 'trident' : roll < 0.93 ? 'cross' : 'rotate'
-              : hpRatio < 0.34
-                ? roll < 0.1 ? 'single' : roll < 0.2 ? 'pincer' : roll < 0.31 ? 'trident' : roll < 0.43 ? 'scatter' : roll < 0.56 ? 'diagonal' : roll < 0.68 ? 'horizontal' : roll < 0.82 ? 'cross' : 'rotate'
-                : hpRatio < 0.68
-                  ? roll < 0.2 ? 'single' : roll < 0.38 ? 'pincer' : roll < 0.55 ? 'trident' : roll < 0.68 ? 'diagonal' : roll < 0.8 ? 'horizontal' : roll < 0.92 ? 'cross' : 'rotate'
-                  : roll < 0.34 ? 'single' : roll < 0.58 ? 'pincer' : roll < 0.76 ? 'trident' : roll < 0.87 ? 'diagonal' : roll < 0.96 ? 'horizontal' : 'rotate'
-            if (beamVolleyLeft > 0 && chargePattern === enemy.chargePattern) {
-              chargePattern = chargePattern === 'trident' ? 'pincer' : 'trident'
-            }
-            chargeLane =
-              chargePattern === 'horizontal'
-                ? clamp(player.y + (Math.random() - 0.5) * 14, 27, 86)
-                : chargePattern === 'diagonal' || chargePattern === 'cross'
-                  ? (Math.random() < 0.5 ? 35 : 65)
-                  : chargePattern === 'rotate'
-                    ? 50
-                    : chargePattern === 'scatter'
-                      ? clamp(player.x + (Math.random() - 0.5) * 20, 31, 69)
-                      : chargePattern === 'trident'
-                        ? clamp(player.x + (Math.random() - 0.5) * 18, 23, 77)
-                        : chargePattern === 'pincer'
-                          ? clamp(player.x + (Math.random() - 0.5) * 22, 28, 72)
-                          : clamp(player.x + (Math.random() - 0.5) * 12, 10, 90)
+            rapidCharge = beamVolleyLeft>0
+            const windup = follow ? .99 : rapidCharge ? 1.24 : FINAL_BOSS_BEAM_CHARGE_SECONDS
+            chargeTimer = windup + (raidDifficultyRef.current==='easy' ? .24 : 0)
+            chargeLane = mirageLane(chargePattern,pilot.x,pilot.y,dodge)
             chargeCooldown = 999
             const laneCount = getFinalBossBeamLaneCount(chargePattern)
             addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
@@ -6286,15 +6277,14 @@ export function GradiusRaid({
         }
       }
       const squidSpecialReady = enemy.y >= Math.min(bossYTarget - 0.5, 16.5)
-      if (enemy.isBoss && attackBossKind === 'squid' && squidSpecialReady) {
+      if (enemy.isBoss && attackBossKind === 'squid' && ready && squidSpecialReady) {
         if (chargeTimer > 0) {
           const beforeCharge = chargeTimer
           chargeTimer = Math.max(0, chargeTimer - dt)
           if (beforeCharge > 0 && chargeTimer <= 0) {
             if (chargePattern === 'rotate') {
-              const target = getNearestLivingPlayerThisTick(enemy)
-              const aimX = target.x - enemy.x
-              const aimY = target.y - (enemy.y + 14)
+              const aimX = chargeLane - enemy.x
+              const aimY = chargeTargetY - (enemy.y + 14)
               const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
               enemyShotsRef.current.push({
                 id: shotId++,
@@ -6313,7 +6303,7 @@ export function GradiusRaid({
               spawnSparks(enemy.x, enemy.y + 10, '#f0abfc', 42, 8)
               addRipple(enemy.x, enemy.y + 14, '#f472b6', 22)
               markBossAttack(enemy, 'strike')
-              chargeCooldown = 3.4 + Math.random() * 1.1
+              chargeCooldown = squidRecovery(enemy.formStep ?? 1,true,enemy.hp/enemy.maxHp)
               fireCooldown = Math.max(fireCooldown, 1.25)
             } else {
               for (const target of livingPlayersThisTick) {
@@ -6330,50 +6320,34 @@ export function GradiusRaid({
               spawnSparks(chargeLane, chargeTargetY, '#f472b6', 44, 8)
               addRipple(chargeLane, chargeTargetY, '#f472b6', 18)
               markBossAttack(enemy, 'strike')
-              chargeCooldown = 2.0 + Math.random() * 1.15
+              chargeCooldown = squidRecovery(enemy.formStep ?? 0,squidPressure(enemyShotsRef.current),enemy.hp/enemy.maxHp)
               fireCooldown = Math.max(fireCooldown, 1.05)
             }
           }
         } else {
           chargeCooldown = Math.max(0, chargeCooldown - dt * bossFireDrain)
-          let slapTarget: Player | null = null
-          let slapTargetDistance = Infinity
-          for (const target of livingPlayersThisTick) {
-            if (target.hp <= 0) continue
-            const distance = distSq(enemy, target)
-            if (distance < slapTargetDistance) {
-              slapTarget = target
-              slapTargetDistance = distance
+          if (chargeCooldown <= 0) {
+            const step = enemy.formStep ?? 0
+            const bubble = step%3===0 && !squidPressure(enemyShotsRef.current)
+            const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
+            enemy.formStep = step+1
+            chargeTimer = bubble ? .78 : .9
+            chargePattern = bubble ? 'rotate' : 'single'
+            chargeLane = clamp(pilot.x + (step%3===2 ? dodge : 0),8,92)
+            chargeTargetY = clamp(pilot.y,14,92)
+            chargeCooldown = 999
+            if (bubble) {
+              addRipple(enemy.x, enemy.y + 14, '#f472b6', 18)
+              spawnSparks(enemy.x, enemy.y + 7, '#f0abfc', 34, 7)
+            } else {
+              addRipple(chargeLane, chargeTargetY, '#f472b6', 15)
+              spawnSparks(chargeLane,chargeTargetY,'#f0abfc',18,5)
             }
-          }
-          const bubbleTarget = slapTarget ?? getNearestLivingPlayerThisTick(enemy)
-          const squidSpecialStep = bossKind === 'squid' ? Math.max(0, Math.floor(beamVolleyLeft ?? 0)) : 0
-          const forceStageSquidBubble = bossKind === 'squid' && squidSpecialStep === 0
-          const shouldBubble = chargeCooldown <= 0 && (forceStageSquidBubble || (chargePattern !== 'rotate' && Math.random() < 0.46))
-          if (shouldBubble) {
-            chargeTimer = 0.78
-            chargePattern = 'rotate'
-            chargeLane = clamp(bubbleTarget.x, 8, 92)
-            chargeTargetY = clamp(bubbleTarget.y, 12, 92)
-            chargeCooldown = 999
-            if (bossKind === 'squid') beamVolleyLeft = squidSpecialStep + 1
-            addRipple(enemy.x, enemy.y + 14, '#f472b6', 18)
-            spawnSparks(enemy.x, enemy.y + 7, '#f0abfc', 34, 7)
-            markBossAttack(enemy, 'charge', chargeTimer)
-          } else if (slapTarget && chargeCooldown <= 0) {
-            chargeTimer = 0.9
-            chargePattern = 'single'
-            chargeLane = clamp(slapTarget.x, 8, 92)
-            chargeTargetY = clamp(slapTarget.y, 14, 92)
-            chargeCooldown = 999
-            if (bossKind === 'squid') beamVolleyLeft = squidSpecialStep + 1
-            addRipple(chargeLane, chargeTargetY, '#f472b6', 18)
-            spawnSparks(enemy.x, enemy.y + 10, '#a855f7', 28, 7)
-            markBossAttack(enemy, 'charge', chargeTimer)
+            markBossAttack(enemy,'charge',chargeTimer)
           }
         }
       }
-      if (enemy.isBoss && attackBossKind === 'snake' && enemy.y >= bossYTarget - 0.5) {
+      if (enemy.isBoss && attackBossKind === 'snake' && ready && enemy.y >= bossYTarget - 0.5) {
         if (chargeTimer > 0) {
           const beforeCharge = chargeTimer
           chargeTimer = Math.max(0, chargeTimer - dt)
@@ -6394,12 +6368,8 @@ export function GradiusRaid({
                 maxLife: life,
               })
             }
+            forEachVenomCloud(chargePattern,lane,enemy.y,targetY,emitPoisonCloud)
             if (chargePattern === 'horizontal') {
-              for (let column = 0; column < 9; column += 1) {
-                const x = 12 + column * 9.5
-                const wave = Math.sin(column * 1.35 + nowSeconds) * 1.8
-                emitPoisonCloud(x, targetY + wave, column % 2 === 0 ? 3.8 : 3.1, Math.sin(column) * 0.45, 3.8 + column * 0.08, 2.7)
-              }
               ;[-1, 1].forEach((side) => {
                 enemyShotsRef.current.push({
                   id: shotId++,
@@ -6438,58 +6408,26 @@ export function GradiusRaid({
                   maxLife: 1.6,
                 })
               })
-              emitPoisonCloud(lane, targetY, 4.4, 0, 7.2, 3.1)
               beamVolleyRecovery = 0.42
-            } else if (chargePattern === 'scatter') {
-              ;[-30, -16, 0, 16, 30].forEach((offset, index) => {
-                emitPoisonCloud(lane + offset, enemy.y + 16 + index * 2.2, 3.7, offset * 0.08, 9.5 + index * 0.55, 3.6)
-              })
-            } else if (chargePattern === 'trident') {
-              ;[-18, 0, 18].forEach((offset, index) => {
-                emitPoisonCloud(lane + offset, enemy.y + 18 + index * 8, 4.1, offset * 0.06, 10.5, 3.8)
-                emitPoisonCloud(lane + offset * 0.62, enemy.y + 34 + index * 4, 2.8, offset * 0.04, 8.8, 3.2)
-              })
-            } else if (chargePattern === 'pincer') {
-              for (let row = 0; row < 4; row += 1) {
-                ;[-1, 1].forEach((side) => {
-                  emitPoisonCloud(lane + side * (25 - row * 3), enemy.y + 18 + row * 10, 3.8, -side * (1.8 + row * 0.35), 9.2 + row * 0.8, 3.7)
-                })
-              }
-            } else {
-              for (let row = 0; row < 5; row += 1) {
-                const drift = Math.sin(row * 1.2) * 8
-                emitPoisonCloud(lane + drift, enemy.y + 16 + row * 9, row % 2 === 0 ? 3.9 : 3.1, drift * 0.08, 9.8 + row * 0.7, 3.5)
-              }
             }
             spawnSparks(enemy.x, enemy.y + 4, '#22d3ee', 44, 8)
             addRipple(lane, chargePattern === 'horizontal' || chargePattern === 'cross' ? targetY : enemy.y + 30, chargePattern === 'scatter' ? '#22d3ee' : chargePattern === 'horizontal' || chargePattern === 'cross' ? '#84cc16' : '#22d3ee', chargePattern === 'scatter' ? 20 : chargePattern === 'horizontal' ? 22 : 16)
             markBossAttack(enemy, chargePattern === 'cross' ? 'strike' : 'venom')
-            chargeCooldown = chargePattern === 'horizontal' ? 6.8 + Math.random() * 1.2 : chargePattern === 'cross' ? 6.2 + Math.random() * 1.1 : chargePattern === 'scatter' ? 6.6 + Math.random() * 1.4 : chargePattern === 'trident' ? 5.9 + Math.random() * 1.2 : 5.2 + Math.random() * 1.2
+            chargeCooldown = serpentRecovery(chargePattern,enemy.hp/enemy.maxHp)
             fireCooldown = Math.max(fireCooldown, 1.7)
           }
         } else {
           chargeCooldown = Math.max(0, chargeCooldown - dt * bossFireDrain)
           if (chargeCooldown <= 0) {
-            const target = getNearestLivingPlayerThisTick(enemy)
-            const hpRatio = enemy.hp / enemy.maxHp
-            const roll = Math.random()
-            const trapChance = hpRatio < 0.50 ? .52 : .42
-            const previousPattern = chargePattern
-            if (roll < trapChance) {
-              const trap = roll < trapChance / 2 ? 'cross' : 'horizontal'
-              chargePattern = trap === previousPattern ? (trap === 'cross' ? 'horizontal' : 'cross') : trap
-            } else {
-              const spread = (roll - trapChance) / (1 - trapChance)
-              chargePattern = spread < .24 ? 'single' : spread < .48 ? 'pincer' : spread < .75 ? 'trident' : 'scatter'
-              if (chargePattern === previousPattern) chargePattern = chargePattern === 'trident' ? 'pincer' : 'trident'
-            }
-            chargeTimer = chargePattern === 'horizontal' ? 1.18 : chargePattern === 'cross' ? 1.08 : chargePattern === 'scatter' ? 1.08 : 0.95
-            chargeLane = clamp(target.x + (Math.random() - 0.5) * (chargePattern === 'scatter' ? 20 : 12), 14, 86)
-            chargeTargetY = chargePattern === 'horizontal'
-              ? clamp(target.y + (Math.random() - 0.5) * 12, 30, 86)
-              : chargePattern === 'cross'
-                ? clamp(target.y + 4, 26, 78)
-                : enemy.y + 32
+            const dodge = commitSpecial(enemy,pilot,raidDifficultyRef.current)
+            const step = enemy.formStep ?? 0
+            enemy.formStep = step+1
+            chargePattern = serpentPattern(step,dodge,enemy.hp/enemy.maxHp,chargePattern)
+            chargeTimer = chargePattern==='horizontal' ? 1.18 : chargePattern==='cross'||chargePattern==='scatter' ? 1.08 : .95
+            const inset = chargePattern==='scatter' ? 35 : chargePattern==='pincer' ? 32 : chargePattern==='trident' ? 25 : 14
+            chargeLane = clamp(pilot.x+dodge,inset,100-inset)
+            chargeTargetY = chargePattern==='horizontal' ? clamp(pilot.y,30,86)
+              : chargePattern==='cross' ? clamp(pilot.y,26,86) : enemy.y+32
             chargeCooldown = 999
             addRipple(chargeLane, chargePattern === 'horizontal' || chargePattern === 'cross' ? chargeTargetY : enemy.y + 32, chargePattern === 'horizontal' || chargePattern === 'cross' ? '#84cc16' : '#22d3ee', chargePattern === 'scatter' ? 20 : 17)
             spawnSparks(enemy.x, enemy.y + 3, '#38bdf8', 36, 7)
@@ -6545,13 +6483,14 @@ export function GradiusRaid({
       const freeFiringFighter = fighterTarget && enemy.cruiseManeuver !== 'crossfire'
       if (enemy.fighterShotFlash) enemy.fighterShotFlash = Math.max(0, enemy.fighterShotFlash - dt)
       const nextFire = fireCooldown - dt * (enemy.isBoss ? bossFireDrain : 1)
-      const bossInPause = !commandProfile && enemy.isBoss && bossKind !== 'devil' && (bossRushAggressive ? nowSeconds % 5 > 4.25 : nowSeconds % 6 > 3)
+      // Keep the approach and the lead-in to a special free of stray shots.
+      const bossInPause = special && (enemy.shieldTime>0 || !ready || chargeCooldown<.6 || enemy.chargeTimer>0)
       const biteRetracting = attackBossKind === 'snake' && chargePattern === 'cross' && beamVolleyRecovery > 0
       if (freeFiringFighter) {
         advanceRaidFighterFire(enemy, fighterTarget, dt, isRaidScout(enemy) ? fighterCadence : sustainedCadence,
           MULTIPLAYER_MAX_ENEMY_SHOTS - 8 - enemyShotsRef.current.length, emitCommandBossShot)
       } else if (!commandProfile && !enemy.isMiniBoss && !enemy.tacticHoldFire && nextFire <= 0 && enemy.y > 0 && chargeTimer <= 0 && !biteRetracting && !bossInPause && (bossKind !== 'final' || mirageActive)) {
-        fireEnemy(enemy, getNearestLivingPlayerThisTick(enemy), now)
+        fireEnemy(enemy, special ? pilot : getNearestLivingPlayerThisTick(enemy), special ? bossMotionT*1000 : now)
         if (bossKind === 'devil') devilNormalAttackTimer = Math.max(devilNormalAttackTimer, enemy.devilNormalAttackTimer ?? 0)
       }
 

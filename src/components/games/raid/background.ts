@@ -833,6 +833,9 @@ export class PixiRaidBackground {
   private readonly scene = new Container()
   private readonly skyScene = new Container()
   private readonly solarCorona = new Sprite(Texture.EMPTY)
+  // Apply once to the regional gas, wisps and gradients. Galaxy and stellar
+  // brightness stay independent of this layer, including the sprite fallback.
+  private readonly nebulaOpacity = .30
   private readonly nebulaScene = new Container()
   private orbitalCamera: OrbitalCamera | null = null
   private orbitalStars: OrbitalStars | null = null
@@ -972,7 +975,7 @@ export class PixiRaidBackground {
       this.scene.addChild(this.skyScene)
       this.skyScene.addChild(this.backdrop.mesh)
       // Only nebula art inherits this gain; the original galaxies remain above it.
-      this.nebulaScene.alpha = .66
+      this.nebulaScene.alpha = this.nebulaOpacity
       this.skyScene.addChild(this.nebulaScene)
       this.nebulaSprites.forEach((sprite) => this.nebulaScene.addChild(sprite))
       this.nebulaScene.addChild(this.nebulaGraphics)
@@ -1686,15 +1689,19 @@ export class PixiRaidBackground {
       const age = Math.max(0, seconds - this.cosmosEntered)
       const previous = getCosmosBackdrop(this.cosmosPrevious)
       const fade = Math.min(1, age / 2.4)
+      const oldWeight = !isLow && previous && this.cosmosPrevious !== this.cosmosRegion ? 1-fade : 0
+      // The old plate draws last using source-over. Correct for its attenuation
+      // so the combined gas opacity is constant while the two regions dissolve.
+      const newWeight = (1-oldWeight)/(1-this.nebulaOpacity*oldWeight)
       for (let i = 0; i < this.nebulaSprites.length; i++) {
         const sprite = this.nebulaSprites[i]
         const outgoing = i === 1
-        sprite.visible = !outgoing || (!isLow && fade < 1 && this.cosmosPrevious !== this.cosmosRegion && Boolean(previous))
+        sprite.visible = !outgoing || oldWeight > 0
         if (!sprite.visible) continue
         const texture = outgoing ? previous! : backdrop
         const extent = Math.max(width, height) * 1.04
         setPixiSpriteContain(sprite, texture, width * 0.5 + Math.sin(seconds / 150) * width * 0.006,
-          height * 0.5, extent, extent, outgoing ? 1 - fade : 1, 0)
+          height * 0.5, extent, extent, outgoing ? oldWeight : newWeight, 0)
         // Preserve the quiet center and edge clouds on ultrawide and portrait screens.
         sprite.scale.set(width * 1.04 / texture.width, height * 1.04 / texture.height)
         sprite.tint = 0xffffff

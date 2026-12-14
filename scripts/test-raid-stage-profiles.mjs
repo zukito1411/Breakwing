@@ -301,6 +301,11 @@ for (const [kind, cycle] of Object.entries(attackCycles)) {
     if (attack === 'rail') assert.ok(shots.some(shot => shot.kind === 'superShot'))
   }
 }
+for (const [miniBossKind,miniBossAttackIndex,expected] of [['lancer',2,57],['stalker',1,45.5],['brood',2,40]]) {
+  const e={...elite,x:23,y:24,miniBossKind,miniBossAttackIndex,bossReadX:36}
+  api.beginCruiseEliteAttack(e,{x:50,y:82},true)
+  assert.equal(e.chargeLane,expected,'incorrect response to a rightward dodge by '+miniBossKind)
+}
 const broodWithEscorts = { ...elite, miniBossKind: 'brood', hp: elite.maxHp }
 api.beginCruiseEliteAttack(broodWithEscorts, { x: 50, y: 82 }, false)
 assert.equal(broodWithEscorts.miniBossAttack, 'pods')

@@ -115,7 +115,13 @@ export function beginCruiseEliteAttack(enemy: Enemy, target: Vec, canLaunch: boo
   enemy.miniBossAttack = attack
   enemy.miniBossAttackIndex = index + 1
   const laneInset = attack === 'crossfire' ? 24 : attack === 'screen' ? 32 : 12
-  enemy.chargeLane = Math.max(laneInset, Math.min(100 - laneInset, target.x))
+  // Lancers lead a strafe, stalkers cut off the return, and the brood
+  // screens the pilot's last firing lane while its escorts spread out.
+  const travel = Math.max(-10,Math.min(10,target.x-(enemy.bossReadX ?? target.x)))
+  enemy.bossReadX = target.x
+  const lead = attack==='rail'||attack==='drill' ? travel*.7 : attack==='flank' ? -travel*.45
+    : attack==='screen' ? -travel : 0
+  enemy.chargeLane = Math.max(laneInset, Math.min(100 - laneInset, target.x+lead))
   enemy.chargeTargetY = target.y
   enemy.miniBossAttackOriginX = attack === 'flank'
     ? Math.max(10, Math.min(90, target.x + (enemy.x < target.x ? 28 : -28)))

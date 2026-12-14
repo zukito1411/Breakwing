@@ -115,7 +115,7 @@ class OrbitalCombatRocks {}
 class SceneryHulls {restoreAnchors(){}}
 class SpaceBackdrop {mesh={visible:false}}
 const CRUISE_HULL_KEYS=['rockyFlyby','graceFlyby']
-const createShipLightingFrame=()=>({})
+const createShipLightingFrame=()=>({planet:new Float32Array(4),field:{sample:()=>0,add(){}},sun:[0,0,1]})
 class LandscapePlanetAtmosphere {root=new Container();seconds=0;warm(){} update(w,h,time){this.seconds=time/1000} hide(){} destroy(){}}
 class CelestialScenery {root=new Container();nebulaRoot=new Container();update(){}hide(){}destroy(){}}
 class CelestialClock {advance(time){return time/1000}}
@@ -169,7 +169,9 @@ for(const [stage,region] of [[1,0],[5,1],[9,2],[13,3],[9101,1],[9102,2],[9103,3]
   const galaxies=scene.galaxySprites.filter(s=>s.visible)
   const nebulae=scene.nebulaSprites.filter(s=>s.visible)
   if(stage!==9101&&stage!==9102) {
-   assert.equal(nebulae.length,quality==='low'||seconds>=2.4?1:2)
+   assert.equal(nebulae.length,quality==='low'||seconds===0||seconds>=2.4?1:2)
+   const opacity=nebulae.reduce((below,plate)=>below+(1-below)*plate.alpha*scene.nebulaOpacity,0)
+   assert.ok(Math.abs(opacity-.30)<1e-6,'regional transition changed nebula opacity')
    assert.equal(galaxies.length,quality==='low'?0:quality==='medium'?1:2,'nebula replaced the original distant galaxies')
    const authored=background.getRaidBackgroundScene(stage).galaxies
    for(let i=0;i<galaxies.length;i++) {

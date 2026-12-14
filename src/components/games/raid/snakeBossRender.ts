@@ -1,3 +1,4 @@
+import { forEachVenomCloud } from './bossTactics'
 import { BOSS_FX, drawBossFx, drawBossFxLane } from './combatArt'
 import { drawCanvasSpriteContain, getCachedCanvasPattern, getCanvasSpriteDimensions, getCobraBossCanvasSprite } from './assets'
 import { BOSS_COLORS } from './constants'
@@ -202,7 +203,10 @@ export function drawSnakeBiteLungeModel(ctx: CanvasRenderingContext2D, x: number
   ctx.restore()
 }
 
-export function drawSnakeVenomTelegraph(ctx: CanvasRenderingContext2D, x: number, y: number, targetX: number, targetY: number, size: number, viewportWidth: number, time: number, chargeTimer: number, pattern: Enemy['chargePattern'], retractTimer = 0, landscape = false, body3D = false) {
+export function drawSnakeVenomTelegraph(ctx: CanvasRenderingContext2D, enemy: Enemy,
+  toX: (lane:number)=>number, toY: (lane:number)=>number, size:number, time:number, landscape=false, body3D=false) {
+  const pattern=enemy.chargePattern, chargeTimer=enemy.chargeTimer, retractTimer=enemy.beamVolleyRecovery ?? 0
+  const x=toX(enemy.x), y=toY(enemy.y), targetX=toX(enemy.chargeLane), targetY=toY(enemy.chargeTargetY)
   const chargeWarm = clamp(1 - chargeTimer / (pattern === 'horizontal' ? 1.18 : pattern === 'cross' ? 1.08 : 0.95), 0, 1)
   const warm = pattern === 'cross' && chargeTimer <= 0 && retractTimer > 0
     ? clamp(retractTimer / 0.42, 0, 1)
@@ -215,7 +219,7 @@ export function drawSnakeVenomTelegraph(ctx: CanvasRenderingContext2D, x: number
   ctx.lineJoin = 'round'
   if (pattern === 'horizontal') {
     const bandHeight = Math.max(18, size * .12)
-    drawBossFxLane(ctx, BOSS_FX.lane, viewportWidth * .08, targetY, viewportWidth * .92, targetY,
+    drawBossFxLane(ctx, BOSS_FX.lane, toX(8), targetY, toX(92), targetY,
       bandHeight, .35 + warm * .5)
     ctx.restore()
     return
@@ -228,13 +232,14 @@ export function drawSnakeVenomTelegraph(ctx: CanvasRenderingContext2D, x: number
     return
   }
 
-  const laneOffsets = pattern === 'scatter' ? [-26, -10, 10, 26] : pattern === 'trident' ? [-18, 0, 18] : pattern === 'pincer' ? [-24, 24] : [0]
-  laneOffsets.forEach((offset, index) => {
-    const tx = laneX + offset * (size / Math.max(280, size))
-    const ty = y + size * (.52 + warm * .2)
-    drawBossFxLane(ctx, BOSS_FX.aim, x + (index - (laneOffsets.length - 1) / 2) * size * .07,
-      y - size * .08, tx, ty, Math.max(4, size * .018), .38 + warm * .39)
-    drawBossFx(ctx, BOSS_FX.precision, tx, ty, size * .08, size * .06, .62, 0, true)
+  // Mark the actual spawn sites and the initial drift of each patch, in
+  // playfield coordinates. The same layout feeds the authoritative attack.
+  forEachVenomCloud(pattern,enemy.chargeLane,enemy.y,enemy.chargeTargetY,(lane,altitude,r,vx,vy)=>{
+    const sx=toX(lane), sy=toY(altitude)
+    const diameter=Math.max(6,toX(r*2)-toX(0))
+    drawBossFxLane(ctx,BOSS_FX.aim,sx,sy,toX(lane+vx),toY(altitude+vy),
+      Math.max(3,diameter*.24),.22+warm*.35)
+    drawBossFx(ctx,BOSS_FX.precision,sx,sy,diameter,diameter,.35+.38*warm,0,true)
   })
   ctx.restore()
 }

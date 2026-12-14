@@ -7,10 +7,12 @@ const preview = createCommandVolley()
 /** Warning projections use the committed volley geometry. */
 export function drawCommandBossTelegraph(ctx: CanvasRenderingContext2D, enemy: Enemy,
   toX: (v: number) => number, toY: (v: number) => number, viewportWidth: number) {
-  if (enemy.hp <= 0 || enemy.bossAttackState !== 'warning' || (enemy.bossAttackTimer ?? 0) <= 0) return
-  const count = writeCommandVolley(enemy, preview, commandVolleyPreviewIndex(enemy.bossAttackPattern))
+  const nextWave = enemy.bossAttackState === 'burst'
+  if (enemy.hp <= 0 || (!nextWave && enemy.bossAttackState !== 'warning') || (enemy.bossAttackTimer ?? 0) <= 0) return
+  const count = writeCommandVolley(enemy, preview, nextWave ? enemy.bossBurstIndex : commandVolleyPreviewIndex(enemy.bossAttackPattern))
   if (!count) return
-  const progress = 1 - (enemy.bossAttackTimer ?? 0) / Math.max(.01, enemy.bossWarningSeconds ?? 1)
+  const duration = nextWave ? enemy.bossBurstInterval : enemy.bossWarningSeconds
+  const progress = 1 - (enemy.bossAttackTimer ?? 0) / Math.max(.01,duration ?? 1)
   for (let i = 0; i < count; i++) {
     const shot = preview[i]
     if (isCommandBeam(enemy.bossAttackPattern)) {
@@ -43,7 +45,7 @@ export function drawCommandBossTelegraph(ctx: CanvasRenderingContext2D, enemy: E
       const span = shot.vy > 2 ? Math.max(.8, (92 - shot.y) / shot.vy) : 1.25
       drawBossFxLane(ctx, BOSS_FX.aim, toX(shot.x), toY(shot.y),
         toX(shot.x + shot.vx * span), toY(shot.y + shot.vy * span),
-        Math.max(4, Math.min(7, viewportWidth / 120)), .38 + progress * .4)
+        Math.max(4, Math.min(7, viewportWidth / 120)), nextWave ? .13 + progress*.14 : .38 + progress * .4)
     }
   }
 }
