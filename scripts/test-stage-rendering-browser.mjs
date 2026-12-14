@@ -163,6 +163,18 @@ try {
     assert.ok(score.count > 300, score.key + ' did not render')
     assert.ok(score.luma > 25, score.key + ' became unreadably dark')
   }
+  // The five hunters and the serpent must share the same texture object,
+  // including across the head and the animated coil.
+  await page.evaluate(async () => {
+    const { loadHull } = await import('/src/components/games/raid/liveHullAssets.ts')
+    const scales = new Set()
+    for (const key of ['serpentGuardianHull', ...Array.from({length:5},(_,i)=>'eliteHull'+i)]) {
+      const { object } = await loadHull(key)
+      object.traverse(part => { if (part.isMesh) scales.add(part.material.map) })
+    }
+    if (scales.size !== 1 || ![...scales][0]?.image) throw Error('Expected one shared hunter skin')
+  })
+
   // All regular capital hulls must remain live meshes with bounded draws;
   // this catches missing armor textures, shader failures and mesh-splitting regressions.
   await page.setViewportSize({width:1440,height:960})
@@ -177,6 +189,18 @@ try {
         if (!scene.submitHull({id:'review-'+stage,key,x:180+i%4*360,y:160+Math.floor(i/4)*320,
           size:246,bank:0,angle:landscape?-Math.PI/2:0,alpha:1,landscape})) throw new Error('Missing boss '+stage)
         const node=scene.hulls.get('review-'+stage)
+        let body
+        node.object.traverse(child=>{
+          if(child.isMesh && child.geometry.hasAttribute('raidFinish'))body=child
+        })
+        if(!body)throw new Error('Missing command hull at stage '+stage)
+        const mesh=body.geometry
+        const box=mesh.boundingBox
+        if (!box || box.min.z>-.08 || box.max.z<.12 || mesh.index.count<15000 ||
+          !mesh.hasAttribute('raidFinish') || !mesh.hasAttribute('raidOcclusion') ||
+          !body.material.vertexColors || !body.material.map || mesh.hasAttribute('hullWall')) {
+          throw new Error('Missing structural deck, underside or panel finish at stage '+stage)
+        }
         if (BOSS_HULL_DESIGNS[stage].barrels.length && !node.object.getObjectByName('boss-armament-v1')) {
           throw new Error('Missing physical cannon geometry at stage '+stage)
         }
@@ -186,7 +210,7 @@ try {
     },landscape)
     assert.equal(stats.hulls,12,'regular boss catalog lost a 3D hull')
     assert.ok(stats.drawCalls<=23+(stats.lampDraws??0),'boss details split into excessive draws')
-    assert.ok(stats.triangles>735872,'boss reconstruction lost the original mesh detail')
+    assert.ok(stats.triangles<360000,'capital hulls exceeded the structural mesh budget')
     await page.screenshot({path:'presentation-review/boss-hulls-v1-'+(landscape?'landscape':'portrait')+'.png'})
   }
   // Compare coverage on the real render target, including alpha-hashed panels.

@@ -1,3 +1,4 @@
+import { buildBossFrame } from './bossFrames'
 import { sculptFlight } from './airframeDesigns'
 import { buildInterceptor } from './interceptor'
 import { sculptHostile } from './hostileDesigns'
@@ -8,8 +9,8 @@ type Request = { id:number; nozzles?:number[][]; points:Float32Array; indices:Ui
 
 self.onmessage = (event: MessageEvent<Request>) => {
   const { id, points, indices, key, aspect } = event.data
-  if (key && event.data.nozzles) {
-    const panels=buildInterceptor(key,event.data.nozzles)
+  if (key && !points.length) {
+    const panels=event.data.nozzles ? buildInterceptor(key,event.data.nozzles) : buildBossFrame(key)
     const {position,index,uv,finish}=panels
     const values=projectHull(position,index,true).shade(position)
     // Preserve linear livery under the neutral panel map. Glass and lamps

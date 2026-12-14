@@ -25,7 +25,7 @@ function bake(points: Float32Array, indices: Uint32Array | null, key?: string, a
 
 /** The worker returns a complete mesh in flight space. No base GLB,
  * duplicate midplane, appended geometry, or additional material draw. */
-export async function prepareInterceptor(key:string, nozzles:number[][]) {
+export async function prepareFrame(key:string, nozzles?:number[][]) {
   const {panels,color,values}=await bake(new Float32Array(0),null,key,undefined,nozzles)
   if(!panels || !color)throw new Error('Missing structural airframe for '+key)
   const geometry=new BufferGeometry()
@@ -34,7 +34,9 @@ export async function prepareInterceptor(key:string, nozzles:number[][]) {
   geometry.setAttribute('uv',new BufferAttribute(panels.uv,2))
   geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
   geometry.setAttribute('raidOcclusion',new BufferAttribute(values,1))
-  geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))
+  geometry.setIndex(new BufferAttribute(values.length < 65535 ? new Uint16Array(panels.index) : panels.index,1))
+  // Bosses share the unit-space rig with their batteries and animated limbs.
+  if (!nozzles) geometry.scale(1/288,1/288,1/288)
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()

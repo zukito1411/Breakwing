@@ -52,6 +52,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     const fittings = material.userData.flightFittings
     const damageBlink = spec ? undefined : { value: false }
     const plated = spec?.profile !== 'organic' && spec?.special !== 'squid' && spec?.special !== 'snake'
+    const carapace = material.userData.carapace
     const structural = isFlightPaint(material.map)
     const sharedPaint = material.map && material.emissiveMap === material.map
     const sunVisibility = { value: 1 }, previousCompile = material.onBeforeCompile
@@ -126,7 +127,14 @@ varying vec3 raidCondition;
         `)
         shader.fragmentShader = 'varying vec4 fitting;\n' + shader.fragmentShader
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', structural ? `
+          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', carapace ? `
+            // Use the same scales as the moving limbs, only on hide. Smooth
+            // eyes, teeth and polished horn have no projected facial pattern.
+            float hide = step(.001, vMapUv.x);
+            float scaleLight = .38 + 1.26 * sqrt(sampledDiffuseColor.r);
+            sampledDiffuseColor = vec4(vec3(mix(1.,scaleLight,hide)),1.);
+            diffuseColor *= fitting.a > .9 ? vec4(fitting.rgb,1.) : sampledDiffuseColor;
+          ` : structural ? `
             // Faceted cockpit glazing. The tint darkens into the seat and
             // gasket. Specular reflections still come from the world's probe.
             if (fitting.a > .5 && fitting.a < .9) {
@@ -243,7 +251,7 @@ varying vec3 raidCondition;
       }
     }
     material.customProgramCacheKey = () => 'sid-hull-light-v5:' + (fittings ? 'fitted:' : '') + (damageBlink ? 'pilot:' : '')
-      + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
+      + (carapace ? 'carapace:' : '') + (structural ? 'airframe:' : '') + (plated ? 'plate:' : '') + (sharedPaint ? 'shared:' : '') + baseKey
     if (combatLights) bindCombatLighting(material,combatLights)
     bindings.push({ material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }

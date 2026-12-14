@@ -41,9 +41,11 @@ export function buildBossWeapons(stage: number, paint: Texture) {
     origin,direction,10)
     if (gun.mount) {
       // A raised, bevelled bearing descends into the deck under each breech.
-      const rise=Math.max(r*.9,elevation-deck+r*.3)
+      // Overlap the shoulder even where the deck rolls away under a side pod.
+      const foot=deck-r*.86
+      const rise=elevation-foot+r*.18
       add([[0,0],[r*1.45,0],[r*1.65,r*.24],[r*1.65,rise*.72],[r*1.3,rise],[0,rise]],
-        new Vector3(origin.x,origin.y,deck-r*.12),new Vector3(0,0,1))
+        new Vector3(origin.x,origin.y,foot),new Vector3(0,0,1))
     }
   }
   const geometry=mergeGeometries(parts,false)

@@ -1,31 +1,8 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Sphere, Vector3,
   SRGBColorSpace, Texture, LinearMipmapLinearFilter, RepeatWrapping, type Object3D } from 'three'
-import type { SpecialBossKind } from './specialBossCatalog'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-/** Admission-only separation of mantle from the painted tentacles. The original
- * contour still clips the crown/fins; the animated mesh owns all lower limbs. */
-export function specialBossBodySource(image: HTMLImageElement, kind: SpecialBossKind) {
-  const canvas=document.createElement('canvas')
-  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-  ctx.drawImage(image,0,0)
-  if(kind==='squid') {
-    const data=ctx.getImageData(0,0,canvas.width,canvas.height)
-    for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++) {
-      const u=x/canvas.width,v=y/canvas.height
-      const limit=.515+.22*Math.max(0,1-Math.abs(u-.5)/.16)
-      if(v>limit)data.data[(y*canvas.width+x)*4+3]=0
-    }
-    ctx.putImageData(data,0,0)
-  } else if(kind==='snake') {
-    // The old pointed painted tip is replaced by the round, continuous neck.
-    ctx.clearRect(0,canvas.height*.83,canvas.width,canvas.height*.17)
-  }
-  return canvas
-}
-
-function skinTexture(image: HTMLImageElement, kind: 'squid'|'snake') {
+export function skinTexture(image: HTMLImageElement, kind: 'squid'|'snake') {
   const texture=new Texture(image);texture.colorSpace=SRGBColorSpace
   texture.name=kind+'-skin-v1';texture.wrapS=texture.wrapT=RepeatWrapping
   texture.generateMipmaps=true;texture.minFilter=LinearMipmapLinearFilter;texture.needsUpdate=true
@@ -57,7 +34,7 @@ export function sampleSerpentBody(p:number) {
 
 /** Immutable tube buffers. Eight squid limbs share one draw; the snake uses
  * one continuous 88-ring body. No per-frame tessellation or CPU buffer upload. */
-export function buildOrganicAppendages(image: HTMLImageElement, kind: 'squid'|'snake') {
+export function buildOrganicAppendages(image: HTMLImageElement | Texture, kind: 'squid'|'snake') {
   const limbs=kind==='squid'?8:1, rings=kind==='squid'?64:88, sides=24
   const positions:number[]=[],uv:number[]=[],limb:number[]=[],indices:number[]=[]
   const distances=[0]
@@ -103,7 +80,7 @@ export function buildOrganicAppendages(image: HTMLImageElement, kind: 'squid'|'s
   // GPU deformation can extend to a charged attack target. Do not cull using
   // the neutral buffer's bounds or mutate simulation visibility.
   geometry.boundingSphere=new Sphere(new Vector3(),6)
-  const map=skinTexture(image,kind)
+  const map=image instanceof Texture ? image : skinTexture(image,kind)
   const material=new MeshStandardMaterial({map,roughness:kind==='snake'?.56:.5,metalness:kind==='snake'?.08:.16})
   material.userData.bossOrganicLimb=kind
   material.emissive.setHex(0xffffff);material.emissiveMap=map;material.emissiveIntensity=.025
@@ -114,7 +91,7 @@ export function buildOrganicAppendages(image: HTMLImageElement, kind: 'squid'|'s
 /** One connected indexed squid: each arm's root fan joins a mantle vertex
  * inside the tissue. Two paint groups preserve full-resolution mantle/skin
  * without extra draws or alpha-plane attachments. All roots stay fixed on GPU. */
-export function connectSquidBody(body:Mesh<BufferGeometry,MeshStandardMaterial>,skin:HTMLImageElement) {
+export function connectSquidBody(body:Mesh<BufferGeometry,MeshStandardMaterial>,skin:HTMLImageElement | Texture) {
   const arms=buildOrganicAppendages(skin,'squid'),base=body.geometry
   const baseCount=base.getAttribute('position').count
   const fixed=new Float32Array(baseCount*4)
@@ -126,7 +103,7 @@ export function connectSquidBody(body:Mesh<BufferGeometry,MeshStandardMaterial>,
   if(base.hasAttribute('raidOcclusion')) arms.geometry.setAttribute('raidOcclusion',
     new Float32BufferAttribute(new Float32Array(armCount).fill(1),1))
   arms.geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(armCount*3).fill(1),3))
-  arms.geometry.setAttribute('hullWall',new Float32BufferAttribute(new Float32Array(armCount),1))
+  if(base.hasAttribute('hullWall')) arms.geometry.setAttribute('hullWall',new Float32BufferAttribute(new Float32Array(armCount),1))
   const geometry=mergeGeometries([base,arms.geometry],true)!
   const indices=Array.from(geometry.index!.array),positions=base.getAttribute('position')
   const anchors:number[]=[]
@@ -171,7 +148,9 @@ const squidCurve=`
   float anchored=sin(p*3.141593)*uBossMotion;
   xy.x+=side*sin(p*7.5-uBossTime*2.6+phase)*anchored*(.085+pair*.006);
   xy.y+=cos(p*8.2-uBossTime*2.3+phase)*anchored*.025;
-  return vec3(xy,.065+sin(p*3.141593)*(.025+sin(uBossTime+phase)*.012*uBossMotion));
+  // Fan the arms in depth without displacing their sockets or strike tips.
+  float spread=(1.5-pair)*.066+side*.02+sin(p*6.+phase)*.029;
+  return vec3(xy,.065+sin(p*3.141593)*(spread+sin(uBossTime+phase)*.028*uBossMotion));
 `
 const glslPoint=(point:readonly number[])=>`vec3(${point.map(value=>value.toFixed(5)).join(',')})`
 const snakeRest=SERPENT_BODY_PATH.map((points,i)=>`
@@ -197,7 +176,8 @@ const snakeCurve=`
   float wave=(sin(p*11.2+uBossTime*3.2)+.28*sin(p*20.4+uBossTime*4.4));
   float strength=envelope*uBossMotion*(1.-uBossAttack*.72);
   rest+=vec3(wave*.070*strength,cos(p*10.2+uBossTime*3.2)*.026*strength,wave*.012*strength);
-  rest.z+=.10*smoothstep(.72,1.,p);
+  // Rise into the socket only after passing beneath the lip of the hood.
+  rest.z+=.10*smoothstep(.89,1.,p);
   return rest;
 `
 
