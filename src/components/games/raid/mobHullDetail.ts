@@ -113,18 +113,21 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
   const design=MOB_HULL_DESIGNS[material.userData.mobHullDesign]
   if(!design)return
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey()
-  material.customProgramCacheKey=()=>key+':mob-surface-v4'
+  const elite=material.userData.mobHullDesign.startsWith('eliteHull')
+  material.customProgramCacheKey=()=>key+(elite ? ':elite-surface-v5' : ':mob-surface-v4')
   material.onBeforeCompile=(shader,renderer)=>{
     prior.call(material,shader,renderer)
     shader.uniforms.mobCanopy={value:design.canopy??(design.shell?[.5,...design.shell.eye]:[0,0,.001,.001])}
     shader.uniforms.mobOrganic={value:design.organic?1:0}
-    shader.vertexShader='attribute float hullVentral;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.vertexShader
+    const pitch=elite?'varying float shellPitch;\n':''
+    shader.vertexShader=pitch+'attribute float hullVentral;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.vertexShader
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       mobLower=hullVentral;
       mobLocal=position;
+      ${elite?'shellPitch=abs(normal.z);':''}
     `)
-    shader.fragmentShader='uniform vec4 mobCanopy;\nuniform float mobOrganic;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.fragmentShader
+    shader.fragmentShader=pitch+'uniform vec4 mobCanopy;\nuniform float mobOrganic;\nvarying float mobLower;\nvarying vec3 mobLocal;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       // The triangulated contour already cuts out holes and the outline.
@@ -133,6 +136,18 @@ export function prepareMobHullSurface(material:MeshStandardMaterial) {
       float ribs=pow(.5+.5*sin(mobLocal.y*185.+abs(mobLocal.x)*22.),14.);
       float panels=pow(.5+.5*sin((mobLocal.y+abs(mobLocal.x)*.35)*150.),22.);
       diffuseColor.rgb*=1.-mobLower*mix(panels*.14,ribs*.09,mobOrganic);
+      ${elite?`
+      // Nested armor bands follow the vertical shoulder under the crest.
+      // The eye, upper paint and merged hardware have separate UVs.
+      float band=(mobLocal.z+.16*abs(mobLocal.x)+.065*mobLocal.y)*25.;
+      float aa=fwidth(band);
+      if(mobLocal.z>0. && vMapUv.x>0. && vMapUv.x<1.) {
+        float face=(1.-smoothstep(.2,.67,shellPitch))*(1.-smoothstep(.14,.57,aa));
+        float joint=1.-smoothstep(.043,.077+aa,abs(fract(band)-.5));
+        float lip=1.-smoothstep(.02,.05+aa,abs(fract(band)-.64));
+        diffuseColor.rgb*=1.-.76*joint*face;
+        diffuseColor.rgb+=vec3(.21,.094,.063)*lip*face;
+      }`:''}
     `)
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>

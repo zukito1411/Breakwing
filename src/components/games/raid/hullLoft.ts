@@ -5,6 +5,7 @@ import type { FlightDetails } from './flightHullDetail'
 export type Station = [x:number, y:number, halfWidth:number, rise:number, seat?:number]
 type Section = [across:number, height:number, color:number, value:number, material?:number]
 export type Style = 'foil' | 'cowl' | 'scale' | 'tine' | 'keel'
+export type ArmorProfile = 'slab' | 'duct' | 'blade'
 const seal = 0x0c1727, steel = 0x53657c, edge = 0xd8ecfa
 const tau = Math.PI*2
 const smooth = (a:number,b:number,c:number,d:number,t:number) =>
@@ -78,6 +79,72 @@ export class HullLoft {
     return 0
   }
 
+  // Straight spans between stations. Each bulkhead steps down into a dark
+  // gasket, then back out onto the next panel. The pairs of close vertices
+  // on either side of a bevel keep the broad faces planar after welding.
+  armor(path:Station[], [body,trim,light]:readonly number[], style:ArmorProfile, mirror=true) {
+    const duct=style==='duct', blade=style==='blade'
+    const ridge=blade ? .23 : duct ? .74 : .63
+    const half:Section[]=[
+      [blade ? .58 : .75,-.92,seal,.72],
+      [.95,-.08,steel,.66], [1,blade ? .24 : .54,seal,1],
+      [.98,blade ? .29 : .59,trim,.94],
+      [.94,blade ? .32 : .62,body,.68],
+      [ridge+.04,.96,body,.97], [ridge,1,trim,1.12],
+      [ridge-.07,1,body,1.16],
+    ]
+    if(duct)half.push([.38,1,body,1],[.31,.81,steel,.75],[.27,.81,seal,.68])
+    const rim:Section[]=[
+      ...half.map<Section>(([u,...rest])=>[-u,...rest]),
+      [0,duct ? .81 : 1,duct ? seal : body,1.07],
+      ...half.reverse(),
+    ]
+    const n=rim.length, start=this.xyz.length/3, offset=this.triangles.length
+    const last=path.length-1
+    const frames=path.map(([x,y,w,h],i)=>{
+      const a=path[Math.max(0,i-1)], b=path[Math.min(last,i+1)]
+      const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1
+      const lift=this.level(x,y)
+      return {x,y,ux:dy*w/len,uy:-dx*w/len,roof:lift+h,foot:Math.max(.1,lift-.48*h)}
+    })
+    // UVs identify one complete panel per span. Use the existing material
+    // and geometry batch for both the solid plates and their radiator slots.
+    const panel=duct ? 16 : 8
+    let row=0
+    for(let i=0;i<last;i++) {
+      const a=frames[i],b=frames[i+1]
+      const length=Math.hypot(a.x-b.x,a.y-b.y)
+      const bevel=Math.min(.18,3.2/length)
+      for(const t of i ? [bevel,1-bevel,1] : [0,bevel,1-bevel,1]) {
+        const groove=t===0||t===1, width=groove ? .86 : 1
+        const x=a.x+(b.x-a.x)*t, y=a.y+(b.y-a.y)*t
+        const ux=(a.ux+(b.ux-a.ux)*t)*width,uy=(a.uy+(b.uy-a.uy)*t)*width
+        const floor=a.foot+(b.foot-a.foot)*t
+        const top=a.roof+(b.roof-a.roof)*t
+        const rise=(top-floor)*(groove ? .78 : 1)
+        for(let j=0;j<n;j++) {
+          const [u,h,color,gain]=rim[j]
+          const lamp=duct && Math.abs(u)===.27 && !groove
+          const z=h<0 ? Math.max(.04,floor+h*rise) : floor+rise*h
+          this.vertex(x+ux*u,y+uy*u,z,groove ? steel : lamp ? light : color,
+            groove ? .49 : lamp ? .9 : gain,lamp ? 255 : 85,panel+i+t,j/(n-1))
+        }
+        if(row)this.join(start+(row-1)*n,start+row*n,n)
+        row++
+      }
+    }
+    for(const end of [false,true]) {
+      const {x,y,foot,roof}=frames[end ? last : 0]
+      const mid=this.vertex(x,y,foot+(roof-foot)*.16,seal,1,85,end ? panel+last : panel,.5)
+      const first=start+(end ? row-1 : 0)*n
+      for(let j=0;j<n;j++) {
+        const a=first+j,b=first+(j+1)%n
+        this.triangles.push(mid,end ? a : b,end ? b : a)
+      }
+    }
+    if(mirror)this.reflect(start,offset)
+  }
+
   sweep(path:Station[],body:number,trim:number,style:Style,mirrored=true,steps=4) {
     const panel=style==='foil'?2:style==='cowl'?4:style==='scale'?6:0
     const rim=profile(style,body,trim), n=rim.length
@@ -125,7 +192,7 @@ export class HullLoft {
   // A rolled housing, recessed luminous annulus and convex optical surface.
   // Organic eyes have a pupil. Angular reactors keep a faceted cross section.
   lens(x:number,y:number,rx:number,ry:number,h:number,gem:number,frame:number,
-      kind:'eye'|'core'|'prism'|'port', mirror=false, seat=this.level(x,y)) {
+      kind:'eye'|'core'|'prism'|'port'|'reactor', mirror=false, seat=this.level(x,y)) {
     const start=this.xyz.length/3, offset=this.triangles.length
     const eye=kind==='eye', facets=kind==='prism', port=kind==='port'
     if(!port) {
@@ -138,14 +205,22 @@ export class HullLoft {
       }
       seat-=h*(eye ? .42:.31)
     }
-    const sides=facets?8:port?20:32
-    const rows:Section[]=[
+    const reactor=kind==='reactor'
+    const sides=facets?8:port?20:reactor?24:32
+    const rows:Section[]=reactor ? [
+      [.97,-2.4,seal,.74],[1.17,-.88,steel,.82],[1.17,-.67,frame,.97],
+      [1.08,-.6,seal,1],[1.08,-.34,seal,.72],[1.14,-.29,steel,1.14],
+      [1.14,-.04,frame,.93],[1,.17,frame,1.08],[.88,.17,seal,1.1],
+      [.84,.07,seal,1],[.73,.07,gem,.81,255],[.7,.21,gem,.49,170],
+      [.53,.62,gem,.92,170],[.48,.68,gem,1.17,170],
+    ] : [
       [.74,-2.4,seal,.6],[1.08,-.65,eye?frame:steel,.48],[1.04,-.32,frame,.75],
       [.94,.06,frame,1.08],[.89,.22,frame,.86],[.82,.23,seal,.79],[.78,.14,seal,.6],
       [.71,.16,gem,.6,eye?170:255],[.68,.24,gem,.86,eye?170:255],
       [.65,.33,gem,.48,170],[.56,.61,gem,.78,170],[.4,.86,gem,1.1,170],
     ]
     if(eye)rows.push([.31,.93,gem,1.35,255],[.27,.97,seal,.64,170],[.12,.99,seal,.62,170])
+    else if(reactor)rows.push([.25,.7,gem,1.17,255],[.16,.7,0xeeffff,.97,255])
     else rows.push([.26,.95,gem,1.25,255],[.17,.97,0xeeffff,.97,255])
     for(let i=0;i<rows.length;i++){
       const [r,lift,c,gain,type]=rows[i]
@@ -153,8 +228,8 @@ export class HullLoft {
         const angle=tau*j/sides
         const slit=eye&&i>=12 ? .49:1
         const lid=eye?1-.48*Math.abs(Math.sin(angle))*r:1
-        const scallop=facets&&j%2 ? .8:1
-        const notch=!eye&&!facets&&i<5&&j%4===0 ? .72:1
+        const scallop=facets&&j%2 ? .8 : reactor&&i<8&&j%3===0 ? .88:1
+        const notch=reactor&&i<9&&j%3===0 ? .42 : !eye&&!facets&&i<5&&j%4===0 ? .72:1
         const px=x+rx*r*Math.cos(angle)*slit*scallop*lid,py=y+ry*r*Math.sin(angle)*scallop
         const skin=this.sample(px,py)
         const dip=!port&&i<5&&Number.isFinite(skin)?Math.min(h*1.65,Math.max(0,seat-skin))*(1-i/5):0
@@ -162,7 +237,7 @@ export class HullLoft {
       }
       if(i)this.join(start+(i-1)*sides,start+i*sides,sides)
     }
-    const center=this.vertex(x,y,seat+h,eye?seal:0xffffff,1,eye?170:255)
+    const center=this.vertex(x,y,seat+h*(reactor ? .7 : 1),eye?seal:0xffffff,1,eye?170:255)
     const base=this.vertex(x,y,seat-2.4*h,seal)
     for(let j=0;j<sides;j++){
       const k=(j+1)%sides, last=center-sides

@@ -146,7 +146,35 @@ varying vec3 raidCondition;
             vec2 panelWidth = fwidth(vMapUv);
             if (fitting.a > .1) {
               sampledDiffuseColor = vec4(fitting.rgb, 1.);
-              if (vMapUv.x >= 2. && vMapUv.x <= 5.) {
+              if (vMapUv.x >= 8.) {
+                // Each straight span gets a framed grille. Fade the blades
+                // into the recess when they become smaller than a pixel.
+                float s = fract(vMapUv.x);
+                float rib = abs(vMapUv.y - .5);
+                float aa = clamp(panelWidth.x, .002, .2);
+                float side = 1.-smoothstep(.011,.027,abs(rib-.411));
+                float duct = step(16.,vMapUv.x)*(1.-smoothstep(.042,.071,rib));
+                float bay = smoothstep(.27,.32,s)*(1.-smoothstep(.68,.72,s));
+                float slat = fract(s*11.);
+                float blade = smoothstep(.05,.26,slat)*(1.-smoothstep(.35,.83,slat));
+                vec3 grille = mix(vec3(.006,.009,.018),vec3(.16,.19,.22),
+                  mix(.21,blade,1.-smoothstep(.015,.08,aa)));
+                #ifdef CAPITAL_ARMOR_ATLAS
+                  // Carry the hull's painted metal, access hatches and
+                  // pipework onto the walls and roofs of the new fittings.
+                  vec2 tile = vec2(.54,.53)+vec2(s*.29+.055*mod(floor(vMapUv.x),3.),rib*.86);
+                  float fascia = smoothstep(.335,.39,rib);
+                  tile = mix(tile,vec2(.04+s*.39,.04+(rib-.32)*2.1),step(.365,rib));
+                  vec3 alloy = texture2D(bossArmorArt,tile).rgb;
+                  sampledDiffuseColor.rgb *= .48+alloy*1.82;
+                  sampledDiffuseColor.rgb += alloy*(.07+fascia*.46);
+                #endif
+                float groove = abs(s-.72+.19*rib);
+                float joint = 1.-smoothstep(.009,.018+aa,groove);
+                float trim = 1.-smoothstep(.004,.01+aa,abs(groove-.033));
+                sampledDiffuseColor.rgb *= 1.+(.45*trim-.88*joint)*(1.-smoothstep(.024,.13,aa));
+                sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb,grille,bay*(side+.83*duct));
+              } else if (vMapUv.x >= 2. && vMapUv.x <= 5.) {
                 bool cowl = vMapUv.x >= 4.;
                 float span = vMapUv.x - (cowl ? 4. : 2.);
                 float rib = abs(vMapUv.y - .5);

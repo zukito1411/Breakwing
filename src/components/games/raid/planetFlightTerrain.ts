@@ -7,14 +7,14 @@ import type { ShipLightingFrame } from './shipLighting'
 
 const vertex = `#version 300 es
 precision highp float;
-in vec3 aPosition, aNormal;
-in vec2 aCenter, aDetail;
+in vec3 aPosition, aNormal, aDetail;
+in vec2 aCenter;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec2 uViewport, uView;
 uniform float uFocal, uTravel, uAltitude, uPeriod;
 out vec3 normal;
 out vec2 paint, local;
-out float elevation, distanceToCamera, geology;
+out float coast, up, distanceToCamera, geology;
 void main() {
   float x = mod(aCenter.x-uTravel+uPeriod*.5,uPeriod)-uPeriod*.5+aPosition.x;
   float d = aCenter.y+aPosition.z, down = uAltitude-aPosition.y;
@@ -25,47 +25,68 @@ void main() {
   normal = vec3(aNormal.x,uView.y*aNormal.y+uView.x*aNormal.z,uView.x*aNormal.y-uView.y*aNormal.z);
   // Texture coordinates at the foot match the plane under it exactly.
   paint = vec2(aCenter.x+aPosition.x,d)*.42;
-  local = aDetail; geology = sin(aCenter.x*3.91+aCenter.y*17.3); elevation = aPosition.y; distanceToCamera = z;
+  local = aDetail.xy; coast = aDetail.z; up = aNormal.y;
+  geology = sin(aCenter.x*3.91+aCenter.y*17.3); distanceToCamera = z;
 }`
 const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D uGround;
 uniform vec3 uSun, uKey, uSky, uBounce;
-uniform float uWet;
+uniform float uWet, uTravel, uPeriod;
 uniform vec4 uWorldColorAlpha;
 in vec3 normal;
 in vec2 paint, local;
-in float elevation, distanceToCamera, geology;
+in float coast, up, distanceToCamera, geology;
 out vec4 finalColor;
 void main() {
-  if (elevation < .0003) discard;
+  if (coast < -.29) discard;
   vec3 texel = texture(uGround,paint).rgb;
-  vec3 detail = texture(uGround,paint*4.7).rgb;
-  vec3 pigment = pow(texel,vec3(2.2));
-  float rock = dot(texel,vec3(.2126,.7152,.0722));
-  vec3 island = mix(vec3(.12,.16,.17),vec3(.23,.30,.20),smoothstep(.02,.14,elevation));
-  island *= .65+rock*1.5;
-  pigment = mix(pigment,pow(island,vec3(2.2)),uWet);
-  pigment *= mix(1.,.72+dot(detail,vec3(.2126,.7152,.0722))*1.4,smoothstep(.008,.08,elevation));
+  vec3 detail = texture(uGround,paint*3.7+vec2(0.,.09*max(0.,coast))).rgb;
+  float grain = clamp(dot(detail,vec3(1.3,2.5,1.2)),.12,1.);
+  float rock = clamp(dot(texel,vec3(1.3,2.5,1.2)),.12,1.);
+  float margin = coast+.086*(grain-.55)+.08*(rock-.55);
+  float phase = 6.2831853*67.*uTravel/uPeriod;
   vec3 n = normalize(normal);
   float incidence = max(0.,dot(n,uSun));
-  vec3 lit = pigment*(uSky*.38+uBounce*.24+uKey*incidence*.72+vec3(.22,.20,.18)*max(0.,n.z));
-  // Thin branching lava channels descend from the recessed crater rim.
-  float r = length(local), a = atan(local.y,local.x);
-  float bend = sin(r*17.+a*3.+geology)*.38+sin(r*31.-a*7.)*.12;
-  float channel = abs(sin(a*3.+bend+geology*2.));
-  float flow = (1.-smoothstep(.012,.05,channel))*smoothstep(.14,.23,r)*(1.-smoothstep(.7,.97,r));
-  float crater = (1.-smoothstep(.09,.18,r))*.8;
-  // Rock variation breaks flows into mineral-lined fissures, rather than
-  // drawing continuous bright ribbons over the slopes.
-  float fracture = smoothstep(.18,.43,detail.r)*(.4+detail.g);
-  float lava = max(flow*fracture*.32,crater)*(1.-uWet);
-  lit += vec3(1.,.16,.018)*lava*.55;
-  float shoreline = (1.-smoothstep(.002,.016,elevation))*uWet;
-  lit = mix(lit,vec3(.22,.35,.36),shoreline*.32);
+  vec3 light = uSky*.31+uBounce*.19+uKey*incidence*1.03+vec3(.11,.12,.16)*max(0.,n.z);
+  float strata = (.33+.76*rock)*(.32+1.1*grain);
+  vec3 lit;
+  float alpha;
+  if (uWet>.5) {
+    // Steep rock faces stay exposed between patches of vegetation. The
+    // shallow reef and moving foam use the same field as the coastline.
+    vec3 stone = mix(vec3(.048,.042,.056),vec3(.24,.17,.13),rock);
+    vec3 leaf = mix(vec3(.012,.073,.059),vec3(.12,.27,.065),smoothstep(.29,.96,rock+.14*geology));
+    float trees = smoothstep(.52,.83,up+.33*(grain-.5))*smoothstep(.03,.17,margin);
+    vec3 land = mix(stone,leaf,trees);
+    land = mix(land,vec3(.45,.32,.19),.68*smoothstep(.66,.99,up)*(1.-smoothstep(.025,.11,margin)));
+    vec3 reef = mix(vec3(.022,.041,.11),vec3(.038,.31,.33),smoothstep(-.23,.04,margin));
+    float surf = -.05+.026*sin(phase+local.x*10.+geology);
+    float foam = 1.-smoothstep(.006,.041,abs(margin-surf));
+    reef += vec3(.27,.34,.39)*foam*(.28+grain);
+    lit = mix(reef*(.52+.42*rock),land*light*strata,smoothstep(-.015,.025,margin));
+    alpha = smoothstep(-.27,-.045,margin);
+  } else {
+    // Incandescent fissures branch off the summit and dim into a basalt
+    // apron. Warp with the registered rock tile to break up radial symmetry.
+    float r = length(local), a = atan(local.y,local.x);
+    float bend = sin(r*15.+a*3.+geology)*.29+sin(r*29.-a*7.)*.14+(rock-.55)*.56;
+    float path = abs(sin(a*3.+bend+geology*2.));
+    float split = abs(sin(a*5.+r*2.6-bend+geology));
+    float width = min(path,split*2.2+.025);
+    float flow = (1.-smoothstep(.022,.091,width))*smoothstep(.01,.41,margin);
+    float glow = (1.-smoothstep(.015,.32,width))*smoothstep(.01,.54,margin);
+    float crater = 1.-smoothstep(.115,.205,r+(.55-rock)*.05);
+    float heat = max(flow*(.46+.58*grain),crater);
+    vec3 basalt = mix(vec3(.024,.021,.036),vec3(.164,.095,.076),rock);
+    lit = basalt*strata*light*smoothstep(-.14,.27,margin);
+    lit += vec3(.34,.026,.004)*glow+vec3(1.,.153,.009)*heat*(.94+.06*sin(phase-r*19.));
+    lit += vec3(.12,.022,.002)*(1.-smoothstep(.14,.41,r));
+    alpha = smoothstep(-.18,.15,margin);
+  }
   vec3 fog = uSky*.24+uBounce*.1;
-  lit = mix(lit,fog,1.-exp(-distanceToCamera*.035));
-  float alpha = smoothstep(.0003,.008,elevation)*uWorldColorAlpha.a;
+  lit = mix(lit,fog,1.-exp(-distanceToCamera*.024));
+  alpha *= uWorldColorAlpha.a;
   finalColor = vec4(pow(max(lit,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
 
@@ -92,7 +113,7 @@ export class PlanetFlightTerrain {
       aPosition: { buffer: buffers.positions, format: 'float32x3' },
       aNormal: { buffer: buffers.normals, format: 'float32x3' },
       aCenter: { buffer: buffers.centers, format: 'float32x2' },
-      aDetail: { buffer: buffers.details, format: 'float32x2' },
+      aDetail: { buffer: buffers.details, format: 'float32x3' },
     }, indexBuffer: buffers.indices })
     this.parameters.uniforms.uWet = kind === 'pelagic' ? 1 : 0
     this.mesh = new Mesh({ geometry, shader: new Shader({ glProgram: GlProgram.from({ vertex, fragment }),

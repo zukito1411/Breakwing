@@ -20,6 +20,7 @@ const required = [
     'spiegel-kunai-throw','spiegel-kunai-throw-above','spiegel-punch','spiegel-shadow-attack',
     'spiegel-spin','spiegel-stop','spiegel-upper-attack'].map(file=>`assets/G-gundam-attacks/${file}.png`),
   'assets/raid-fx/planet-weather-atlas-v1.webp',
+  'assets/raid-fx/flight-clouds-v1.webp',
   'assets/raid-fx/celestial-detail-atlas-v1.webp',
   'audio/immersion/manifest.json',
   ...JSON.parse(readFileSync('public/audio/immersion/manifest.json', 'utf8')).files.map(entry => entry.file),

@@ -42,10 +42,13 @@ function rimDistance(points:Float32Array,first:number,end:number) {
 }
 
 // Squared distance to the rim of a cast plate or recessed bay.
-function sectionRadius(p:KeelSection,x:number,y:number,taper=false) {
+function sectionRadius(p:KeelSection,x:number,y:number) {
   const dx=x-p.x,dy=y-p.y,c=Math.cos(p.angle),s=Math.sin(p.angle)
   const u=(c*dx+s*dy)/p.rx,v=(-s*dx+c*dy)/p.ry
-  const r=p.round===2 || taper ? u*u+v*v : Math.sqrt(u*u*u*u+v*v*v*v)
+  // Preserve circular sockets, but clip the four corners of rectangular
+  // keels. Straight flanks stay parallel even on very long, thin ribs.
+  const a=Math.abs(u),b=Math.abs(v)
+  const r=p.round===2 ? u*u+v*v : Math.max(a,b,(a+b)/1.72)**2
   return p.inner ? Math.max(r,1+p.inner*p.inner-r) : r
 }
 
@@ -113,23 +116,28 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       const bulk=squid ? .092*spine*bell(t*1.35)+.036*shoulder
         : (.10-.037*hood)*spine*bell(t*.78)+(.064-.025*hood)*shoulder+.141*neck
       const round=Math.sqrt(smooth(d/.075))
-      if(z<0)points[i+2]=-.009-round*(.017+bulk+.013*ridge)
+      // Overlapping scutes stop before the moving neck and tentacle roots.
+      const band=(y-.32*a)*(snake ? 14 : 19)
+      const join=1-smooth(Math.abs(band-Math.round(band))/.16)
+      const plate=round*ridge*(1-smooth((y-.4)/.13))
+      if(z<0)points[i+2]=-.009-round*(.017+bulk+.013*ridge)-.011*plate*(1-join)
       color=mix(mix(0x371632,paint,.41+.55*round),trim,.42*ridge+.19*shoulder)
+      color=mix(color,shadow,plate*join)
     } else if(elite!==undefined) {
-      // Rounded chitin segments grow from the existing sternum. Preserve
+      // Interlocking chevrons grow from the existing sternum. Preserve
       // the painted tips of the legs and pincers and the original sockets.
       const wide=elite===2 || elite===4
       const r=a/(wide ? .31 : elite===1 ? .208 : .144)
       const s=(y-(wide ? .51 : .47))/(wide ? .225 : .32)
       const belly=smooth((1.2-r*r-s*s)/.52)
-      const bands=(s-.56*r*r)*(wide?2.1:3.1)
+      const bands=(s-.56*Math.max(0,r-.13))*(wide?2.1:3.1)
       const arc=bands-Math.floor(bands)
-      const seam=bell((arc-.13)/.123),lip=bell((arc-.33)/.145)
+      const seam=1-smooth(Math.abs(arc-.13)/.13),lip=1-smooth(Math.abs(arc-.31)/.1)
       // Taper to the tips of the claws. Compress the mounts and their
       // sockets together, then cut shallow grooves between chitin plates.
       if(z<0) {
         const scale=.44+.18*bell(s*1.23)+.07*bell((r-.75)/.29)
-        const relief=vertex<end ? roll*belly*(.009*seam-.005*lip) : 0
+        const relief=vertex<end ? roll*belly*(.012*seam-.006*lip) : 0
         points[i+2]=z*scale+Math.min(-z*scale*.48,relief)
       }
       if(!wall && belly<.01 && vertex<end)continue
@@ -148,22 +156,24 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       // Keep the dedicated gold keel painting. Follow its concentric rings
       // and buttress the eight existing radial mounts under the rim.
       const r=Math.hypot(x,y-.5), theta=Math.atan2(y-.5,x)
-      const mount=bell((r-.336)/.065)*Math.pow(.5+.5*Math.cos(theta*8),4)
-      const ring=bell((r-.247)/.018)+bell((r-.133)/.013)
+      const mount=clamp((.071-Math.abs(r-.336))/.021)*clamp((Math.cos(theta*8)-.51)*4)
+      const ring=clamp((.022-Math.abs(r-.247))/.012)+clamp((.018-Math.abs(r-.133))/.011)
       if(z<0)points[i+2]=z*(.79-.32*smooth((r-.19)/.31))-roll*(.015*ring+.022*mount+.013*bell(r/.073))
       continue
     } else if(plan) {
       const px=512*(x+.5),py=512*y
-      const rWing=wing(x,y),sweep=smooth(1-rWing)
-      // Loft the castings as tapered ribs. The recesses underneath them
-      // still match the rectangular outline of each service bay.
-      let armor=0,rim=0,well=0,port=0,crown=0
+      const rWing=wing(x,y),sweep=clamp((1-rWing)/.58)
+      // Flat bearing surfaces with narrow bevels, a shadow gap and a
+      // bright machined shoulder following each individual plate.
+      let armor=0,rim=0,well=0,port=0,crown=0,joint=0
       for(const p of plan.armor) {
-        const r=sectionRadius(p,px,py,true)
+        const r=sectionRadius(p,px,py)
         if(r>1.5)continue
-        armor=Math.max(armor,clamp(1-r))
-        crown=Math.max(crown,p.depth*clamp(1-r*r))
-        rim=Math.max(rim,bell((r-.82)/.21)*clamp((p.depth-.055)/.035))
+        const face=clamp((1-r)/.37)
+        armor=Math.max(armor,face)
+        crown=Math.max(crown,p.depth*face)
+        rim=Math.max(rim,clamp(1-Math.abs(r-.65)/.15))
+        joint=Math.max(joint,clamp(1-Math.abs(r-.97)/.14))
       }
       for(const p of plan.bays) {
         const r=sectionRadius(p,px,py)
@@ -198,12 +208,11 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
         const taper=bell(chord/(capital.radial ? .35 : fortress ? .22 : .34))
         const scale=(fortress ? .38 : .47)+.24*taper
         const shoulder=.016+.011*taper+.059*sweep
-        const skin=Math.max(shoulder,.012+crown*.9,.063*tip)+.006*rim
+        const skin=Math.max(shoulder,.012+crown*.9,.063*tip)+.006*rim-.006*joint
         const shape=vertex<end ? (1-well)*(1-port) : 0
         // A curved return under the wing, with a narrower root where the
         // blade meets the chassis. Carry it through the split wall vertices.
-        const edge=clamp(d/(.056-.036*tip))
-        const bevel=edge*(2-edge)
+        const bevel=clamp(d/(.029-.013*tip))
         const lip=(.017*sweep+.009*tip)*smooth(-z/.015)
         const depth=lip*(1-bevel)+bevel*(z+skin)*.83
         // The sockets and their separate collars share the depth transform.
@@ -212,7 +221,7 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       const accent=bell((rWing-.56)/.19)
       color=mix(iron,paint,.08+.92*Math.max(smooth(armor*1.6),sweep))
       color=mix(color,trim,Math.max(.73*rim,.86*accent))
-      color=mix(color,shadow,Math.max(.66*bell((rWing-.92)/.23),well*.76,port*(1-rim)))
+      color=mix(color,shadow,Math.max(.81*joint,.66*bell((rWing-.92)/.23),well*.76,port*(1-rim)))
       if(wall)color=mix(iron,paint,.26+.74*sweep)
       else {
         color=mix(color,iron,.68*(1-smooth(d/.024))*(1-sweep))

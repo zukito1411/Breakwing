@@ -14,6 +14,14 @@ import { CelestialScenery } from './celestialScenery'
 
 type Art = { sky: Texture; terrain: Texture[]; water: Texture }
 const mod = (n: number, span: number) => ((n % span) + span) % span
+// Distant streaks interleave with closer, faster banks. The first four
+// layers also form a complete distribution at the low quality setting.
+const cloudBanks = [
+  { art: 2, y: .11, span: .51 }, { art: 3, y: .77, span: .39 },
+  { art: 0, y: .34, span: .36 }, { art: 1, y: .95, span: .61 },
+  { art: 3, y: .14, span: .41 }, { art: 2, y: .59, span: .29 },
+  { art: 1, y: .03, span: .56 }, { art: 0, y: .87, span: .48 },
+]
 function canvas(width: number, height: number) {
   const source = document.createElement('canvas'); source.width = width; source.height = height
   return source
@@ -77,7 +85,8 @@ export class LandscapePlanetAtmosphere {
   private readonly water = new Sprite(Texture.WHITE)
   private readonly terrain = new Map<PlanetAtmosphereKind, PlanetFlightTerrain>()
   private readonly attachment: PlanetFlightPoint = { x: 0, y: 0, scale: 1 }
-  private readonly clouds = Array.from({ length: 8 }, () => new Sprite(Texture.WHITE))
+  private readonly clouds = cloudBanks.map(() => new Sprite(Texture.WHITE))
+  private readonly shadows = cloudBanks.map(() => new Sprite(Texture.WHITE))
   private readonly mist = [new Sprite(Texture.WHITE), new Sprite(Texture.WHITE)]
   private readonly vents = Array.from({ length: 24 }, () => new Sprite(Texture.WHITE))
   private readonly plumes = Array.from({ length: 48 }, () => new Sprite(Texture.WHITE))
@@ -99,8 +108,8 @@ export class LandscapePlanetAtmosphere {
   private readonly frame: LandscapeAtmosphereFrame = { width: 1, height: 1, horizon: 1, seconds: 0, cloudCount: 0, moteCount: 0 }
   constructor() {
     this.root.visible = false
-    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.vents, ...this.plumes, ...this.clouds, ...this.mist, ...this.spray, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
-    for (const sprite of [...this.clouds, ...this.mist, ...this.vents, ...this.plumes, ...this.motes, ...this.speedLines, ...this.spray]) sprite.anchor.set(.5)
+    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.shadows, ...this.vents, ...this.plumes, ...this.mist, ...this.spray, ...this.clouds, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
+    for (const sprite of [...this.shadows, ...this.clouds, ...this.mist, ...this.vents, ...this.plumes, ...this.motes, ...this.speedLines, ...this.spray]) sprite.anchor.set(.5)
     for (const sprite of [...this.vents, ...this.motes]) sprite.blendMode = 'add'
     this.root.eventMode = 'none'
   }
@@ -149,7 +158,12 @@ export class LandscapePlanetAtmosphere {
     this.root.visible = true; this.root.position.set(0, logicalHeight); this.root.rotation = -Math.PI / 2
     if (this.current !== kind) {
       this.current = kind; this.sky.texture = art.sky; this.water.texture = art.water
-      for (const sprite of this.clouds) sprite.texture = getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
+      const haze = getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
+      for (const sprite of this.mist) sprite.texture = haze
+      for (let i=0;i<this.clouds.length;i++) {
+        const frame = getPlanetWeatherArt(4+(cloudBanks[i].art+(wet ? 0 : 1))%4) ?? haze
+        this.clouds[i].texture = this.shadows[i].texture = frame
+      }
       for (const sprite of this.spray) sprite.texture = getPlanetWeatherArt(2) ?? this.cloud!
       for (const sprite of this.plumes) sprite.texture = getPlanetWeatherArt(3) ?? this.cloud!
       // Keep every mote, but submit each blend mode contiguously. Interleaving
@@ -174,22 +188,28 @@ export class LandscapePlanetAtmosphere {
       if (terrain.mesh.visible) terrain.update(w,h,t,lighting)
     }
     for (let i = 0; i < this.clouds.length; i++) {
-      const sprite = this.clouds[i]; sprite.visible = i < frame.cloudCount
+      const sprite = this.clouds[i], shadow = this.shadows[i]
+      sprite.visible = shadow.visible = i < frame.cloudCount
       if (!sprite.visible) continue
-      const lane = i % 4
-      sprite.position.set(planetCloudX(i,t,w,w*(.5+i%3*.1)),
-        h * (.12 + lane * .135) + (reduced ? 0 : Math.sin(t * .035 + i) * h * .009))
+      const bank = cloudBanks[i], span = bank.span * w
+      const x = planetCloudX(i,t,w,span), y = h*(bank.y+Math.sin(t*.035+i)*.021)
+      sprite.position.set(x,y)
       const billow = 1 + Math.sin(t * (.034 + i * .003) + i * 1.7) * .025
-      sprite.width = w * (.5 + i % 3 * .1) * billow; sprite.height = h * (.31 + i % 2 * .07) / billow
-      sprite.tint = wet ? i % 2 ? 0x9aadc9 : 0xd0d4e4 : i % 2 ? 0xb9a4a8 : 0xe2c6b7
-      sprite.alpha = (wet ? .34 + lane * .03 : .36 + lane * .025) * (.96 + Math.sin(t * .059 + i * 1.3) * .04)
-      sprite.rotation = (i % 2 ? -.025 : .02) + Math.sin(t * .021 + i) * .008
+      sprite.width = span*billow; sprite.height = Math.min(span*.43,h*.42)/billow
+      sprite.tint = wet ? i%2 ? 0xcedcf7 : 0xabbfe4 : i%2 ? 0xe8b196 : 0xb195a3
+      const edge = Math.abs(bank.y-.5)*2
+      sprite.alpha = (.22+.28*edge)*(.94+Math.sin(t*.059+i*1.3)*.06)
+      sprite.rotation = (i%2 ? -.11 : .08)+Math.sin(t*.021+i)*.025
+      shadow.position.set(x+span*.046,y+h*.107)
+      shadow.width = span*billow*.94; shadow.height = sprite.height*.81
+      shadow.rotation = sprite.rotation; shadow.tint = wet ? 0x030921 : 0x160917
+      shadow.alpha = .21+.08*edge
     }
     for (let i = 0; i < 2; i++) {
       const fog = this.mist[i]
-      fog.position.set(planetCloudX(i,t,w,w*1.2,true), h * (.68 + i * .16))
-      fog.width = w * 1.2; fog.height = h * (i ? .14 : .16)
-      fog.tint = wet ? 0x97cae0 : 0xc49278; fog.alpha = wet ? .11 : .095
+      fog.position.set(planetCloudX(i,t,w,w*1.2,true), h * (.22 + i * .51))
+      fog.width = w * 1.2; fog.height = h * (i ? .39 : .46)
+      fog.tint = wet ? 0xb4cdea : 0xd39278; fog.alpha = wet ? .23 : .2
     }
     const peaks = this.terrain.get('cinder')!.peaks, travel = planetFlightTravel(t)
     for (let i = 0; i < this.vents.length; i++) {

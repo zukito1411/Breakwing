@@ -19,6 +19,22 @@ for (const kind of ['pelagic','cinder']) {
   assert.ok(buffers.indices.every(index=>index<buffers.positions.length/3),'terrain index exceeds the admitted vertices')
   for(let i=0;i<buffers.normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...buffers.normals.subarray(i,i+3))-1)<1e-6)
   assert.ok(buffers.positions.some((value,i)=>i%3===1&&value>.1),'terrain flattened into a billboard')
+  assert.equal(buffers.details.length,buffers.positions.length,'missing signed shoreline coordinates')
+  const perPeak=buffers.positions.length/(3*peaks.length)
+  const footprints=new Set()
+  for(let i=0;i<peaks.length;i++){
+    const peak=peaks[i]
+    let occupied=0
+    for(let j=i*perPeak*3;j<(i+1)*perPeak*3;j+=3) {
+      const [x,z,coast]=buffers.details.subarray(j,j+3)
+      if(Math.abs(x)===1||Math.abs(z)===1)assert.ok(coast<-.29,'visible tile seam')
+      if(coast>0)occupied++
+      if(x===0&&z===0)assert.ok(Math.abs(buffers.positions[j+1]-
+        terrain.samplePlanetMountain(0,0,peak,kind==='pelagic'))<1e-6,'detached vent')
+    }
+    footprints.add(occupied)
+  }
+  assert.ok(footprints.size>peaks.length/2,'islands repeat a single footprint')
 }
 assert.ok(Math.abs(camera.PLANET_FLIGHT_PERIOD*camera.PLANET_FLIGHT_TEXTURE_SCALE-7)<1e-12,'travel wrap shifts the ground material')
 const cloudMotion={}
@@ -155,6 +171,10 @@ assert.notDeepEqual(positions(),beforePause,'resuming did not advance the atmosp
 for (let i=0;i<240;i++) scene.update(390,844,45032+i*16,i%2?'pelagic':'cinder','low',false)
 assert.equal(allocations,initialAllocations,'flight allocated more display objects')
 assert.equal(scene.clouds.filter(sprite=>sprite.visible).length,4)
+assert.equal(scene.shadows.filter(sprite=>sprite.visible).length,4)
+assert.ok(scene.clouds.some(sprite=>sprite.visible&&sprite.position.y>195),'empty lower sky')
+assert.ok(scene.shadows.every((sprite,i)=>!sprite.visible||sprite.position.y>scene.clouds[i].position.y),
+  'cloud shadow detached from wind layer')
 assert.equal(scene.motes.filter(sprite=>sprite.visible).length,18)
 assert.equal(scene.speedLines.filter(sprite=>sprite.visible).length,5)
 scene.update(390,844,50000,'pelagic','high',true)

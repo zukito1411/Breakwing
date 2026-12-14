@@ -79,7 +79,10 @@ export function roundHullRim(position:Float32Array,normal:Float32Array,deckCount
         for(let row=0;row<2;row++) {
           const i=(v+q+(row===0 ? side : 3-side))*3
           const progress=(position[a+2]-position[i+2])/height
-          const nz=.55-1.23*Math.max(0,Math.min(1,progress))
+          // A split armor belt has a straight wall between two short
+          // chamfers. Single-quad organic rims keep their continuous roll.
+          const nz=belt ? q===4 ? 0 : q===0 ? (row===0 ? .55 : .18) : (row===0 ? -.18 : -.68)
+            : .55-1.23*Math.max(0,Math.min(1,progress))
           const scale=Math.sqrt(Math.max(0,1-nz*nz))/length
           normal[i]=xy[t]*scale
           normal[i+1]=xy[t+1]*scale

@@ -1113,7 +1113,7 @@ export class PixiRaidBackground {
       // Keep the shared scenery sources resident across quiet sectors.
       const returningScenery = [
         this.assetTextures.get('planetAdrian'), getWreckTexture(0), getWreckTexture(4),
-        getPlanetWeatherArt(0), getCosmosLandmark(0),
+        getPlanetWeatherArt(0), getPlanetWeatherArt(4), getCosmosLandmark(0),
       ]
       for (const texture of returningScenery) {
         if (!texture) continue

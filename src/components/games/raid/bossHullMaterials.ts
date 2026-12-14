@@ -73,6 +73,7 @@ export function prepareBossArmor(material: MeshStandardMaterial, limbSkin?: Text
       bossNormal=normal;
     `)
     shader.fragmentShader=(rounded?'uniform sampler2D bossKeelArt;\n':'')+'uniform vec4 bossFocus, bossArmorPanel;\nuniform vec3 bossArmorTint;\nuniform sampler2D bossArmorArt;\nvarying vec3 bossSurface, bossNormal;\n'+shader.fragmentShader
+    if(!organic)shader.fragmentShader='#define CAPITAL_ARMOR_ATLAS\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 armorNormal=normalize(bossNormal);
@@ -95,6 +96,16 @@ export function prepareBossArmor(material: MeshStandardMaterial, limbSkin?: Text
         panelPaint*=bossArmorTint;
         ${rounded?'panelPaint=texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb;':''}
         diffuseColor.rgb=mix(diffuseColor.rgb,panelPaint,bossFlank);
+      }
+      // Steep risers beneath the deck fittings otherwise stretch a few
+      // pixels of top paint down an entire storey. Retain the livery and
+      // emboss it with the local machinery tile on those risers only.
+      if(bossSurface.z>.006 && bossFlank==0. && abs(armorNormal.z)<.52 && vMapUv.x>0. && vMapUv.x<1.) {
+        float along=abs(armorNormal.x)>abs(armorNormal.y)?bossSurface.y:bossSurface.x;
+        vec2 tile=vec2(.012,.012)+fract(vec2(along*2.6+.5,bossSurface.z*3.8))*.476;
+        vec3 steel=texture2D(bossArmorArt,tile).rgb;
+        float relief=1.-smoothstep(.07,.52,abs(armorNormal.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(.42+steel*1.5)+steel*.37,relief);
       }
       `}
       ${rounded?'if(bossUnderside>0.)diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(bossKeelArt,bossSurface.xy+vec2(.5)).rgb,bossUnderside);':''}

@@ -139,7 +139,18 @@ for (let row=0; row<side; row++) {
 }
 for (const key of keys) {
   const { deck, stamp } = projectHull(grid, gridIndices)
-  checkSculpt(key, sculptHostile(key, [.8, 1], deck), 0, deck, stamp)
+  const details = sculptHostile(key, [.8, 1], deck)
+  checkSculpt(key, details, 0, deck, stamp)
+  const armored = !MOB_HULL_DESIGNS[key] || key.startsWith('eliteHull')
+  const panels = details.uv.filter((u,i)=>i%2===0 && u>=8)
+  assert.equal(panels.length>0, armored, key+' unexpected panel layout')
+  if (armored) {
+    // A groove is an integer span boundary. Flat faces have two distinct
+    // inset sections between boundaries rather than one rounded crown.
+    const offsets = new Set(Array.from(panels,u=>Math.round(100*(u%1))))
+    assert.ok(offsets.has(0) && [...offsets].some(x=>x>0 && x<30)
+      && [...offsets].some(x=>x>70 && x<100),key+' lost its chamfers')
+  }
 }
 assert.equal(keys.length, 34)
 console.log('Verified armor, lenses, attachment and triangle budgets for all 34 hostile designs')
