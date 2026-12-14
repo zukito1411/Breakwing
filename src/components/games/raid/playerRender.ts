@@ -740,9 +740,7 @@ export function drawRaidPlayer(
   exhaustCtx = ctx,
 ) {
   const x = toX(player.x)
-  // Recoil is a short travel along the thrust axis. Keep aim and collisions fixed.
-  const kick = reducedMotion || presentation ? 0 : (player.kick ?? 0)/.18
-  const y = toY(player.y) + Math.sin(kick*Math.PI)*kick*Math.min(5,viewportWidth*.009)
+  const y = toY(player.y)
   let pose = flightPoses.get(color)
   if (!pose) {
     if (flightPoses.size >= 8) flightPoses.delete(flightPoses.keys().next().value!)

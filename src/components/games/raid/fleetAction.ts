@@ -99,11 +99,11 @@ export function drawDistantBattle(
   const dy = -size * (3 - Math.min(1, battle / 0.72) * 1.6)
   const ax = cx - dx / 2, ay = cy - dy / 2
   const bx = cx + dx / 2, by = cy + dy / 2
-  // Both of these enemy meshes are authored nose-down.
+  // The allied interceptor is authored nose-up, the hostile fighter nose-down.
   ctx.save()
   ctx.translate(ax, ay)
-  ctx.rotate(flightRotation(dx, dy, true))
-  drawLiveHull(ctx, 'fighterNeedle', 0, 0, size, 0, fade * 0.33, side, 'fx:distant-battle-a')
+  ctx.rotate(flightRotation(dx, dy))
+  drawLiveHull(ctx, 'rocket', 0, 0, size, 0, fade * 0.33, side, 'fx:distant-battle-a')
   ctx.restore()
   ctx.save()
   ctx.translate(bx, by)
@@ -112,7 +112,12 @@ export function drawDistantBattle(
   ctx.restore()
   const volley = battle / 0.72
   if (volley < 1) {
-    traceBolt(ctx, COMBAT_TILE.ionNeedle, ax, ay, dx, dy, size, (volley * 4) % 1, size * 0.7, size * 0.15, fade * 0.35)
+    const exchange = (volley * 4) % 1
+    if (exchange < 0.5) {
+      traceBolt(ctx, COMBAT_TILE.hotBolt, bx, by, -dx, -dy, size * 0.8, exchange * 2, size * 0.7, size * 0.15, fade * 0.35)
+    } else {
+      traceBolt(ctx, COMBAT_TILE.ionNeedle, ax, ay, dx, dy, size, exchange * 2 - 1, size * 0.7, size * 0.15, fade * 0.35)
+    }
   } else {
     const burst = getRaidExplosionFrame(Math.min(1, (battle - 0.72) / 0.28))
     if (burst) drawRaidCombatTexture(ctx, burst, bx, by, size * 1.5, size * 1.5, 0, true, fade * 0.4)
@@ -198,8 +203,9 @@ export function drawSectorAction(
       depth: 440,
       engineBoost: 0.6 * jump,
     })
-    // Opposing pairs share a lane. Keep the center clear for the capital
-    // ship and let each element close on its counterpart without crossing it.
+    // Keep each side visually distinct using the same models as live combat.
+    const escort = stage % 2 ? 'gatling' : 'rocket'
+    const raider = stage % 2 ? 'fighterViolet' : 'fighterCinder'
     for (let j = 0; j < 6; j++) {
       const wing = j % 2 ? 1 : -1
       const rank = Math.floor(j / 2)
@@ -213,14 +219,15 @@ export function drawSectorAction(
         const i = j + 6 * team
         const ax = lane + sign * offset
         const ay = y + sign * gap
-        const tx = station && hostile ? x : lane - sign * offset
-        const ty = station && hostile ? y : y - sign * gap
+        // Only the lead pair attacks the station. The rest engage the escorts.
+        const strike = station && hostile && rank === 0
+        const tx = strike ? x : lane - sign * offset
+        const ty = strike ? y : y - sign * gap
         const dx = tx - ax, dy = ty - ay
         ctx.save()
         ctx.translate(ax, ay)
-        // Both types use nose-up interceptor frames, even the red wing.
-        ctx.rotate(flightRotation(dx, dy))
-        drawLiveHull(ctx, hostile ? 'gatling' : 'rocket', 0, 0, size, 0.08, arrival, side, 'story:screen' + i, {
+        ctx.rotate(flightRotation(dx, dy, hostile))
+        drawLiveHull(ctx, hostile ? raider : escort, 0, 0, size, 0.08, arrival, side, 'story:screen' + i, {
           depth: 500,
         })
         ctx.restore()
@@ -230,7 +237,7 @@ export function drawSectorAction(
           traceBolt(ctx, hostile ? COMBAT_TILE.hotBolt : COMBAT_TILE.ionNeedle,
             ax, ay, dx, dy, size, cycle * 5, unit * 0.06, unit * 0.008, 0.62)
         } else if (cycle < 0.33) {
-          pulse(ctx, tx, ty, unit * (station ? 0.066 : 0.045), (cycle - 0.2) / 0.13)
+          pulse(ctx, tx, ty, unit * (strike ? 0.066 : 0.045), (cycle - 0.2) / 0.13)
         }
       }
     }

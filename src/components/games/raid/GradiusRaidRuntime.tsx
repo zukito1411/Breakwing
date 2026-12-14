@@ -5,7 +5,7 @@ import { drawDistantBattle, drawSectorAction, drawRescue, drawResponse, drawDodg
 import { flightBrief, flightText } from './flightText'
 import { campaignContact } from './campaignContact'
 import './flightHud.css'
-import { Sortie, vibrationEnabled, damageSource, impulse, precisionDodge, recordMark, tickPilotFx, type DamageSource } from './sortie'
+import { Sortie, damageSource, precisionDodge, recordMark, tickPilotFx, type DamageSource } from './sortie'
 import { SquadOrders } from './squadOrders'
 import { EnemyTactics } from './enemyTactics'
 import { WorldStories } from './worldStories'
@@ -1160,7 +1160,7 @@ export function GradiusRaid({
       if (!advanceRaidEventShot(shot, dt, hole)) return false
       if (ownPilot && ownPilot.hp > 0 && ownPilot.invuln <= .1 && nearMissCooldownRef.current <= 0 && passesNearPilot(shot, ownPilot, dt)) {
         nearMissCooldownRef.current = .65
-        precisionDodge(ownPilot,shot);impulse('graze')
+        precisionDodge(ownPilot,shot)
         playRaidCue('flyby', (landscapeRef.current ? ownPilot.y - shot.y : shot.x - ownPilot.x) / 8)
       }
       return true
@@ -3872,9 +3872,6 @@ export function GradiusRaid({
     const muzzleTime = canFireMain ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
-      if (shot.kind === 'rocket' || shot.kind === 'homing' || shot.kind === 'coreBlast' || player.ship.key === 'dreadnought') {
-        if(!player.kick || player.kick<.04)player.kick=.18
-      }
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
     }
@@ -4895,7 +4892,6 @@ export function GradiusRaid({
     const player = targetPlayer
     if (player.hp <= 0 || player.invuln > 0) return
     const scaledAmount = Math.max(1, Math.round(amount * enemyDamageMultRef.current))
-    if (player === playerRef.current || sameScreenCoopRef.current) impulse('hit',player === playerRef.current?0:1)
     if(player.forceField>0 || player.shield>0) {
       player.waveTime=.38
       sortie.report.absorbed+=scaledAmount
@@ -4906,7 +4902,6 @@ export function GradiusRaid({
       player.invuln = 0.22
       spawnSparks(player.x, player.y, '#22d3ee', 24, 7)
       addRipple(player.x, player.y, '#22d3ee', player.forceField > 0 ? 12 : 17)
-      if (player.forceField <= 0) triggerScreenShake(1.2, 150)
       scenePresentation.playerEvent(player, player.forceField <= 0 ? combined ? 'combined-break' : 'field-break' : combined ? 'combined-hit' : 'field-hit', contact)
       return
     }
@@ -4918,7 +4913,6 @@ export function GradiusRaid({
       scenePresentation.playerEvent(player, player.shield > 0 ? 'shield-hit' : 'shield-break', contact)
       return
     }
-    if (player.hp <= scaledAmount) triggerScreenShake(1.8, 210)
     const wasCritical = needsRepair(player)
     player.hp -= scaledAmount
     scarPilot(player,contact?.x ?? player.x,scaledAmount)
@@ -4952,7 +4946,7 @@ export function GradiusRaid({
       submitRaidLeaderboardScore(Math.max(playerRef.current.score, remotePlayerRef.current?.score ?? 0))
       reportRaidRunComplete('gameover')
     }
-  }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore, triggerScreenShake])
+  }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore])
 
   const finishBarrage = useCallback((elapsedBeforeCollision = 0) => {
     const barrage = godBarrageRef.current
@@ -4981,7 +4975,6 @@ export function GradiusRaid({
     if (horizon) {
       spawnSparks(player.x, player.y, '#cbb6ff', 24, 4)
       addRipple(horizon.x, horizon.y, '#d8b4fe', 9)
-      triggerScreenShake(1.1, 180)
     } else {
       spawnSparks(player.x, player.y, '#fb7185', 76, 9)
       addRipple(player.x, player.y, '#fb7185', 21)
@@ -5003,7 +4996,7 @@ export function GradiusRaid({
     }
     submitRaidLeaderboardScore(finalScore)
     reportRaidRunComplete('gameover')
-  }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore, triggerScreenShake])
+  }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore])
 
   const fireEnemy = useCallback((enemy: Enemy, player: Player, time = performance.now()) => {
     if (enemy.isBoss) {
@@ -5159,7 +5152,6 @@ export function GradiusRaid({
     const scoreMult = scoreMultRef.current
     player.specialCooldown = Math.max(0, (player.specialCooldown ?? 0) - dt)
     const remotePlayerForCooldown = remotePlayerRef.current
-    if (player.kick===.18)impulse('heavy')
     tickPilotFx(player,dt)
     if(remotePlayerForCooldown)tickPilotFx(remotePlayerForCooldown,dt)
     if (player.fractureTime) updateFracture(player,dt)
@@ -7538,7 +7530,6 @@ export function GradiusRaid({
     if (bossDefeatedThisFrame) {
       collectPendingLevelUpRewards()
       const defeatedBoss = enemiesRef.current.find((enemy) => enemy.isBoss && enemy.hp <= 0)
-      if(defeatedBoss && defeatedBoss.bossKind!=='devil')impulse('finish')
       if(defeatedBoss && !isOrganicBoss(defeatedBoss))triggerScreenShake(defeatedBoss.bossKind === 'devil' || defeatedBoss.bossKind === 'final' ? 4 : 3, 520)
       if (completedRun) {
         shotsRef.current = []
@@ -7622,7 +7613,6 @@ export function GradiusRaid({
           precisionDodge(pilot,enemyShot)
           sortie.report.dodges++
           if (pilot === player || sameScreenCoopRef.current) {
-            impulse('graze',pilot===player?0:1)
             playRaidCue('flyby', (landscapeRef.current ? pilot.y - enemyShot.y : enemyShot.x - pilot.x) / 8)
           }
         }
@@ -8722,13 +8712,6 @@ export function GradiusRaid({
               setLandscape(next)
             }} />
             <ShipSizeControls language={language} />
-            <label className="flight-vibration">
-              <input type="checkbox" defaultChecked={vibrationEnabled()} onChange={event => {
-                try { localStorage.setItem('raid-vibration', event.currentTarget.checked ? 'on' : 'off') }
-                catch { event.currentTarget.checked = false }
-              }} />
-              {flightText(language).vibration}
-            </label>
             <div className="raid__settings-section">
               <span className="raid__settings-heading">{menuText.graphics}</span>
               <div className="raid__gfx-row raid__gfx-row--settings">

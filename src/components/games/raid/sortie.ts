@@ -123,40 +123,7 @@ export class Sortie {
   }
 }
 
-// Physical feedback is local. Never replicate a vibration event to the other pad.
-export function vibrationEnabled() {
-  try {
-    return localStorage.getItem('raid-vibration') !== 'off'
-  } catch {
-    return false
-  }
-}
-let lastImpulse = -1000
-export function impulse(event: 'graze' | 'hit' | 'finish' | 'heavy', pad = 0) {
-  const now = performance.now()
-  if (
-    now - lastImpulse < (event === 'finish' ? 0 : event === 'heavy' ? 600 : 120) ||
-    !vibrationEnabled() ||
-    (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-  )
-    return
-  lastImpulse = now
-  const duration = event === 'finish' ? 110 : event === 'hit' ? 58 : event === 'heavy' ? 24 : 13
-  try {
-    const gamepad = navigator.getGamepads?.().filter(Boolean)[pad]
-    const actuator = gamepad?.vibrationActuator
-    if (actuator?.playEffect) {
-      void actuator
-        .playEffect('dual-rumble', { duration, weakMagnitude: 0.28, strongMagnitude: duration / 125 })
-        .catch(() => {})
-    } else navigator.vibrate?.(duration)
-  } catch {
-    /* Optional hardware may disconnect between frames. */
-  }
-}
-
 export function tickPilotFx(p: Player, dt: number) {
-  if (p.kick) p.kick = Math.max(0, p.kick - dt) || undefined
   if (p.dodge) p.dodge = Math.max(0, p.dodge - dt) || undefined
   if (p.waveTime) p.waveTime = Math.max(0, p.waveTime - dt) || undefined
 }

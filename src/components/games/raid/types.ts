@@ -83,7 +83,6 @@ export type StructuralWear = {
 export type Player = Vec & StructuralWear & {
   bayCycle?: number
   /** Cosmetic contact event, copied by host snapshots; it never changes collision or damage. */
-  kick?:number
   dodge?:number
   dodgeSide?:number
   waveTime?:number

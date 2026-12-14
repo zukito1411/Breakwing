@@ -38,20 +38,6 @@
   border-inline: 3px solid #ddf6ff;
   transform: none;
 }
-.flight-vibration {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 36px;
-  font-size: 0.81rem;
-  color: #d6ecff;
-  cursor: pointer;
-}
-.flight-vibration input {
-  accent-color: #6afce1;
-  width: 18px;
-  height: 18px;
-}
 .flight-intel {
   position: absolute;
   left: 50%;

@@ -144,8 +144,8 @@ function findDamage(node) {
 findDamage(runtimeAst)
 assert.ok(damageArrow)
 const damageSource = ts.transpileModule('const damage = ' + damageArrow.getText(runtimeAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const damageContext = { sortie:{report:{hull:0,absorbed:0}}, impulse(){}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
-  spawnSparks() {}, addRipple() {}, triggerScreenShake() {}, needsRepair: () => false, playGameSound() {} }
+const damageContext = { sortie:{report:{hull:0,absorbed:0}}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
+  spawnSparks() {}, addRipple() {}, needsRepair: () => false, playGameSound() {} }
 vm.createContext(damageContext)
 vm.runInContext(damageSource + '\nglobalThis.damagePlayer = damage', damageContext)
 for (const [field, shield, expected, remaining] of [[3,0,'field-hit',2],[1,0,'field-break',0],[3,8,'combined-hit',2],[1,8,'combined-break',0],[0,3,'shield-hit',0],[0,1,'shield-break',0],[0,0,'hull-hit',0]]) {

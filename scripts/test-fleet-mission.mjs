@@ -35,7 +35,6 @@ const {
   precisionDodge,
   tickPilotFx,
   damageSource,
-  impulse,
   flightBrief,
   flightText,
   campaignContact,
@@ -203,37 +202,9 @@ const pilots = [p1, p2]
     for (const key of ['scorch', 'scarX', 'scarY']) assert.equal(boss[key], undefined)
   }
 }
-{
-  const calls = []
-  let disabled = true,
-    reduced = false,
-    gamepads = []
-  globalThis.localStorage = { getItem: (key) => (key === 'raid-vibration' && disabled ? 'off' : null) }
-  globalThis.matchMedia = () => ({ matches: reduced })
-  Object.defineProperty(globalThis, 'navigator', {
-    value: {
-      getGamepads: () => gamepads,
-      vibrate: (ms) => calls.push(['android', ms]),
-    },
-    configurable: true,
-  })
-  impulse('finish')
-  disabled = false
-  reduced = true
-  impulse('finish')
-  assert.equal(calls.length, 0)
-  reduced = false
-  impulse('finish')
-  assert.deepEqual(calls, [['android', 110]])
-  gamepads = [
-    null,
-    { vibrationActuator: { playEffect: async (type, options) => calls.push([type, options.duration]) } },
-  ]
-  impulse('finish')
-  assert.deepEqual(calls[1], ['dual-rumble', 110])
-}
 for (const locale of ['en', 'zh', 'ja', 'ko']) {
   const text = flightText(locale)
+  assert(!('vibration' in text))
   assert(Object.values(text).every((value) => value?.length))
   for (let stage = 1; stage <= 15; stage++) {
     assert(flightBrief(locale, stage))

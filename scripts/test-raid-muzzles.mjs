@@ -63,6 +63,9 @@ const code = ts.transpileModule([
     remotePlayerRef.current = guest || ally ? player : undefined
     fireCaptureRef.current = guest ? [] : null
     firePlayer(player)
+    if (player.kick !== undefined || player.x !== 50 || player.y !== 80) throw Error(key + ' recoiled when firing')
+    if (shots.some(s => s.kind === 'rocket' || s.kind === 'homing') && !player.bayCycle)
+      throw Error(key + ' fired a missile without opening the bay')
     return { shots: [...shots], colors: [...colors], sounds: [...sounds] }
   }
   `,
