@@ -5,7 +5,7 @@ import {build} from 'esbuild'
 import {BufferGeometry,BufferAttribute} from 'three'
 const bundled=await build({stdin:{contents:"export * from './src/components/games/raid/volumeGeometry.worker';export * from './src/components/games/raid/bossKeelDesigns';export * from './src/components/games/raid/hullOcclusionBake';export * from './src/components/games/raid/bossUnderbody';export * from './src/components/games/raid/hullFairing'",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false})
 globalThis.self={}
-const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion,fitUnderbody,fairHull}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
+const {buildVolumeGeometry,BOSS_KEEL_DESIGNS,sampleBossKeel,bakeHullOcclusion,fitUnderbody,fairHull,roundHullRim}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
 const baseline=JSON.parse(readFileSync('docs/boss-upper-baseline-v1.json','utf8'))
 const relief=JSON.parse(readFileSync('docs/boss-deck-relief-v2.json','utf8'))
 const resolution=baseline.resolution,pixels=new Uint8ClampedArray(resolution*resolution*4)
@@ -54,6 +54,9 @@ for(let model=1;model<=20;model++) {
   pixels,resolution,aspectX:aspect[0],aspectY:aspect[1],profile:stage?'capital':'organic',
   bossStage:stage,hullDesign:elite===undefined?undefined:'eliteHull'+elite,
  })
+ // The in-game elite assembly draws the lower shell and all its merged
+ // fittings in by 26% before post-processing.
+ if(elite!==undefined)for(let i=2;i<position.length;i+=3)if(position[i]<0)position[i]*=.74
  for(let i=0;i<position.length;i++)position[i]*=288
  fairHull(position,new Uint32Array(index),false)
  for(let i=0;i<position.length;i++)position[i]/=288
@@ -61,6 +64,34 @@ for(let model=1;model<=20;model++) {
  const lining=fitUnderbody(position,aspect,{stage:stage??0,elite,deckVertexCount:n,shellVertexCount:count})
  assert.deepEqual(position.subarray(0,n*3),source.subarray(0,n*3),'Deck changed on '+model)
  assert.equal(lining.length,stage===15?0:4*(count-n))
+ const normals=new Float32Array(position.length)
+ const belt=elite!==undefined||!!BOSS_KEEL_DESIGNS[stage]
+ roundHullRim(position,normals,n,count,belt)
+ assert.ok(normals.subarray(0,n*6).every(x=>x===0),'Deck or underside re-shaded')
+ const stride=belt?12:4
+ let curved=0
+ for(let i=2*n;i<count;i+=stride) {
+  const top=normals[i*3+2],bottom=normals[(i+stride)*3-1]
+  if(top>0&&bottom<0)curved++
+  for(let j=i*3;j<(i+stride)*3;j+=3) {
+   const length=Math.hypot(normals[j],normals[j+1],normals[j+2])
+   assert.ok(length===0||Math.abs(length-1)<1e-5,'Invalid contour normal')
+  }
+ }
+ assert.ok(curved>.95*(count-2*n)/stride,'Flat contour on '+model)
+ const depths=position.subarray(n*3,n*6).filter((_,i)=>i%3===2)
+ const maxDepth=-Math.min(...depths)
+ // Preserve the neck attachment on the articulated snake. Everything else
+ // stays below an eighth of the span, with relief to distinguish it from a plane.
+ assert.ok(maxDepth < (stage===10 ? .245 : .125),'Deep lower shell on '+model)
+ assert.ok(maxDepth + Math.max(...depths)>.05,'Lost lower relief on '+model)
+ if(stage===10)assert.ok(maxDepth>.22,'Disconnected neck')
+ if(stage===6||stage===12) {
+  for(let i=n;i<2*n;i++) {
+   const y=.5-position[3*i+1]
+   if(y>.73||y<.13)assert.ok(-position[3*i+2]<maxDepth*.74,'Untapered end on '+model)
+  }
+ }
  const welded=new Map()
  let moved=0
  for(let i=n;i<count;i++) {
@@ -80,4 +111,4 @@ for(let model=1;model<=20;model++) {
  }
  assert.ok(moved>n*.018,'No reverse relief on '+model)
 }
-console.log('Verified original boss paint, topology and relief, plus intact decks and closed seams on 15 bosses and 5 elites')
+console.log('Verified original boss paint, topology and relief, plus slim lower hulls, rolled rims and closed seams on 15 bosses and 5 elites')

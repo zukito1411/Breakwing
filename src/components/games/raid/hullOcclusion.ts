@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Object3D } from 'three'
 import type { FlightDetails } from './flightHullDetail'
+import { BOSS_KEEL_DESIGNS } from './bossKeelDesigns'
+import { roundHullRim } from './hullFairing'
 import type { HullShell } from './bossUnderbody'
 
 type Result = { lining?:Uint8Array; panels?:Required<FlightDetails>; color?:Float32Array; values: Float32Array; points?: Float32Array; details?: FlightDetails; visibility?: Float32Array }
@@ -75,6 +77,8 @@ export async function prepareHullOcclusion(object: Object3D, key?: string, aspec
         // Smooth the procedural shell with its new coordinates. Keep the
         // artist's split normals on the UV islands in the flight meshes.
         if(aspect)geometry.computeVertexNormals()
+        if(shell)roundHullRim(faired,geometry.getAttribute('normal').array,deckVertexCount,shellVertexCount,
+          !!elite || !!BOSS_KEEL_DESIGNS[stage])
         appendFittings(child, details, lining)
         const all = new Float32Array(values.length + visibility.length)
         all.set(values)

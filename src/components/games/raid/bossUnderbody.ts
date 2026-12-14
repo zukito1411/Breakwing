@@ -1,3 +1,4 @@
+import { BOSS_HULL_DESIGNS } from './bossHullDesigns'
 import { BOSS_KEEL_DESIGNS, type KeelSection } from './bossKeelDesigns'
 import { capitals, hunters } from './hostileDesigns'
 import type { Station } from './hullLoft'
@@ -28,14 +29,23 @@ function rimDistance(points:Float32Array,first:number,end:number) {
     const i=y*n+x
     distance[i]=Math.min(distance[i],distance[i+1]+3,distance[i+n]+3,distance[i+n-1]+4,distance[i+n+1]+4)
   }
-  return (i:number)=>distance[cell(i)]/(3*n)
+  // Interpolate between texels so the bevel doesn't turn into steps on
+  // diagonal fins. A half-cell of clearance keeps the split rim welded.
+  return (i:number)=>{
+    const u=1+clamp(points[i]+.5)*(n-3), v=1+clamp(points[i+1]+.5)*(n-3)
+    const x=Math.floor(u),y=Math.floor(v),j=x+y*n
+    const fu=u-x,fv=v-y
+    const a=distance[j]+fu*(distance[j+1]-distance[j])
+    const b=distance[j+n]+fu*(distance[j+n+1]-distance[j+n])
+    return Math.max(0,(a+fv*(b-a)-1.5)/(3*(n-3)))
+  }
 }
 
 // Squared distance to the rim of a cast plate or recessed bay.
-function sectionRadius(p:KeelSection,x:number,y:number) {
+function sectionRadius(p:KeelSection,x:number,y:number,taper=false) {
   const dx=x-p.x,dy=y-p.y,c=Math.cos(p.angle),s=Math.sin(p.angle)
   const u=(c*dx+s*dy)/p.rx,v=(-s*dx+c*dy)/p.ry
-  const r=p.round===2 ? u*u+v*v : Math.sqrt(u*u*u*u+v*v*v*v)
+  const r=p.round===2 || taper ? u*u+v*v : Math.sqrt(u*u*u*u+v*v*v*v)
   return p.inner ? Math.max(r,1+p.inner*p.inner-r) : r
 }
 
@@ -79,13 +89,15 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
   const capital=capitals[stage]
   const [paint,trim,light]=elite===undefined ? capital.paint : hunters[elite]
   const wing=capital && traceWing(capital.wing,capital.radial)
+  const outline=BOSS_HULL_DESIGNS[stage]
+  const fortress=stage===6 || stage===12
   const iron=0x465160, shadow=0x141b2b
   const squid=stage===5, snake=stage===10
   for(let vertex=deck;vertex<points.length/3;vertex++) {
     const i=vertex*3, offset=(vertex-deck)*4
     const x=points[i]/aspect[0],y=.5-points[i+1]/aspect[1],a=Math.abs(x)
     const z=points[i+2], wall=vertex>=deck*2 && vertex<end
-    const d=distance(i), roll=smooth(d/.043)
+    const d=distance(i), roll=smooth(d/.048)
     let color=paint,glow=0
     if(squid || snake) {
       // A tapered mantle with two swept fins, or a muscular hood flowing
@@ -96,8 +108,10 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       const shoulder=bell((a-width*1.24)/.093)*bell(t*1.55)
       const ridge=bell((a-width*.70)/.029)*bell(t)
       const neck=bell((y-.733)/.187)*bell(x/.149)
-      const bulk=squid ? .165*spine*bell(t*1.2)+.05*shoulder
-        : .10*spine*bell(t*.78)+.064*shoulder+.141*neck
+      // Leave the join with the animated coil full-size, below the hood.
+      const hood=1-smooth((y-.37)/.24)
+      const bulk=squid ? .092*spine*bell(t*1.35)+.036*shoulder
+        : (.10-.037*hood)*spine*bell(t*.78)+(.064-.025*hood)*shoulder+.141*neck
       const round=Math.sqrt(smooth(d/.075))
       if(z<0)points[i+2]=-.009-round*(.017+bulk+.013*ridge)
       color=mix(mix(0x371632,paint,.41+.55*round),trim,.42*ridge+.19*shoulder)
@@ -111,7 +125,13 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       const bands=(s-.56*r*r)*(wide?2.1:3.1)
       const arc=bands-Math.floor(bands)
       const seam=bell((arc-.13)/.123),lip=bell((arc-.33)/.145)
-      if(vertex<end&&z<0)points[i+2]+=roll*belly*(.009*seam-.012*Math.sin(Math.PI*arc))
+      // Taper to the tips of the claws. Compress the mounts and their
+      // sockets together, then cut shallow grooves between chitin plates.
+      if(z<0) {
+        const scale=.44+.18*bell(s*1.23)+.07*bell((r-.75)/.29)
+        const relief=vertex<end ? roll*belly*(.009*seam-.005*lip) : 0
+        points[i+2]=z*scale+Math.min(-z*scale*.48,relief)
+      }
       if(!wall && belly<.01 && vertex<end)continue
       color=mix(0x52112d,paint,.28+.62*belly)
       color=mix(mix(color,shadow,.8*seam),trim,lip*.69)
@@ -130,19 +150,19 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
       const r=Math.hypot(x,y-.5), theta=Math.atan2(y-.5,x)
       const mount=bell((r-.336)/.065)*Math.pow(.5+.5*Math.cos(theta*8),4)
       const ring=bell((r-.247)/.018)+bell((r-.133)/.013)
-      if(z<0)points[i+2]-=roll*(.017*ring+.038*mount+.021*bell(r/.073))
+      if(z<0)points[i+2]=z*(.79-.32*smooth((r-.19)/.31))-roll*(.015*ring+.022*mount+.013*bell(r/.073))
       continue
     } else if(plan) {
       const px=512*(x+.5),py=512*y
       const rWing=wing(x,y),sweep=smooth(1-rWing)
-      // Round the bottoms of the armor castings into the keel. Wells retain
-      // their original mounting plane so the separate collars stay seated.
+      // Loft the castings as tapered ribs. The recesses underneath them
+      // still match the rectangular outline of each service bay.
       let armor=0,rim=0,well=0,port=0,crown=0
       for(const p of plan.armor) {
-        const r=sectionRadius(p,px,py)
+        const r=sectionRadius(p,px,py,true)
         if(r>1.5)continue
         armor=Math.max(armor,clamp(1-r))
-        crown=Math.max(crown,p.depth*Math.sqrt(clamp(1-r)))
+        crown=Math.max(crown,p.depth*clamp(1-r*r))
         rim=Math.max(rim,bell((r-.82)/.21)*clamp((p.depth-.055)/.035))
       }
       for(const p of plan.bays) {
@@ -152,7 +172,7 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
         if(r<.68) {
           const line=(py-p.y)*Math.cos(p.angle)-(px-p.x)*Math.sin(p.angle)
           const slat=.5+.5*Math.cos(line*.42)
-          glow=Math.max(glow,.42*slat*slat*smooth((.68-r)/.49))
+          glow=Math.max(glow,.23*slat*slat*smooth((.68-r)/.57))
         }
       }
       for(const reactor of plan.reactors) {
@@ -161,17 +181,43 @@ export function fitUnderbody(points:Float32Array,aspect:[number,number],shell:Hu
         rim=Math.max(rim,bell((r-.94)/.17))
         glow=Math.max(glow,smooth((.72-r)/.23))
       }
-      if(vertex<end && z<0) {
-        const back=vertex<2*deck?points[i-deck*3+2]:0
-        const curve=.28*back+.044*sweep+.007*rim
-        const casting=z*.52-.48*(.031+crown)
-        points[i+2]+=roll*(1-well)*(1-port)*(casting-z-curve)
+      // Follow the deck's paired protrusions around to the lower side.
+      // Otherwise their tips read as the squared end of a wafer-thin sheet.
+      let tip=0
+      for(const p of outline.barrels) {
+        const dx=p.muzzle[0]-p.root[0],dy=p.muzzle[1]-p.root[1]
+        const u=px-p.root[0],v=py-p.root[1]
+        const t=clamp((u*dx+v*dy)/(dx*dx+dy*dy))
+        const w=p.radius*(2.35-1.35*t)
+        tip=Math.max(tip,clamp(1-((u-dx*t)**2+(v-dy*t)**2)/(w*w)))
       }
-      const lip=bell((d-.017)/.009)
-      color=mix(iron,paint,.15+.85*Math.max(smooth(armor*1.6),smooth((1-rWing)*2.7)))
-      color=mix(color,trim,Math.max(.44*lip,.63*rim,.92*bell((rWing-.66)/.21)))
-      color=mix(color,shadow,Math.max(well*.84,port*(1-rim)))
-      if(wall)color=mix(paint,trim,.68*bell((z+.006)/.005))
+      if(z<0) {
+        // A shallow leading edge opens into a swept shoulder. Each rib
+        // falls away at its ends instead of copying the depth of the deck.
+        const chord=capital.radial ? Math.hypot(x,y-.5) : Math.abs(y-(fortress ? .39 : .45))
+        const taper=bell(chord/(capital.radial ? .35 : fortress ? .22 : .34))
+        const scale=(fortress ? .38 : .47)+.24*taper
+        const shoulder=.016+.011*taper+.059*sweep
+        const skin=Math.max(shoulder,.012+crown*.9,.063*tip)+.006*rim
+        const shape=vertex<end ? (1-well)*(1-port) : 0
+        // A curved return under the wing, with a narrower root where the
+        // blade meets the chassis. Carry it through the split wall vertices.
+        const edge=clamp(d/(.056-.036*tip))
+        const bevel=edge*(2-edge)
+        const lip=(.017*sweep+.009*tip)*smooth(-z/.015)
+        const depth=lip*(1-bevel)+bevel*(z+skin)*.83
+        // The sockets and their separate collars share the depth transform.
+        points[i+2]=(z-shape*depth)*scale
+      }
+      const accent=bell((rWing-.56)/.19)
+      color=mix(iron,paint,.08+.92*Math.max(smooth(armor*1.6),sweep))
+      color=mix(color,trim,Math.max(.73*rim,.86*accent))
+      color=mix(color,shadow,Math.max(.66*bell((rWing-.92)/.23),well*.76,port*(1-rim)))
+      if(wall)color=mix(iron,paint,.26+.74*sweep)
+      else {
+        color=mix(color,iron,.68*(1-smooth(d/.024))*(1-sweep))
+        color=mix(color,mix(iron,trim,.52*tip),tip*(1-armor))
+      }
     }
     if(glow>0)color=mix(color,light,smooth(glow*3))
     out[offset]=color>>16;out[offset+1]=color>>8;out[offset+2]=color

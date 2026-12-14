@@ -105,7 +105,7 @@ export function prepareBossArmor(material: MeshStandardMaterial, limbSkin?: Text
         vec3 weights=pow(abs(armorNormal),vec3(4.));weights/=max(.001,weights.x+weights.y+weights.z);
         // Machinery stays inside the shallow recesses. The exposed plates
         // get continuous brushed plating rather than a pipe across every rib.
-        bool recess=bossSurface.z>-.048;
+        bool recess=bossSurface.z>-.029;
         vec2 lowerTile=recess?vec2(.51,.01):vec2(.51,.51);
         vec2 lowerUv=vec2(abs(bossSurface.x)*1.84+.03,bossSurface.y+.5);
         vec3 skin=texture2D(bossArmorArt,lowerTile+clamp(lowerUv,0.,1.)*.48).rgb*weights.z;

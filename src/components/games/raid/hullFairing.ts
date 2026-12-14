@@ -49,3 +49,43 @@ export function fairHull(points:Float32Array, index:Uint32Array, flight:boolean)
   }
   for(let i=0;i<count;i++)if(ids[i]!==i*3)for(let k=0;k<3;k++)points[i*3+k]=points[ids[i]+k]
 }
+
+/** Every clipped outline edge has its own UV quad(s). Share the outline
+ * tangent across adjacent quads, then turn the wall normals from the upper
+ * shoulder through the waist to the keel. The deck stays a separate island. */
+export function roundHullRim(position:Float32Array,normal:Float32Array,deckCount:number,end:number,belt:boolean) {
+  // volumeGeometry emits one quad per edge, or three for a split belt.
+  const first=deckCount*2, stride=belt?12:4
+  if((end-first)%stride!==0)return
+  const tangents=new Map<number,number>()
+  const xy=new Float32Array((end-first)/stride*4)
+  const key=(i:number)=>Math.round(position[i]*1e6)*2**21+Math.round(position[i+1]*1e6)
+  for(let v=first;v<end;v+=stride) {
+    const i=v*3,dx=position[i+3]-position[i],dy=position[i+4]-position[i+1]
+    for(let j=i;j<=i+3;j+=3) {
+      const k=key(j)
+      let t=tangents.get(k)
+      if(t===undefined) { t=tangents.size*2; tangents.set(k,t) }
+      xy[t]-=dy;xy[t+1]+=dx
+    }
+  }
+  for(let v=first;v<end;v+=stride) {
+    for(let side=0;side<2;side++) {
+      const a=(v+side)*3,b=(v+stride-1-side)*3
+      const t=tangents.get(key(a))!
+      const length=Math.hypot(xy[t],xy[t+1]),height=position[a+2]-position[b+2]
+      if(length<1e-7||height<1e-6)continue
+      for(let q=0;q<stride;q+=4) {
+        for(let row=0;row<2;row++) {
+          const i=(v+q+(row===0 ? side : 3-side))*3
+          const progress=(position[a+2]-position[i+2])/height
+          const nz=.55-1.23*Math.max(0,Math.min(1,progress))
+          const scale=Math.sqrt(Math.max(0,1-nz*nz))/length
+          normal[i]=xy[t]*scale
+          normal[i+1]=xy[t+1]*scale
+          normal[i+2]=nz
+        }
+      }
+    }
+  }
+}
