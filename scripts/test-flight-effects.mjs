@@ -194,6 +194,76 @@ for (const ninja of [false,true]) {
     near(side.boot.rotation.y,0)
     near(side.elbow.rotation.z,0)
   }
+  // Sample the actual shader palette and attachment pivots, including
+  // transitions when this instance is recycled from a short-lived strike.
+  const snapshot=()=>a.palette.flatMap(m=>m.elements)
+  const [port,starboard]=a.body.sides
+  const flight=(turn,climb,phase,landscape=false,chase=true)=>{
+    poseMechHull(a.body,{...base,landscape,firePhase:phase},chase,turn,500,climb)
+  }
+  for(const [landscape,chase] of [[false,false],[true,false],[false,true]]) {
+    flight(0,0,0,landscape,chase)
+    const release=snapshot()
+    const hands=a.body.sides.map(p=>projected(p.hand))
+    flight(0,0,1,landscape,chase)
+    assert.deepEqual(snapshot(),release,'continuous cooldown wrap')
+    flight(0,0,.64,landscape,chase)
+    assert(projected(starboard.hand).distanceTo(hands[1])>40,'throw or thrust must extend from windup')
+    if(!ninja) {
+      assert(projected(port.hand).distanceTo(hands[0])>40)
+      assert(hands[0].x < -5 && hands[1].x > 5 && hands[1].x-hands[0].x<34,'palms meet without crossing')
+    }
+    const neutral=snapshot()
+    for(const [x,y] of [[-1,0],[1,0],[0,1],[0,-1]]) {
+      flight(x,y,.64,landscape,chase)
+      assert.notDeepEqual(snapshot(),neutral,'both motion axes change the pilot')
+    }
+  }
+  for(const s of [-1,1]) {
+    flight(s,0,undefined)
+    const [inside,outside]=s===1?[starboard,port]:[port,starboard]
+    assert(inside.thigh.rotation.x>outside.thigh.rotation.x+1)
+    assert(inside.knee.rotation.x<outside.knee.rotation.x-.65)
+    assert(inside.arm.rotation.x>outside.arm.rotation.x+.25)
+  }
+  flight(0,1,.4)
+  const climbBoot=projected(port.boot)
+  flight(0,-1,.4)
+  assert(climbBoot.distanceTo(projected(port.boot))>45)
+  const before=snapshot()
+  const strike=(move,side,progress,reduced=false)=>{
+    poseMechHull(a.body,{...base,strike:{move,side,progress}},true,0,500,0,reduced)
+  }
+  for (const side of [-1,1]) {
+    const active=side<0?starboard:port
+    strike('punch',side,.25)
+    const guard=active.elbow.rotation.x
+    strike('punch',side,.58)
+    const punch=projected(active.hand)
+    assert(guard>active.elbow.rotation.x+.6)
+    strike('uppercut2',side,.58)
+    assert(projected(active.hand).y>punch.y+26)
+    strike('kick',side,.25)
+    const chamber=active.knee.rotation.x
+    strike('kick',side,.58)
+    assert(active.knee.rotation.x>chamber+1.2)
+    strike('kick',side,.98)
+    assert(active.knee.rotation.x<-.9,'kick recovers')
+    let angle=-Infinity
+    for(let i=0;i<=60;i++){
+      strike('spin',side,i/60)
+      const yaw=a.body.frame.rotation.y*side
+      assert(yaw>=angle,'spin must not rewind on exit')
+      angle=yaw
+    }
+    near(angle,0)
+  }
+  strike('spin',1,.15,true)
+  const held=snapshot()
+  strike('spin',1,.85,true)
+  assert.deepEqual(snapshot(),held,'reduced motion holds the contact pose')
+  flight(0,-1,.4)
+  assert.deepEqual(snapshot(),before,'no strike translation, rotation or wrist offsets left on the pilot')
 }
 const effects=new FlightEffects()
 const shot=(kind,id=1)=>Object.freeze({id,kind,x:37,y:29,vx:5,vy:-48,radius:2,life:.5,maxLife:1,angle:.61})

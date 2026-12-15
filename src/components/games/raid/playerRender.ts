@@ -721,7 +721,7 @@ export function drawSpiegelBurningMirage(
   ctx.restore()
 }
 
-const flightPoses = new Map<string, FlightPose>()
+const flightPoses = new Map<string, FlightPose & { vertical?: FlightPose }>()
 
 export function getRaidPlayerFlightBank(color: string, x: number) {
   const pose = flightPoses.get(color)
@@ -760,7 +760,7 @@ export function drawRaidPlayer(
     pose = { time, x: player.x, bank: 0 }
     flightPoses.set(color, pose)
   }
-  const bank = updateFlightPose(pose, time, player.x)
+  const bank = player.ship.key === 'coreLander' && phase === 'paused' ? pose.bank : updateFlightPose(pose, time, player.x)
   ctx.save()
   try {
   const size = getRaidPlayerHullSize(player.ship.key, viewportWidth, landscape, player.sizeScale) * (presentation?.scale ?? 1) / (1 + ascent*(chaseHeight ? .38 : .16))
@@ -800,11 +800,21 @@ export function drawRaidPlayer(
     ? getMechActionAtlas(coreLanderCombatModel, coreLanderBurning) : null
   // Burning is one continuous rig. Never swap bodies halfway through deployment.
   const bankingKey = sideVisualKey
-  const liveBank = reducedMotion || phase !== 'playing' || presentation ? 0 : bank
+  const flying = !reducedMotion && !presentation && (phase === 'playing' || (rigged && phase === 'paused'))
+  const liveBank = flying ? bank : 0
+  // Use the same damped travel response on both axes. The solo chase view
+  // substitutes its unprojected controls before posing the pilot.
+  let climb = 0
+  if (rigged && flying) {
+    const vertical = pose.vertical ??= { time, x: -player.y, bank: 0 }
+    if (phase !== 'paused') updateFlightPose(vertical, time, -player.y)
+    climb = vertical.bank / .14
+  } else pose.vertical = undefined
   const crouch = dockPose && presentation?.carrierAge !== undefined
     ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0
-  const attack = coreLanderCombatModel && protectionAttackPose && !reducedMotion
-    ? Math.max(0,Math.cos(2*Math.PI*clamp(player.fireCooldown/Math.max(.001,getCoreLanderFireInterval(player)),0,1))) : 0
+  const firePhase = protectionAttackPose && !reducedMotion
+    ? 1 - clamp(player.fireCooldown / getCoreLanderFireInterval(player), 0, 1) : undefined
+  const attack = firePhase === undefined ? 0 : Math.max(0, Math.cos(2*Math.PI*firePhase))
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
   const nozzles = livePoints?.nozzles ?? (landscape ? getRaidSideShipNozzles(sideVisualKey) : undefined) ?? getRaidShipNozzles(sideVisualKey)
 
@@ -906,7 +916,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, ascent, attack, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+    landscape, color, { pilot: true, ascent, attack, firePhase, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
         : rigged && coreLanderBurning && sideBurningKey ? '#ffae31' : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
@@ -928,7 +938,7 @@ export function drawRaidPlayer(
         const ghost=trail[i], life=clamp(ghost.life,0,1)
         const opacity=coreLanderBurningBlend*life*(.24-i*.055)
         if(opacity>.015)drawLiveHull(ctx,bankingKey,toX(ghost.x),toY(ghost.y),renderSize,liveBank,opacity,
-          landscape,'fx:mirage:'+color+':'+i,{attack})
+          landscape,'fx:mirage:'+color+':'+i,{attack,firePhase,climb})
       }
     }
   }

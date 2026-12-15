@@ -12,7 +12,8 @@ type LiveHullPose = {
   pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
-  burning?: number; strike?: { side: number; move: string }
+  burning?: number; strike?: { side: number; move: string; progress: number }
+  climb?: number; firePhase?: number
   attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
 }

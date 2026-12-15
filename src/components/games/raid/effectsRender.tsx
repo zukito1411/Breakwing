@@ -214,6 +214,15 @@ export function drawNukeBlast(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.restore()
 }
 
+// In 3D, let the torso follow the windup and reach the target with the
+// extending limb. Keep the existing early approach for the sprite atlas.
+function meleeApproach(progress:number, live:boolean, retreat:number) {
+  if (!live) return progress < .72 ? 1-(1-progress/.72)**3 : 1-(progress-.72)/.28*retreat
+  const enter = clamp((progress-.08)/.49,0,1)
+  const leave = clamp((progress-.69)/.31,0,1)
+  return enter*enter*(3-2*enter)-retreat*leave*leave*(3-2*leave)
+}
+
 export function drawGodGundamBarrage(
   ctx: CanvasRenderingContext2D,
   barrage: GodGundamBarrage,
@@ -231,6 +240,7 @@ export function drawGodGundamBarrage(
 
   const model = barrage.model ?? 'godGundam'
   const sequence = getCoreLanderBarrageSequence(model)
+  const live = liveHullsEnabled()
   const burning = Boolean(barrage.burning)
   const barrageFilter = getCoreLanderBarrageFilter(model, burning)
   const impactStops = getCoreLanderBarrageImpactStops(model, burning)
@@ -313,7 +323,7 @@ export function drawGodGundamBarrage(
     const scale=chase?.effectScale(target)??1
     const spriteSize=baseSize*scale
     const targetRadiusX = Math.max(28, viewportWidth * (target.radius / WIDTH) * 0.72)*scale
-    const layers = liveHullsEnabled() ? (target.isBoss ? 2 : 1) : target.isBoss ? 4 : target.isMiniBoss ? 3 : 2
+    const layers = live ? (target.isBoss ? 2 : 1) : target.isBoss ? 4 : target.isMiniBoss ? 3 : 2
     for (let layer = layers - 1; layer >= 0; layer -= 1) {
       const localAge = comboAge - drawIndex * 0.055 - layer * 0.105 + seedOffset
       if (localAge < 0) continue
@@ -321,10 +331,7 @@ export function drawGodGundamBarrage(
       const frame = Math.floor(localAge * spriteScale)
       const pose = sequence[(frame + layer + drawIndex) % sequence.length]
       const frameProgress = (localAge % GOD_GUNDAM_BARRAGE_FRAME_SECONDS) * spriteScale
-      const approachPrep = 1 - frameProgress / 0.72
-      const approach = frameProgress < 0.72
-        ? 1 - approachPrep * approachPrep * approachPrep
-        : 1 - (frameProgress - 0.72) / 0.28 * 0.16
+      const approach = meleeApproach(frameProgress, live, .16)
       const side = pose.side
       const attackSide = side === 0 ? ((frame + drawIndex) % 2 === 0 ? -1 : 1) : side
       let startX = targetX + attackSide * (targetRadiusX + spriteSize * (target.isBoss ? 0.5 : 0.38))
@@ -361,10 +368,10 @@ export function drawGodGundamBarrage(
       }
 
       const poseScale = getCoreLanderBarragePoseScale(model, pose.pose)
-      if(liveHullsEnabled()){
+      if(live){
         drawLiveHull(ctx,model,x,y,spriteSize*(target.isBoss?1:.86)*poseScale,0,alpha,landscape,
-          'fx:combo:'+target.id+':'+layer,{attack:approach,burning:burning?1:0,
-            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose}})
+          'fx:combo:'+target.id+':'+layer,{burning:burning?1:0,
+            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose,progress:frameProgress}})
         continue
       }
       const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
@@ -392,6 +399,7 @@ export function drawGodGundamPassiveStrikes(
   sizeScale = 1,
   chase?: import('./chaseView').ChaseView,
 ) {
+  const live = liveHullsEnabled()
   for (const clonePass of [true, false]) {
   for (const strike of strikes) {
     if (Boolean(strike.clone) !== clonePass) continue
@@ -418,7 +426,7 @@ export function drawGodGundamPassiveStrikes(
     const hitX=toX(chase ? chase.xAt(strike.x,strike.y) : strike.x)
     const hitY=toY(chase ? chase.yAt(strike.y,strike.lift) : strike.y)
     const baseSide = strike.side
-    const layers = liveHullsEnabled() ? 1 : 3
+    const layers = live ? 1 : 3
 
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
@@ -447,12 +455,12 @@ export function drawGodGundamPassiveStrikes(
     for (let layer = layers - 1; layer >= 0; layer -= 1) {
       const localProgress = clamp(progress * 1.18 - layer * 0.16, 0, 1)
       if (localProgress <= 0 || localProgress >= 1) continue
-      const pose = sequence[((strike.id + layer) % sequence.length + sequence.length) % sequence.length]
-      const attackSide = forcedAttackSide ?? (pose.side === 0 ? baseSide : pose.side)
-      const prep = 1 - localProgress / 0.72
-      const approach = localProgress < 0.72
-        ? 1 - prep * prep * prep
-        : 1 - (localProgress - 0.72) / 0.28 * 0.14
+      // The simulated move already accounts for the combo and clone index.
+      // Reserve the sprite sequence offsets for the extra 2D echoes.
+      const pose = live ? sequence.find(move => move.pose === strike.pose) ?? sequence[0]
+        : sequence[((strike.id + layer) % sequence.length + sequence.length) % sequence.length]
+      const attackSide = forcedAttackSide ?? (live || pose.side === 0 ? baseSide : pose.side)
+      const approach = meleeApproach(localProgress, live, .14)
       let startAttackX = hitX + attackSide * (targetRadius + spriteSize * (0.36 + layer * 0.08))
       const forcedSourceOffsetY = forcedAttackSide && model === 'spiegel' ? clamp(startY - hitY, -spriteSize * 0.42, spriteSize * 0.42) : 0
       let startAttackY = hitY + pose.offsetY * scale * (viewportWidth / WIDTH) + forcedSourceOffsetY - spriteSize * 0.08 * layer
@@ -486,10 +494,10 @@ export function drawGodGundamPassiveStrikes(
       }
 
       const poseScale = getCoreLanderBarragePoseScale(model, pose.pose)
-      if(liveHullsEnabled()){
+      if(live){
         drawLiveHull(ctx,model,x,y,spriteSize*(1+layer*.06)*poseScale,0,alpha*cloneFade,landscape,
-          'fx:melee:'+strike.id+':'+layer,{attack:approach,burning:burning?1:0,
-            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose}})
+          'fx:melee:'+strike.id+':'+layer,{burning:burning?1:0,
+            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose,progress:localProgress}})
         continue
       }
       const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)

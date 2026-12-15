@@ -726,7 +726,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (node.rig && draw.strike) {
       // Attacks approach along the physical screen axis in every view.
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
-      if (draw.strike.move==='spin') group.rotateY((draw.attack??0)*Math.PI*2)
     } else if (node.rig && draw.landscape && !chase) {
       group.rotateY(-.69*(1-dock))
     }
@@ -762,7 +761,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     } else node.bankPose = undefined
     node.object.rotation.y = this.reduced.matches ? 0 :
       chase?.flight.enabled && draw.pilot && chase.deck === undefined ? chase.turn*.61 : bank * 150*Math.PI/180
-    if (node.rig) poseMechHull(node.rig,draw,!!chase,node.object.rotation.y,this.fieldTime)
+    if (node.rig) {
+      const freeFlight = chase?.flight.enabled && chase.deck === undefined && (draw.pilot || draw.id.startsWith('fx:mirage:'))
+      const turn = freeFlight ? chase.turn : bank / .14
+      const climb = freeFlight ? chase.climb : draw.climb ?? 0
+      poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
+        this.reduced.matches ? 0 : climb, this.reduced.matches)
+    }
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0
       // Keep the committed bite/whip lane in the same camera plane while
