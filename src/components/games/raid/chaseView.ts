@@ -260,12 +260,12 @@ export class ChaseView {
     return {...strike,x:this.xAt(strike.x,this.station),width:strike.width*this.ux*100/this.aspect}
   }
   nuke(strike:NukeStrike) {
-    const end = this.impact({x:strike.targetX,y:strike.targetY})
-    return {...strike,startX:this.xAt(strike.startX,strike.startY),startY:this.yAt(strike.startY,this.flight.lift),
+    const end = this.impact({x:strike.targetX,y:strike.targetY,lift:strike.targetLift})
+    return {...strike,startX:this.xAt(strike.startX,strike.startY),startY:this.yAt(strike.startY,strike.startLift ?? this.flight.lift),
       targetX:end.x,targetY:end.y}
   }
-  impact(point:Vec) {
-    return {x:this.xAt(point.x,point.y),y:this.yAt(point.y,this.effectHeight(point))}
+  impact(point:Vec & {lift?:number}) {
+    return {x:this.xAt(point.x,point.y),y:this.yAt(point.y,point.lift ?? this.effectHeight(point))}
   }
   // A wreck retains the altitude of the final hit, then coasts through
   // the camera plane. Fire, fragments and the last hull pose share a centre.
@@ -309,6 +309,7 @@ export class ChaseView {
     const {contact}=source
     let lift=this.flight.lift
     if (source.kind==='enemy') lift=this.flight.enemyLift(source.body)
+    if (source.kind==='nuke') lift=0
     if (source.kind==='shot') lift=this.flight.shotLift(source.body)
     if (source.kind==='asteroid') lift=this.flight.rockLift(source.body)
     if (source.kind==='wreck'||source.kind==='meteor') lift=0

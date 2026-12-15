@@ -1,3 +1,4 @@
+import { ChaseStrike, type StrikeFrame } from './chaseStrike'
 import { ChaseDebris, type DebrisFrame } from './chaseDebris'
 import { ChasePhenomena, type PhenomenaFrame } from './chasePhenomena'
 import { cutMesiahBay } from './mesiahBay'
@@ -328,33 +329,36 @@ function buildDrift() {
   return dust
 }
 
-export type FlightEnvironment = DebrisFrame & PhenomenaFrame & ProjectileFrame
+export type FlightEnvironment = DebrisFrame & PhenomenaFrame & ProjectileFrame & StrikeFrame
 
 /** World effects share one camera and depth buffer with the live hulls.
  * The launch deck and nearby dust are allocated only for the chase view. */
 export class FlightEffects {
   private readonly debris = new ChaseDebris()
   private readonly phenomena = new ChasePhenomena()
+  readonly special = new ChaseStrike()
   private readonly tracers = createChaseTracers()
   readonly preparePaint = this.tracers.preparePaint
   readonly root = new Group()
   readonly submitted = new Set<Shot>()
   constructor() {
-    this.root.add(this.debris.root,this.phenomena.root,this.tracers.root)
+    this.root.add(this.debris.root,this.phenomena.root,this.tracers.root,this.special.root)
   }
   update(view:ChaseView|undefined,w:number,h:number,frame?:FlightEnvironment) {
     this.submitted.clear()
     this.root.visible=false
     if (!frame) return
+    this.special.update(view,w,h,frame)
     this.debris.update(view,frame,w,h)
     this.phenomena.update(view,frame,w,h,this.submitted)
     this.tracers.update(view,frame,w,h,this.submitted)
-    this.root.visible=this.debris.root.visible || this.phenomena.root.visible || this.tracers.root.visible
+    this.root.visible=this.special.root.visible || this.debris.root.visible || this.phenomena.root.visible || this.tracers.root.visible
   }
   dispose() {
     this.root.removeFromParent()
     this.submitted.clear()
     this.debris.dispose()
+    this.special.dispose()
     this.phenomena.dispose()
     this.tracers.dispose()
   }

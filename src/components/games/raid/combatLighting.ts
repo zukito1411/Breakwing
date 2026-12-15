@@ -21,11 +21,16 @@ export class CombatLightField {
   private readonly scores=new Float32Array(3)
   private readonly color=new Color()
   private readonly viewPoint=new Vector3()
-  update(width: number, height: number, view: Matrix4, input?: CombatLightInput) {
+  update(width: number, height: number, view: Matrix4, input?: CombatLightInput,
+    special?: {point:Vector3;radius:number;energy:number}) {
     this.count=0;this.positions.value.fill(0);this.colors.value.fill(0)
     if (!input) return
     const chase=input.chase
     const cx=chase?.eyeX(width) ?? 0, cy=chase?.eyeY(height) ?? 0, f=chase?.focal(height) ?? 0
+    if(chase && special && special.energy>0) {
+      const {point,radius,energy}=special
+      this.add(point.x,point.y,point.z,radius,1,.42,.11,energy)
+    }
     // Delayed core/partial failures light nearby hulls at the actual blast,
     // rather than emitting an early explosion just to drive the lighting.
     let blast:DestructionParticle|undefined,blastScore=0

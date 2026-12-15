@@ -261,6 +261,59 @@ for (const [w,h] of [[844,390],[1024,768],[1920,1080]]) {
   close(nuke.startY,view.pilot(pilot).y)
   assert(nuke.targetY<nuke.startY)
 }
+// The special launches at a fixed world-space socket and dives onto a live
+// hull. Its last position must survive target destruction and pilot movement.
+{
+  const {beginChaseStrike,trackChaseStrike,sampleChaseStrike}=await run(src('chaseStrikePath'))
+  const f=new ChaseFlight(),v=new ChaseView(f)
+  const ship={...pilot,x:45,y:82}
+  f.begin(ship,1,true)
+  f.controlY=37
+  const target={...fighter(63,24,2),isBoss:true},passed=fighter(50,85)
+  const s={targetX:50,targetY:35,duration:.82,age:0}
+  beginChaseStrike(s,f,ship,[passed,target],[],[])
+  assert.equal(s.focusId,2)
+  const launch=sampleChaseStrike(s,0,{})
+  assert(Math.abs(launch.x-ship.x)<2 && Math.abs(launch.y-ship.y)<1 && Math.abs(launch.lift-f.lift)<1)
+  target.x=72;target.y=28
+  ship.x=25;f.controlY=77
+  trackChaseStrike(s,f,[target],[],[])
+  assert.deepEqual(sampleChaseStrike(s,0,{}),launch)
+  const peak=sampleChaseStrike(s,.5,{})
+  const hit=sampleChaseStrike(s,1,{})
+  assert(peak.lift>Math.max(launch.lift,hit.lift)+7)
+  assert(launch.y>peak.y && peak.y>hit.y)
+  close(hit.x,target.x);close(hit.y,target.y);close(hit.lift,f.enemyLift(target))
+  v.update(20,1,ship,false,false,false,0)
+  const projected=v.list([target],'enemy')[0]
+  close(v.impact(hit).x,projected.x);close(v.impact(hit).y,projected.y)
+  trackChaseStrike(s,f,[passed],[],[])
+  assert.deepEqual(sampleChaseStrike(s,1,{}),hit)
+  const rock={x:61,y:18,id:2,hp:70}
+  const alternate={targetX:44,targetY:43}
+  beginChaseStrike(alternate,f,ship,[passed],[rock],[])
+  assert.equal(alternate.focusKind,'rock')
+  close(alternate.targetLift,f.rockLift(rock))
+  for(const control of [13,33,53,73,93]) {
+    f.controlY=control
+    v.reset()
+    v.update(100,1,ship,false,false,false,0)
+    for(const lift of [-7,0,6,10]) {
+      const test={...s,startLift:f.lift+.48,targetLift:lift,targetY:23}
+      let apex=-Infinity
+      for(let i=0;i<=60;i++) {
+        const pos=sampleChaseStrike(test,i/60,{})
+        assert(v.yAt(pos.y,pos.lift)>12,'a launch from a dive must stay below the HUD')
+        apex=Math.max(apex,pos.lift)
+      }
+      assert(apex>lift && apex>test.startLift)
+    }
+  }
+  f.begin(ship,2,false,true)
+  const shared={targetX:44,targetY:43}
+  beginChaseStrike(shared,f,ship,[target],[],[])
+  close(shared.targetLift,0)
+}
 // Twin ports split about the commander's clamped aim, including at the walls.
 for (const [bossAimX,center] of [[8,26],[50,50],[92,74]]) {
   const owner={bossAttackPattern:'twinBeam',bossAimX,radius:22}

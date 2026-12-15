@@ -318,7 +318,13 @@ export type Ripple = Vec & {
   size: number
 }
 
+export type NukeImpact = Vec & { lift?: number }
 export type NukeStrike = {
+  // Optional for classic cameras and earlier co-op snapshots.
+  startLift?: number
+  targetLift?: number
+  focusId?: number
+  focusKind?: 'enemy' | 'rock' | 'bubble'
   startX: number
   startY: number
   targetX: number
@@ -492,7 +498,7 @@ export type MultiplayerHostState = {
   nukeCooldown: number
   nukeFlash: number
   nukeStrike: NukeStrike | null
-  nukeBlastOrigin: Vec
+  nukeBlastOrigin: NukeImpact
   godBarrage: GodGundamBarrage | null
   asteroids: AsteroidHazard[]
   incomingAsteroids?: AsteroidHazard[]

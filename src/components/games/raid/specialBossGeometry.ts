@@ -195,7 +195,7 @@ const snakeCurve=`
   ${snakeRest}
   if(uBossAttack>.001) {
     float t=clamp((p-.4)/.6,0.,1.),q=1.-t;
-    vec3 end=vec3(uBossTarget.xy,0.)+vec3(0.,-.08,.035);
+    vec3 end=vec3(uBossTarget.xy,uBiteDepth)+vec3(0.,-.08,.035);
     vec3 start=${glslPoint(SERPENT_BODY_PATH[1][0])},c1=start+vec3(.22,.15,.02);
     vec3 c2=end+vec3(.12,-.24,.025);
     vec3 bite=q*q*q*start+3.*q*q*t*c1+3.*q*t*t*c2+t*t*t*end;
@@ -217,7 +217,8 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
   const kind=material.userData.bossHullStage===10 ? 'hood' : material.userData.bossOrganicLimb
   if(kind!=='squid'&&kind!=='snake'&&kind!=='hood')return
   const time={value:0},attack={value:0},target={value:new Vector3(0,-1,0)},motion={value:1}
-  material.userData.bossPose={time,attack,target,motion,owner:''}
+  const depth={value:0}
+  material.userData.bossPose={time,attack,target,motion,depth,owner:''}
   const prior=material.onBeforeCompile
   material.onBeforeCompile=(shader,renderer)=>{
     prior.call(material,shader,renderer)
@@ -239,10 +240,10 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
       `)
       return
     }
-    Object.assign(shader.uniforms,{uBossTime:time,uBossAttack:attack,uBossTarget:target,uBossMotion:motion})
+    Object.assign(shader.uniforms,{uBossTime:time,uBossAttack:attack,uBossTarget:target,uBossMotion:motion,uBiteDepth:depth})
     shader.vertexShader=`
       attribute vec4 bossLimb;
-      uniform float uBossTime,uBossAttack,uBossMotion;
+      uniform float uBossTime,uBossAttack,uBossMotion,uBiteDepth;
       uniform vec3 uBossTarget;
       vec3 bossCurve(float n,float p) { ${kind==='squid'?squidCurve:snakeCurve} }
       float bossRadius(float n,float p) {
@@ -274,10 +275,19 @@ export function prepareOrganicRig(material: MeshStandardMaterial) {
       if(bossLimb.x>=0.)transformed=center+(crossAxis*bossLimb.z+depthAxis*bossLimb.w)*bossRadius(bossLimb.x,limbT);
     `)
   }
-  material.customProgramCacheKey=()=>`raid-organic-rig-v2:${kind}`
+  material.customProgramCacheKey=()=>`raid-organic-rig-v3:${kind}`
 }
 
-export type OrganicBossPose={seconds:number;attack:number;targetX:number;targetY:number;motion:number;portGone?:boolean;starboardGone?:boolean}
+export type OrganicBossPose={seconds:number;attack:number;targetX:number;targetY:number;biteDepth?:number;motion:number;portGone?:boolean;starboardGone?:boolean}
+// Convert a point on the committed attack bearing into the rig's own
+// coordinates, undoing pitch, bank and the 288-unit hull registration.
+export function aimSerpentBite(object:Object3D,pose:OrganicBossPose,point:Vector3) {
+  object.worldToLocal(point).multiplyScalar(1/288)
+  pose.targetX=point.x
+  pose.targetY=point.y-.02
+  pose.biteDepth=point.z-SERPENT_HEAD_ELEVATION
+}
+
 export function poseOrganicBoss(object:Object3D,pose:OrganicBossPose,identity='',targetScale=1) {
   object.traverse(child=>{
     if(!(child instanceof Mesh))return
@@ -291,12 +301,14 @@ export function poseOrganicBoss(object:Object3D,pose:OrganicBossPose,identity=''
       uniforms.time.value=pose.seconds
       const broken = Number(!!pose.portGone)+2*Number(!!pose.starboardGone)
       uniforms.target.value.set(pose.targetX*targetScale,pose.targetY,broken)
+      uniforms.depth.value=pose.biteDepth ?? 0
       uniforms.motion.value=pose.motion
     }
     if(child.name==='boss-organic-head-v1'&&child.userData.organicKind==='snake') {
       // Body endpoint and head move together during a bite, including retraction.
-      child.position.set(pose.targetX*targetScale*pose.attack,.12+(pose.targetY-.1)*pose.attack,SERPENT_HEAD_ELEVATION)
-      child.scale.setScalar(.9*(1-pose.attack*.18))
+      child.position.set(pose.targetX*targetScale*pose.attack,.12+(pose.targetY-.1)*pose.attack,
+        SERPENT_HEAD_ELEVATION+(pose.biteDepth ?? 0)*pose.attack)
+      child.scale.setScalar(pose.biteDepth===undefined ? .9*(1-pose.attack*.18) : .9)
     }
   })
 }

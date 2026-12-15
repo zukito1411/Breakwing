@@ -6,8 +6,8 @@ const code=readFileSync('src/components/games/raid/specialBossGeometry.ts','utf8
 const compiled=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
   .replace("from 'three'",`from '${pathToFileURL(process.cwd()+'/node_modules/three/build/three.module.js')}'`)
   .replace("from 'three/addons/utils/BufferGeometryUtils.js'",`from '${pathToFileURL(process.cwd()+'/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js')}'`)
-const {buildOrganicAppendages,connectSquidBody,prepareOrganicRig,poseOrganicBoss,sampleSerpentBody}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'))
-const {Group,Mesh,MeshStandardMaterial,RepeatWrapping,BufferGeometry,Float32BufferAttribute}=await import('three')
+const {buildOrganicAppendages,connectSquidBody,prepareOrganicRig,poseOrganicBoss,aimSerpentBite,sampleSerpentBody}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'))
+const {Group,Mesh,Vector3,MeshStandardMaterial,RepeatWrapping,BufferGeometry,Float32BufferAttribute}=await import('three')
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}})})}
 for(const kind of ['squid','snake']) {
  const limb=buildOrganicAppendages({naturalWidth:1024,naturalHeight:1536},kind)
@@ -51,6 +51,27 @@ for(const kind of ['squid','snake']) {
    assert.equal(head.material.userData.bossPose.attack.value,attack,'neck flex must follow the bite and reset')
    assert.ok(head.position.z>.21,'head must clear the neck surface through bite and retraction')
   }
+  // In flight the head and neck share a real extension in camera depth.
+  // The socket must still land at the lock under bank, pitch and translation.
+  object.rotation.set(-.13,.22,0)
+  object.position.set(36,74,-540)
+  object.scale.setScalar(.58)
+  const lock=new Vector3(58,32,-127)
+  const pose={seconds:9,attack:0,targetX:0,targetY:0,motion:1}
+  aimSerpentBite(object,pose,lock.clone())
+  let lastZ=-Infinity
+  for(const attack of [0,.2,.55,.8,1]) {
+    poseOrganicBoss(object,{...pose,attack},'cobra')
+    const center=object.localToWorld(head.position.clone().multiplyScalar(288))
+    assert(center.z>lastZ)
+    lastZ=center.z
+    assert.equal(head.scale.x,.9,'chase approach must not shrink the head')
+    assert.equal(limb.material.userData.bossPose.depth.value,pose.biteDepth)
+    if(attack===1)assert(center.distanceTo(lock)<1e-6)
+  }
+  poseOrganicBoss(object,{seconds:10,attack:0,targetX:0,targetY:0,motion:1})
+  assert.equal(limb.material.userData.bossPose.depth.value,0,'clear extension on reuse')
+  object.rotation.set(0,0,0);object.position.set(0,0,0);object.scale.setScalar(1)
   head.material.dispose()
  }
  const uniforms=limb.material.userData.bossPose

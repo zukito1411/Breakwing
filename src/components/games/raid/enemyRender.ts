@@ -205,7 +205,7 @@ export function drawRaidEnemy(
         wear: enemy, exposed: coreOpen(enemy),
         recoil: enemy.chargeTimer > 0 ? Math.max(0,1-enemy.chargeTimer) : 0,
         spin:organic||reduced?0:time/1000*(.055+rage*.018),
-        bossPose:organic?{seconds:time/1000,attack,
+        bossPose:organic?{seconds:time/1000,attack:chase && bite ? attack*attack*(3-2*attack) : attack,
           portGone:enemy.bossKind!=='final' && enemy.portLoss===1,
           starboardGone:enemy.bossKind!=='final' && enemy.starboardLoss===1,targetX:localX/(landscape?Math.cos(ORGANIC_BOSS_VIEW_YAW):1),
           targetY:localY,motion:reduced?0:1}:undefined,

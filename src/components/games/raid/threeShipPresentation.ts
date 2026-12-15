@@ -15,7 +15,7 @@ import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } 
 import { isRaid2DMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
 import { SHIELDED_FIGHTER_HULLS } from './fighterHulls'
-import { poseOrganicBoss } from './specialBossGeometry'
+import { aimSerpentBite, poseOrganicBoss } from './specialBossGeometry'
 import {
   DirectionalLight, Mesh, Group, HemisphereLight, NeutralToneMapping, Quaternion, Vector3,
   PerspectiveCamera, Scene, WebGLRenderer, Matrix4, type Material, type Object3D, type Texture, WebGLRenderTarget,
@@ -94,6 +94,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly reflectionAxis = new Vector3(-.61, .49, .62).normalize()
   private readonly reflectionTurn = new Quaternion()
   private readonly viewTurn = new Quaternion()
+  private readonly bitePoint = new Vector3()
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
   private effects?: FlightEffects
@@ -446,7 +447,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.camera.updateMatrixWorld()
     }
     this.chase = chase
-    this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat)
+    this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat,
+      frame.environment ? this.effects?.special.light : undefined)
     this.lamps.begin(frame.lighting?.seconds??0,frame.height,frame.dpr,this.reduced.matches)
     this.eclipseAt = frame.eclipseAt
     this.updateLighting(frame.lighting ?? this.neutralLighting, frame.dock ?? 0, Boolean(frame.landscape))
@@ -721,7 +723,19 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Keep the committed bite/whip lane in the same camera plane while
       // banking the body; the attack rig receives the inverse foreshortening.
       const targetScale = Math.cos(yaw) / Math.cos(yaw + node.object.rotation.y)
-      poseOrganicBoss(node.object, draw.bossPose, draw.id, targetScale)
+      const source = chase && contact && draw.bossPose.attack>0 ? chase.sources.get(contact) : undefined
+      if (chase && source && key==='serpentGuardianHull' && source.chargePattern==='cross') {
+        // The jaws advance along the warning bearing. Stop the hood short
+        // of the cockpit so the pilot and both escape routes stay visible.
+        const rail=chase.flight.enabled ? chase.rail : source.chargeTargetY ?? chase.rail
+        const reach=chase.range(rail)
+        const distance=Math.min(perspective,Math.max(reach+.32,worldSize*.9/(this.height*.58)))
+        const x=chase.xAt(source.chargeLane,rail)*this.width*.01
+        const y=chase.yAt(rail,chase.flight.attackLift(source))*this.height*.01
+        this.bitePoint.set(eye.x+(x-eye.x)*distance,eye.y+(this.height-y-eye.y+this.height*.045)*distance,focal*(1-distance))
+        aimSerpentBite(node.object,draw.bossPose,this.bitePoint)
+        poseOrganicBoss(node.object,draw.bossPose,draw.id)
+      } else poseOrganicBoss(node.object, draw.bossPose, draw.id, targetScale)
     }
     // Saucer spin belongs inside the inclined flight plane. Rotating the
     // projected heading instead makes the disc stand up like a wheel.

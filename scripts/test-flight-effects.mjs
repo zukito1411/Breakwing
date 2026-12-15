@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
+import * as geometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import ts from 'typescript'
 const { Matrix4, Vector3, Euler, Mesh, BufferGeometry, Float32BufferAttribute }=THREE
 
 const source=name=>readFileSync(new URL('../src/components/games/raid/'+name+'.ts',import.meta.url),'utf8')
 const modules=new Map([
   ['./utils',{clamp:(x,a,b)=>Math.max(a,Math.min(b,x))}],
-  ['./constants',Object.fromEntries([...source('constants').matchAll(/export const (MAX_METEORS|MAX_ION_STRIKES|MAX_WRECKS|RANDOM_EVENT_WARNING_SECONDS) = ([.\d]+)/g)].map(([,k,v])=>[k,+v]))],
+  ['./constants',Object.fromEntries([...source('constants').matchAll(/export const (MAX_METEORS|MAX_ION_STRIKES|MAX_WRECKS|NUKE_FLASH_SECONDS|RANDOM_EVENT_WARNING_SECONDS) = ([.\d]+)/g)].map(([,k,v])=>[k,+v]))],
   ['pixi.js',{Matrix:class {}}],
   ['three',THREE],
+  ['three/addons/utils/BufferGeometryUtils.js',geometryUtils],
 ])
 function load(name) {
   if (modules.has(name)) return modules.get(name)
@@ -124,6 +126,41 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
     near(-(pos.getY(2)+pos.getY(3))/(2*d)-radius*dy/mag,(.29-.5)*h)
   }
 }
+// Follow the actual mesh from a wing to the impact and back into the
+// inactive pool. The wake reuses its buffer even through the apex.
+{
+  const fx=effects.special
+  const strike={startX:51.48,startY:81.16,startLift:.48,targetX:67,targetY:24,targetLift:4,age:0,duration:.82}
+  const wake=fx.wake.geometry.attributes.position
+  const impact={x:strike.targetX,y:strike.targetY,lift:strike.targetLift}
+  let priorZ=Infinity
+  for(let i=0;i<=60;i++) {
+    strike.age=strike.duration*i/60
+    fx.update(chase,844,390,{strike})
+    assert(fx.root.visible && fx.rocket.visible && !fx.core.visible)
+    assert.equal(wake,fx.wake.geometry.attributes.position)
+    assert(wake.array.every(Number.isFinite))
+    assert(fx.rocket.position.z<priorZ)
+    priorZ=fx.rocket.position.z
+    const nose=new Vector3(0,1,0).applyQuaternion(fx.rocket.quaternion)
+    if(i===0)assert(nose.y>0 && nose.z<0)
+    if(i===60)assert(nose.y<0 && nose.z<0)
+  }
+  const contact=fx.rocket.position.clone()
+  fx.update(chase,844,390,{flash:1.15,impact})
+  assert(!fx.rocket.visible && !fx.wake.visible && fx.core.visible && fx.wave.visible)
+  near(contact.distanceTo(fx.core.position),0)
+  const radius=fx.wave.scale.x
+  fx.update(chase,844,390,{flash:.7,impact})
+  assert(fx.wave.scale.x>radius && fx.light.energy>0)
+  fx.update(chase,844,390,{field:{age:1.15,depth:3,scaleX:8.44,scaleY:3.9,
+    hole:{x:55,y:42,direction:1},captures:[{kind:'nuke',at:1,contact:{x:51,y:42}}]}})
+  assert(fx.rocket.visible && !fx.core.visible && !fx.wave.visible && !fx.wake.visible)
+  fx.update(chase,844,390,{})
+  assert(!fx.root.visible && fx.light.energy===0)
+  fx.update(undefined,390,844,{strike})
+  assert(!fx.root.visible)
+}
 const paintTest=['needle','laser','spread','scatter'].map((k,i)=>shot(k,i))
 effects.update(undefined,390,844,{...frame,shots:paintTest,guestShots:[],enemyShots:[]})
 const colorData=effects.tracers.root.children[0].geometry.attributes.tint
@@ -141,5 +178,11 @@ assert(!effects.submitted.has(overflow.at(-1)),'overflow falls back instead of d
 effects.update(undefined,390,844,{...frame,shots:[],enemyShots:[],guestShots:[],strikes:[],rift:null,solar:null})
 assert.equal(effects.submitted.size,0)
 assert.equal(effects.root.visible,false)
+let released=0
+for(const mesh of effects.special.root.children) {
+  mesh.geometry.addEventListener('dispose',()=>released++)
+  mesh.material.addEventListener('dispose',()=>released++)
+}
 effects.dispose()
+assert.equal(released,effects.special.root.children.length*2)
 console.log('Flight effects passed across view changes, nozzle transforms, beam paths, guest shots and pool limits')
