@@ -1,4 +1,4 @@
-import { ChaseScenery } from './chaseScenery'
+import { ChaseScenery, type ChaseEnvironment } from './chaseScenery'
 import { CHASE_FOV, type ChaseView } from './chaseView'
 import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
@@ -360,7 +360,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
-  render(frame: { width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
+  render(frame: { width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: ChaseEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
     const renderer = this.renderer
     if (!renderer || this.disposed || this.contextLost) return false
     this.frame++
@@ -387,16 +387,18 @@ export class ThreeShipPresentation implements LiveHullSink {
         this.world.add(this.chaseScenery.root)
       }
       this.chaseScenery.root.visible = true
-      this.chaseScenery.update(chase, this.width, this.height)
+      this.chaseScenery.update(chase, this.width, this.height, frame.environment)
       const cx = chase.eyeX(this.width), cy = chase.eyeY(this.height)
       // Shift the lens with the tracking arm. The near plane stays registered
       // to the HUD, while depth and the angle on the engines change in flight.
+      this.camera.far = Math.max(20000,chase.focal(this.height)*40)
       this.camera.fov = CHASE_FOV
       this.camera.position.set(cx, this.height-cy, this.height*.5 / Math.tan(CHASE_FOV*Math.PI/360))
       this.camera.setViewOffset(this.width, this.height, this.width/2-cx, this.height/2-cy, this.width, this.height)
       this.camera.updateMatrixWorld()
     } else if (this.chase) {
       if (this.chaseScenery) this.chaseScenery.root.visible = false
+      this.camera.far = 20000
       this.camera.fov = RAID_CAMERA_FOV
       this.camera.clearViewOffset()
       this.camera.position.set(this.width/2, this.height/2, raidCameraFocal(this.height))
@@ -648,7 +650,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       node.bankPose ??= { x: motion.x, y: motion.y, time: motion.time, bank: 0, velocity: 0 }
       bank = updateEnemyBank(node.bankPose, motion, this.reduced.matches)
     } else node.bankPose = undefined
-    node.object.rotation.y = this.reduced.matches ? 0 : bank * 150*Math.PI/180
+    node.object.rotation.y = this.reduced.matches ? 0 :
+      chase?.flight.enabled && draw.pilot && chase.deck === undefined ? chase.turn*.61 : bank * 150*Math.PI/180
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0
       // Keep the committed bite/whip lane in the same camera plane while

@@ -1,5 +1,6 @@
 import { ChaseFlight } from './chaseFlight'
 import { ChaseView, drawFlightSight } from './chaseView'
+import { drawChaseAlerts, drawChaseAttacks, drawChaseBoss } from './chaseWarnings'
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
 import { drawDestructionEffects, sparkLength } from './destructionEffects'
@@ -48,7 +49,7 @@ import { drawBossImpact, isRaidBossShielded, recordBossImpact } from './bossDama
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawIncomingHazard, drawRecoveryCue, findIncomingHazard, needsRepair, passesNearPilot } from './flightCues'
 import { commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPattern, serpentRecovery, specialRoll, squidPressure, squidRecovery, watchBossTarget } from './bossTactics'
-import { advanceCommandBoss, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
+import { advanceCommandBoss, sampleCommandBossCloak, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
 import { pickGameplayWreckVariant } from './wreckVariety'
 import { getRaidStageEntrySeconds } from './journey'
@@ -71,7 +72,7 @@ import { RAID_ELITE_SPRITE_COUNT, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, 
 import { getGameAudioMixSettings, getGameSoundBgmDuckProfile, getGameSoundEnabled, getGraphicsQuality, getPublicAssetUrl, playGameSound, playRaidCue, registerGameSoundDucker, setGameAudioMixSettings, setGraphicsQuality, stopBGM, stopGameSounds } from '../sound'
 import type { AudioMixSettings, GraphicsQuality } from '../sound'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRaidFlightView } from './flightView'
+import { supportsChase, useRaidFlightView } from './flightView'
 import { FlightViewControls } from '../../ui/FlightViewControls'
 import { GameDialog } from '../../ui/GameDialog'
 import { GameButton } from '../../ui/GameButton'
@@ -198,7 +199,11 @@ export function GradiusRaid({
   const initialRaidMode: RaidMode = multiplayerSession || sameScreenCoop ? 'campaign' : initialMode
   const initialShip = SHIP_OPTIONS.find(ship => ship.key === initialShipKey) ?? SHIP_OPTIONS[0]
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const [flightView, setFlightView] = useRaidFlightView()
+  const [selectedShipKey, setSelectedShipKey] = useState(initialShip.key)
+  const chaseAllowed = supportsChase(selectedShipKey) &&
+    (!sameScreenCoop || supportsChase(sameScreenGuestShipKey)) &&
+    !multiplayerSession?.players.some(p => !supportsChase(p.shipKey))
+  const [flightView, setFlightView] = useRaidFlightView(chaseAllowed)
   const landscape = flightView !== 'vertical'
   const flightViewRef = useRef(flightView)
   flightViewRef.current = flightView
@@ -426,7 +431,6 @@ export function GradiusRaid({
   const raidBgmBossKindRef = useRef<BossKind | null>(null)
   const startRaidBgmRef = useRef<(stage: number, mode?: RaidBgmMode, bossKind?: BossKind | null) => void>(() => {})
   const stopRaidBgmRef = useRef<() => void>(() => {})
-  const [selectedShipKey, setSelectedShipKey] = useState(initialShip.key)
   useEffect(() => {
     const visualKey = getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
     const keys=new Set([visualKey])
@@ -1900,7 +1904,8 @@ export function GradiusRaid({
       radius:Math.abs(chase.xAt(hole.x+hole.radius,hole.y)-chase.xAt(hole.x,hole.y))} : hole
     const gravityField: GravityField | null = event && horizon && event.warning <= 0
       ? { hole:horizon, scaleX:cssWidth/WIDTH, scaleY:cssHeight/HEIGHT, reducedMotion, age:event.age,
-          captures:chase ? event.captures?.map(capture=>({...capture,contact:chase.impact(capture.contact)})) : event.captures } : null
+          depth:chase && hole ? chase.range(hole.y) : undefined,
+          captures:chase ? event.captures?.map(capture=>chase.capture(capture)) : event.captures } : null
     const toX = (value: number) => (value / WIDTH) * cssWidth
     const toY = (value: number) => (value / HEIGHT) * cssHeight
     // Actual viewport dimensions decide which sprites reach the renderer.
@@ -2020,10 +2025,17 @@ export function GradiusRaid({
     const visiblePowerUps = chase && !carrier ? chase.list(powerUpsRef.current,'pickup') : powerUpsRef.current
     const visibleWrecks = chase && !carrier ? chase.list(wrecksRef.current,'debris') : wrecksRef.current
     const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive,chase)
-    shipsRef.current?.render({ chase, width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
+    const spatialHazards = shipsRef.current?.render({ chase,
+      environment:chase && !carrierActive ? {
+        stage:sceneryStage, age:journeyStageAgeRef.current, fleet:pixiBackground?.fleetSize ?? 0,
+        flyby:projectileGlow && !activeBoss && raidModeRef.current==='campaign' && stageClearRef.current<=0 && stageEntryRef.current<=0,
+        wrecks:visibleWrecks, meteors:visibleMeteors, field:gravityField,
+        rift:event, hole, solar:solarEvent, strikes:ionStrikesRef.current,
+      } : undefined,
+      width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
       lighting: pixiBackground?.getShipLighting(), dock: carrier?.backdrop ?? 0,
       combat:carrierActive?undefined:{chase,time,paused:!playing,ripples:visibleRipples,shots:visibleShots,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
-      eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 })
+      eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 }) && chase && !carrierActive
     costs.backgroundMs = measured ? performance.now() - backgroundStart : 0
     // One WebGL pass now presents animated scenery and pooled foreground
     // sprites together. The complex Canvas overlay still draws every frame.
@@ -2543,9 +2555,10 @@ export function GradiusRaid({
       const maxLife = shot.maxLife ?? FINAL_BOSS_BEAM_LIFE_SECONDS
       const lifeRatio = clamp(life / Math.max(0.01, maxLife), 0, 1)
       const alpha = Math.min(1, Math.sin(lifeRatio * Math.PI) * 1.25)
-      const width = Math.max(42, (shot.radius / WIDTH) * cssWidth * 2.2)
-      const coreWidth = Math.max(8, width * 0.22)
-      const length = Math.sqrt((cssWidth) * (cssWidth) + (cssHeight) * (cssHeight)) * 1.45
+      const width = Math.max(chase ? 2 : 42, (shot.radius / WIDTH) * cssWidth * 2.2)
+      const coreWidth = Math.max(chase ? 1 : 8, width * 0.22)
+      const diagonal = Math.hypot(cssWidth,cssHeight)
+      const length = chase ? diagonal + 2*Math.hypot(x-cssWidth/2,y-cssHeight/2) : diagonal*1.45
 
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
@@ -2849,7 +2862,7 @@ export function GradiusRaid({
       }
     }
 
-    for (const wreck of visibleWrecks) {
+    if (!spatialHazards) for (const wreck of visibleWrecks) {
       if (!raidObjectInView(drawBounds, wreck.x, wreck.y, wreck.width * 0.65, wreck.height * 0.65)) continue
       const warped = startWarp(wreck)
       drawDerelictWreck(ctx, wreck, toX, toY, cssWidth, time)
@@ -2858,15 +2871,15 @@ export function GradiusRaid({
 
     if ((playing || phaseRef.current==='paused') && !activeBoss && stageClearRef.current<=0 &&
       raidModeRef.current==='campaign') {
-      if (!isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme)) {
+      if (!chase && !isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme)) {
         drawSectorAction(ctx,cssWidth,cssHeight,landscapeRef.current,stageRef.current,journeyStageAgeRef.current,reducedMotion)
       }
-      if (sortie.rescue.stage === stageRef.current) drawRescue(ctx,sortie.rescue,flightText(language),cssWidth,cssHeight,landscapeRef.current,reducedMotion)
+      if (sortie.rescue.stage === stageRef.current) drawRescue(ctx,chase ? {...sortie.rescue, x:chase.xAt(sortie.rescue.x,sortie.rescue.y),y:chase.yAt(sortie.rescue.y,flight.lift)} : sortie.rescue,flightText(language),cssWidth,cssHeight,landscapeRef.current,reducedMotion)
     }
     worldStories.draw(ctx,time,journeyStageAgeRef.current,stageRef.current,sceneryRunTokenRef.current,
       landscapeRef.current,phaseRef.current==='paused',playing && !activeBoss && stageClearRef.current<=0 && raidModeRef.current!=='bossRush'
         && !isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme),
-      cssWidth,cssHeight,reducedMotion,raidModeRef.current==='campaign')
+      cssWidth,cssHeight,reducedMotion,raidModeRef.current==='campaign',chase)
     const battle = playing && !activeBoss && gfxProfile.drawDecorativeOverlays && !reducedMotion
       && !(cruiseAge >= CRUISE_FLYBY_START && cruiseAge < STAGE_ONE_CRUISE_SEQUENCE_END)
       && !isWateryWorldTheme(backgroundStageTheme) && !isVolcanicWorldTheme(backgroundStageTheme)
@@ -3039,31 +3052,24 @@ export function GradiusRaid({
       }
     }
 
-    const beamWarning = chase && flight.enabled && activeBoss && activeBoss.chargeTimer > 0 &&
-      (activeBoss.bossKind === 'final' || (activeBoss.bossKind === 'devil' &&
-        activeBoss.chargePattern !== 'cross' && activeBoss.chargePattern !== 'diagonal'))
-    if (chase && beamWarning) {
-      ctx.save()
-      chase.beamWarning(ctx,cssWidth,cssHeight)
-      drawFinalChargeLines(ctx, enemiesRef.current, toX, cssWidth, cssWidth, time)
-      drawDevilChargeWarnings(ctx, enemiesRef.current, toX, toX, cssWidth, cssWidth, time)
-      ctx.restore()
+    if (chase && !carrierActive && flight.enabled) {
+      drawChaseAttacks(ctx,chase,enemiesRef.current,cssWidth,cssHeight)
     } else {
       drawFinalChargeLines(ctx, visibleEnemies, toX, cssWidth, cssHeight, time)
       drawDevilChargeWarnings(ctx, visibleEnemies, toX, toY, cssWidth, cssHeight, time)
+      drawBossAttackZones(ctx,visibleEnemies,cssWidth,cssHeight)
+      drawCruiseAttackWarnings(ctx, visibleEnemies, toX, toY, cssHeight, reducedMotion)
     }
-    drawBossAttackZones(ctx,visibleEnemies,cssWidth,cssHeight)
-    drawCruiseAttackWarnings(ctx, visibleEnemies, toX, toY, cssHeight, reducedMotion)
 
-    for (const meteor of visibleMeteors) {
+    if (!spatialHazards) for (const meteor of visibleMeteors) {
       if (!raidObjectInView(drawBounds, meteor.x, meteor.y, meteor.radius + 9)) continue
       const warped = startWarp(meteor)
       drawMeteorHazard(ctx, meteor, toX, toY, cssWidth)
       endCanvasGravityWarp(ctx, warped)
     }
 
-    if (solarEvent) drawSolarFlare(ctx, solarEvent, cssWidth, cssHeight, reducedMotion)
-    for (const strike of ionStrikesRef.current) {
+    if (solarEvent && !spatialHazards) drawSolarFlare(ctx, solarEvent, cssWidth, cssHeight, reducedMotion)
+    if (!spatialHazards) for (const strike of ionStrikesRef.current) {
       drawIonStrike(ctx, chase ? chase.ion(strike) : strike, cssWidth, cssHeight, reducedMotion)
     }
 
@@ -3165,8 +3171,8 @@ export function GradiusRaid({
           case 'asteroid':
             if (!pixiBackground?.isAsteroidGpuRendered(capture.body.id)) drawAsteroidHazard(ctx, capture.body, toX, toY, cssWidth, time)
             break
-          case 'meteor': drawMeteorHazard(ctx, capture.body, toX, toY, cssWidth); break
-          case 'wreck': drawDerelictWreck(ctx, capture.body, toX, toY, cssWidth, time); break
+          case 'meteor': if (!spatialHazards) drawMeteorHazard(ctx, capture.body, toX, toY, cssWidth); break
+          case 'wreck': if (!spatialHazards) drawDerelictWreck(ctx, capture.body, toX, toY, cssWidth, time); break
           case 'pickup': drawPowerUpCanvas(ctx, capture.body, toX, toY, cssWidth, time); break
           case 'nuke': drawNukeMissile(ctx, capture.body, toX, toY, cssWidth, time, true); break
         }
@@ -3174,34 +3180,43 @@ export function GradiusRaid({
       }
     }
     shipsRef.current?.present()
-    if (event) drawBlackHole(ctx, event, cssWidth, cssHeight, landscapeRef.current, reducedMotion, horizon)
+    if (event && !spatialHazards) drawBlackHole(ctx, event, cssWidth, cssHeight, landscapeRef.current, reducedMotion, horizon)
 
-    if (playing && ownShipRef && ownShipRef.hp > 0 && !stageClearActive && asteroidWarningRef.current <= 0 && !events.some(event => event.warning > 0)) {
-      const incoming = findIncomingHazard(visibleAsteroids, visibleMeteors, chase ? chase.pilot(ownShipRef) : ownShipRef)
-      if (incoming) drawIncomingHazard(ctx, incoming, cssWidth, cssHeight)
+    const crossfire = playing && enemiesRef.current.some(enemy =>
+      enemy.cruiseManeuver === 'crossfire' && enemy.trainSlot === 0 && enemy.hp > 0 && enemy.chargeTimer > 0)
+    if (chase && !carrierActive && ownShipRef) {
+      if (activeBoss && !(bossAlertRef.current > 0 && bossMessageRef.current === 'incoming'))
+        drawChaseBoss(ctx,chase,activeBoss,cssWidth,cssHeight)
+      if (ownShipRef.hp > 0 && !stageClearActive) {
+        drawChaseAlerts(ctx,chase,cssWidth,cssHeight,ownShipRef,events,asteroidWarningRef.current,
+          asteroidsRef.current,meteorsRef.current,wrecksRef.current,ionStrikesRef.current)
+        if (crossfire) drawCruiseCrossfireStatus(ctx,cssWidth,Math.max(51,cssHeight*.13),cruiseLanguageRef.current)
+      }
+    } else {
+      if (playing && ownShipRef && ownShipRef.hp > 0 && !stageClearActive && asteroidWarningRef.current <= 0 && !events.some(event => event.warning > 0)) {
+        const incoming = findIncomingHazard(visibleAsteroids, visibleMeteors, ownShipRef)
+        if (incoming) drawIncomingHazard(ctx, incoming, cssWidth, cssHeight)
+      }
+      const landscapeAlerts = landscapeRef.current
+      const alertWidth = landscapeAlerts ? cssHeight : cssWidth
+      const alertHeight = landscapeAlerts ? cssWidth : cssHeight
+      if (landscapeAlerts) {
+        // Alerts are screen UI even though they share the effects canvas.
+        ctx.save()
+        ctx.translate(0, cssHeight)
+        ctx.rotate(-Math.PI / 2)
+      }
+      const asteroidWarning = asteroidWarningRef.current
+      drawAsteroidWarning(ctx, alertWidth, alertHeight, asteroidWarning, time)
+      let alertY = Math.max(104, alertHeight * .21)
+      if (asteroidWarning > 0) alertY = Math.max(alertY, Math.max(76, alertHeight * .14) + 62)
+      for (const hazard of events) {
+        if (hazard.warning <= 0) continue
+        alertY += drawRandomEventWarning(ctx, alertWidth, hazard, time, alertY) + 8
+      }
+      if (crossfire && alertY <= alertHeight - 46) drawCruiseCrossfireStatus(ctx, alertWidth, alertY, cruiseLanguageRef.current)
+      if (landscapeAlerts) ctx.restore()
     }
-    const landscapeAlerts = landscapeRef.current
-    const alertWidth = landscapeAlerts ? cssHeight : cssWidth
-    const alertHeight = landscapeAlerts ? cssWidth : cssHeight
-    if (landscapeAlerts) {
-      // Alerts are screen UI even though they share the effects canvas.
-      ctx.save()
-      ctx.translate(0, cssHeight)
-      ctx.rotate(-Math.PI / 2)
-    }
-    const asteroidWarning = asteroidWarningRef.current
-    drawAsteroidWarning(ctx, alertWidth, alertHeight, asteroidWarning, time)
-    let alertY = Math.max(104, alertHeight * .21)
-    if (asteroidWarning > 0) alertY = Math.max(alertY, Math.max(76, alertHeight * .14) + 62)
-    for (const hazard of events) {
-      if (hazard.warning <= 0) continue
-      alertY += drawRandomEventWarning(ctx, alertWidth, hazard, time, alertY) + 8
-    }
-    if (playing && alertY <= alertHeight - 46 && enemiesRef.current.some(enemy =>
-      enemy.cruiseManeuver === 'crossfire' && enemy.trainSlot === 0 && enemy.hp > 0 && enemy.chargeTimer > 0)) {
-      drawCruiseCrossfireStatus(ctx, alertWidth, alertY, cruiseLanguageRef.current)
-    }
-    if (landscapeAlerts) ctx.restore()
 
     // Victory blackout: black full-screen fade-out after the fly-forward, before/during cutscene
     if (victoryBlackoutRef.current > 0) {
@@ -5483,9 +5498,10 @@ export function GradiusRaid({
       if (flight.enabled) player.y = flight.controlY
       movePlayerWithInput(player, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(player, progressRef.current))
       if (flight.enabled) {
-        flight.finishMove(player,previousPlayerY,dt)
+        flight.finishMove(player,previousPlayerY,dt,previousPlayerX,
+          randomEventsRef.current.some(event => event.kind === 'rift' && event.warning <= 0))
         flight.sight(player,enemiesRef.current,(player.x-previousPlayerX)/Math.max(.001,dt),
-          (flight.lift-beforeLift)/Math.max(.001,dt*.32))
+          (flight.lift-beforeLift)/Math.max(.001,dt*.32),sampleCommandBossCloak)
       }
     }
     const remotePlayer = remotePlayerRef.current
@@ -8776,14 +8792,14 @@ export function GradiusRaid({
         </div>
       )}
 
-      {contact && (
+      {(contact || (bossIncoming && flightView === 'chase')) && (
         <div className="flight-intel" role="alert">
           <div><span>{flightText(language).incoming} &nbsp; / &nbsp; {String(snapshot.stageTheme).padStart(2,'0')}</span>
-            <b>{contact.name}</b></div>
-          <p>{flightBrief(language,snapshot.stageTheme)}</p>
+            <b>{contact?.name ?? hudText.bossVectorIncoming}</b></div>
+          {contact && <p>{flightBrief(language,snapshot.stageTheme)}</p>}
         </div>
       )}
-      {bossIncoming && !contact && (
+      {bossIncoming && !contact && flightView !== 'chase' && (
         <div className={bossEntranceSlamActive ? 'raid__boss-warning raid__boss-warning--slam' : 'raid__boss-warning'} role="alert" aria-live="assertive">
           <div className="raid__boss-warning-panel raid__boss-warning-panel--top">
             <span>{hudText.attention}</span>
@@ -8838,7 +8854,7 @@ export function GradiusRaid({
         <GameDialog className="raid__settings-overlay" aria-label={menuText.settings} onDismiss={() => setSettingsOpen(false)}>
           <div className="raid__panel raid__panel--settings">
             <h2>{menuText.settings}</h2>
-            <FlightViewControls language={language} view={flightView} onChange={next => {
+            <FlightViewControls chaseAllowed={chaseAllowed} language={language} view={flightView} onChange={next => {
               keysRef.current.clear()
               remoteKeysRef.current.clear()
               clearPointer()

@@ -1,5 +1,8 @@
+import { ChaseDebris, type DebrisFrame } from './chaseDebris'
+import { ChasePhenomena, type PhenomenaFrame } from './chasePhenomena'
+import { Plating } from './chasePlating'
 import {
-  BufferGeometry, Float32BufferAttribute, Color, Group, Mesh, MeshStandardMaterial,
+  BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   MeshBasicMaterial, PlaneGeometry, LineSegments, ShaderMaterial, AdditiveBlending, DoubleSide,
 } from 'three'
 import { CHASE_FOV, type ChaseView } from './chaseView'
@@ -7,51 +10,6 @@ import { createChaseTracers } from './chaseTracers'
 
 // Build the deck in metres. Panels share two draw calls, including the
 // beveled shoulders, island bridges, inset hangars, catwalks and runway lights.
-class Plating {
-  private positions: number[] = []
-  private colors: number[] = []
-  private indices: number[] = []
-  private paint = new Color()
-  plate(x: number, y: number, z: number, w: number, h: number, d: number, paint: number,
-    bevel = 0, slope = 0) {
-    const start = this.positions.length / 3
-    const b = Math.min(bevel, w * 0.23, h * 0.5, d * 0.23)
-    this.paint.setHex(paint)
-    const c = Math.cos(slope), s = Math.sin(slope)
-    const ring = (top: number, inset: number) => {
-      for (let i=0; i<4; i++) {
-        const dx = (i === 0 || i === 3 ? -1 : 1) * (w * 0.5 - inset)
-        const dz = (i < 2 ? 1 : -1) * (d * 0.5 - inset)
-        this.positions.push(x + dx*c - top*s, y + dx*s + top*c, z + dz)
-        this.colors.push(this.paint.r, this.paint.g, this.paint.b)
-      }
-    }
-    const face = (a: number, p: number, q: number, r: number) =>
-      this.indices.push(start+a,start+p,start+q,start+a,start+q,start+r)
-    ring(-h * 0.5, 0)
-    if (b) ring(h * 0.5 - b, 0)
-    ring(h * 0.5, b)
-    const top = b ? 8 : 4
-    face(3,2,1,0)
-    face(top,top+1,top+2,top+3)
-    for (let i = 0; i < top; i++) {
-      const next = i % 4 === 3 ? i-3 : i+1
-      face(i,next,next+4,i+4)
-    }
-  }
-  geometry() {
-    const buffer = new BufferGeometry()
-    buffer.setAttribute('position', new Float32BufferAttribute(this.positions,3))
-    buffer.setAttribute('color', new Float32BufferAttribute(this.colors,3))
-    buffer.setIndex(this.indices)
-    // Hard normals preserve the break between a plate and its chamfer.
-    const flat = buffer.toNonIndexed()
-    flat.computeVertexNormals()
-    buffer.dispose()
-    return flat
-  }
-}
-
 function buildCarrier() {
   const steel = new Plating(), lights = new Plating()
   const ink = 0x101923, iron = 0x354558, pewter = 0x728294, alloy = 0x9da9b4
@@ -308,15 +266,23 @@ function buildDrift() {
   return dust
 }
 
+export type ChaseEnvironment = DebrisFrame & PhenomenaFrame
 export class ChaseScenery {
+  private readonly debris = new ChaseDebris()
+  private readonly phenomena = new ChasePhenomena()
   private readonly carrier = buildCarrier()
   private readonly dust = buildDrift()
   private readonly tracers = createChaseTracers()
   readonly root = new Group()
   constructor() {
-    this.root.add(this.carrier.root,this.dust,this.tracers.mesh)
+    this.root.add(this.debris.root,this.phenomena.root,this.carrier.root,this.dust,this.tracers.mesh)
   }
-  update(view: ChaseView, w: number, h: number) {
+  update(view: ChaseView, w: number, h: number, environment?: ChaseEnvironment) {
+    this.debris.root.visible=this.phenomena.root.visible=!!environment
+    if (environment) {
+      this.debris.update(view,environment,w,h)
+      this.phenomena.update(view,environment,w,h)
+    }
     const deck = this.carrier.root
     const cx=view.eyeX(w), cy=h-view.eyeY(h)
     this.tracers.mesh.position.set(cx,cy,0)
@@ -344,6 +310,8 @@ export class ChaseScenery {
   }
   dispose() {
     this.root.removeFromParent()
+    this.debris.dispose()
+    this.phenomena.dispose()
     this.carrier.dispose()
     this.tracers.dispose()
     this.dust.geometry.dispose()

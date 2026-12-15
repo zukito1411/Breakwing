@@ -6,7 +6,7 @@ import { clamp } from './utils'
 export type GravityWarp = { xx: number; xy: number; yy: number }
 export type GravityField = {
   hole: BlackHole; scaleX: number; scaleY: number; reducedMotion: boolean
-  age: number; captures?: readonly BlackHoleCapture[]
+  age: number; depth?: number; captures?: readonly BlackHoleCapture[]
 }
 
 type CapturedBody =
@@ -28,10 +28,16 @@ export function gravityWarp(field: GravityField | null | undefined, body: Vec): 
   const { hole } = field
   const dx = hole.x - body.x
   const dy = hole.y - body.y
-  const range = hole.radius + 25
-  if (Math.abs(dx) >= range || Math.abs(dy * BLACK_HOLE_AXIS_RATIO) >= range) return null
-  const distance = Math.hypot(dx, dy * BLACK_HOLE_AXIS_RATIO)
-  const proximity = clamp((range - distance) / 25, 0, 1)
+  // In chase view the field has already passed through the lens. Match
+  // the circular silhouette in pixels and exclude objects far in front.
+  const axis = field.depth ? field.scaleY/field.scaleX : BLACK_HOLE_AXIS_RATIO
+  const falloff = field.depth ? hole.radius * 2.5 : 25
+  const range = hole.radius + falloff
+  if (Math.abs(dx) >= range || Math.abs(dy * axis) >= range || falloff<=0) return null
+  const dz = field.depth && 'distance' in body && typeof body.distance==='number'
+    ? (body.distance-field.depth)*hole.radius*1.9 : 0
+  const distance = Math.hypot(dx, dy * axis, dz)
+  const proximity = clamp((range - distance) / falloff, 0, 1)
   const intensity = proximity * proximity * hole.strength * (field.reducedMotion ? .46 : 1)
   return intensity > .012 ? radialWarp(dx * field.scaleX, dy * field.scaleY, 1 + intensity * 2.15, 1 - intensity * .57) : null
 }

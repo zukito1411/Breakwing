@@ -165,3 +165,76 @@ space.setView(844,390,.12,0,false)
 assert(space.positionKm[1]<0)
 close(space.positionKm[2],0)
 console.log('Verified flight-camera projection, firing convergence, climb avoidance, passing, hangar, co-op, sky travel and classic views.')
+// Independent ship attitude, flight-axis integration and device aspect limits.
+for (const fps of [30,60,120]) {
+  const f=new ChaseFlight(), v=new ChaseView(f)
+  const p={...pilot,x:50,y:82}
+  f.begin(p,70,true)
+  let frame=0
+  const step=(dx,dy,lock=false)=>{
+    const x=p.x, rail=p.y
+    p.x+=dx/fps
+    p.y=f.controlY+dy/fps
+    f.finishMove(p,rail,1/fps,x)
+    v.update(++frame*1000/fps,70,p,false,false,false,0)
+    const axis=[v.pitch(),v.yaw(),v.turn,v.climb,v.sight.x,v.sight.y]
+    const boss={...fighter(p.x+3,15),isBoss:true,radius:20}
+    f.sight(p,lock?[boss]:[],0,0)
+    assert.equal(f.target,lock?boss:undefined)
+    assert.deepEqual([v.pitch(),v.yaw(),v.turn,v.climb,v.sight.x,v.sight.y],axis)
+    const y=v.pilot(p).y
+    assert(y>=57 && y<=82,'hull centre must stay in the frame during full-rate dives')
+    return y
+  }
+  step(0,0)
+  for(let i=0;i<fps*.5;i++)step(35,-35,i%2===0)
+  close(p.x,50+35*(.5-(1-Math.exp(-31*.5))/31))
+  close(f.controlY,53-(p.x-50))
+  assert(v.turn>.73 && v.climb>.73 && v.pitch()>-Math.PI/2 && v.yaw()<0)
+  const bank=v.turn
+  step(-35,35)
+  assert(v.turn>0 && v.turn<=bank+.01,'reversal must not snap to the other side')
+  for(let i=0;i<fps*.5;i++)step(-35,35)
+  assert(v.turn<-.70 && v.climb<-.70 && v.pitch()<-Math.PI/2 && v.yaw()>0)
+  for(let i=0;i<fps;i++)step(0,170)
+  close(f.controlY,93)
+  for(let i=0;i<fps;i++)step(0,0,i%2===0)
+  assert(Math.abs(v.turn)+Math.abs(v.climb)<.001,'ship must return to neutral even during lock changes')
+  const hidden={...fighter(p.x,35),isBoss:true,radius:20}
+  f.sight(p,[hidden],0,0,()=>1)
+  assert.equal(f.target,undefined)
+  p.y=f.controlY
+  f.finishMove(p,62,1/fps,p.x,true)
+  close(p.y,62)
+  p.y=f.controlY
+  f.finishMove(p,62,1/fps,p.x,false)
+  close(p.y,62+18/fps)
+  const near=Object.freeze(fighter(50,48))
+  const before=v.list([near],'enemy')[0]
+  const captured=v.capture({kind:'enemy',body:near,contact:near,at:1})
+  assert.equal(v.contacts.get('enemy:'+near.id),captured.body)
+  close(captured.body.sizeFactor,before.sizeFactor)
+  close(captured.body.x,captured.contact.x)
+  close(captured.body.y,captured.contact.y)
+  assert.equal(near.y,48)
+  const horizontal={x:50,y:93,vx:0,vy:0,radius:3,kind:'beam',life:1,angle:0}
+  assert.equal(v.list([horizontal],'incoming').length,1,'beam must survive longitudinal culling')
+}
+const camera=await run([src('raidView'),src('planetFlightCamera').replace(/^import .*$/gm,'')].join('\n'))
+const peak=(x,altitude=0)=>camera.projectChasePeak(x,altitude,2.39,844,390,view,{})
+view.distance=0
+const distant=peak(4)
+view.distance=1
+assert(peak(4).scale>distant.scale && peak(4).y>distant.y)
+assert(peak(4,.2).y<peak(4).y)
+view.distance+=camera.PLANET_FLIGHT_PERIOD/1.42
+close(peak(4).scale,view.focal(390)/(4-1.42))
+const views=await run([src('mechArtwork'),src('flightView').replace(/^import .*$/gm,'')].join('\n'))
+for(const key of ['coreLander','coreLanderBurning','godGundam','godGundamBurning','spiegel']) {
+  assert.equal(views.supportsChase(key),false)
+  for(const mode of ['vertical','landscape','chase'])
+    assert.equal(views.resolveFlightView(mode,views.supportsChase(key)),mode==='chase'?'landscape':mode)
+}
+for(const key of ['fast','rocket','mesiah'])
+  assert.equal(views.resolveFlightView('chase',views.supportsChase(key)),'chase')
+console.log('Verified independent lock, smooth reversals, rift pull, 3D terrain projection and mech camera restrictions.')

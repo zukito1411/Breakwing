@@ -1,4 +1,5 @@
 import type { AsteroidHazard, DestructionPresentationEvent, Enemy, IonStrike, NukeStrike, Player, Shot, Vec } from './types'
+import type { BlackHoleCapture } from './blackHoleDistortion'
 import type { ChaseFlight } from './chaseFlight'
 
 const unit = (v: number) => Math.max(0, Math.min(1, v))
@@ -6,7 +7,8 @@ const signed = (v: number) => Math.max(-1, Math.min(1, v))
 const ease = (t: number) => unit(t) ** 2 * (3 - 2 * unit(t))
 export const CHASE_FOV = 49
 const FOCAL = .5/Math.tan(CHASE_FOV*Math.PI/360)
-const STRIDE = .055
+const STRIDE = .073
+const hullScale = (capital?: boolean, elite?: boolean) => capital ? 2.96 : elite ? 2.18 : 1.72
 type Kind = 'enemy' | 'rock' | 'bolt' | 'incoming' | 'escort' | 'pickup' | 'effect' | 'debris'
 type Projected = Vec & { distance: number; sizeFactor: number; heading: number; worldX: number; worldY: number }
 type Contact = Projected & Enemy
@@ -22,6 +24,8 @@ export class ChaseView {
   private run = -1
   private previousX = 50
   private previousY = 53
+  private rollRate = 0
+  private pitchRate = 0
   private followX = 50
   private followLift = 0
   private aspect = 2
@@ -33,8 +37,10 @@ export class ChaseView {
   private altitude = .4
   private readonly copies = new WeakMap<object,Projected>()
   private readonly lists = new WeakMap<object,Vec[]>()
+  readonly sources = new WeakMap<Enemy,Enemy>()
   readonly contacts = new Map<string, Contact>()
   readonly bolts: FlightBolt[] = []
+  readonly beams: FlightBolt[] = []
   traced(shot:Shot) { return (shot as FlightBolt).tracer }
   readonly sight = {x:50,y:40}
   private deckView = false
@@ -51,12 +57,13 @@ export class ChaseView {
   reduced = false
   constructor(readonly flight: ChaseFlight) {}
 
-  reset() { this.time = -1; this.contacts.clear(); this.bolts.length=0 }
+  reset() { this.time = -1; this.contacts.clear(); this.bolts.length=0; this.beams.length=0 }
 
   update(time: number, run: number, pilot: Vec, paused: boolean, reduced: boolean,
     shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1) {
     this.contacts.clear()
     this.bolts.length=0
+    this.beams.length=0
     this.aspect = aspect
     const deck = this.deckView = launch !== undefined || approach !== undefined
     const x = shared || deck ? 50 : pilot.x
@@ -67,14 +74,23 @@ export class ChaseView {
     if (snap || reduced || shared || deck) {
       this.followX=x
       this.followLift=lift
-      this.turn=this.climb=0
+      this.turn=this.climb=this.rollRate=this.pitchRate=0
       if (run!==this.run) this.distance=0
     } else if (dt>0) {
       const blend = 1-Math.exp(-dt*8.4)
       this.followX += (x-this.followX)*blend
       this.followLift += (lift-this.followLift)*blend
-      this.turn += (signed((x-this.previousX)/(dt*46))-this.turn)*blend
-      this.climb += (signed((this.previousY-y)/(dt*46))-this.climb)*blend
+      // Analytic critically damped response to the pilot's actual travel.
+      // Weapon lock never drives the fuselage or the chase camera.
+      const rate = 18, decay = Math.exp(-rate*dt)
+      const turn = signed((x-this.previousX)/(dt*46))
+      const climb = signed((this.previousY-y)/(dt*46))
+      const rollImpulse = this.rollRate + rate*(this.turn-turn)
+      const pitchImpulse = this.pitchRate + rate*(this.climb-climb)
+      this.turn = turn + (this.turn-turn + rollImpulse*dt)*decay
+      this.climb = climb + (this.climb-climb + pitchImpulse*dt)*decay
+      this.rollRate = (this.rollRate - rate*rollImpulse*dt)*decay
+      this.pitchRate = (this.pitchRate - rate*pitchImpulse*dt)*decay
     }
     this.time=time
     this.run=run
@@ -95,14 +111,22 @@ export class ChaseView {
     this.du=shared ? .017 : STRIDE
     this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
     this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
-    this.horizon = deck ? .46-.13*ease((this.launch-.57)/.43) : .33+.049*this.climb+.031*this.tilt
+    this.horizon = deck ? .46-.13*ease((this.launch-.57)/.43) : .33+.032*this.climb+.035*this.tilt
     this.principal = .5-.032*this.turn
     this.altitude = .407 + this.followLift*.036
-    const dz = this.flight.aimDistance
-    this.sight.x = this.xAt(x+dz*this.flight.aimX,this.station-dz)
-    this.sight.y = this.yAt(this.station-dz,lift+dz*this.flight.aimUp)
+    if (!deck && !shared) {
+      // Compress only the last part of the spring arm's travel. A fast
+      // dive on touch must leave room for the engines and bottom HUD.
+      const displacement = this.horizon + this.altitude - lift*.043 - .737
+      const room = displacement > 0 ? .079 : .164
+      this.altitude += room*Math.tanh(displacement/room)-displacement
+    }
+    const dz = 82
+    this.sight.x = this.xAt(x+dz*.125*this.turn,this.station-dz)
+    this.sight.y = this.yAt(this.station-dz,lift+dz*.12*this.climb)
   }
 
+  focal(height: number) { return height*FOCAL }
   eyeX(width: number) { return width*this.principal }
   eyeY(height: number) { return height*this.horizon }
   range(y: number) {
@@ -117,10 +141,13 @@ export class ChaseView {
   yAt(y: number, lift=0) {
     return (this.horizon + (this.altitude-lift*.043)/this.range(y))*100
   }
+  get stride() { return this.du }
+  get rail() { return this.station }
+  get laneWidth() { return this.ux }
   get cameraX() { return (this.center-50)*this.ux }
   get cameraY() { return this.altitude }
-  pitch() { return -Math.PI/2 + Math.atan(this.flight.aimUp*.043/(FOCAL*STRIDE)) }
-  yaw() { return -Math.atan(this.flight.aimX*this.ux/(FOCAL*STRIDE)) }
+  pitch() { return -Math.PI/2 + .345*this.climb }
+  yaw() { return -.184*this.turn }
   launchY() { return 65-7*ease(this.launch)+15.7*ease((this.launch-.67)/.33) }
 
   scale(object: Vec) {
@@ -162,7 +189,7 @@ export class ChaseView {
     const capital=source.tier==='capital'
     const lift=this.flight.hullLift(source.enemyId ?? 0,source.x,source.y,capital,source.elite)
     const distance=this.range(y)
-    const scale=(capital ? 5.15 : source.elite ? 2.75 : 1.94)/distance
+    const scale=hullScale(capital,source.elite)/distance
     return {x:this.xAt(x,y),y:this.yAt(y,lift),distance,scale,fade:unit((distance-.18)/.48)}
   }
   private project<T extends Vec>(source:T,lift=0): T & Projected {
@@ -190,6 +217,32 @@ export class ChaseView {
     return p
   }
 
+  // The simulation keeps a short snapshot after absorption. Preserve the
+  // last depth and lift while it stretches into the projected event horizon.
+  capture(source:BlackHoleCapture): BlackHoleCapture {
+    const {contact}=source
+    let lift=this.flight.lift
+    if (source.kind==='enemy') lift=this.flight.enemyLift(source.body)
+    if (source.kind==='shot') lift=this.flight.shotLift(source.body)
+    if (source.kind==='asteroid') lift=this.flight.rockLift(source.body)
+    const sample={...source,contact:{x:this.xAt(contact.x,contact.y),y:this.yAt(contact.y,lift)}}
+    if (sample.kind==='nuke') sample.body=this.nuke(sample.body)
+    else if (sample.kind==='enemy') {
+      const body=sample.body
+      const p=this.project(body,lift)
+      p.sizeFactor=hullScale(body.isBoss,body.isMiniBoss)/p.distance
+      p.heading=Math.atan2(body.vx*this.ux,Math.max(.15,body.vy*FOCAL*this.du))
+      this.contacts.set('enemy:'+body.id,p)
+      this.sources.set(p,body)
+      sample.body=p
+    } else {
+      const body=this.project(sample.body,lift)
+      if (sample.kind==='asteroid') body.sizeFactor*=1.58
+      sample.body=body
+    }
+    return sample
+  }
+
   // Reuse frame arrays and projected counterparts. Neither Three nor Pixi
   // can accidentally move a simulation actor, even on a failed render pass.
   list<T extends Vec>(source: readonly T[], kind:Kind): T[] {
@@ -197,21 +250,26 @@ export class ChaseView {
     if (!out) { out=[]; this.lists.set(source,out) }
     let n=0
     for (const raw of source) {
-      if (raw.y < -100 || (raw.y-this.station)*this.du>.84) continue
+      const beam=kind==='incoming' && this.flight.enabled && (raw as Vec as Shot).kind==='beam'
+      if (!beam && (raw.y < -100 || (raw.y-this.station)*this.du>.84)) continue
       let lift=0
       if (kind==='enemy') lift=this.flight.enemyLift(raw as Vec as Enemy)
       else if (kind==='rock') lift=this.flight.rockLift(raw as Vec as AsteroidHazard)
       else if (kind==='bolt'||kind==='incoming') lift=this.flight.shotLift(raw as Vec as Shot)
       else if (kind==='escort'||kind==='pickup') lift=this.flight.lift
       else if (kind==='effect') lift=this.effectHeight(raw)
+      // Meteors and large hulks cross the entire flight corridor in the
+      // simulation. Their collision centre stays on the pilot's altitude.
+      else if (kind==='debris') lift=this.flight.lift
       const p=this.project(raw,lift)
       if (kind==='enemy') {
         const enemy=raw as Vec as Enemy
         const e=p as Projected as Contact
+        this.sources.set(e,enemy)
         e.heading=Math.atan2((enemy.fighterBankVx ?? enemy.vx)*this.ux,Math.max(.15,enemy.vy*FOCAL*this.du))
-        e.sizeFactor=(enemy.isBoss ? 5.15 : enemy.isMiniBoss ? 2.75 : 1.94)/e.distance
-        if (enemy.chargeLane!==undefined) e.chargeLane=this.xAt(enemy.chargeLane,this.station)
-        if (enemy.chargeTargetY!==undefined) e.chargeTargetY=this.yAt(enemy.chargeTargetY)
+        e.sizeFactor=hullScale(enemy.isBoss,enemy.isMiniBoss)/e.distance
+        if (enemy.chargeLane!==undefined) e.chargeLane=this.xAt(enemy.chargeLane,enemy.chargeTargetY ?? this.station)
+        if (enemy.chargeTargetY!==undefined) e.chargeTargetY=this.yAt(enemy.chargeTargetY,this.flight.lift)
         if (enemy.fighterAimX!==undefined) e.fighterAimX=this.xAt(enemy.fighterAimX,this.station)
         this.contacts.set('enemy:'+enemy.id,e)
       } else if (kind==='bolt'||kind==='incoming') {
@@ -219,6 +277,7 @@ export class ChaseView {
         const s=p as unknown as FlightBolt
         if (this.flight.enabled && shot.kind==='beam' && shot.life!==undefined) {
           Object.assign(s,this.beam(shot.x,shot.y,shot.angle,shot.radius))
+          if (kind==='incoming') this.beams.push(s)
         }
         const tailY=shot.y-shot.vy*.027
         s.vx=(p.x-this.xAt(shot.x-shot.vx*.027,tailY))/.027
@@ -280,7 +339,7 @@ export function drawFlightSight(ctx: CanvasRenderingContext2D, view:ChaseView, p
   const y=view.flight.enabled?view.sight.y:view.yAt(pilot.y-86)
   ctx.save()
   ctx.translate(w*x*.01,h*y*.01)
-  ctx.strokeStyle=target ? '#ffe48c' : color
+  ctx.strokeStyle=color
   ctx.shadowColor='#081726'
   ctx.shadowBlur=2
   ctx.lineWidth=1.3
@@ -295,10 +354,21 @@ export function drawFlightSight(ctx: CanvasRenderingContext2D, view:ChaseView, p
   ctx.stroke()
   ctx.fillStyle='#eafcff'
   ctx.fillRect(-1,-1,2,2)
-  if (target) {
+  const lock = target && view.contacts.get('enemy:'+target.id)
+  if (lock) {
+    ctx.translate((lock.x-x)*w*.01, (lock.y-y)*h*.01)
+    ctx.strokeStyle='#ffd686'
+    const r=size*1.6
+    ctx.beginPath()
+    for(const i of [-1,1]) for(const j of [-1,1]) {
+      ctx.moveTo(i*r*.56,j*r)
+      ctx.lineTo(i*r,j*r)
+      ctx.lineTo(i*r,j*r*.56)
+    }
+    ctx.stroke()
     ctx.font='bold '+Math.round(size*1.08)+'px monospace'
     ctx.fillStyle='#ffe8a5'
-    ctx.fillText(Math.round(4*view.flight.aimDistance)+' m',size*1.7,3)
+    if (!target.isBoss) ctx.fillText(Math.round(4*view.flight.aimDistance)+' m',size*2,3)
   }
   ctx.restore()
 }

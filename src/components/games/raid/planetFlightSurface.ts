@@ -1,6 +1,6 @@
 import { Container, RenderTexture, Geometry, GlProgram, Mesh, Shader, UniformGroup, type Texture, type Renderer } from 'pixi.js'
 import { raidCameraFocal } from './raidView'
-import { PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_VIEW, planetFlightTravel } from './planetFlightCamera'
+import { groundHeight, groundTravel, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_VIEW, planetFlightTravel } from './planetFlightCamera'
 import type { ShipLightingFrame } from './shipLighting'
 
 const vertex = `#version 300 es
@@ -17,6 +17,7 @@ const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D uGround;
 uniform float uExposure;
+uniform vec4 uChase;
 uniform vec2 uViewport, uView, uTexel;
 uniform vec3 uSun, uKey, uSky, uBounce;
 uniform float uFocal, uTravel, uWet, uAltitude;
@@ -28,9 +29,12 @@ void main() {
   vec2 ray = (vec2(screen.x-.5,.5-screen.y)*uViewport)/uFocal;
   // View pitch is the same flight-plane basis used by the live hulls. The
   // ground recedes in depth; it is not a horizontal strip facing the camera.
+  if (uChase.w > .5) ray = (screen-uChase.xy)*vec2(1.,-1.)*uViewport/uFocal;
   float down = uView.x-ray.y*uView.y;
+  if (uChase.w > .5 && down <= 0.) discard;
   float depth = uAltitude/max(.025,down);
   vec2 uv = vec2(ray.x*depth+uTravel,(uView.y+ray.y*uView.x)*depth)*.42;
+  if (uChase.w > .5) uv = vec2(ray.x*depth+uChase.z,depth+uTravel)*.42;
   vec3 paint = ground(uv);
   float h = dot(paint,vec3(.2126,.7152,.0722));
   float dx = dot(ground(uv+vec2(uTexel.x,0.)),vec3(.2126,.7152,.0722))-h;
@@ -75,13 +79,15 @@ void main() {
   vec3 fog = uSky*.22+uBounce*.13 + uKey*(.018+.21*pow(towardLight,4.));
   float air = max(0.,depth-1.9);
   lit = mix(lit,fog,1.-exp(-.012*depth-air*air*.046));
-  finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2)),1.);
+  float alpha = uChase.w > .5 ? smoothstep(0.,.056,down) : 1.;
+  finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
 
 /** One native-resolution perspective material. No render target or reflection
  * capture; authored water/basalt textures retain their mipmaps and detail. */
 export class PlanetFlightSurface {
   private readonly parameters = new UniformGroup({
+    uChase: { value: new Float32Array(4), type: 'vec4<f32>' },
     uViewport: { value: new Float32Array([1,1]), type: 'vec2<f32>' },
     uView: { value: new Float32Array(PLANET_FLIGHT_VIEW), type: 'vec2<f32>' },
     uTexel: { value: new Float32Array([1/1024,1/512]), type: 'vec2<f32>' },
@@ -108,16 +114,28 @@ export class PlanetFlightSurface {
       renderer.render({ container: scene, target, clear: true })
     } finally { parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame) {
+  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView) {
     const u = this.parameters.uniforms
     u.uViewport[0] = width; u.uViewport[1] = height
     u.uFocal = raidCameraFocal(width); u.uWet = wet ? 1 : 0
     u.uTexel[0] = 1/paint.width; u.uTexel[1] = 1/paint.height
     u.uTravel = planetFlightTravel(seconds)
     if (this.mesh.texture !== paint) { this.mesh.texture = paint; this.mesh.shader!.resources.uGround = paint.source }
+    u.uChase[3] = chase ? 1 : 0
+    u.uView.set(PLANET_FLIGHT_VIEW)
+    u.uAltitude = PLANET_FLIGHT_ALTITUDE
+    if (chase) {
+      u.uFocal = chase.focal(height)
+      u.uAltitude = groundHeight(chase)
+      u.uView[0] = 0; u.uView[1] = 1
+      u.uChase[0] = chase.eyeX(width)/width
+      u.uChase[1] = chase.eyeY(height)/height
+      u.uChase[2] = chase.cameraX*.49
+      u.uTravel = groundTravel(chase)
+    }
     if (lighting) {
       u.uExposure = lighting.exposure ?? 1
-      u.uSun[0] = -lighting.sun[1]; u.uSun[1] = -lighting.sun[0]; u.uSun[2] = lighting.sun[2]
+      u.uSun[0] = chase ? lighting.sun[0] : -lighting.sun[1]; u.uSun[1] = chase ? lighting.sun[1] : -lighting.sun[0]; u.uSun[2] = lighting.sun[2]
       u.uKey.set(lighting.keyColor); u.uSky.set(lighting.skyColor); u.uBounce.set(lighting.groundColor)
     }
   }

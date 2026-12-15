@@ -1,3 +1,4 @@
+import { isRaid2DMech } from './mechArtwork'
 import { useSyncExternalStore } from 'react'
 import { requestDisplayOrientation } from '../../../native/displayOrientation'
 
@@ -38,9 +39,18 @@ function setView(view: FlightView) {
   void requestDisplayOrientation(view !== 'vertical')
 }
 
-export function useRaidFlightView() {
+// Keep the saved camera preference for the next model-backed ship.
+export function supportsChase(key?: string) {
+  return !key || (key !== 'coreLander' && key !== 'coreLanderBurning' && !isRaid2DMech(key))
+}
+
+export function resolveFlightView(view:FlightView, chaseAllowed:boolean): FlightView {
+  return !chaseAllowed && view === 'chase' ? 'landscape' : view
+}
+
+export function useRaidFlightView(chaseAllowed = true) {
   const view = useSyncExternalStore(subscribe, getView, (): FlightView => 'vertical')
-  return [view, setView] as const
+  return [resolveFlightView(view,chaseAllowed), setView] as const
 }
 
 export function restoreDisplayOrientation() {

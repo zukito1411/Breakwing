@@ -1303,7 +1303,7 @@ export class PixiRaidBackground {
       // Independent Pixi sprite scrolling and the foreground canvas retain
       // the native requestAnimationFrame cadence.
       const geometryKey = [
-        width, height, dpr, quality, stageTheme, groundTheme, frame.landscape,
+        width, height, dpr, quality, stageTheme, groundTheme, frame.landscape, !!frame.chase,
         palette.baseTop, palette.baseMid, palette.baseBottom,
         palette.surfaceMode, palette.surfaceA, palette.surfaceB, palette.surfaceC,
         palette.bgA, palette.bgB, palette.nebulaA, palette.nebulaB,
@@ -1322,7 +1322,7 @@ export class PixiRaidBackground {
         this.updateNebula(width, height, seconds, palette, stageTheme, isLow)
         this.updateBossTint(width, height, seconds, palette, bossIntensity, devilCorruption, isLow)
         this.updateAmbientGlows(width, height, isLow, isMedium, palette, stageTheme)
-        this.updateSurface(width, height, seconds, palette, quality, groundTheme, Boolean(frame.landscape))
+        this.updateSurface(width, height, seconds, palette, quality, groundTheme, Boolean(frame.landscape || frame.chase))
         this.updateFinalBattleBackdrop(width, height, seconds, stageTheme, quality, finalBattleIntensity)
         this.updateAmbientExplosions(width, height, seconds, isLow, isMedium, stageTheme)
       }
@@ -1336,12 +1336,28 @@ export class PixiRaidBackground {
       this.orbitalCamera?.setView(width, height, celestialSeconds, this.travel.rush, this.reducedMotion,
         frame.chase?.pan ?? this.travel.x, frame.chase?.tilt ?? this.travel.y, frame.runToken ?? 0,
         Boolean(frame.landscape), Boolean(frame.chase))
+      // Only the scenery moves with the camera. Foreground rocks and
+      // projectiles stay registered with their gameplay bearings.
+      const chase = frame.chase
+      const onSurface = (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))
+        && (!this.journey.enabled || this.journey.worldAlpha > 0)
+      const moving = chase && !chase.reduced && !onSurface
+      this.scene.pivot.set(width * .5, height * .5)
+      this.scene.position.set(width * (.5 - (moving ? chase.pan*.043 + chase.turn*.028 : 0)),
+        height * (.5 - (moving ? chase.tilt*.056 - chase.climb*.041 : 0)))
+      this.scene.scale.set(moving ? 1.27 : 1)
+      this.scene.rotation = moving ? -chase.turn*.029 : 0
       if(this.orbitalCamera){
         const cam=this.orbitalCamera,hole=frame.lens
         cam.age=frame.sectorAge??0;cam.zone=Math.max(0,this.cosmosRegion)
         if(hole && !this.reducedMotion){
-          cam.lens[0]=hole.x*.01;cam.lens[1]=hole.y*.01
-          cam.lens[2]=hole.radius*.016*Math.min(width,height)/cam.focal
+          // Stars live below a pan/roll transform. Invert that transform
+          // so the bent starlight stays centred on the 3D event horizon.
+          const dx=hole.x*.01*width-this.scene.x,dy=hole.y*.01*height-this.scene.y
+          const c=Math.cos(this.scene.rotation),s=Math.sin(this.scene.rotation),zoom=this.scene.scale.x
+          cam.lens[0]=.5+(c*dx+s*dy)/(width*zoom)
+          cam.lens[1]=.5+(c*dy-s*dx)/(height*zoom)
+          cam.lens[2]=hole.radius*(chase ? .01*width/zoom : .016*Math.min(width,height))/cam.focal
           cam.lens[3]=hole.strength
         }else cam.lens[2]=0
       }
@@ -1363,9 +1379,14 @@ export class PixiRaidBackground {
       else this.celestialScenery.hide()
       this.updateSpeedLines(width, height, isLow || !!frame.chase, isMedium, stageTheme)
       this.updatePlanets(width, height, seconds, palette, stageTheme, isLow, isMedium)
-      this.updateWrecks(width, height, seconds, stageTheme, isLow, isMedium)
-      this.updateScenic(width, height, seconds, stageTheme, isLow, isMedium)
-      this.updateJourneyScenery(width, height, isLow, isMedium)
+      this.updateScenic(width, height, seconds, stageTheme, isLow, isMedium, !!chase)
+      if (chase) {
+        // The chase scene owns solid fleet landmarks and passing hulls.
+        for (const sprite of this.wreckSprites) sprite.visible = false
+      } else {
+        this.updateWrecks(width, height, seconds, stageTheme, isLow, isMedium)
+        this.updateJourneyScenery(width, height, isLow, isMedium)
+      }
       this.updateRareCometFlyby(width, height, seconds, isLow, isMedium, stageTheme)
       this.updateBackgroundObjects(width, height, seconds, stageTheme, isLow, isMedium)
       // Space scenery stays anchored during ship steering, while independent
@@ -1376,12 +1397,12 @@ export class PixiRaidBackground {
       // Scrolling water/volcano island and cloud sprites are inexpensive
       // position/visibility updates. They MUST advance each render frame,
       // independently of the 40-80 ms cached vector-ground redraw cadence.
-      if (!frame.landscape && quality !== 'low' && isWateryWorldTheme(groundTheme)) {
+      if (!frame.landscape && !frame.chase && quality !== 'low' && isWateryWorldTheme(groundTheme)) {
         this.updateWateryWorldAssetSprites(width, height, seconds, quality)
-      } else if (!frame.landscape && quality !== 'low' && isVolcanicWorldTheme(groundTheme)) {
+      } else if (!frame.landscape && !frame.chase && quality !== 'low' && isVolcanicWorldTheme(groundTheme)) {
         this.updateVolcanicWorldAssetSprites(width, height, seconds, quality)
       }
-      if (frame.landscape && (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))) {
+      if ((frame.landscape || frame.chase) && (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))) {
         // The playfield is rotated clockwise for side flight. Keep atmospheric
         // clouds upright on screen and remove the overhead terrain landmarks.
         for (const sprite of this.wateryIslandSprites) sprite.visible = false
@@ -1429,7 +1450,7 @@ export class PixiRaidBackground {
       }
       // Islands, cloud shadows and hulls need the same frame's light, even
       // on the first frame of a stage or a change in orientation.
-      this.updateJourneyWorld(width, height, groundTheme, Boolean(frame.landscape), seconds, quality, frame.paused)
+      this.updateJourneyWorld(width, height, groundTheme, Boolean(frame.landscape), seconds, quality, frame.paused, frame.chase)
       this.backdrop.mesh.visible = !this.gasVolumes[0]?.mesh.visible
       // Keep the projected light bearing while Solar Flare hides the disk.
       const sunTexture = this.assetTextures.get('sun')
@@ -1451,7 +1472,7 @@ export class PixiRaidBackground {
       this.updateOrbitalEffects(width, height, frame.stageNumber ?? 1, frame.stageAge ?? 0, frame.stageRush,
         bossIntensity, isLow, isMedium, !space)
       this.updatePassingWreck(width, height, frame.stageAge ?? 0,
-        space && this.journey.worldAlpha < .1 && bossIntensity < .04 &&
+        !frame.chase && space && this.journey.worldAlpha < .1 && bossIntensity < .04 &&
         !frame.entryRemaining && !frame.clearRemaining && !this.reducedMotion ? sectorLight?.wreckAt : undefined)
       if (space && this.orbitalCamera) {
         this.projectScenery(this.capitalFlyby, width, height)
@@ -1459,15 +1480,6 @@ export class PixiRaidBackground {
       }
       if (this.orbitalCamera) this.sceneryHulls.update(width, height, this.orbitalCamera.focal,
         Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse, !!frame.chase)
-      // Only the scenery moves with the camera. Foreground rocks and
-      // projectiles stay registered with their gameplay bearings.
-      const chase = frame.chase
-      const moving = chase && !chase.reduced
-      this.scene.pivot.set(width * .5, height * .5)
-      this.scene.position.set(width * (.5 - (moving ? chase.pan*.043 + chase.turn*.028 : 0)),
-        height * (.5 - (moving ? chase.tilt*.056 - chase.climb*.041 : 0)))
-      this.scene.scale.set(moving ? 1.27 : 1)
-      this.scene.rotation = moving ? -chase.turn*.029 : 0
       // Present with the foreground once per rAF, not twice. Geometry,
       // scenery and textures are updated here on their existing cadence.
       return true
@@ -1858,16 +1870,16 @@ export class PixiRaidBackground {
     }
   }
 
-  private updateJourneyWorld(width: number, height: number, groundTheme: number, landscape = false, seconds = 0, quality: GraphicsQuality = 'high', paused = false) {
+  private updateJourneyWorld(width: number, height: number, groundTheme: number, landscape = false, seconds = 0, quality: GraphicsQuality = 'high', paused = false, chase?: import('./chaseView').ChaseView) {
     const world = isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme)
     const alpha = this.journey.enabled ? this.journey.worldAlpha : (world ? 1 : 0)
     this.worldScene.visible = world && alpha > 0
     this.worldScene.alpha = alpha
     this.skyScene.visible = alpha < 0.999
     this.solidScenery.visible = alpha < 0.999
-    const atmospheric = landscape && world
+    const atmospheric = (landscape || !!chase) && world
     if (atmospheric) this.landscapeAtmosphere.update(width, height, seconds * 1000,
-      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting)
+      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting, chase)
     else this.landscapeAtmosphere.hide()
     const zoom = this.reducedMotion || atmospheric ? 1 : this.journey.worldZoom
     this.worldScene.pivot.set(width * 0.5, height * 0.5)
@@ -2584,6 +2596,7 @@ export class PixiRaidBackground {
     return eclipse + (1-eclipse)*this.shipLighting.field.sample(x,y)
   }
 
+  get fleetSize() { return this.journey.fleetSize }
   getShipLighting() { return this.shipLighting }
 
   getOrbitalSunlight() {
@@ -2697,16 +2710,17 @@ export class PixiRaidBackground {
     }
   }
 
-  private updateScenic(width: number, height: number, seconds: number, stageTheme: number, isLow: boolean, isMedium: boolean) {
+  private updateScenic(width: number, height: number, seconds: number, stageTheme: number, isLow: boolean, isMedium: boolean, chase = false) {
     const scene = getRaidBackgroundScene(stageTheme)
     const visibleCount = isLow ? 0 : isMedium ? Math.min(1, scene.scenic.length) : scene.scenic.length
     this.scenicHasWreckArt = false
     for (let index = 0; index < this.scenicSprites.length; index += 1) {
       const sprite = this.scenicSprites[index]
       const scenic = scene.scenic[index]
+      if (chase && scenic?.asset !== 'sun') { sprite.visible=false; continue }
       const region = COSMIC_REGIONS[this.cosmosRegion < 0 ? 0 : this.cosmosRegion]
       const landmark = this.cosmosRegion >= 2 ? getCosmosLandmark(region.landmark) : undefined
-      if (index === 0 && landmark && !isLow && shouldDrawRaidGalaxies(stageTheme)) {
+      if (!chase && index === 0 && landmark && !isLow && shouldDrawRaidGalaxies(stageTheme)) {
         const age = Math.max(0, seconds - this.cosmosEntered)
         const pass = Math.floor(age / 130)
         const progress = (age / 130) % 1

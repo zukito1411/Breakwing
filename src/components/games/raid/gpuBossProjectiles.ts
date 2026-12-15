@@ -69,10 +69,12 @@ export function getGpuBossProjectileSpec(
     out.alpha = 1
   } else {
     const ratio = clamp((shot.life ?? 0) / Math.max(0.01, shot.maxLife ?? 1), 0, 1)
-    const beamWidth = Math.max(42, shot.radius * width / 100 * 2.2)
+    const projected = 'distance' in shot
+    const beamWidth = Math.max(projected ? 2 : 42, shot.radius * width / 100 * 2.2)
     const vertical = shot.angle === undefined
     out.y = vertical ? height * 0.5 : y
-    out.width = vertical ? height : Math.hypot(width, height) * 1.45
+    out.width = vertical ? height : projected ?
+      Math.hypot(width,height) + 2*Math.hypot(x-width/2,y-height/2) : Math.hypot(width, height) * 1.45
     out.height = beamWidth * 1.44
     out.rotation = vertical ? Math.PI / 2 : shot.angle ?? 0
     out.alpha = Math.min(1, Math.sin(ratio * Math.PI) * 1.25)

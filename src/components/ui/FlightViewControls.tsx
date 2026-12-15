@@ -2,19 +2,23 @@ import type { LanguageCode } from '../../i18n'
 import type { FlightView } from '../games/raid/flightView'
 
 const COPY = {
-  en: { title: 'Display & Raid flight', vertical: 'Portrait', landscape: 'Landscape', chase: 'Third person',
+  en: { unavailable: 'Third person requires a 3D ship for every pilot. Choose Portrait or Landscape for this crew.',
+    title: 'Display & Raid flight', vertical: 'Portrait', landscape: 'Landscape', chase: 'Third person',
     hint: 'Landscape uses a side view. Third person puts the camera behind your ship in landscape.',
     controls: 'Drag, use the left stick or press WASD / arrows to climb, dive and steer. Forward flight and firing are automatic.' },
-  zh: { title: '显示与突击视角', vertical: '竖屏', landscape: '横屏', chase: '第三人称',
+  zh: { unavailable: '第三人称需要所有玩家使用 3D 机体。当前可选择竖屏或横屏。',
+    title: '显示与突击视角', vertical: '竖屏', landscape: '横屏', chase: '第三人称',
     hint: '横屏使用侧视角。第三人称使用横屏机尾追踪视角。', controls: '拖动、使用左摇杆或按 WASD / 方向键上下左右飞行。自动前进和射击。' },
-  ja: { title: '画面とレイド視点', vertical: '縦画面', landscape: '横画面', chase: '三人称視点',
+  ja: { unavailable: '三人称視点には全員が3D機体を使う必要があります。縦画面か横画面を選択してください。',
+    title: '画面とレイド視点', vertical: '縦画面', landscape: '横画面', chase: '三人称視点',
     hint: '横画面は機体を横から、三人称視点は横画面で機体を後方から映します。', controls: 'ドラッグ、左スティック、WASD または矢印キーで上下左右に移動。前進と射撃は自動です。' },
-  ko: { title: '화면 및 레이드 시점', vertical: '세로', landscape: '가로', chase: '3인칭',
+  ko: { unavailable: '모든 조종사가 3D 기체를 사용해야 3인칭을 선택할 수 있습니다. 세로 또는 가로를 선택하세요.',
+    title: '화면 및 레이드 시점', vertical: '세로', landscape: '가로', chase: '3인칭',
     hint: '가로는 측면 시점이고 3인칭은 기체 뒤에서 보는 가로 화면입니다.', controls: '드래그, 왼쪽 스틱, WASD 또는 방향키로 상하좌우 이동합니다. 전진과 사격은 자동입니다.' },
 }
 
-export function FlightViewControls({ language, view, onChange }: {
-  language: LanguageCode; view: FlightView; onChange: (view: FlightView) => void
+export function FlightViewControls({ language, view, chaseAllowed = true, onChange }: {
+  language: LanguageCode; view: FlightView; chaseAllowed?: boolean; onChange: (view: FlightView) => void
 }) {
   const copy = COPY[language]
   return (
@@ -23,10 +27,12 @@ export function FlightViewControls({ language, view, onChange }: {
       <div className="raid__gfx-row raid__gfx-row--settings" role="group" aria-label={copy.title}>
         {(['vertical', 'landscape', 'chase'] as const).map(mode => (
           <button key={mode} type="button" className={`raid__gfx-btn${view === mode ? ' raid__gfx-btn--active' : ''}`}
+            disabled={mode === 'chase' && !chaseAllowed}
+            style={mode === 'chase' && !chaseAllowed ? {opacity: .4, cursor: 'not-allowed'} : undefined}
             aria-pressed={view === mode} onClick={() => onChange(mode)}>{copy[mode]}</button>
         ))}
       </div>
-      <p className="raid__flight-view-hint">{view === 'chase' ? copy.controls : copy.hint}</p>
+      <p className="raid__flight-view-hint">{!chaseAllowed ? copy.unavailable : view === 'chase' ? copy.controls : copy.hint}</p>
     </div>
   )
 }

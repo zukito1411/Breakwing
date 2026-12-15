@@ -1,3 +1,4 @@
+import type { ChaseView } from './chaseView'
 import { SampleScene } from '../presentationAudio'
 import { drawLiveHull } from './liveHullBridge'
 import { COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame } from './combatArt'
@@ -15,7 +16,7 @@ export class WorldStories {
   private stage=0
   private run=-1
   draw(ctx:CanvasRenderingContext2D,time:number,stageAge:number,stage:number,run:number,landscape:boolean,
-    paused:boolean,enabled:boolean,width:number,height:number,reduced:boolean,campaign=false) {
+    paused:boolean,enabled:boolean,width:number,height:number,reduced:boolean,campaign=false,chase?:ChaseView) {
     if(this.stage!==stage || this.run!==run){this.visibility=0;this.cue='';this.stage=stage;this.run=run;this.sounds.stop()}
     const dt=this.last ? Math.max(0,Math.min(.05,(time-this.last)/1000)) : 0
     this.last=time
@@ -31,7 +32,7 @@ export class WorldStories {
         ctx.save()
         if (landscape) { ctx.translate(0,height); ctx.rotate(-Math.PI/2) }
         const w=landscape?height:width,h=landscape?width:height
-        const x=w*.035,y=h*.17,boxW=Math.min(w*.69,265),fontSize=Math.max(10,Math.min(12,w*.033))
+        const x=w*.035,y=chase?h*.60:h*.17,boxW=Math.min(w*(chase?.31:.69),265),fontSize=Math.max(10,Math.min(12,w*.033))
         const lineHeight=fontSize+6,pad=10
         ctx.globalAlpha=alpha
         ctx.fillStyle='rgba(3,15,24,.75)'
@@ -55,8 +56,11 @@ export class WorldStories {
     const carrierY=125-age*7
     const hull=(key:string,x:number,y:number,size:number,identity:string,bank=0,angle=0,opacity=alpha)=>{
       if(y < -24 || y > 124)return
-      ctx.save();ctx.translate(x*width/100,y*height/100);ctx.rotate(angle)
-      drawLiveHull(ctx,key,0,0,size,bank,opacity,landscape,'story:'+identity,{depth:340})
+      const depth=chase?chase.range(y*.48+14):1
+      const px=chase?chase.xAt(x,y*.48+14):x,py=chase?chase.yAt(y*.48+14,-5):y
+      ctx.save();ctx.translate(px*width/100,py*height/100);ctx.rotate(angle)
+      drawLiveHull(ctx,key,0,0,chase?size*1.8/depth:size,bank,opacity,landscape,'story:'+identity,
+        {depth:chase?(depth-1)*chase.focal(height):340})
       ctx.restore()
     }
     const span=Math.min(width,height)
@@ -75,12 +79,15 @@ export class WorldStories {
       if(age>=5)hull('mesiahBlack',21,catchUp,span*.27,'recovery')
       const tether=getRaidCombatFrame(COMBAT_TILE.plasma)
       if(tether && age>9.3 && wreckY> -12 && wreckY<112){
-        const dx=width*.04,dy=(catchUp-wreckY)*height/100
-        drawRaidCombatTexture(ctx,tether,width*.19,(wreckY+catchUp)*height/200,
+        const x1=chase ? width*chase.xAt(17,wreckY*.48+14)/100 : width*.17
+        const y1=height*(chase ? chase.yAt(wreckY*.48+14,-5) : wreckY)/100
+        const dx=chase ? width*chase.xAt(21,catchUp*.48+14)/100-x1 : width*.04
+        const dy=height*(chase ? chase.yAt(catchUp*.48+14,-5) : catchUp)/100-y1
+        drawRaidCombatTexture(ctx,tether,x1+dx/2,y1+dy/2,
           Math.hypot(dx,dy)*1.35,Math.max(4,span*.01),Math.atan2(dy,dx),true,alpha*clamp(age-9.3)*.35)
       }
       const beacon=getRaidCombatFrame(COMBAT_TILE.charge)
-      if(beacon && wreckY>-10 && wreckY<110)drawRaidCombatTexture(ctx,beacon,17*width/100,wreckY*height/100,
+      if(beacon && wreckY>-10 && wreckY<110)drawRaidCombatTexture(ctx,beacon,(chase?chase.xAt(17,wreckY*.48+14):17)*width/100,(chase?chase.yAt(wreckY*.48+14,-5):wreckY)*height/100,
         span*.04,span*.04,0,true,alpha*(.25+.3*(reduced?1:Math.sin(age*3)**2)))
     } else {
       label='LONG RANGE CONTACT · Hostile wing withdrawing'
@@ -98,9 +105,15 @@ export class WorldStories {
       ctx.save()
       if(landscape){ctx.translate(0,height);ctx.rotate(-Math.PI/2)}
       const w=landscape?height:width,h=landscape?width:height
-      ctx.globalAlpha=caption;ctx.fillStyle='rgba(3,15,24,.68)';ctx.fillRect(w*.035,h*.17,w*.56,38)
+      const y=chase?h-52:h*.17,box=chase?Math.min(242,w*.31):w*.56
+      ctx.globalAlpha=caption;ctx.fillStyle='rgba(3,15,24,.68)';ctx.fillRect(w*.035,y,box,38)
       ctx.fillStyle='#9bcedd';ctx.font=Math.max(10,Math.min(13,w*.009))+'px sans-serif'
-      ctx.fillText(label,w*.045,h*.17+24,w*.54);ctx.restore()
+      if(chase) {
+        const [title,message]=label.split(' · ')
+        ctx.fillText(title,w*.045,y+14,box-w*.02)
+        ctx.fillText(message,w*.045,y+29,box-w*.02)
+      } else ctx.fillText(label,w*.045,y+24,w*.54)
+      ctx.restore()
     }
   }
   stop(){this.sounds.stop();this.visibility=0;this.last=0;this.cue=''}

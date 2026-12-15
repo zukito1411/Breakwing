@@ -926,7 +926,7 @@ function App() {
         </main>
         {playerNamePrompt}
         {runResultsOverlay}
-        {homeSettingsOpen && <HomeSettingsDialog language={language} onLanguageChange={handleLanguageChange} onClose={() => setHomeSettingsOpen(false)} />}
+        {homeSettingsOpen && <HomeSettingsDialog shipKey={hangarShipKey} language={language} onLanguageChange={handleLanguageChange} onClose={() => setHomeSettingsOpen(false)} />}
       </div>
     )
   }

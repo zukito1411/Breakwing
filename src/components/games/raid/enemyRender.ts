@@ -83,16 +83,7 @@ function drawRaidEnemyHealthBar(
   viewportWidth: number, viewportHeight: number, landscape: boolean, command = false, chase?: ChaseView,
 ) {
   const draw = command ? drawCommandBossHealthBar : drawCachedBossBar
-  if (chase && enemy.isBoss) {
-    // Reserve the row just below the flight HUD even when the flagship
-    // fills the view. Its integrity rails still use the same damage data.
-    const edge = Math.min(size, viewportWidth * .35, 300)
-    const offset = command ? 12 : enemy.bossKind === 'devil' ? 30 : enemy.bossKind === 'final' ? 20 : 16
-    const origin = (command ? 60 : 72) - .5 * edge - offset
-    draw(ctx, enemy, viewportWidth / 2, origin, edge)
-    drawBossBanks(ctx, enemy, viewportWidth / 2, origin, edge, command)
-    return
-  }
+  if (chase && enemy.isBoss) return // Drawn once in the flight HUD.
   if (!landscape) {
     const barY = y+(enemy.bossKind==='snake'?size*.1:0)
     draw(ctx, enemy, x, barY, size)
@@ -143,7 +134,7 @@ export function drawRaidEnemy(
   const x = toX(enemy.x)
   const y = toY(enemy.y)
   const baseSize = getEnemyCanvasSize(enemy, viewportWidth, landscape) * (viewportWidth > 1100 ? 0.96 : 1)
-  const size = chase ? Math.min(toY(enemy.bossKind==='final'?79:94),baseSize*chase.scale(enemy)) : baseSize
+  const size = chase ? Math.min(toY(enemy.isBoss ? (enemy.bossKind==='final' ? 42 : enemy.bossKind==='squid' ? 29 : 35) : 76),baseSize*chase.scale(enemy)) : baseSize
 
   const bossForceField = enemy.isBoss || enemy.isMiniBoss ? getBossForceFieldStrength(enemy) : 0
   const enemyBank: EnemyBankMotion | undefined = (enemy.isBoss || enemy.isMiniBoss) && enemy.bossKind !== 'devil'
@@ -219,26 +210,27 @@ export function drawRaidEnemy(
       drawBossResidualHit(ctx, enemy, size)
       ctx.restore()
       if (enemy.hp > 0) {
-        if (displayBossKind === 'squid' && enemy.chargeTimer > 0 && enemy.chargePattern !== 'rotate') {
+        if (!chase?.flight.enabled && displayBossKind === 'squid' && enemy.chargeTimer > 0 && enemy.chargePattern !== 'rotate') {
           // Keep the actual target warning; the whip itself is a lit 3D limb.
           drawBossFx(ctx,BOSS_FX.precision,toX(enemy.chargeLane),toY(enemy.chargeTargetY??enemy.y+34),
             size*.24,size*.17,.7,0,true)
         }
-        if (displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
+        if (!chase?.flight.enabled && displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
           drawSnakeVenomTelegraph(ctx,enemy,toX,toY,size,time,landscape,true)
         }
         drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape, false, chase)
       }
       return
     }
-    drawCommandBossTelegraph(ctx, enemy, toX, toY, viewportWidth)
+    if (!chase?.flight.enabled) drawCommandBossTelegraph(ctx, enemy, toX, toY, viewportWidth)
     const reducedMotion = prefersRaidReducedMotion()
     const recoil = !reducedMotion && enemy.bossImpact?.kind === 'heavy' ? (enemy.bossImpactTime ?? 0) * size * .12 : 0
     const drift = enemy.hp <= 0 && !reducedMotion ? (1 - defeatFade) * (enemy.id % 2 ? -.18 : .18) : 0
     const hullOpacity = getCommandBossHullOpacity(enemy)
     if (enemy.bossManeuver === 'phaseShift') {
-      drawCommandPhaseAfterimages(enemy, (ghostX, alpha, index) => {
-        drawGenericBossShip(ctx, enemy, toX(ghostX), y, size, rotation, floatScale, alpha, landscape, undefined,
+      const source = chase?.sources.get(enemy) ?? enemy
+      drawCommandPhaseAfterimages(source, (ghostX, alpha, index) => {
+        drawGenericBossShip(ctx, enemy, toX(chase ? chase.xAt(ghostX,source.y) : ghostX), y, size, rotation, floatScale, alpha, landscape, undefined,
           'fx:command-phase:' + enemy.id + ':' + index)
       })
     }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getLanguageText, getRaidText, LANGUAGE_OPTIONS, type LanguageCode } from '../i18n'
 import { getGameAudioMixSettings, getGraphicsQuality, setGameAudioMixSettings, setGraphicsQuality, type AudioMixSettings, type GraphicsQuality } from './games/sound'
-import { useRaidFlightView } from './games/raid/flightView'
+import { supportsChase, useRaidFlightView } from './games/raid/flightView'
 import { GameDialog } from './ui/GameDialog'
 import { GameButton } from './ui/GameButton'
 import { FlightViewControls } from './ui/FlightViewControls'
@@ -9,14 +9,16 @@ import { ShipSizeControls } from './ui/ShipSizeControls'
 import './HomeSettingsDialog.css'
 
 type HomeSettingsDialogProps = {
+  shipKey?: string
   language: LanguageCode
   onLanguageChange: (language: string) => void
   onClose: () => void
 }
 
-export function HomeSettingsDialog({ language, onLanguageChange, onClose }: HomeSettingsDialogProps) {
+export function HomeSettingsDialog({ shipKey, language, onLanguageChange, onClose }: HomeSettingsDialogProps) {
   const text = getRaidText(language).menu
-  const [flightView, setFlightView] = useRaidFlightView()
+  const chaseAllowed = supportsChase(shipKey)
+  const [flightView, setFlightView] = useRaidFlightView(chaseAllowed)
   const [quality, setQuality] = useState(getGraphicsQuality)
   const [mix, setMix] = useState(getGameAudioMixSettings)
   const controls: { key: keyof AudioMixSettings; label: string }[] = [
@@ -39,7 +41,7 @@ export function HomeSettingsDialog({ language, onLanguageChange, onClose }: Home
               {LANGUAGE_OPTIONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
             </select>
           </label>
-          <FlightViewControls language={language} view={flightView} onChange={setFlightView} />
+          <FlightViewControls chaseAllowed={chaseAllowed} language={language} view={flightView} onChange={setFlightView} />
           <ShipSizeControls language={language} />
           <div className="raid__settings-section">
             <span className="raid__settings-heading">{text.graphics}</span>

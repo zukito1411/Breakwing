@@ -22,3 +22,20 @@ export function projectPlanetFlightPoint(x: number, altitude: number, distance: 
   out.y = height / 2 - (c * distance - s * down) * out.scale
   return out
 }
+
+// A single forward frame for the moving surface, mesh and vent attachments.
+type Chase = import('./chaseView').ChaseView
+export const groundTravel = (view: Chase) => view.distance * 1.42 % PLANET_FLIGHT_PERIOD
+export const groundHeight = (view: Chase) => .64 + .36 * view.cameraY
+export const peakDepth = (x: number, travel: number) =>
+  (x - travel + 2*PLANET_FLIGHT_PERIOD + .75) % PLANET_FLIGHT_PERIOD - .75
+
+export function projectChasePeak(x: number, altitude: number, distance: number,
+  width: number, height: number, view: Chase, out: PlanetFlightPoint) {
+  const depth = peakDepth(x, groundTravel(view))
+  const lane = (distance-2.39)*2.55 + .58*Math.sin(x*2.4+distance*3.1)
+  out.scale = view.focal(height) / Math.max(.08,depth)
+  out.x = view.eyeX(width) + (lane-view.cameraX*.49)*out.scale
+  out.y = view.eyeY(height) + (groundHeight(view)-altitude)*out.scale
+  return out
+}

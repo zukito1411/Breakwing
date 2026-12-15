@@ -10,6 +10,8 @@ export class ChaseFlight {
   private trajectories = new WeakMap<Shot, Trajectory>()
   private run = -1
   private barrel = -1
+  private lateralSpeed = 0
+  private verticalSpeed = 0
   controlY = 53
   enabled = false
   aimX = 0
@@ -26,6 +28,7 @@ export class ChaseFlight {
     this.run = run
     this.controlY = 53
     this.barrel = -1
+    this.lateralSpeed = this.verticalSpeed = 0
     this.aimX = this.aimUp = 0
     this.aimDistance = 90
     this.target = undefined
@@ -34,9 +37,26 @@ export class ChaseFlight {
 
   // Use the existing acceleration, controller deadzones, ship stats and boost
   // once. Keep the rail station separate from the pilot's climb input.
-  finishMove(player: Player, station: number, dt: number) {
-    this.controlY = player.y
-    player.y = station + clampFlight(-dt * 18,dt * 18,82-station)
+  finishMove(player: Player, station: number, dt: number, previousX: number, inGravityWell = false) {
+    // Integrate a short thruster response exactly. A large drag must not
+    // move the pilot across half the arena in one frame.
+    if (dt <= 0) { player.y = station; return }
+    const speedLimit = player.ship.speed * 82
+    const dx = (player.x - previousX) / dt
+    const dy = (player.y - this.controlY) / dt
+    const limit = Math.min(1, speedLimit / Math.max(.001, Math.hypot(dx, dy)))
+    const vx = dx * limit, vy = dy * limit
+    const response = 31
+    const blend = 1 - Math.exp(-response * dt)
+    const nextX = previousX + vx*dt + (this.lateralSpeed-vx)*blend/response
+    const nextY = this.controlY + vy*dt + (this.verticalSpeed-vy)*blend/response
+    player.x = clampFlight(4, 96, nextX)
+    this.controlY = clampFlight(13, 93, nextY)
+    this.lateralSpeed = nextX !== player.x ? 0 : this.lateralSpeed + (vx-this.lateralSpeed)*blend
+    this.verticalSpeed = nextY !== this.controlY ? 0 : this.verticalSpeed + (vy-this.verticalSpeed)*blend
+    // A rift moves the rail itself. The normal return thrust would
+    // otherwise cancel the pull each tick, leaving only sideways drift.
+    player.y = inGravityWell ? station : station + clampFlight(-dt * 18,dt * 18,82-station)
   }
 
   enemyLift(enemy: Enemy) {
@@ -57,10 +77,11 @@ export class ChaseFlight {
 
   // A small forward cone helps automatic fire meet a contact in the same
   // lane. An unassisted round keeps the heading it had on leaving the hull.
-  sight(player: Player, enemies: readonly Enemy[], lateral: number, vertical: number) {
+  sight(player: Player, enemies: readonly Enemy[], lateral: number, vertical: number, cloak?: (enemy:Enemy)=>number) {
     if (!this.enabled) return
     const steer = clampFlight(-1,1,lateral/48)*.125
     const climb = clampFlight(-1,1,vertical/48)*.12
+    const tracked = this.target
     let best = Infinity
     this.target = undefined
     this.aimX = steer
@@ -68,14 +89,14 @@ export class ChaseFlight {
     this.aimDistance = 90
     for (const enemy of enemies) {
       const dz = player.y - enemy.y
-      if (enemy.hp<=0 || dz<4 || enemy.y < -3) continue
+      if (enemy.hp<=0 || dz<4 || enemy.y < -3 || (enemy.isBoss && cloak && cloak(enemy)>.8)) continue
       const dx = enemy.x-player.x
       const dy = this.enemyLift(enemy)-this.lift
       const lateralError = Math.abs(dx-steer*dz)
       const heightError = Math.abs(dy-climb*dz)
       const allowance = enemy.isBoss ? enemy.radius*.8 : enemy.radius*.36
       if (lateralError>allowance+dz*.066 || heightError>allowance+dz*.125+1.6) continue
-      const score = lateralError + heightError*.6 + dz*.035
+      const score = lateralError + heightError*.6 + dz*.035 - (tracked === enemy ? 1.4 : 0)
       if (score>=best) continue
       best = score
       this.target = enemy

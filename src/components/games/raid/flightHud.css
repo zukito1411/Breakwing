@@ -190,3 +190,45 @@
     grid-column: 1/-1;
   }
 }
+
+/* Keep the optical axis clear during the approach, including on short phones. */
+.raid[data-camera="chase"] .flight-intel {
+  top: max(51px, 13%);
+  left: max(10px, 1.8%);
+  width: min(31%, 262px);
+  transform: none;
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  padding: 7px 10px;
+  gap: 5px;
+  background: linear-gradient(105deg, #20121af7, #071423dc);
+  border: 0;
+  border-left: 2px solid #ffab67;
+  animation: none;
+}
+.raid[data-camera="chase"] .flight-intel span { letter-spacing: .07em }
+.raid[data-camera="chase"] .flight-intel b { font-size: clamp(12px, 3vmin, 16px) }
+.raid[data-camera="chase"] .flight-intel p {
+  max-width: none;
+  font-size: clamp(10px, 2.6vmin, 13px);
+  padding: 0;
+  border: 0;
+}
+.raid[data-camera="chase"] .raid__sector-arrival[data-boss] {
+  display: none;
+}
+.raid[data-camera="chase"] .raid__boss-alert--clear {
+  top: max(51px, 13%);
+  left: 50%;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 2px solid #73e8dd;
+  border-radius: 0;
+  background: #051523de;
+  box-shadow: none;
+  color: #b4fff3;
+  font-size: clamp(11px, 2.6vmin, 15px);
+  letter-spacing: .11em;
+  white-space: nowrap;
+}

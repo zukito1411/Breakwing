@@ -101,11 +101,19 @@ export function buildPlanetTerrain(kind: PlanetAtmosphereKind, peaks: readonly P
       horizons[j+3] = horizon(k,-stride,row,stepZ)
     }
   }
+  // Forward view looks along the grid rows. Keep each peak contiguous.
+  const forward = new Uint16Array(triangles.length * 3)
+  const perIsland = columns * rows * 2
+  triangles.forEach(({a,b,c}, i) => {
+    const end = (Math.floor(i/perIsland)+1)*perIsland
+    const at = (end-1-i%perIsland)*3
+    forward[at]=a; forward[at+1]=b; forward[at+2]=c
+  })
   // All vertex heights are now available, including the following grid row.
   for (const triangle of triangles) triangle.depth = [triangle.a, triangle.b, triangle.c].reduce((sum, v) =>
     sum + PLANET_FLIGHT_VIEW[1] * (positions[v * 3 + 2] + centers[v * 2 + 1]) - PLANET_FLIGHT_VIEW[0] * positions[v * 3 + 1], 0)
   triangles.sort((a, b) => b.depth - a.depth)
   const indices = new Uint16Array(triangles.length * 3)
   triangles.forEach((triangle, i) => indices.set([triangle.a, triangle.b, triangle.c], i * 3))
-  return { positions, centers, normals, details, horizons, indices }
+  return { positions, centers, normals, details, horizons, indices, forward }
 }

@@ -8,11 +8,12 @@ import { chromium } from 'playwright'
 // cameras, renderers, stage artwork and quality budgets are used unchanged.
 const base=process.env.RAID_TEST_URL ?? 'http://127.0.0.1:5200'
 const smoke=process.argv.includes('--smoke')
+const chase=process.argv.includes('--chase')
 const output=process.env.RAID_REVIEW_OUTPUT??(smoke?'presentation-review/campaign-smoke':'presentation-review/campaign-v1')
 const selectedStages=process.env.RAID_REVIEW_STAGES?.split(',').map(Number)
 const desktop=process.env.RAID_REVIEW_DESKTOP==='1'
 const damage=process.argv.includes('--damage')
-const profileOnly=process.argv.includes('--profile-only')
+const profileOnly=chase||process.argv.includes('--profile-only')
 const capturesOnly=process.argv.includes('--captures-only')||(!profileOnly&&!process.argv.includes('--profile')&&!smoke)
 const resume=process.argv.includes('--resume')
 const specialOnly=process.argv.includes('--special-only')
@@ -49,6 +50,7 @@ const exited=server ? once(server,'exit') : Promise.resolve()
 const results=[],captures=[],errors=[]
 if(resume&&!capturesOnly) {
   const previous=JSON.parse(await readFile(output+'/loads-v1.json','utf8'))
+  assert.equal(previous.results.some(row=>row.view==='chase'),chase)
   assert.equal(previous.damage??false,damage)
   assert.equal(previous.warmup??8,warmup)
   assert.deepEqual(previous.landscapeViewport??[844,390],desktop?[1920,1080]:[844,390])
@@ -68,8 +70,8 @@ try {
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
     args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
   const specialChecks=[],mobChecks=[],bankingCaptures=[]
-  for(const landscape of (capturesOnly&&!verifySpecial&&!verifyMobs&&!verifyTerrain&&!verifyPlanetDetail&&!verifyKeels&&!verifyCloudsCrosswing&&!verifyEnemyBanking&&!verifyHullLamps&&!verifyAtmosphere ? [true] : [true,false])) {
-    const view=landscape?'landscape':'portrait'
+  for(const landscape of (chase || capturesOnly&&!verifySpecial&&!verifyMobs&&!verifyTerrain&&!verifyPlanetDetail&&!verifyKeels&&!verifyCloudsCrosswing&&!verifyEnemyBanking&&!verifyHullLamps&&!verifyAtmosphere ? [true] : [true,false])) {
+    const view=chase?'chase':landscape?'landscape':'portrait'
     const page=await browser.newPage({viewport:landscape?(desktop?{width:1920,height:1080}:{width:844,height:390}):{width:393,height:852},
       deviceScaleFactor:1,hasTouch:!desktop,reducedMotion:'no-preference'})
     page.on('pageerror',error=>errors.push(view+': '+error.message))
@@ -82,8 +84,8 @@ try {
       }
     })
     await page.route('**/*',route=>new URL(route.request().url()).hostname===new URL(base).hostname?route.continue():route.abort())
-    await page.addInitScript(landscape=>{
-      localStorage.setItem('raid-flight-view',landscape?'landscape':'vertical')
+    await page.addInitScript(view=>{
+      localStorage.setItem('raid-flight-view',view==='portrait'?'vertical':view)
       localStorage.setItem('gameSoundEnabled','0')
       localStorage.setItem('raidGraphicsQuality','max')
       localStorage.setItem('raid-show-fps','1')
@@ -98,13 +100,19 @@ try {
       let seed=1
       window.reviewSeed=value=>{seed=value>>>0}
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-    },landscape)
+    },view)
     await page.goto(base+'/scripts/presentation-fixture.html')
     await page.addStyleTag({content:'.raid__perf-hud { visibility:hidden !important }'})
     await page.locator('button.raid__start').first().click({timeout:180000})
     await page.locator('.raid__carrier-briefing').waitFor({timeout:120000})
     await page.locator('.raid__carrier-skip').click()
-    await page.waitForFunction(()=>document.querySelector('.raid')?.dataset.carrierStage==='flight',{},{timeout:120000})
+    // The diagnostic reset below starts in open flight. Wait until the
+    // selected camera has actually drawn before replacing the launch state.
+    await page.waitForFunction(chase=>{
+      const root=document.querySelector('.raid')
+      return chase ? root?.dataset.camera==='chase' && !root.querySelector('.raid__carrier-briefing') :
+        root?.dataset.carrierStage==='flight'
+    },chase,{timeout:180000})
     const catalog=await page.evaluate(async ({names,resetRefs,damage})=>{
       const root=document.querySelector('.raid')
       let fiber=root[Object.keys(root).find(key=>key.startsWith('__reactFiber$'))]

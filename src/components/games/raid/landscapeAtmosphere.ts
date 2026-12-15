@@ -1,7 +1,7 @@
 import { planetCloudX } from './planetCloudMotion'
 import { PlanetFlightSurface } from './planetFlightSurface'
 import { PlanetFlightTerrain } from './planetFlightTerrain'
-import { PLANET_FLIGHT_VIEW, planetFlightTravel, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
+import { PLANET_FLIGHT_VIEW, planetFlightTravel, projectChasePeak, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
 import { samplePlanetMountain } from './planetTerrainGeometry'
 import type { ShipLightingFrame } from './shipLighting'
 import { Container, Graphics, Sprite, Texture, type Renderer } from 'pixi.js'
@@ -150,15 +150,15 @@ export class LandscapePlanetAtmosphere {
     await this.surface?.prepare(renderer)
     for (const terrain of this.terrain.values()) await terrain.prepare(renderer)
   }
-  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame) {
+  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView) {
     const art = this.art.get(kind)
     if (!art) return
     if (this.lastTime === null) this.motionTime = time
     else if (!paused) this.motionTime += Math.max(0, Math.min(1000, time - this.lastTime))
     this.lastTime = time
-    const frame = sampleLandscapeAtmosphere(logicalWidth, logicalHeight, this.motionTime, reduced, quality, this.frame)
+    const frame = sampleLandscapeAtmosphere(chase ? logicalHeight : logicalWidth, chase ? logicalWidth : logicalHeight, this.motionTime, reduced, quality, this.frame)
     const { width: w, height: h, seconds: t } = frame, wet = kind === 'pelagic'
-    this.root.visible = true; this.root.position.set(0, logicalHeight); this.root.rotation = -Math.PI / 2
+    this.root.visible = true; this.root.position.set(0, chase ? 0 : logicalHeight); this.root.rotation = chase ? 0 : -Math.PI / 2
     if (this.current !== kind) {
       this.current = kind; this.sky.texture = art.sky; this.water.texture = art.water
       const haze = getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
@@ -180,17 +180,18 @@ export class LandscapePlanetAtmosphere {
     }
     // The shared oblique camera looks down at the surface. These full-screen
     // layers are completely covered by the opaque ground; skip their submission.
-    this.sky.visible = false; this.celestialSky.root.visible = false
-    this.sky.width = w; this.sky.height = h
-    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting)
+    this.sky.visible = !!chase; this.celestialSky.root.visible = false
+    this.sky.width = w; this.sky.height = chase ? chase.eyeY(h)*1.65 : h
+    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase)
     this.water.visible = false; this.water.position.set(-w * .015 + Math.sin(t * .13) * w * .006, frame.horizon)
     this.water.width = w * 1.03; this.water.height = h - frame.horizon
     this.water.alpha = .96 + Math.sin(t * .33) * .025
     for (const [terrainKind, terrain] of this.terrain) {
       terrain.mesh.visible = terrainKind === kind
-      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced)
+      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced,chase)
     }
-    const sunX = -(lighting?.sun[1] ?? -.49), sunY = lighting?.sun[0] ?? -.61
+    const sunX = chase ? lighting?.sun[0] ?? .49 : -(lighting?.sun[1] ?? -.49)
+    const sunY = chase ? -(lighting?.sun[1] ?? .61) : lighting?.sun[0] ?? -.61
     const [c,s] = PLANET_FLIGHT_VIEW
     const elevation = Math.max(.18,c*(lighting?.sun[2] ?? .62) - s*sunY)
     const field = lighting?.field, opacity = 1-(lighting?.spaceWeight ?? 0)
@@ -200,7 +201,8 @@ export class LandscapePlanetAtmosphere {
       sprite.visible = shadow.visible = this.silverLinings[i].visible = i < frame.cloudCount
       if (!sprite.visible) continue
       const bank = cloudBanks[i], span = bank.span * w
-      const x = planetCloudX(i,t,w,span), y = h*(bank.y+Math.sin(t*.035+i)*.021)
+      const x = planetCloudX(i,t,w,span) - (chase?.pan ?? 0)*w*.072
+      const y = (chase ? chase.eyeY(h)*.88 : h)*(bank.y+Math.sin(t*.035+i)*.021)
       sprite.position.set(x,y)
       const billow = 1 + Math.sin(t * (.034 + i * .003) + i * 1.7) * .025
       sprite.width = span*billow; sprite.height = Math.min(span*.43,h*.42)/billow
@@ -211,10 +213,11 @@ export class LandscapePlanetAtmosphere {
       // Project down to the surface, away from the source in the rotated
       // viewport. Higher banks cast a wider, less dense footprint.
       const altitude = .054+.083*bank.span, shift = h*altitude/elevation
-      shadow.position.set(x-shift*sunX,y+h*altitude*s-shift*sunY)
+      shadow.position.set(x-shift*sunX,chase ? chase.eyeY(h)+h*(.15+bank.y*.48) : y+h*altitude*s-shift*sunY)
       // At flight altitude the penumbra sits between the bank and its
       // ground projection. Undo the clockwise display rotation for ships.
-      field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
+      if (chase) field?.add(shadow.x, shadow.y, sprite.width*.52, sprite.height*.42,-opacity*sprite.alpha)
+      else field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
         sprite.height*.54,sprite.width*.52,-opacity*sprite.alpha*1.2)
       const rim = this.silverLinings[i]
       rim.texture = sprite.texture
@@ -228,7 +231,7 @@ export class LandscapePlanetAtmosphere {
     }
     for (let i = 0; i < 2; i++) {
       const fog = this.mist[i]
-      fog.position.set(planetCloudX(i,t,w,w*1.2,true), h * (.22 + i * .51))
+      fog.position.set(planetCloudX(i,t,w,w*1.2,true), chase ? chase.eyeY(h)+h*(i ? .07 : -.04) : h * (.22 + i * .51))
       fog.width = w * 1.2; fog.height = h * (i ? .39 : .46)
       fog.tint = wet ? 0xb4cdea : 0xd39278; fog.alpha = wet ? .23 : .2
     }
@@ -241,11 +244,13 @@ export class LandscapePlanetAtmosphere {
         vent.visible = this.plumes[i*2].visible = this.plumes[i*2+1].visible = false
         continue
       }
-      const point = projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment)
+      const point = chase ? projectChasePeak(peak.x,this.ventHeights[i],peak.distance,w,h,chase,this.attachment)
+        : projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment)
       const visible = point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
       vent.visible = visible
       vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*.035
-      if (visible) field?.add(point.y,logicalHeight-point.x,point.scale*.44,point.scale*.52,opacity)
+      if (visible && chase) field?.add(point.x,point.y,point.scale*.52,point.scale*.44,opacity)
+      else if (visible) field?.add(point.y,logicalHeight-point.x,point.scale*.44,point.scale*.52,opacity)
       vent.tint = 0xff632b; vent.alpha = .32 + Math.sin(t*.7+i*2)*.055
       for (let p = 0; p < 2; p++) {
         const smoke = this.plumes[i*2+p]; smoke.visible = visible
@@ -279,11 +284,18 @@ export class LandscapePlanetAtmosphere {
       const mote = this.motes[i]; mote.visible = i < particleCount
       if (!mote.visible) continue
       const p = samplePlanetFlightParticle(i, t, w, h, wet, speed, false, this.particle)
-      mote.position.set(p.x,p.y); mote.width = p.width; mote.height = p.height; mote.rotation = p.rotation
+      if (chase) {
+        const z = mod(i*.61803 + chase.distance*.59, 1)
+        mote.position.set(chase.eyeX(w)+(p.x-w*.5)*(.24+z*z*1.65),chase.eyeY(h)+(p.y-h*.36)*(.24+z*z*1.65))
+        mote.alpha = p.alpha*Math.sin(z*Math.PI)
+      } else {
+        mote.position.set(p.x,p.y)
+        mote.alpha = p.alpha
+      }
+      mote.width = p.width; mote.height = p.height; mote.rotation = p.rotation
       mote.tint = wet ? p.near ? 0xe1f2ff : 0xa7c9de : i % 4 === 0 ? p.near ? 0xffbf68 : 0xff7730 : 0xada0a0
-      mote.alpha = p.alpha
     }
-    const lineCount = reduced ? 0 : quality === 'low' ? 5 : quality === 'medium' ? 12 : 20
+    const lineCount = reduced || chase ? 0 : quality === 'low' ? 5 : quality === 'medium' ? 12 : 20
     for (let i = 0; i < this.speedLines.length; i++) {
       const line = this.speedLines[i]; line.visible = i < lineCount
       if (!line.visible) continue

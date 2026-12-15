@@ -66,7 +66,7 @@ export function CosmosPresentation({ stage, phase, surfaceArenas, bossActive, st
           : stage === 14 ? 'APPROACHING · FINAL BATTLE SECTOR' : ''
     : ''
   // Keep mounted through pause so the arrival animation cannot restart on resume.
-  return <div key={`${stage}-${arrivalSerial}-${flight}`} className="raid__sector-arrival" style={{ '--sector-accent': arrival.accent, animationPlayState: phase === 'paused' ? 'paused' : 'running', visibility: phase === 'playing' ? 'visible' : 'hidden' } as CSSProperties} aria-hidden="true">
+  return <div key={`${stage}-${arrivalSerial}-${flight}`} className="raid__sector-arrival" data-boss={bossActive && !flight ? true : undefined} style={{ '--sector-accent': arrival.accent, animationPlayState: phase === 'paused' ? 'paused' : 'running', visibility: phase === 'playing' ? 'visible' : 'hidden' } as CSSProperties} aria-hidden="true">
     <small>{flight || `SECTOR ${String(stage).padStart(2, '0')}`}</small><strong>{arrival.name}</strong><span>{arrival.detail}</span>
     {!flight && encounterDetail && <span>{encounterDetail}</span>}
   </div>
