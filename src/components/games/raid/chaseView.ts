@@ -61,11 +61,17 @@ export class ChaseView {
   speed = 0
   deck: number | undefined
   launch = 0
+  clock = 0
+  exterior = 0
+  private returning = false
+  private entryX = 50
+  private entryY = 73.7
+  deckLight = 0
   opening = 0
   reduced = false
   constructor(readonly flight: ChaseFlight) {}
 
-  reset() { this.time = -1; this.contacts.clear(); this.bolts.length=0; this.beams.length=0 }
+  reset() { this.time = -1; this.returning=false; this.contacts.clear(); this.bolts.length=0; this.beams.length=0 }
 
   update(time: number, run: number, pilot: Vec, paused: boolean, reduced: boolean,
     shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1) {
@@ -73,7 +79,14 @@ export class ChaseView {
     this.bolts.length=0
     this.beams.length=0
     this.aspect = aspect
-    const deck = this.deckView = launch !== undefined || approach !== undefined
+    if (approach!==undefined && !this.returning) {
+      // The last live camera may be at the far edge of a bank or climb.
+      const live=this.time>=0 && this.run===run && !this.deckView
+      this.entryX=live ? this.xAt(pilot.x,pilot.y) : 50
+      this.entryY=live ? this.yAt(pilot.y,this.flight.lift) : 73.7
+    }
+    this.returning=approach!==undefined
+    const deck = this.deckView = launch !== undefined || this.returning
     const x = shared || deck ? 50 : pilot.x
     const y = shared || deck || !this.flight.enabled ? 53 : this.flight.controlY
     const snap = this.time < 0 || run !== this.run || time < this.time || time-this.time > 450
@@ -109,17 +122,22 @@ export class ChaseView {
     this.tilt=signed(-this.followLift/12.8)
     this.speed = reduced ? 0 : .21 + .083*Math.max(0,boost)
     this.launch = launch===undefined ? 0 : unit(launch)
-    this.opening = approach!==undefined ? ease(approach*2.5) : ease(ignition)
-    this.deck = approach!==undefined ? -6.7*(1-ease(approach)) :
+    if (!reduced) this.clock += dt
+    this.exterior = approach===undefined ? 0 : 1-ease((approach-.37)/.5)
+    this.opening = this.returning ? 0 : ease(ignition)
+    this.deck = approach!==undefined ? -16*(1-ease(approach/.76))-5*(1-ease((approach-.37)/.63)) :
       launch!==undefined && launch<1 ? 10.6*this.launch**2 : undefined
-    this.distance += dt*this.speed*(deck?this.launch*3:1)
+    this.deckLight = approach!==undefined ? ease((approach-.68)/.31) :
+      launch!==undefined ? 1-ease((this.launch-.46)/.29) : 0
+    this.distance += dt*this.speed*(deck ? 1-this.deckLight : 1)
     // Frame both pilots in local co-op. In solo flight the spring arm tracks
     // lateral thrust and climb, leaving a little lead room in front of the nose.
     this.ux=shared ? aspect*.0083 : Math.min(.051,aspect*.026)
     this.du=shared ? .017 : STRIDE
     this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
     this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
-    this.horizon = deck ? .46-.13*ease((this.launch-.57)/.43) : .33+.032*this.climb+.035*this.tilt
+    this.horizon = deck ? .33+.13*(approach!==undefined ? ease(approach/.78) : 1-ease((this.launch-.57)/.43))
+      : .33+.032*this.climb+.035*this.tilt
     this.principal = .5-.032*this.turn
     this.altitude = .407 + this.followLift*.036
     if (!deck && !shared) {
@@ -141,7 +159,8 @@ export class ChaseView {
     // Extend the route past the spawn gate. Ships start as pinpoints in
     // the distance, grow past the pilot plane and pass behind the camera.
     const gate = Math.max(0,-y)
-    return Math.max(.14,1 + (this.station-y)*this.du + gate*gate*.022)
+    const g2=gate*gate
+    return Math.max(.14,1 + (this.station-y)*this.du + g2*(.022+.82/(1+.048*g2)))
   }
   xAt(x: number,y: number) {
     return (this.principal + (x-this.center)*this.ux/this.aspect/this.range(y))*100
@@ -154,8 +173,16 @@ export class ChaseView {
   get laneWidth() { return this.ux }
   get cameraX() { return (this.center-50)*this.ux }
   get cameraY() { return this.altitude }
-  pitch() { return -Math.PI/2 + .345*this.climb }
+  pitch() { return -Math.PI/2 + .345*this.climb + (Math.PI/2-1.43)*this.deckLight }
   yaw() { return -.184*this.turn }
+  // Never feed the vertical view's boarding animation back through the
+  // perspective divide. The chase pilot stays on a single flight rail.
+  deckOriginX(pilot: Vec, shared: boolean) {
+    return shared ? this.xAt(pilot.x,pilot.y) : this.returning ? this.entryX : 50
+  }
+  deckOriginY(pilot: Vec, shared: boolean) {
+    return shared ? this.yAt(this.returning ? pilot.y : 82,0) : this.returning ? this.entryY : 73.7
+  }
   launchY() { return 65-7*ease(this.launch)+15.7*ease((this.launch-.67)/.33) }
 
   scale(object: Vec) {
@@ -233,6 +260,7 @@ export class ChaseView {
     if (source.kind==='enemy') lift=this.flight.enemyLift(source.body)
     if (source.kind==='shot') lift=this.flight.shotLift(source.body)
     if (source.kind==='asteroid') lift=this.flight.rockLift(source.body)
+    if (source.kind==='wreck'||source.kind==='meteor') lift=0
     const sample={...source,contact:{x:this.xAt(contact.x,contact.y),y:this.yAt(contact.y,lift)}}
     if (sample.kind==='nuke') sample.body=this.nuke(sample.body)
     else if (sample.kind==='enemy') {
@@ -268,9 +296,6 @@ export class ChaseView {
       else if (kind==='bolt'||kind==='incoming') lift=this.flight.shotLift(raw as Vec as Shot)
       else if (kind==='escort'||kind==='pickup') lift=this.flight.lift
       else if (kind==='effect') lift=this.effectHeight(raw)
-      // Meteors and large hulks cross the entire flight corridor in the
-      // simulation. Their collision centre stays on the pilot's altitude.
-      else if (kind==='debris') lift=this.flight.lift
       const p=this.project(raw,lift)
       if (kind==='enemy') {
         const enemy=raw as Vec as Enemy
@@ -279,7 +304,7 @@ export class ChaseView {
         e.heading=Math.atan2((enemy.fighterBankVx ?? enemy.vx)*this.ux,Math.max(.15,enemy.vy*FOCAL*this.du))
         e.sizeFactor=hullScale(enemy.isBoss,enemy.isMiniBoss)/e.distance
         if (enemy.chargeLane!==undefined) e.chargeLane=this.xAt(enemy.chargeLane,enemy.chargeTargetY ?? this.station)
-        if (enemy.chargeTargetY!==undefined) e.chargeTargetY=this.yAt(enemy.chargeTargetY,this.flight.lift)
+        if (enemy.chargeTargetY!==undefined) e.chargeTargetY=this.yAt(enemy.chargeTargetY,this.flight.attackLift(enemy))
         if (enemy.fighterAimX!==undefined) e.fighterAimX=this.xAt(enemy.fighterAimX,this.station)
         this.contacts.set('enemy:'+enemy.id,e)
       } else if (kind==='bolt'||kind==='incoming') {

@@ -60,6 +60,13 @@ jets.begin();jets.present()
 assert.equal(jets.mesh.visible,false)
 jets.dispose();geometry.dispose()
 
+const crew=load('./chaseCrew').createDeckCrew()
+crew.update(1)
+const poseAtRest=crew.mesh.instanceMatrix.array.slice()
+assert.ok(crew.mesh.count>=200 && crew.mesh.count<=crew.mesh.instanceMatrix.count)
+crew.update(1.4)
+assert.notDeepEqual(crew.mesh.instanceMatrix.array,poseAtRest)
+crew.dispose()
 const effects=new FlightEffects()
 const shot=(kind,id=1)=>Object.freeze({id,kind,x:37,y:29,vx:5,vy:-48,radius:2,life:.5,maxLife:1,angle:.61})
 const frame={
@@ -91,7 +98,13 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
   assert.equal(beams.filter(x=>x.visible).length,1)
   assert.equal(banks.filter(x=>x.visible).length,2)
   assert.equal(columns.filter(x=>x.visible).length,1)
-  assert.equal(effects.tracers.root.children[1].count,2)
+  const shells=effects.tracers.root.children[1]
+  assert.equal(shells.count,2)
+  const attr=shells.geometry.attributes
+  assert.deepEqual(Array.from(attr.seeker.array.slice(0,2)),[0,1])
+  assert.equal(attr.position.count,attr.alt_position.count)
+  assert.notDeepEqual(attr.position.array,attr.alt_position.array)
+  assert.notDeepEqual(attr.color.array,attr.alt_color.array)
   assert.equal(effects.tracers.root.children[2].count,7)
   if (!view) {
     const c=singularity.core.getWorldPosition(new Vector3())
@@ -111,6 +124,12 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
     near(-(pos.getY(2)+pos.getY(3))/(2*d)-radius*dy/mag,(.29-.5)*h)
   }
 }
+const paintTest=['needle','laser','spread','scatter'].map((k,i)=>shot(k,i))
+effects.update(undefined,390,844,{...frame,shots:paintTest,guestShots:[],enemyShots:[]})
+const colorData=effects.tracers.root.children[0].geometry.attributes.tint
+assert.deepEqual(paintTest.map((_,i)=>colorData.getW(i*4)),[0,0,1,2])
+assert.ok(colorData.getY(12)>colorData.getX(12) && colorData.getY(12)>colorData.getZ(12))
+assert.equal(colorData.updateRanges[0].count,paintTest.length*4*4,'upload the final projectile color and atlas index')
 const bubble=shot('squidBubble')
 effects.update(undefined,390,844,{...frame,shots:[],guestShots:[],enemyShots:[bubble],strikes:[],rift:null,solar:null})
 assert(effects.root.visible && effects.submitted.has(bubble))

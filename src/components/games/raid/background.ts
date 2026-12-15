@@ -1344,25 +1344,19 @@ export class PixiRaidBackground {
       this.useSpatialWrecks(false)
       this.replacedWrecks.length=0
       const chase = frame.chase
-      const onSurface = (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))
-        && (!this.journey.enabled || this.journey.worldAlpha > 0)
-      const moving = chase && !chase.reduced && !onSurface
-      this.scene.pivot.set(width * .5, height * .5)
-      this.scene.position.set(width * (.5 - (moving ? chase.pan*.043 + chase.turn*.028 : 0)),
-        height * (.5 - (moving ? chase.tilt*.056 - chase.climb*.041 : 0)))
-      this.scene.scale.set(moving ? 1.27 : 1)
-      this.scene.rotation = moving ? -chase.turn*.029 : 0
+      // World projections already include the pilot's displacement. Panning
+      // or rotating the entire layer again also drags the distant stars.
+      this.scene.pivot.set(width*.5,height*.5)
+      this.scene.position.set(width*.5,height*.5)
+      this.scene.scale.set(1)
+      this.scene.rotation=0
       if(this.orbitalCamera){
         const cam=this.orbitalCamera,hole=frame.lens
         cam.age=frame.sectorAge??0;cam.zone=Math.max(0,this.cosmosRegion)
         if(hole && !this.reducedMotion){
-          // Stars live below a pan/roll transform. Invert that transform
-          // so the bent starlight stays centred on the 3D event horizon.
-          const dx=hole.x*.01*width-this.scene.x,dy=hole.y*.01*height-this.scene.y
-          const c=Math.cos(this.scene.rotation),s=Math.sin(this.scene.rotation),zoom=this.scene.scale.x
-          cam.lens[0]=.5+(c*dx+s*dy)/(width*zoom)
-          cam.lens[1]=.5+(c*dy-s*dx)/(height*zoom)
-          cam.lens[2]=hole.radius*(chase ? .01*width/zoom : .01*Math.sqrt(width*height/BLACK_HOLE_AXIS_RATIO))/cam.focal
+          cam.lens[0]=hole.x*.01
+          cam.lens[1]=hole.y*.01
+          cam.lens[2]=hole.radius*(chase ? .01*width : .01*Math.sqrt(width*height/BLACK_HOLE_AXIS_RATIO))/cam.focal
           cam.lens[3]=hole.strength
         }else cam.lens[2]=0
       }

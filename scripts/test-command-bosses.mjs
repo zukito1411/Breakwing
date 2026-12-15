@@ -509,9 +509,10 @@ const updateStart=runtime.indexOf('  const updateGame = useCallback(')
 const hostLoop=runtime.slice(runtime.indexOf('    const enemies = enemiesRef.current',updateStart),runtime.indexOf('    enemies.length = liveEnemyCount',updateStart)+'    enemies.length = liveEnemyCount'.length)
 const fighterSource=read('src/components/games/raid/stageEncounters.ts').replace(/^import .*\n/gm,'')
 try {
-const host=await load(source+fighterSource+`
+const host=await load(source+fighterSource+strip(read('src/components/games/raid/chaseFlight.ts'))+`
 const HEIGHT=100,WIDTH=100,landscapeRef={current:false};
-const player={x:50,y:82,hp:10},livingPlayersThisTick=[player];
+export const player={x:50,y:82,hp:10},livingPlayersThisTick=[player];
+export const flight=new ChaseFlight();
 const enemyTactics={update(){}},sceneryRunTokenRef={current:0};
 export const enemiesRef={current:[]},enemyShotsRef={current:[]};
 const raidModeRef={current:'campaign'},raidDifficultyRef={current:'normal'},stageRef={current:1},waveRef={current:1};
@@ -534,6 +535,21 @@ for(const p of m.COMMAND_BOSS_PROFILES) {
  assert.ok(Math.abs(e.bossEncounterAge-15)<1e-7,'production loop used a wall clock instead of dt')
  assert.ok(e.x>=18&&e.x<=82&&e.y>=16&&e.y<=28)
  assert.equal(e.fireCooldown,0,'legacy fire cooldown is still competing with the encounter')
+}
+// A real warning must latch the pilot altitude before the wind-up.
+const leader={...boss(1),isMiniBoss:false,vx:0,vy:7,originX:50,trainSlot:0,pathSpeed:.05,pattern:0,amplitude:0}
+host.flight.begin(host.player,1,true)
+host.enemiesRef.current=[leader]
+host.enemyShotsRef.current=[]
+for(let tick=0;tick<420 && !host.enemyShotsRef.current.length;tick++){
+  host.tick(1/60,tick*1000/60)
+  if(leader.bossAttackState==='warning') host.flight.controlY=23
+}
+assert.ok(host.flight.lift>9)
+assert.ok(host.enemyShotsRef.current.length)
+for(const s of host.enemyShotsRef.current) {
+  assert.ok(host.flight.shotLift(s,s.y)>0,'lost the firing ship altitude')
+  assert.ok(Math.abs(host.flight.shotLift(s,host.player.y))<1e-5,'retargeted after warning')
 }
 assert.equal(host.legacyFires,0,'ordinary bosses still call the legacy fire path')
 console.log('Command host integration: all twelve ships emit through the real enemy loop, retain dt timing/movement, and bypass the old pause/fire callback')

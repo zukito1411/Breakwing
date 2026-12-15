@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
+import { Tile } from './flightMetal'
 
 /** Batch hard-edged, bevelled hull panels into a single vertex-coloured mesh. */
 export class Plating {
@@ -6,6 +7,10 @@ export class Plating {
   private colors: number[] = []
   private indices: number[] = []
   private paint = new Color()
+  private uv?: number[]
+  constructor(textured=false) {
+    if (textured) this.uv=[]
+  }
   plate(x: number, y: number, z: number, w: number, h: number, d: number, paint: number,
     bevel = 0, slope = 0) {
     const start = this.positions.length / 3
@@ -20,8 +25,20 @@ export class Plating {
         this.colors.push(this.paint.r, this.paint.g, this.paint.b)
       }
     }
-    const face = (a: number, p: number, q: number, r: number) =>
+    const face = (a: number, p: number, q: number, r: number) => {
       this.indices.push(start+a,start+p,start+q,start+a,start+q,start+r)
+      if (!this.uv) return
+      // Each flat face owns its UVs after expansion. Keep fasteners off
+      // thin chamfers and select panel aspect before rotating the plate.
+      const end=a<4 && r<4 || a>=top
+      const width=end?w:a%2?d:w, height=end?d:a>=4?b:h
+      const small=Math.min(width,height), large=Math.max(width,height)
+      const tile=small<.75 || large>small*12 ? Tile.Bare : large>small*3 ? Tile.Spar :
+        end ? (w>10 ? Tile.Walkway : Tile.Armor) : a%2 ? Tile.Shield : Tile.Door
+      const u=((tile%4)+.024)*.25, v=((tile>>2)+.024)*.25
+      const U=u+.238,V=v+.238
+      this.uv.push(u,v,U,v,U,V,u,v,U,V,u,V)
+    }
     ring(-h * 0.5, 0)
     if (b) ring(h * 0.5 - b, 0)
     ring(h * 0.5, b)
@@ -40,6 +57,7 @@ export class Plating {
     buffer.setIndex(this.indices)
     // Hard normals preserve the break between a plate and its chamfer.
     const flat = buffer.toNonIndexed()
+    if (this.uv) flat.setAttribute('uv',new Float32BufferAttribute(this.uv,2))
     flat.computeVertexNormals()
     buffer.dispose()
     return flat

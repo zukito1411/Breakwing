@@ -1,4 +1,5 @@
 import { ChaseScenery, FlightEffects, type FlightEnvironment } from './chaseScenery'
+import { COMBAT_TILE, getRaidCombatFrame, getRaidProjectileMaterial, preloadRaidCombatArt } from './combatArt'
 import { CHASE_FOV, type ChaseView } from './chaseView'
 import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
@@ -346,7 +347,16 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.effects.root.visible=false
       this.world.add(this.effects.root)
       await this.bossForceField.prepare(renderer)
-      await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack')])
+      await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack'),preloadRaidCombatArt()])
+      if (this.disposed) return false
+      const source=getRaidCombatFrame(COMBAT_TILE.plasma)?.source
+      if(source?.resource){
+        const boss=getRaidProjectileMaterial('boss',true)?.texture
+        const paint=this.effects.preparePaint(source.resource as CanvasImageSource,source.pixelWidth,source.pixelHeight,
+          boss?.source.resource ? { image:boss.source.resource as CanvasImageSource, x:boss.frame.x, y:boss.frame.y,
+            width:boss.frame.width, height:boss.frame.height } : undefined)
+        if(paint)renderer.initTexture(paint)
+      }
       // The distant patrols share instanced flight frames. Warm the second
       // wing and orbital station before either can enter a visible frame.
       await Promise.all([this.prepareHull('gatling'), this.prepareHull('dreadnought')])
@@ -459,10 +469,15 @@ export class ThreeShipPresentation implements LiveHullSink {
     state.spaceWeight += (target.spaceWeight-state.spaceWeight)*blend
     const space = (1-indoor)*state.spaceWeight
     const backlight = Math.max(0, -state.sun[2])
+    const vacuum = this.chase ? space : 0
+    this.keyLight.intensity *= 1+.16*vacuum
+    this.keyLight.color.r *= 1+.06*vacuum
+    this.fillLight.color.r *= 1-.22*vacuum
+    this.fillLight.color.b *= 1+.17*vacuum
     this.fillLight.intensity = state.fillIntensity + space*(1.19 + backlight*1.87)
     this.ambientLight.color.setRGB(state.skyColor[0],state.skyColor[1],state.skyColor[2])
     this.ambientLight.groundColor.setRGB(state.groundColor[0],state.groundColor[1],state.groundColor[2])
-    this.ambientLight.intensity = state.ambientIntensity + space*(.32 + .34*backlight)
+    this.ambientLight.intensity = (state.ambientIntensity + space*(.32 + .34*backlight))*(1-.24*vacuum)
     this.keyLight.target.position.set(this.width*.5,this.height*.5,0)
     this.fillLight.target.position.copy(this.keyLight.target.position)
     this.keyDirection.set(state.sun[0],-state.sun[1],state.sun[2]).normalize()
@@ -622,7 +637,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Local +Y is the fighter's longitudinal axis. Pitch it into the
       // screen before applying bank so the camera sees the actual stern.
       const rear = draw.pilot || (!family && !draw.depth)
-      const pitch = rear ? (chase.deck !== undefined ? -1.43 : chase.pitch())
+      const pitch = draw.id==='recovery-carrier' ? -1.5+.58*chase.exterior : rear ? chase.pitch()
         : draw.bossPose ? -.13 : family === 'boss' ? -1.03 : family === 'elite' ? -1.02 : -1.39
       const inbound = contact && family==='normal'
       const yaw = rear ? chase.yaw() : inbound ? contact.heading : 0

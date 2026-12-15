@@ -1,4 +1,5 @@
 import type { ChaseView } from './chaseView'
+import { getRaidPlayerHitRadius } from './shipSize'
 import { ASTEROID_CLUSTER_WARNING_SECONDS, RANDOM_EVENT_WARNING_SECONDS } from './constants'
 import { campaignContact } from './campaignContact'
 import { getGenericBossArt } from './bossCatalog'
@@ -9,7 +10,7 @@ import { forEachMiniBossLane } from './cruiseEncounters'
 import { forEachDevilBossBeamLane, forEachFinalBossBeamLane, getDevilBossBeamRadius, getFinalBossBeamRadius } from './bossAttacks'
 import { getSolarWave, ionStrikeHalfWidth, SOLAR_GAP_HALF_WIDTH, SOLAR_WAVE_COUNT } from './events'
 import { coreOpen } from './structuralDamage'
-import type { AsteroidHazard, DerelictWreck, Enemy, IonStrike, MeteorHazard, Player, RaidRandomEvent, RaidRandomEventKind } from './types'
+import type { AsteroidHazard, DerelictWreck, Enemy, IonStrike, MeteorHazard, Player, RaidRandomEvent, RaidRandomEventKind, Shot } from './types'
 
 type Context=CanvasRenderingContext2D
 const sat=(v:number)=>Math.min(1,Math.max(0,v))
@@ -27,12 +28,14 @@ const signals:Record<RaidRandomEventKind,[string,string]> = {
 
 // Use the committed attack, before projection. Offsets applied to a
 // projected ship would change the safe lanes whenever the pilot moves.
-export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Enemy[],w:number,h:number) {
+export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Enemy[],w:number,h:number,
+  shots:readonly Shot[],pilot:Player) {
   const {flight,rail}=view
   const px=(x:number,y:number)=>w*.01*view.xAt(x,y)
   const py=(y:number,lift:number)=>h*.01*view.yAt(y,lift)
+  let aim=flight.lift
   function path(x:number,y:number,altitude:number,tx:number,ty:number,color:string,alpha:number,half=0) {
-    const a=px(x,y), b=py(y,altitude), c=px(tx,ty), d=py(ty,flight.lift)
+    const a=px(x,y), b=py(y,altitude), c=px(tx,ty), d=py(ty,aim)
     ctx.globalAlpha=alpha
     ctx.strokeStyle=color
     ctx.lineWidth=1.5
@@ -71,6 +74,7 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
     if (e.hp<=0) continue
     const lift=flight.enemyLift(e)
     const next=e.bossAttackState==='burst'
+    aim=flight.attackLift(e)
     if (e.isBoss && (next || e.bossAttackState==='warning') && (e.bossAttackTimer??0)>0) {
       const count=writeCommandVolley(e,preview,next?e.bossBurstIndex:commandVolleyPreviewIndex(e.bossAttackPattern))
       const duration=(next?e.bossBurstInterval:e.bossWarningSeconds)??1
@@ -108,7 +112,24 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
     if (whip || bite || burst) {
       const dx=burst?10.5:bite?9.5:8.5, dy=burst?8.5:7.5
       path(e.x,e.y,lift,lane,target,danger,alpha)
-      path(lane,target-dy,flight.lift,lane,target+dy,danger,alpha,dx)
+      if (!flight.enabled) path(lane,target-dy,aim,lane,target+dy,danger,alpha,dx)
+      else {
+        // Cross-section at the pilot rail, including the vertical exits.
+        const left=px(lane-dx,rail), right=px(lane+dx,rail)
+        const top=py(rail,aim+flight.strikeHeight), bottom=py(rail,aim-flight.strikeHeight)
+        const mid=(left+right)/2
+        ctx.fillStyle='#fb3644'
+        ctx.globalAlpha=alpha*.17
+        ctx.fillRect(left,top,right-left,bottom-top)
+        ctx.globalAlpha=alpha
+        ctx.strokeStyle=danger
+        ctx.strokeRect(left,top,right-left,bottom-top)
+        ctx.strokeStyle=safe
+        ctx.beginPath()
+        ctx.moveTo(mid-7,top-6);ctx.lineTo(mid,top-11);ctx.lineTo(mid+7,top-6)
+        ctx.moveTo(mid-7,bottom+6);ctx.lineTo(mid,bottom+11);ctx.lineTo(mid+7,bottom+6)
+        ctx.stroke()
+      }
     } else if (kind==='snake') {
       forEachVenomCloud(pattern,lane,e.y,target,(x,y,r,vx,vy)=>{
         const end=Math.min(y+vy,rail)
@@ -126,6 +147,31 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
         if (pattern!=='diagonal') beam(50,50,a+Math.PI/2,r,alpha)
       } else (last?forEachFinalBossBeamLane:forEachDevilBossBeamLane)(lane,pattern,x=>beam(x,50,undefined,r,alpha))
     }
+  }
+  // Only the most imminent impact gets a reticle, even in a full barrage.
+  // Predict in world space so a pass above the canopy stays unmarked.
+  let first=.75, hitX=0, hitLift=0
+  const hull=flight.cockpitRadius(getRaidPlayerHitRadius(pilot))
+  for (const shot of shots) {
+    if (shot.vy<=0 || shot.kind==='beam' || shot.y>=rail) continue
+    const eta=(rail-shot.y)/shot.vy
+    if (eta>=first || (shot.life!==undefined && shot.life<eta)) continue
+    const x=shot.x+shot.vx*eta, y=flight.shotLift(shot,rail)
+    if ((x-pilot.x)**2+(y-flight.lift)**2>(shot.radius+hull)**2) continue
+    first=eta; hitX=x; hitLift=y
+  }
+  if (first<.75) {
+    const x=px(hitX,rail), y=py(rail,hitLift)
+    const r=Math.max(9,h*(.024+.026*first))
+    ctx.globalAlpha=.94
+    ctx.beginPath()
+    for(let i=0;i<4;i++){
+      const a=Math.PI*.5*i
+      ctx.moveTo(x+r*Math.cos(a-.42),y+r*Math.sin(a-.42))
+      ctx.arc(x,y,r,a-.42,a+.42)
+    }
+    ctx.strokeStyle='#30091c';ctx.lineWidth=4;ctx.stroke()
+    ctx.strokeStyle=first<.33 ? '#ff4657' : '#ffac63';ctx.lineWidth=2;ctx.stroke()
   }
   ctx.restore()
 }
@@ -239,7 +285,8 @@ export function drawChaseAlerts(ctx:Context,view:ChaseView,w:number,h:number,pil
     const half='width' in hazard?hazard.width*.5:hazard.radius
     const x=hazard.x+hazard.vx*seconds
     if (seconds<0 || seconds>=nearest || Math.abs(x-pilot.x)>half+5) continue
-    if ('tier' in hazard && Math.abs(view.flight.rockLift(hazard)-view.flight.lift)>half+4) continue
+    const lift='tier' in hazard ? view.flight.rockLift(hazard) : 0
+    if (Math.abs(lift-view.flight.lift)>('height' in hazard ? hazard.height*.58 : half)+4) continue
     nearest=seconds; impactX=x; radius=half
   }
   if (nearest<1.35) {

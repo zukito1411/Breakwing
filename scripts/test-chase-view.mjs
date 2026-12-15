@@ -70,10 +70,16 @@ assert(view.deck>0 && view.deck<10.6)
 at(160,50,53,false,false,false,1)
 assert.equal(view.deck,undefined)
 close(view.launchY(),73.7)
+close(view.pitch(),-Math.PI/2)
+close(view.launchY(),view.yAt(pilot.y,0))
+close(view.deckLight,0)
+assert(view.range(-6)>view.range(0)*2,'cruise contacts enter from beyond the front line')
 at(180,50,53,false,false,false,undefined,0)
 assert(view.deck<0)
+close(view.exterior,1)
 at(200,50,53,false,false,false,undefined,1)
 close(view.deck,0)
+close(view.exterior,0);close(view.deckLight,1)
 at(220,5,13,false,false,true)
 close(view.pan,0)
 at(250,95,90,false,false,true)
@@ -114,6 +120,33 @@ for(const point of view.list(pair,'bolt')){
   close(point.y,mark.y)
   assert(point.tracer && point.tailDistance<point.distance)
 }
+// Enter recovery mid-bank, with the pilot well away from the centre lane.
+const landingFlight=new ChaseFlight(), landingView=new ChaseView(landingFlight)
+const returningPilot={...pilot,x:83,y:82}
+landingFlight.begin(returningPilot,1,true)
+landingFlight.controlY=28
+landingView.update(0,1,returningPilot,false,false,false,0)
+const previousPilot={...landingView.pilot(returningPilot)}
+landingView.update(16,1,returningPilot,false,false,false,0,undefined,0)
+close(landingView.deckOriginX(returningPilot,false),previousPilot.x)
+close(landingView.deckOriginY(returningPilot,false),previousPilot.y)
+// The simulated 2D launch path rises to Y=40. Its excursion must never
+// move the chase camera's live-flight endpoint.
+const {sampleCarrierLaunch,CARRIER_LAUNCH_SECONDS,CARRIER_DEPARTURE_START}=await run(src('carrierLaunch'))
+let lastY=65,lastPitch=-1.43
+for(let i=0;i<=612;i++){
+  const t=i/60
+  const pose=sampleCarrierLaunch(t,false,false,true)
+  const progress=(t-CARRIER_DEPARTURE_START)/(CARRIER_LAUNCH_SECONDS-CARRIER_DEPARTURE_START)
+  landingView.update(32+t*1000,2,pose,false,false,false,0,progress)
+  const u=Math.min(1,(CARRIER_LAUNCH_SECONDS-t)/1.15)
+  const origin=landingView.deckOriginY(pose,false)
+  const y=origin+(landingView.launchY()-origin)*u*u*(3-2*u)
+  assert(Math.abs(y-lastY)<.6 && Math.abs(landingView.pitch()-lastPitch)<.005)
+  lastY=y;lastPitch=landingView.pitch()
+}
+close(lastY,73.7)
+close(lastPitch,-Math.PI/2)
 // A horizontal beam is dodgeable by climbing. Its warning uses the same
 // transform as the damaging line at every screen aspect.
 for (const [w,h] of [[844,390],[1024,768],[1920,1080]]) {
@@ -152,7 +185,22 @@ const guideAt=fps=>{
   return flight.shotLift(shot)
 }
 close(guideAt(30),guideAt(120))
+flight.controlY=53
+const capital={...fighter(50,18),isBoss:true}
+close(flight.windup(capital,.9),1.14)
+assert(flight.inStrike(capital,pilot,pilot.x,pilot.y,8.5,7.5))
+flight.controlY=32
+assert(!flight.inStrike(capital,pilot,pilot.x,pilot.y,8.5,7.5))
+const locked={x:50,y:17,vy:36,vx:0,kind:'boss'}
+flight.track(locked,true,pilot,[capital],capital)
+close(flight.shotLift(locked,pilot.y),0)
+const hulk={x:48,y:40}
+const debris=view.list([hulk],'debris')[0]
+close(debris.y,view.yAt(40,0))
 flight.begin(pilot,2,false)
+close(flight.windup(capital,.9),.9)
+assert(flight.inStrike(capital,pilot,pilot.x,pilot.y,8.5,7.5))
+assert(!flight.inStrike(capital,pilot,pilot.x+12,pilot.y,8.5,7.5))
 close(flight.shotLift(hostile),0)
 close(flight.lift,0)
 const space=new SpaceCamera()

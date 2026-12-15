@@ -5,6 +5,7 @@ import {
 import { raidCameraFocal } from './raidView'
 import type { ChaseView } from './chaseView'
 import { Plating } from './chasePlating'
+import { flightPaint } from './flightPanelAtlas'
 import { MAX_METEORS, MAX_WRECKS } from './constants'
 import type { DerelictWreck, MeteorHazard } from './types'
 import { getRaidSectorLight } from './sectorAtmosphere'
@@ -35,7 +36,7 @@ const copper = 0x995037, ember = 0xff8038, cabin = 0x93ddee
 // A torn pressure hull and a service ring. The cavities, broken ribs, loose
 // armour and light strips are solid on all sides, even on a close pass.
 function salvage(station: boolean) {
-  const skin = new Plating(), lamps = new Plating()
+  const skin = new Plating(true), lamps = new Plating()
   let seed = station ? 19 : 37
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647
   if (station) {
@@ -46,7 +47,18 @@ function salvage(station: boolean) {
       const plate=(r:number,z:number,w:number,h:number,d:number,paint:number,light=false) =>
         (light?lamps:skin).plate(c*r,s*r,z,w,h,d,paint,.13,a)
       plate(40,0,3,5.1,5,graphite)
-      if (gap) { plate(40,2,1,4,2,ember,true); continue }
+      if (gap) {
+        // Exposed conduits and paired broken outer rails at the breach.
+        for(let k=0;k<8;k++){
+          const t=(i===5?1:-1)*(2+rand()*3.7), r=36+k
+          skin.plate(c*r-s*t,s*r+c*t,(k%3)*1.6-1,.52,Math.abs(t)*2,.67,k%3?iron:copper,.09,a+(rand()-.5)*.25)
+        }
+        plate(40,2,1,4,2,ember,true)
+        continue
+      }
+      plate(36.8,0,1.2,4.8,3,i%2?iron:graphite)
+      plate(44.15,2.15,.54,5.2,1.5,i%5?worn:copper)
+      if(i%3===0) plate(36.4,1.58,.61,2.83,.27,ember,true)
       plate(43,0,2.6,5.3,4.6,worn)
       plate(41,3,5.9,4.85,1.4,i%4 ? hull : iron)
       plate(43,3.75,.45,4.9,.21,graphite)
@@ -75,6 +87,13 @@ function salvage(station: boolean) {
         skin.plate((w+3)*side,1,z,1.3,5,4.4,graphite,.18)
         skin.plate((w+3.6)*side,1,z,.5,3.5,2.8,i%3?iron:copper,.12)
         skin.plate(2.9*side,8.1,z,3,.76,4.7,iron,.12)
+        skin.plate((w+3.7)*side,-2.4,z,.78,.73,5.52,copper,.1)
+        skin.plate(6.5*side,8.03,z,3.74,.43,3.9,graphite,.1,-side*.18)
+        for(let j=-1;j<=1;j++) {
+          skin.plate(6.5*side,8.3,z+j*1.21,3.5,.25,.57,worn,0,-side*.18)
+          skin.plate((w+3.9)*side,3.92,z+j*1.55,.44,1.1,1.1,graphite)
+          if(i>3 && (j+i)%4) lamps.plate((w+4.15)*side,3.94,z+j*1.55,.11,.44,.81,cabin)
+        }
         if (i>3) lamps.plate(9*side,7.47,z,.48,.28,3.8,cabin)
         if (i>1 && i<7) {
           const wing = (7-i)*2.3
@@ -82,6 +101,26 @@ function salvage(station: boolean) {
           skin.plate((18+wing)*side,-4,z,4,5,5.34,worn,.6)
         }
       }
+    }
+    // Stripped decks, cross-braces and buckled plating at the fracture.
+    for(let k=0;k<5;k++) {
+      const y=-5+k*2.54
+      skin.plate(-10,y,14,12,.54,9+k%3,iron,.11)
+      skin.plate(-15,y,13,1.2,.86,10,k===2?copper:worn,.14)
+      for (let j=0;j<3;j++) {
+        skin.plate(-14,y+1.14,10+j*3.3,.46,3.1,.43,worn,0,j%2?.54:-.54)
+      }
+    }
+    for (const s of [-1,1]) {
+      for(let j=0;j<4;j++) {
+        const x=s*(3+j*1.95), length=10+rand()*13
+        skin.plate(x,-5.3,15+length/2,1.35,.86,length,j===1?copper:worn,.19,s*.31)
+        skin.plate(x,5.3,18+length*.3,.73,1.34,length*.72,iron,.2)
+      }
+      skin.plate(14*s,-1,-23,8.5,9,19,iron,1.5,s*.15)
+      skin.plate(14*s,4,-25,5.6,2,13,worn,.43)
+      skin.plate(15*s,-1,-33,6,6,1,graphite,.16)
+      for(let j=0;j<6;j++) skin.plate(15*s,-3.5+j,-33.56,5.5,.35,.41,worn)
     }
     // Bridge gallery and two severed engine nacelles.
     skin.plate(0,10,-14,9,8,14,iron,1.6)
@@ -118,7 +157,7 @@ function salvage(station: boolean) {
 type Salvage = ReturnType<typeof salvage>
 function hulk(shape:Salvage) {
   const body=new Mesh(shape.skin,new MeshStandardMaterial({
-    vertexColors:true, roughness:.61, metalness:.4, emissive:0x080d16, side:DoubleSide,
+    map:typeof document==='undefined'?null:flightPaint(), vertexColors:true, roughness:.61, metalness:.4, emissive:0x080d16, side:DoubleSide,
   }))
   const lights=new Mesh(shape.lamps,new MeshBasicMaterial({vertexColors:true,toneMapped:false}))
   const group=new Group()
@@ -218,7 +257,7 @@ export class ChaseDebris {
     flagship.visible=ring.visible=!!view && fleet>0
     if (view && fleet>0) {
       const d=12.6/(.65+fleet)
-      const sway=view.cameraX*.43, rise=view.cameraY-.4
+      const sway=view.cameraX, rise=view.cameraY-.407
       flagship.position.set(w*d*.364-sway*h,(.08*d+rise+.2*Math.sin(t*.06))*h,(1-d)*f)
       flagship.scale.setScalar(h*(2.05+fleet*2.43)/82)
       flagship.rotation.set(.43+.035*Math.cos(t*.081),-.93,.38+.03*Math.sin(t*.061),'ZXY')
@@ -232,7 +271,7 @@ export class ChaseDebris {
     near.visible=!!view && frame.flyby && !frame.reduced && pass>=0 && pass<1
     if (view && near.visible) {
       const side=Math.sign(sector!.sun[0])||1, d=7.5-6.55*pass
-      near.position.set(side*w*1.5-view.cameraX*h*.25,h*(.67-.59*pass),(1-d)*f)
+      near.position.set(side*w*1.5-view.cameraX*h,h*(.67-.59*pass+view.cameraY-.407),(1-d)*f)
       near.rotation.set(-.54,1.07,side*(.45+pass*.62))
       near.scale.setScalar(h*1.14/80)
       const fade=Math.min(1,pass*8,(1-pass)*6)

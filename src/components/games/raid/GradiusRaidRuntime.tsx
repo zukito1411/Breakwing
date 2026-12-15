@@ -1794,13 +1794,10 @@ export function GradiusRaid({
     const root = rootRef.current
     if (!canvas || !root) return
 
-    // Keep the crew view for briefing and handover. Once the launch starts,
-    // stay inside the bay with the pilot through ignition and deck clearance.
+    // Keep the same camera through approach, servicing, and deck clearance.
     const mode = flightViewRef.current
-    const docked = phaseRef.current === 'briefing' ||
-      (!initialLaunchRef.current && (carrierStopRef.current?.remaining ?? Infinity) <= CARRIER_RECOVERY_SECONDS - CHASE_APPROACH_SECONDS)
-    const chase = mode === 'chase' && !docked ? chaseCamera : undefined
-    const sideView = mode === 'landscape' || (mode === 'chase' && docked)
+    const chase = mode === 'chase' ? chaseCamera : undefined
+    const sideView = mode === 'landscape'
     if (sideView !== landscapeRef.current) {
       landscapeRef.current = sideView
       viewportMetricsRef.current = null
@@ -1897,7 +1894,7 @@ export function GradiusRaid({
       root.style.setProperty('--carrier-shift-y', '0px')
     }
     if (chase) {
-      const launch = initialLaunchRef.current && !underway ? (carrierAge - CARRIER_DEPARTURE_START) /
+      const launch = (initialLaunchRef.current || briefing) && !underway ? (carrierAge - CARRIER_DEPARTURE_START) /
         (CARRIER_LAUNCH_SECONDS - CARRIER_DEPARTURE_START) : undefined
       const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
       chase.update(time, sceneryRunTokenRef.current, ownShipRef ?? playerRef.current, phaseRef.current === 'paused',
@@ -2019,9 +2016,10 @@ export function GradiusRaid({
     }
 
     const visibleEnemies = chase && !carrier ? chase.list(enemiesRef.current,'enemy') : enemiesRef.current
+    // Reserve tracer slots for threats before the player's spread and escorts.
+    const visibleEnemyShots = chase && !carrier ? chase.list(enemyShotsRef.current,'incoming') : enemyShotsRef.current
     const visibleShots = chase && !carrier ? chase.list(shotsRef.current,'bolt') : shotsRef.current
     const visibleGuestLocalShots = chase && !carrier ? chase.list(guestLocalShotsRef.current,'bolt') : guestLocalShotsRef.current
-    const visibleEnemyShots = chase && !carrier ? chase.list(enemyShotsRef.current,'incoming') : enemyShotsRef.current
     const visibleAsteroids = chase && !carrier ? chase.list(asteroidsRef.current,'rock') : asteroidsRef.current
     const visibleAsteroidApproach = chase && !carrier ? chase.list(asteroidApproachRef.current,'rock') : asteroidApproachRef.current
     const visibleRipples = chase && !carrier ? chase.list(ripplesRef.current,'effect') : ripplesRef.current
@@ -2041,7 +2039,7 @@ export function GradiusRaid({
         rift:event, hole, solar:solarEvent, strikes:ionStrikesRef.current,
       } : undefined,
       width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
-      lighting: pixiBackground?.getShipLighting(), dock: carrier?.backdrop ?? 0,
+      lighting: pixiBackground?.getShipLighting(), dock: chase ? chase.deckLight : carrier?.backdrop ?? 0,
       combat:carrierActive?undefined:{chase,time,paused:!playing,ripples:visibleRipples,shots:visibleShots,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
       eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 }) && !carrierActive
     const spatialShots = spatialHazards ? shipsRef.current?.spatialShots : undefined
@@ -2098,17 +2096,28 @@ export function GradiusRaid({
     if (carrier) {
       worldStories.stop();scenePresentation.clearDestruction()
       if (chase) {
+        if (recovery && chase.deck!==undefined && chase.deck<-.32) {
+          // Full Mesiah silhouette behind the near, open landing corridor.
+          const range=1+(5.6-chase.deck)*cssHeight/chase.focal(cssHeight)
+          drawLiveHull(ctx,'mesiahBlack',toX(50),chase.eyeY(cssHeight)+cssHeight*.03/range,
+            cssHeight*8,0,1,false,'recovery-carrier',{escortRange:range})
+        }
         const flyOut = (pilot: Player | null, color: string, slot: number) => {
           if (!pilot) return
           const desired = underway ? carrier.y : chase.launchY()
-          // Ease both co-op launch slots back to their simulation positions.
-          const blend = recovery ? recovery.closing : Math.min(1, stageEntryRef.current / 1.15)
-          const launchY = pilot.y + (desired - pilot.y) * blend
-          const x = pilot.x + (50 + slot * 18 - pilot.x) * blend
+          // End on exactly the same projected pose and throttle as live flight.
+          const u = recovery ? recovery.closing : briefing ? 1 : Math.min(1,stageEntryRef.current/1.15)
+          const blend = u*u*(3-2*u)
+          const py = chase.deckOriginY(pilot,sameScreenCoopRef.current)
+          const px = chase.deckOriginX(pilot,sameScreenCoopRef.current)
+          const launchY = py + (desired-py)*blend
+          const x = px + (50 + slot*18-px)*blend
+          const cruise = .56+clamp(pilot.engineBoost ?? 0,0,1.35)*.34
+          const engine = briefing && !underway ? 0 : cruise+(carrier.engine-cruise)*blend
           drawRaidPlayer(ctx, pilot, phaseRef.current, () => toX(x), () => toY(launchY),
             cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
             getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
-            { scale: 1, engine: carrier.engine, hideCombatFx: true }, false, exhaustCtx, cssHeight)
+            { scale: 1, engine, hideCombatFx: true }, false, exhaustCtx, cssHeight)
         }
         const second = isGuestView ? playerRef.current : remotePlayerRef.current
         flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
@@ -3061,7 +3070,7 @@ export function GradiusRaid({
     }
 
     if (chase && !carrierActive && flight.enabled) {
-      drawChaseAttacks(ctx,chase,enemiesRef.current,cssWidth,cssHeight)
+      drawChaseAttacks(ctx,chase,enemiesRef.current,cssWidth,cssHeight,enemyShotsRef.current,playerRef.current)
     } else {
       drawFinalChargeLines(ctx, visibleEnemies, toX, cssWidth, cssHeight, time)
       drawDevilChargeWarnings(ctx, visibleEnemies, toX, toY, cssWidth, cssHeight, time)
@@ -5957,13 +5966,14 @@ export function GradiusRaid({
         shot.retargetTime = Math.max(0, (shot.retargetTime ?? 0) - dt)
         if (shot.bubbleRecoilRecovery) shot.bubbleRecoilRecovery = Math.max(0, shot.bubbleRecoilRecovery - dt)
         const target = getNearestLivingPlayerThisTick(shot)
-        if (flight.enabled) flight.guide(shot,target,dt)
+        const coasting = flight.enabled && Math.abs(target.y-shot.y)<10
+        if (flight.enabled && !coasting) flight.guide(shot,target,dt)
         const aimX = target.x - shot.x
         const aimY = target.y - shot.y
         const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
         const level = shot.splitLevel ?? 0
         const speed = 8.8 + level * 2.9
-        const turn = Math.min(1, dt * (1.05 + level * 0.12))
+        const turn = coasting ? 0 : Math.min(1, dt * (1.05 + level * 0.12))
         shot.vx += ((aimX / mag) * speed - shot.vx) * turn
         shot.vy += ((aimY / mag) * speed - shot.vy) * turn
       }
@@ -6116,6 +6126,8 @@ export function GradiusRaid({
       }
       const t = nowSeconds + enemy.phase
       const commandProfile = getCommandBossProfile(enemy)
+      const salvoStart = enemyShotsRef.current.length
+      const releasing = flight.enabled && (enemy.chargeTimer>0 || enemy.bossAttackState==='warning' || enemy.bossAttackState==='burst')
       const bossKind = enemy.bossKind ?? 'carrier'
       const bossRushAggressive = enemy.isBoss && raidModeRef.current === 'bossRush'
       const special = enemy.isBoss && !commandProfile
@@ -6272,7 +6284,7 @@ export function GradiusRaid({
             } else if (chargePattern === 'cross') {
               for (const target of livingPlayersThisTick) {
                 if (target.hp <= 0) continue
-                if (Math.abs(target.x - chargeLane) < 10.5 && Math.abs(target.y - chargeTargetY) < 8.5) {
+                if (flight.inStrike(enemy,target,chargeLane,chargeTargetY,10.5,8.5)) {
                   damagePlayer(2, target)
                   spawnSparks(target.x, target.y, '#f97316', 46, 9)
                   addRipple(target.x, target.y, '#ef4444', 18)
@@ -6372,6 +6384,7 @@ export function GradiusRaid({
             chargeCooldown = 999
             addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
             spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
+            chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -6454,6 +6467,7 @@ export function GradiusRaid({
             const laneCount = getFinalBossBeamLaneCount(chargePattern)
             addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
             spawnSparks(enemy.x, enemy.y + 6, '#38bdf8', 52, 8)
+            chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -6490,10 +6504,7 @@ export function GradiusRaid({
             } else {
               for (const target of livingPlayersThisTick) {
                 if (target.hp <= 0) continue
-                const inStrikeSpot =
-                  Math.abs(target.x - chargeLane) < 8.5 &&
-                  Math.abs(target.y - chargeTargetY) < 7.5
-                if (inStrikeSpot) {
+                if (flight.inStrike(enemy,target,chargeLane,chargeTargetY,8.5,7.5)) {
                   damagePlayer(2, target)
                   spawnSparks(target.x, target.y, '#fb7185', 34, 8)
                   addRipple(target.x, target.y, '#fb7185', 16)
@@ -6533,7 +6544,8 @@ export function GradiusRaid({
                 addRipple(chargeLane, chargeTargetY, '#f472b6', 15)
                 spawnSparks(chargeLane,chargeTargetY,'#f0abfc',18,5)
               }
-              markBossAttack(enemy,'charge',chargeTimer)
+              chargeTimer = flight.windup(enemy,chargeTimer)
+              markBossAttack(enemy, 'charge', chargeTimer)
             }
           }
         }
@@ -6576,10 +6588,7 @@ export function GradiusRaid({
             } else if (chargePattern === 'cross') {
               for (const target of livingPlayersThisTick) {
                 if (target.hp <= 0) continue
-                const inBiteSpot =
-                  Math.abs(target.x - lane) < 9.5 &&
-                  Math.abs(target.y - targetY) < 7.5
-                if (inBiteSpot) {
+                if (flight.inStrike(enemy,target,lane,targetY,9.5,7.5)) {
                   damagePlayer(2, target)
                   spawnSparks(target.x, target.y, '#bef264', 38, 8)
                   addRipple(target.x, target.y, '#84cc16', 17)
@@ -6622,6 +6631,7 @@ export function GradiusRaid({
             chargeCooldown = 999
             addRipple(chargeLane, chargePattern === 'horizontal' || chargePattern === 'cross' ? chargeTargetY : enemy.y + 32, chargePattern === 'horizontal' || chargePattern === 'cross' ? '#84cc16' : '#22d3ee', chargePattern === 'scatter' ? 20 : 17)
             spawnSparks(enemy.x, enemy.y + 3, '#38bdf8', 36, 7)
+            chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -6631,6 +6641,12 @@ export function GradiusRaid({
         const event = advanceCommandBoss(enemy, dt, livingPlayersThisTick, raidDifficultyRef.current,
           Math.max(0, COMMAND_SHOT_LIMIT - enemyShotsRef.current.length), emitCommandBossShot, guidedOpening)
         if (event & COMMAND_WARNING) {
+          if (flight.enabled) {
+            const duration = enemy.bossWarningSeconds ?? 0
+            enemy.bossWarningSeconds = flight.windup(enemy,duration)
+            enemy.bossAttackTimer = (enemy.bossAttackTimer ?? 0) + (enemy.bossWarningSeconds-duration)
+            enemy.bossBurstInterval = (enemy.bossBurstInterval ?? .29) + .05
+          }
           markBossAttack(enemy, 'charge', enemy.bossWarningSeconds)
           if (guidedOpening && enemy.bossAttackSerial === 0) setOpeningCue('charge')
           else if (guidedOpening && enemy.bossAttackSerial === 1) setOpeningCue(null)
@@ -6666,6 +6682,7 @@ export function GradiusRaid({
             chargeCooldown = enemy.chargeCooldown
             chargeLane = enemy.chargeLane
             chargeTargetY = enemy.chargeTargetY
+            chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -6684,6 +6701,10 @@ export function GradiusRaid({
         fireEnemy(enemy, special ? pilot : getNearestLivingPlayerThisTick(enemy), special ? bossMotionT*1000 : now)
         if (bossKind === 'devil') devilNormalAttackTimer = Math.max(devilNormalAttackTimer, enemy.devilNormalAttackTimer ?? 0)
       }
+
+      // Record the actual owner before general proximity-based tracking.
+      if (releasing) for (let j=salvoStart;j<enemyShotsRef.current.length;j++)
+        flight.track(enemyShotsRef.current[j],true,player,enemies,enemy)
 
       const enemyBeforeMoveX = enemy.x
       const fighterY = fighterTarget ? advanceRaidFighterY(enemy, fighterTarget, dt) : enemy.y
@@ -7060,7 +7081,8 @@ export function GradiusRaid({
         if (wreck.hp <= 0) continue
         const hitX = wreck.width * 0.5 + shot.radius
         const hitY = wreck.height * 0.55 + shot.radius
-        if (Math.abs(shot.x - wreck.x) <= hitX && Math.abs(shot.y - wreck.y) <= hitY) {
+        if (Math.abs(shot.x - wreck.x) <= hitX && Math.abs(shot.y - wreck.y) <= hitY &&
+          (!flight.enabled || Math.abs(flight.shotLift(shot)) <= hitY)) {
           wreck.hp -= shot.damage
           spawnSparks(shot.x, shot.y, '#94a3b8', 5, 5)
           if (isCoreLanderAoeShot(shot)) {
@@ -7755,7 +7777,7 @@ export function GradiusRaid({
       }
       for (const targetPlayer of livingPlayersThisTick) {
         if (targetPlayer.hp <= 0 || (targetPlayer.barrageRecovery ?? 0) > 0) continue
-        const hitRange = enemyShot.radius + getRaidPlayerHitRadius(targetPlayer)
+        const hitRange = enemyShot.radius + flight.cockpitRadius(getRaidPlayerHitRadius(targetPlayer))
         if (enemyShot.kind === 'beam' && enemyShot.life !== undefined) {
           const beamHitRange = enemyShot.radius * 0.82 + getRaidPlayerHitRadius(targetPlayer) * 0.72
           const beamY = flight.enabled ? flight.controlY : targetPlayer.y
@@ -7867,7 +7889,7 @@ export function GradiusRaid({
         if (
           Math.abs(meteor.x - targetPlayer.x) <= hitRange &&
           Math.abs(meteor.y - targetPlayer.y) <= hitRange &&
-          distSq(meteor, targetPlayer) <= hitRange * hitRange
+          flight.separation(meteor,targetPlayer,0,flight.pilotLift(targetPlayer)) <= hitRange * hitRange
         ) {
           meteor.life = 0
           damagePlayer(1, targetPlayer)
@@ -7885,7 +7907,8 @@ export function GradiusRaid({
         if (targetPlayer.hp <= 0) continue
         if (
           Math.abs(wreck.x - targetPlayer.x) <= wreck.width * 0.5 + getRaidPlayerHitRadius(targetPlayer) &&
-          Math.abs(wreck.y - targetPlayer.y) <= wreck.height * 0.58 + getRaidPlayerHitRadius(targetPlayer)
+          Math.abs(wreck.y - targetPlayer.y) <= wreck.height * 0.58 + getRaidPlayerHitRadius(targetPlayer) &&
+          Math.abs(flight.pilotLift(targetPlayer)) <= wreck.height * 0.58 + getRaidPlayerHitRadius(targetPlayer)
         ) {
           damagePlayer(2, targetPlayer)
           wreck.hp = Math.max(0, wreck.hp - 70)

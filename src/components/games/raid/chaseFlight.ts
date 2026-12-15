@@ -8,6 +8,8 @@ type Trajectory = { start: number; lift: number; slope: number }
 export class ChaseFlight {
   private pilot?: Player
   private trajectories = new WeakMap<Shot, Trajectory>()
+  private locks = new WeakMap<Enemy, number>()
+  readonly strikeHeight = 3.2
   private run = -1
   private barrel = -1
   private lateralSpeed = 0
@@ -33,6 +35,7 @@ export class ChaseFlight {
     this.aimDistance = 90
     this.target = undefined
     this.trajectories = new WeakMap()
+    this.locks = new WeakMap()
   }
 
   // Use the existing acceleration, controller deadzones, ship stats and boost
@@ -122,7 +125,21 @@ export class ChaseFlight {
     }
   }
 
-  track(shot: Shot, hostile: boolean, player: Player, enemies: readonly Enemy[]) {
+  // Keep every burst and its telegraph in the plane chosen at wind-up.
+  commit(enemy: Enemy) { this.locks.set(enemy,this.lift) }
+  windup(enemy: Enemy, seconds: number) {
+    if (!this.enabled) return seconds
+    this.commit(enemy)
+    return seconds + .24
+  }
+  attackLift(enemy: Enemy) { return this.locks.get(enemy) ?? this.lift }
+  cockpitRadius(radius: number) { return this.enabled ? .72*radius : radius }
+  inStrike(enemy: Enemy, target: Player, x: number, y: number, width: number, depth: number) {
+    return Math.abs(target.x-x)<width && Math.abs(target.y-y)<depth &&
+      (!this.enabled || Math.abs(this.pilotLift(target)-this.attackLift(enemy))<this.strikeHeight)
+  }
+
+  track(shot: Shot, hostile: boolean, player: Player, enemies: readonly Enemy[], owner?: Enemy) {
     if (!this.enabled || this.trajectories.has(shot)) return
     if (!hostile) {
       this.trajectories.set(shot,{start:player.y,lift:this.lift,slope:-this.aimUp})
@@ -130,8 +147,9 @@ export class ChaseFlight {
     }
     // Sample the muzzle and the target altitude *once*. Moving out of that
     // plane after a hostile volley has launched is a real dodge.
-    let lift = 0, closest = Infinity
-    for (const enemy of enemies) {
+    const aim = owner ? this.attackLift(owner) : this.lift
+    let lift = owner ? this.enemyLift(owner) : 0, closest = Infinity
+    if (!owner) for (const enemy of enemies) {
       const distance = (enemy.x-shot.x)**2+(enemy.y-shot.y)**2
       if (distance<closest) {
         lift = this.enemyLift(enemy)
@@ -139,8 +157,8 @@ export class ChaseFlight {
       }
     }
     const dz = player.y-shot.y
-    const slope = Math.abs(dz)>2 ? (this.lift-lift)/dz : 0
-    this.trajectories.set(shot,{start:shot.y,lift:Math.abs(dz)>2?lift:this.lift,slope})
+    if (Math.abs(dz)<=2 || (owner && shot.kind==='poisonCloud' && Math.abs(dz)<12)) lift=aim
+    this.trajectories.set(shot,{start:shot.y,lift,slope:lift===aim?0:(aim-lift)/dz})
   }
 
   guide(shot: Shot, target: Enemy | Player, dt: number) {
