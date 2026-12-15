@@ -1,4 +1,5 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
+import { bubbleHitDamage, nextCoreRound, startCoreVolley } from './coreVolley'
 import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight, inChaseFiringArc } from './chaseFlight'
 import { ChaseView, chasePilotScale, drawFlightSight } from './chaseView'
@@ -2538,7 +2539,9 @@ export function GradiusRaid({
       const x = toX(shot.x)
       const y = toY(shot.y)
       const burning = shot.burning === true
-      const radius = Math.max(7.2, shot.radius * visualScale * (burning ? 3.8 : 3.35))
+      const radius = shot.coreRound === undefined
+        ? Math.max(7.2, shot.radius * visualScale * (burning ? 3.8 : 3.35))
+        : Math.max(2.6, shot.radius * visualScale * (burning ? 1.2 : 1.4))
       const frameBucket = Math.abs(Math.trunc((time / 120 + shot.id) % 4))
       const sprite = getCoreBlastSprite(radius, burning, frameBucket / 4)
       ctx.save()
@@ -2892,7 +2895,7 @@ export function GradiusRaid({
     const drawPlayerShot = (shot: Shot) => {
       if (drawAtlasShot(shot)) return
       if (!gfxProfile.drawAdvancedShotFx) {
-        if (isCoreLanderAoeShot(shot)) {
+        if (shot.kind === 'coreBlast' || shot.kind === 'spiegelKunai') {
           if (shot.kind === 'spiegelKunai') {
             drawTrail(shot, 'rgba(226,232,240,0.48)', 28, 1.8)
             drawOrb(shot, 'rgba(248,113,113,0.54)', 4.4)
@@ -4116,7 +4119,8 @@ export function GradiusRaid({
     const isWhiteMesiah = shipKey === 'mesiah' && getRaidShipBaseVisualKey(getRaidPlayerVisualShipKey(player, progressRef.current)) === 'mesiahWhite'
     const canFireMain = player.fireCooldown <= 0
     const canFireMesiahDrones = shipKey === 'mesiah' && player.hp > 0 && player.mesiahDroneFireCooldown <= 0
-    if (!canFireMain && !canFireMesiahDrones) return
+    const followUp = !canFireMain && coreLanderCombatModel === 'godGundam' ? nextCoreRound(player) : undefined
+    if (!canFireMain && !canFireMesiahDrones && !followUp) return
 
     const baseDamage = getPlayerBaseAttack(player) + (isGodGundamBarragePilot(player, progressRef.current) ? getGodGundamStageAttackBonus(stageRef.current) : 0)
     const isArk = shipKey === 'dreadnought'
@@ -4129,7 +4133,7 @@ export function GradiusRaid({
     const firingPose = canFireMain && viewport && !coreLanderCombatModel && (bank !== 0 || shipKey === 'xwing')
       ? getRaidBankingFrame(getRaidPlayerVisualShipKey(player, progressRef.current), bank, landscapeRef.current, reducedFlightMotion)
       : null
-    const muzzleTime = canFireMain ? performance.now() : 0
+    const muzzleTime = canFireMain || followUp ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
       if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
@@ -4143,11 +4147,16 @@ export function GradiusRaid({
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
     }
-    const emitMainShot = canFireMain && viewport
+    const emitMainShot = (canFireMain || followUp) && viewport
       ? createRaidMainShotEmitter(pushMainShot, player, shipKey, Boolean(coreLanderCombatModel),
         viewport.cssWidth, viewport.cssHeight, firingPose || reducedFlightMotion ? 0 : bank, landscapeRef.current,
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
+    if (followUp) {
+      emitMainShot(followUp)
+      playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
+      return
+    }
     const defaultScoutOffset = flight.enabled ? 7.4 : isArk
       ? (isSmallViewport ? 14 : 7.4)
       : (isSmallViewport ? 12 : 5.6)
@@ -4390,6 +4399,8 @@ export function GradiusRaid({
               burning: coreLanderBurning,
             })
           })
+        } else if (emitter.main && coreLanderCombatModel === 'godGundam') {
+          emitShot(startCoreVolley(player, coreLanderFireInterval, Math.ceil(baseDamage + 9), coreLanderBurning))
         } else {
           emitShot({
             x: emitter.x,
@@ -7126,7 +7137,7 @@ export function GradiusRaid({
     const detonateCoreLanderBlast = (shot: Shot, sourceEnemyId?: number) => {
       const spiegelKunai = shot.kind === 'spiegelKunai'
       const blastRadius = CORE_LANDER_AOE_RADIUS * (shot.burning ? 1.12 : 1)
-      const splashDamage = Math.max(1, Math.ceil(shot.damage * (spiegelKunai ? SPIEGEL_KUNAI_SPLASH_DAMAGE_MULTIPLIER : 0.58)))
+      const splashDamage = Math.max(1, Math.ceil((shot.coreVolleyDamage ?? shot.damage) * (spiegelKunai ? SPIEGEL_KUNAI_SPLASH_DAMAGE_MULTIPLIER : 0.58)))
       spawnSparks(shot.x, shot.y, spiegelKunai ? '#e2e8f0' : '#fb923c', spiegelKunai ? 14 : 24, spiegelKunai ? 5 : 7)
       addRipple(shot.x, shot.y, spiegelKunai ? '#f87171' : '#fb923c', spiegelKunai ? 9 : 13)
       playGameSound('explosion',raidAudioPosition(shot.x,shot.y,landscapeRef.current,playerRef.current))
@@ -7198,7 +7209,7 @@ export function GradiusRaid({
           const bubbleSplitHp = bubble.hp ?? 120
           const bubbleArmor = bubbleLevel === 0 ? 0.34 : bubbleLevel === 1 ? 0.42 : bubbleLevel === 2 ? 0.5 : 0.62
           const bubbleHitCap = bubbleLevel === 0 ? 20 : bubbleLevel === 1 ? 18 : bubbleLevel === 2 ? 15 : 12
-          const bubbleDamage = Math.max(1, Math.ceil(Math.min(shot.damage, bubbleHitCap) * bubbleArmor))
+          const bubbleDamage = bubbleHitDamage(shot, bubbleHitCap, bubbleArmor)
           bubble.hp = (bubble.hp ?? 1) - bubbleDamage
           if (registerSquidBubbleHit(bubble, shot.vx, shot.vy, bubbleDamage)) {
             addRipple(bubble.x, bubble.y, '#f0abfc', 7)
@@ -7755,7 +7766,10 @@ export function GradiusRaid({
           const hitLift = chaseCombat ? lift+offset : undefined
           const hitY = chaseCombat ? enemy.y : shot.y
           const hitX = chaseCombat ? enemy.x+clamp(shot.x-enemy.x,-enemy.radius*.54,enemy.radius*.54) : shot.x
-          const impact = recordBossImpact(enemy, shot, bossShielded, flight.enabled ? offset : undefined)
+          // A burst has one heavy impact. The intervening rounds leave
+          // small sparks without restarting the boss flash or impact audio.
+          const tracer = Boolean(shot.coreRound)
+          const impact = tracer ? undefined : recordBossImpact(enemy, shot, bossShielded, flight.enabled ? offset : undefined)
           if (impact && impact !== 'armor') playRaidCue(impact, raidStereoPan(shot.x, shot.y, landscapeRef.current))
           if (impact === 'armor' || (damage > 0 && !enemy.isBoss && !enemy.isMiniBoss && (enemy.hitFlash ?? 0) <= .035)) {
             scenePresentation.enemyHullHit(shot)
@@ -7764,15 +7778,15 @@ export function GradiusRaid({
             recordMark(enemy,shot)
             enemy.hp -= directHit(enemy,shot.x,damage,damageSource(shot.kind))
             playBossCriticalStinger(enemy)
-            enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, enemy.isBoss ? 0.24 : enemy.isMiniBoss ? 0.18 : 0.12)
+            enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, tracer ? .045 : enemy.isBoss ? 0.24 : enemy.isMiniBoss ? 0.18 : 0.12)
           }
           const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff'
             : isOrganicBoss(enemy) ? (enemy.bossKind==='snake'?'#b8f571':'#fb87e6')
             : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
-          spawnSparks(hitX, hitY, hitColor, enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
+          spawnSparks(hitX, hitY, hitColor, tracer ? 2 : enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
             bossShielded ? undefined : getHullImpactDirection(shot.x - enemy.x, shot.y - enemy.y, shot.vx, shot.vy), hitLift)
-          if (!bossShielded && (enemy.isBoss || enemy.isMiniBoss)) {
+          if (!tracer && !bossShielded && (enemy.isBoss || enemy.isMiniBoss)) {
             addRipple(hitX, hitY, enemy.isBoss ? '#fca5a5' : '#c084fc', enemy.isBoss ? 7 : 5, hitLift)
           }
           if (isCoreLanderAoeShot(shot) && !bossShielded) {

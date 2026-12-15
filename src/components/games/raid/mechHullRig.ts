@@ -7,7 +7,6 @@ const limb = (root:Object3D,side:number) => {
   const arm=root.getObjectByName('side'+side)!, leg=root.getObjectByName('hip'+side)!
   const hinge=root.getObjectByName('hinge'+side)
   return {
-    pod:arm.getObjectByName('pod'), rotor:arm.getObjectByName('rotor'), flash:arm.getObjectByName('flash'),
     side, shoulder:arm.getObjectByName('shoulder')!, arm:arm.getObjectByName('arm')!,
     elbow:arm.getObjectByName('elbow')!, hand:arm.getObjectByName('hand')!,
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
@@ -54,9 +53,7 @@ export function rigMechHull(object:Object3D) {
       shader.fragmentShader='uniform float mechPower; varying float vMechLight, vMechFinish; varying vec2 vMechDetail;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         float access = 1.;
-        if(vMechLight>3.5) {
-          totalEmissiveRadiance += vec3(3.2,1.22,.19);
-        } else if(vMechLight>2.5) {
+        if(vMechLight>2.5) {
           float arc = length(vMechDetail)-105.;
           float rim = abs(arc);
           float hot = 1.-smoothstep(.42,1.42+fwidth(arc),rim);
@@ -143,25 +140,11 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   rig.head.rotation.set(flight*(view ? .65 : chase ? .64 : .28)+.32*dock-.055*display
     +.14*advance+(view || chase ? -.15*rise+.11*dive : .12*rise-.12*dive),-.15*bank-.136*display-.81*twist,.18*bank)
 
-  // Stow on the deck and during inspection. The collar extends before
-  // the first volley. Spin and flash on the shot clock, never the arms.
-  const deployment=draw.pilot || draw.firePhase!==undefined ? flight : 0
-  const cycle=draw.firePhase===undefined ? undefined : draw.firePhase%1
-  const flash=cycle===undefined ? 0 : Math.max(0,1-Math.min(cycle,1-cycle)*15,
-    1-Math.abs(cycle-.17)*19,1-Math.abs(cycle-.30)*20)
   rig.engines.rotation.x=(view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive
-  const aim=(chase ? Math.PI/2-.45*climb : view ? 0 : .88)-bodyPitch-shoulderPitch
   for (const p of rig.sides) {
     const s=p.side, lead=s===1
     const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
-    if(p.pod && p.rotor && p.flash) {
-      p.pod.position.z=-5-12*deployment+1.8*flash
-      p.pod.rotation.set(aim,.22*bank*s,0,'YXZ')
-      p.pod.scale.setScalar(deployment)
-      p.rotor.rotation.z=(cycle??0)*Math.PI*4
-      p.flash.scale.setScalar(flash)
-    }
-    // Low fists and bent elbows stay clear of the deployed shoulders.
+    // Keep the fists in guard through every round. Only Spiegel throws.
     const guard=flight*(-.16+.32*inside-.54*outside-.28*rise+.21*dive+.035*sway)
       -.27*dock-.16*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
@@ -235,9 +218,6 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   rig.head.rotation.set(-lean*.7+(upper?.3:0)*drive,side*twist*.80,-side*.10*drive)
 
   for (const p of rig.sides) {
-    // Reused pilot/afterimage rigs must never carry a flash into melee.
-    p.pod?.scale.setScalar(0)
-    p.flash?.scale.setScalar(0)
     const active=p.side===-side // camera-facing arm on either approach
     const strikeArm=active && !kick && !block
     // Keep the opposite fist up at the chin, then pull it past the hip

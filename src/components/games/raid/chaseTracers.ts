@@ -116,6 +116,7 @@ export function createChaseTracers() {
       const missile=kind==='homing'||kind==='rocket'
       const pink=hostile && (kind==='blade'||kind==='scatterBoss'||kind==='needle')
       const core=kind==='coreBlast', dart=kind==='spiegelKunai'
+      const rapid=core && shot.coreRound!==undefined
       const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'
       const warm=kind==='spread'||kind==='superShot'||kind==='rocket'
@@ -141,7 +142,7 @@ export function createChaseTracers() {
       const dx=len>.00001?vx/len:0,dy=len>.00001?vy/len:-1
       const scale=size/Math.sqrt(distance)
       const radius=Math.max(3,scale*(orb ? (kind==='enemy' ? .038 : .048)
-        : dart ? .018 : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
+        : rapid ? .020 : dart ? .018 : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
       const x=bx*distance*height,y=-by*distance*height,z=(1-distance)*focal
       let startX=bx,startY=by
       if (missile || dart || (hostile && kind in BOSS_VOLUME)) {
@@ -173,7 +174,7 @@ export function createChaseTracers() {
         vx=dx*len;vy=dy*len
       }
       if (!hostile) {
-        const limit=kind==='laser' ? .127 : kind==='pulse' ? .057 : missile ? .047 : .072
+        const limit=rapid ? .037 : kind==='laser' ? .127 : kind==='pulse' ? .057 : missile ? .047 : .072
         len=Math.max(radius*.95,Math.min(len,limit*(1-.43*density)))
         vx=dx*len;vy=dy*len
       }

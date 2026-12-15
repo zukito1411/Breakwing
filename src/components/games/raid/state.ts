@@ -287,5 +287,6 @@ export function shouldMirrorCoreLanderBarragePose(model: CoreLanderCombatModel, 
 }
 
 export function isCoreLanderAoeShot(shot: Shot) {
-  return shot.kind === 'coreBlast' || shot.kind === 'spiegelKunai'
+  // Only the lead round spends the volley’s area damage.
+  return (shot.kind === 'coreBlast' && !shot.coreRound) || shot.kind === 'spiegelKunai'
 }

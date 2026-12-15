@@ -51,7 +51,8 @@ export function recordRaidMuzzleFlash(flashes: RaidMuzzleFlash[], owner: Player,
 
 /** A shot can be emitted after the rAF timestamp and drawn by that same frame. */
 export function sampleRaidMuzzleFlash(time: number, flash: RaidMuzzleFlash) {
-  return Math.max(0, time - flash.at) / getWeaponIgnition(flash.kind).duration
+  const duration = flash.kind === 'coreBlast' ? 58 : getWeaponIgnition(flash.kind).duration
+  return Math.max(0, time - flash.at) / duration
 }
 
 export function warmRaidWeaponGlows() {
@@ -64,7 +65,7 @@ export function drawRaidMuzzleBloom(ctx: CanvasRenderingContext2D, flash: RaidMu
   const style = getWeaponIgnition(flash.kind)
   const sprite = getCachedProjectileOrbSprite(style.color, RADIUS)
   if (!sprite) return
-  const size = style.size * scale * (1 + progress * .18)
+  const size = (flash.kind === 'coreBlast' ? 26 : style.size) * scale * (1 + progress * .18)
   const intensity = (1 - progress) ** 1.45 * (reducedMotion ? .48 : deepSpace ? .98 : .73)
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'

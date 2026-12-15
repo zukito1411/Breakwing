@@ -7,6 +7,7 @@ const section = (source, start, end) => source.slice(source.indexOf(start), end 
 const runtime = read('GradiusRaidRuntime.tsx')
 const code = ts.transpileModule([
   read('chaseFlight.ts'),
+  read('coreVolley.ts'),
   'const flight = new ChaseFlight()',
   `
   const WIDTH = 100, HEIGHT = 100
@@ -25,17 +26,22 @@ const code = ts.transpileModule([
   const MESIAH_DRONE_FIRE_INTERVAL_SECONDS = .3, MESIAH_ROCKET_FIRE_INTERVAL_SECONDS = .8, SPIEGEL_KUNAI_DAMAGE_MULTIPLIER = 2
   const getRaidShipBaseVisualKey = key => key, getRaidPlayerVisualShipKey = player => player.ship.key
   const getPlayerCoreLanderCombatModel = player => player.combatModel
-  const isGodGundamBarragePilot = () => false, getCoreLanderFireInterval = () => .2
-  const getPlayerBaseAttack = () => 8, normalizeMesiahDrones = () => []
+  const isGodGundamBarragePilot = player => Boolean(player.combatModel)
+  const getGodGundamStageAttackBonus = () => 0
+  const shipsRef = {current:null}
+  const getPlayerBaseAttack = p => p.attack ?? 8, normalizeMesiahDrones = () => []
   const normalizeMesiahScoutDrones = player => player.mesiahScoutDrones ?? []
   const updateMesiahDrones = () => {}, updateMesiahScoutDrones = () => {}
-  const isCoreLanderBurning = () => false, FORCE_FIELD_ARMOR = 6, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES = 1
+  const FORCE_FIELD_ARMOR = 6, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES = 1
   const WEAPON_STACK_CAPS = Object.fromEntries(WEAPON_KEYS.map(key => [key, 1]))
   const raidAudioPosition=()=>0,raidStereoPan=()=>0,playRaidCue=()=>{}, playGameSound = kind => sounds.push(kind), getRaidFighter = variant => variant >= 8
   const getRaidPlayerFlightBank = color => { colors.push(color); return bank }
   let shotId = 3, bank = 0
   const pushShot = shot => shots.push(shot)
   `,
+  section(read('constants.ts'), 'export const CORE_LANDER_FIRE_INTERVAL_SECONDS', 'export const CORE_LANDER_BASE_DAMAGE_BONUS'),
+  section(read('mechanics.ts'), 'export function isCoreLanderBurning', 'export function levelUpPlayer'),
+  section(read('state.ts'), 'export function isCoreLanderAoeShot'),
   section(read('constants.ts'), 'export const SCOUT_SUPPORT_PICKUP_SECONDS', 'export const HOMING_RETARGET_SECONDS'),
   section(read('state.ts'), 'export function getOptionSupportStacks', 'export function getRaidPlayerVisualShipKey'),
   section(read('mechanics.ts'), 'export function fullyBuffRaidPlayer', 'export function isCoreLanderBurning'),
@@ -68,13 +74,55 @@ const code = ts.transpileModule([
     if (player.kick !== undefined || player.x !== 50 || player.y !== 80) throw Error(key + ' recoiled when firing')
     if (shots.some(s => s.kind === 'rocket' || s.kind === 'homing') && !player.bayCycle)
       throw Error(key + ' fired a missile without opening the bay')
-    return { shots: [...shots], colors: [...colors], sounds: [...sounds] }
+    return { shots: [...shots], colors: [...colors], sounds: [...sounds], player }
+  }
+  export function sampleCycle(model, hp, attack, hz, guest) {
+    const {player}=fire('coreLander',{cssWidth:844,cssHeight:390},0,{guest,combatModel:model,armed:true,support:1})
+    Object.assign(player,{hp,attack,fireCooldown:0})
+    for(const key of WEAPON_KEYS)player.weaponCooldowns[key]=0
+    shots.length=0
+    firePlayer(player)
+    const duration=player.fireCooldown, initial=shots.length, times=[0]
+    for(let tick=1;tick/hz<duration-1e-8;tick++) {
+      updatePlayerTimers(player,1/hz,[],false)
+      player.x+=.1
+      const previous=shots.length
+      firePlayer(player)
+      firePlayer(player)
+      if(shots.length>previous)times.push(tick/hz)
+    }
+    return {shots:[...shots],duration,initial,times}
   }
   `,
 ].join('\n'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 
-const { fire, getRaidPlayerHullSize, getEnemyCanvasSize, activateScoutSupportPickup, fullyBuffRaidPlayer, getOptionSupportStacks, updatePlayerTimers } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+const { fire, sampleCycle, bubbleHitDamage, isCoreLanderAoeShot, getRaidPlayerHullSize, getEnemyCanvasSize, activateScoutSupportPickup, fullyBuffRaidPlayer, getOptionSupportStacks, updatePlayerTimers } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`)
+// Simulate the real firing path, including timer ticks, two support pilots
+// and stacked upgrades. Only the main attack should gain extra rounds.
+for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
+  for (const [hp,interval,power] of [[6,.5,14],[3,.32,21],[2,.27,28],[1,.22,35],[1,.22,61]]) {
+    const cycle=sampleCycle('godGundam',hp,power-9,hz,guest)
+    close(cycle.duration,interval)
+    const rounds=cycle.shots.filter(s=>s.coreRound!==undefined)
+    assert.deepEqual(rounds.map(s=>s.coreRound),[0,1,2,3,4])
+    assert.equal(cycle.shots.length,cycle.initial+4,'upgrades and scouts retain their clock')
+    assert.equal(cycle.times.length,5)
+    cycle.times.forEach((at,i)=>assert(Math.abs(at-i*interval/5)<=1/hz+1e-8))
+    assert(rounds.every((s,i)=>Number.isInteger(s.damage)&&s.damage>0&&(!i||s.x>rounds[i-1].x)))
+    assert.equal(rounds.reduce((total,s)=>total+s.damage,0),power)
+    assert.deepEqual(rounds.filter(isCoreLanderAoeShot).map(s=>s.coreVolleyDamage),[power])
+    for(const [cap,armor] of [[20,.34],[18,.42],[15,.5],[12,.62]]) {
+      assert.equal(rounds.reduce((sum,s)=>sum+bubbleHitDamage(s,cap,armor),0),
+        Math.ceil(Math.min(power,cap)*armor),'the cap applies to the whole volley')
+    }
+    const spiegel=sampleCycle('spiegel',hp,power-9,hz,guest)
+    close(spiegel.duration,interval)
+    assert.equal(spiegel.shots.length,spiegel.initial)
+    assert.equal(spiegel.shots.filter(s=>s.kind==='spiegelKunai').length,9)
+    assert(spiegel.shots.every(s=>s.coreRound===undefined))
+  }
+}
 for (const [cssWidth, cssHeight] of [[360, 800], [720, 390], [1440, 900]]) {
   const viewport = { cssWidth, cssHeight }
   for (const key of ['rocket', 'spaceEt', 'fast', 'gatling', 'laser', 'dreadnought', 'xwing', 'mesiah', 'coreLander']) {

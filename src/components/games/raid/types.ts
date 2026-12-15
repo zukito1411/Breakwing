@@ -137,6 +137,8 @@ export type Shot = Vec & {
   damage: number
   kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'devilSnakeHead' | 'venomSpit'
   radius: number
+  coreRound?: number
+  coreVolleyDamage?: number
   pierce?: number
   turn?: number
   homingTargetId?: number

@@ -794,7 +794,7 @@ export function drawRaidPlayer(
 
   const attackActive = !presentation?.hideCombatFx && !isDown && (phase === 'playing' || phase === 'paused') &&
     (player.godMeleeCloak ?? 0) <= 0
-  const protectionAttackPose = coreLanderCombatModel && (rigged || sideSprite?.loaded) && attackActive
+  const protectionAttackPose = coreLanderCombatModel === 'spiegel' && (rigged || sideSprite?.loaded) && attackActive
     ? sampleMechAttack(coreLanderCombatModel, player.fireCooldown, getCoreLanderFireInterval(player), reducedMotion) : null
   const actionAtlas = !rigged && coreLanderCombatModel && protectionAttackPose
     ? getMechActionAtlas(coreLanderCombatModel, coreLanderBurning) : null

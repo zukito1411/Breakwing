@@ -120,6 +120,8 @@ for (const ninja of [false,true]) {
     return {model,mesh,body,palette:shader.uniforms.mechJoints.value}
   }
   const a=poseFor(),other=poseFor()
+  for(const name of ['pod','rotor','flash'])assert.equal(a.model.getObjectByName(name),undefined,
+    'no external shoulder assembly in the model or the shader palette')
   assert.equal(a.mesh.geometry,other.mesh.geometry)
   assert.notEqual(a.palette[0],other.palette[0])
   assert.equal(a.model.children.filter(c=>c.isMesh).length,1)
@@ -231,7 +233,6 @@ for (const ninja of [false,true]) {
     for (const p of a.body.sides) {
       assert(p.knee.rotation.x<-1.8)
       for(const x of [-7,7])for(const z of [-25,8])near(sole(p,x,z).y,floor)
-      if(p.pod)near(p.pod.scale.x,0)
     }
     assert(sole(starboard,0,0).x-sole(port,0,0).x>95,'wide planted stance')
     poseMechHull(a.body,{...base,pilot:true,landscape,crouch:1,deckContact:.25},chase,0,0)
@@ -267,19 +268,11 @@ for (const ninja of [false,true]) {
     flight(0,0,.64,landscape,chase)
     if(ninja) {
       assert(projected(starboard.hand).distanceTo(hands[1])>40,'Spiegel throws from the right hand')
-      assert(!starboard.pod && !port.pod)
     } else {
-      for (const p of a.body.sides) {
-        near(p.pod.scale.x,1)
-        near(p.flash.scale.x,0)
-        assert(p.rotor.rotation.z>0)
+      for(const phase of [.17,.4,.64,.8]) {
+        flight(0,0,phase,landscape,chase)
+        assert.deepEqual(snapshot(),release,'the full guard pose stays fixed through rapid fire')
       }
-      flight(0,0,.17,landscape,chase)
-      for(const [i,p] of a.body.sides.entries()) {
-        near(projected(p.hand).distanceTo(hands[i]),0)
-        assert(p.flash.scale.x>.9 && p.side*projected(p.rotor).x>30,'both shoulders fire in guard')
-      }
-      flight(0,0,.64,landscape,chase)
     }
     const neutral=snapshot()
     const wings=()=>a.body.sides.flatMap(p=>[p.hinge,p.upper,p.middle,p.lower]

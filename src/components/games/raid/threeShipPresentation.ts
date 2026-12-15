@@ -552,11 +552,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     const cx=center.x,cy=center.y
     let x=0,y=0
     const sides=node.rig.sides
-    for(const {side,hand,rotor} of sides) {
+    for(const {side,hand,shoulder} of sides) {
       if(key==='spiegel' && side<0)continue
-      const point=rotor
-        ? this.nozzlePoint.set(0,0,-16).applyMatrix4(rotor.matrixWorld).project(this.camera)
-        : this.nozzlePoint.set(0,-11,0).applyMatrix4(hand.matrixWorld).project(this.camera)
+      // Use the front of the existing armor. The two light traces share
+      // one centerline so banking never changes which lane takes damage.
+      const point=key==='spiegel'
+        ? this.nozzlePoint.set(0,-11,0).applyMatrix4(hand.matrixWorld).project(this.camera)
+        : this.nozzlePoint.set(3,3,-23).applyMatrix4(shoulder.matrixWorld).project(this.camera)
       x+=point.x-cx
       y+=cy-point.y
     }
