@@ -28,7 +28,7 @@ import { getRaidBgmTrack, RAID_BGM_LEVEL } from './raidSoundtrack'
 import { CARRIER_RECOVERY_SECONDS, sampleCarrierRecovery, shouldRecoverAfterStage, shouldRecoverBeforeEndlessBoss, type CarrierStop } from './carrierRecovery'
 import { drawCarrierBoardingForeground, drawCarrierDeck, type CarrierDeckFrame } from './carrierDeck'
 import { sampleCarrierBoarding } from './carrierBoarding'
-import { sampleCarrierDockBlend, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START, CARRIER_LAUNCH_SECONDS, MESIAH_ENTRY_SECONDS, sampleCarrierLaunch } from './carrierLaunch'
+import { sampleCarrierDockBlend, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START, CARRIER_EXIT_SECONDS, CARRIER_LAUNCH_SECONDS, MESIAH_ENTRY_SECONDS, sampleCarrierLaunch } from './carrierLaunch'
 import { useCarrierLaunchRequest } from './useCarrierLaunchRequest'
 import { preloadCarrierAssets } from './carrierAssets'
 import { RaidCarrierBriefing } from './RaidCarrierBriefing'
@@ -2136,6 +2136,10 @@ export function GradiusRaid({
     }
     if (carrier) {
       worldStories.stop();scenePresentation.clearDestruction()
+      // Use one dock clock in all three cameras. On return settle onto the
+      // deck during the approach, before the boarding animation takes over.
+      const mechAge = underway ? undefined : !recovery ? carrierAge :
+        recovery.backdrop >= 1 ? 0 : CARRIER_EXIT_SECONDS + .8*(1-recovery.backdrop)
       if (chase) {
         const flyOut = (pilot: Player | null, color: string, slot: number) => {
           if (!pilot) return
@@ -2152,7 +2156,7 @@ export function GradiusRaid({
           drawRaidPlayer(ctx, pilot, phaseRef.current, () => toX(x), () => toY(launchY),
             cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
             getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
-            { scale: 1, engine, hideCombatFx: true }, false, exhaustCtx, cssHeight)
+            { scale: 1, engine, hideCombatFx: true, carrierAge: mechAge }, false, exhaustCtx, cssHeight)
         }
         const second = isGuestView ? playerRef.current : remotePlayerRef.current
         flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
@@ -2215,7 +2219,7 @@ export function GradiusRaid({
           getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
           null, null, 0, 0, reducedMotion, landscapeRef.current,
           { scale: displayScale, engine: enginesCold ? 0 : carrier.engine, hideCombatFx: true, dock:dockBlend,
-            service, carrierAge: underway ? undefined : recovery ? (recovery.release < .5 ? 0 : CARRIER_LAUNCH_SECONDS) : carrierAge }, false, exhaustCtx)
+            service, carrierAge: mechAge }, false, exhaustCtx)
         if (boardingFrame) {
           ctx.save()
           if (landscapeRef.current) { ctx.translate(0, cssHeight); ctx.rotate(-Math.PI / 2) }
@@ -4098,10 +4102,10 @@ export function GradiusRaid({
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
       if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
-        const hand=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
-        if (hand) {
-          shot.x=player.x+hand.x*WIDTH/viewport.cssWidth
-          shot.y=player.y+hand.y*HEIGHT/viewport.cssHeight
+        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
+        if (origin) {
+          shot.x=player.x+origin.x*WIDTH/viewport.cssWidth
+          shot.y=player.y+origin.y*HEIGHT/viewport.cssHeight
         }
       }
       flight.launch(shot,player)

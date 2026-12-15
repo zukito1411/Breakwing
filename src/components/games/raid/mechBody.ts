@@ -261,6 +261,34 @@ function pauldron(ninja:boolean) {
   return a
 }
 
+// The outer cowl travels with the shoulder socket. Only the inset
+// cluster spins, so the red armor trim stays aligned with the pauldron.
+function shoulderPod() {
+  const a=new Armor()
+  a.tube(joint,[0,0,3],[0,0,-13],8.2,7.7,12)
+  a.tube(alloy,[0,0,-11],[0,0,-15],8,7.5,12)
+  a.tube(gap,[0,0,-15],[0,0,-16],6.9,6.8,12)
+  a.block(crimson,0,6,-4,10,4,15)
+  a.block(vermilion,0,8,-5,7,.8,11)
+  a.block(gold,0,8.4,-8,6,.6,2)
+  for(const s of [-1,1])a.block(pearl,s*7,0,-4,2,7,12)
+  return a
+}
+
+function shoulderRotor() {
+  const a=new Armor()
+  a.tube(graphite,[0,0,0],[0,0,-13],2.3,2.2,10)
+  for(let i=0;i<5;i++) {
+    const x=4.2*Math.cos(i*Math.PI*.4),y=4.2*Math.sin(i*Math.PI*.4)
+    a.tube(alloy,[x,y,0],[x,y,-14],1.85,1.75,7)
+    a.tube(joint,[x,y,-14],[x,y,-16],1.85,1.8,7)
+    a.tube(gap,[x,y,-16],[x,y,-16.3],1.2,1.15,7)
+  }
+  a.tube(graphite,[0,0,-8],[0,0,-11],6.6,6.5,12)
+  a.tube(amber,[0,0,-10],[0,0,-11],6.6,6.6,12)
+  return a
+}
+
 function upperArm(ninja:boolean) {
   const a=new Armor()
   a.tube(joint,[0,3,0],[0,-32,0],6.5)
@@ -583,6 +611,14 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
     side.name='side'+s
     chest.add(side)
     part(pauldron(ninja),'shoulder',side,ninja?37:35,48)
+    if(!ninja){
+      const pod=part(shoulderPod(),'pod',side,43,51,-9)
+      const rotor=part(shoulderRotor(),'rotor',pod,0,0,-15)
+      const flash=new Armor()
+      flash.tube(amber,[0,0,0],[0,0,-5],4,6,8)
+      flash.tube(0xfff4bc,[0,0,-5],[0,0,-24],5,.5,8)
+      part(flash,'flash',rotor,0,0,-16)
+    }
     const arm=part(upperArm(ninja),'arm',side,ninja?37:35,47)
     const elbow=part(forearm(ninja),'elbow',arm,0,-32)
     part(hand(),'hand',elbow,0,-32)
@@ -628,12 +664,19 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
       const r=paint.getX(i), g=paint.getY(i), b=paint.getZ(i)
       // Separate bare metal and gilding from the lacquered outer shells.
       if((r>.7 && b<.12 && g>.25) || (r<.19 && g<.26 && b<.36 && g>r*1.23))finish[i]=1
-      if(bone.name==='halo')light[i]=3
+      if(bone.name==='flash')light[i]=4
+      else if(bone.name==='halo')light[i]=3
       else if(bone.name==='hand')light[i]=2
       else if(paint.getY(i)>.51 && paint.getX(i)<.15)light[i]=1
     }
     panel.setAttribute('mechLight',new Uint8BufferAttribute(light,1))
     panel.setAttribute('mechFinish',new Uint8BufferAttribute(finish,1))
+    // Preserve the baked cavity charts of every original armor plate.
+    // New fittings use vertex paint and the same blank texel as the halo.
+    if(bone.name==='pod'||bone.name==='rotor'||bone.name==='flash'){
+      panel.userData.islands=[]
+      panel.attributes.uv.array.fill(3/SUIT_ATLAS_SIZE)
+    }
     panels.push(panel)
   })
   unwrapArmor(panels)

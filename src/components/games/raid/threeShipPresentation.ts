@@ -12,7 +12,7 @@ import { updateEnemyBank, type EnemyBankPose } from './enemyBanking'
 import { ShipGpuTimer } from './shipGpuTimer'
 import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
-import { poseMechHull, type MechRig } from './mechHullRig'
+import { bootPorts, poseMechHull, type MechRig } from './mechHullRig'
 import { isRaidMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
 import { SHIELDED_FIGHTER_HULLS } from './fighterHulls'
@@ -551,9 +551,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     const cx=center.x,cy=center.y
     let x=0,y=0
     const sides=node.rig.sides
-    for(const {side,hand} of sides) {
+    for(const {side,hand,rotor} of sides) {
       if(key==='spiegel' && side<0)continue
-      const point=this.nozzlePoint.set(0,-11,0).applyMatrix4(hand.matrixWorld).project(this.camera)
+      const point=rotor
+        ? this.nozzlePoint.set(0,0,-16).applyMatrix4(rotor.matrixWorld).project(this.camera)
+        : this.nozzlePoint.set(0,-11,0).applyMatrix4(hand.matrixWorld).project(this.camera)
       x+=point.x-cx
       y+=cy-point.y
     }
@@ -765,8 +767,11 @@ export class ThreeShipPresentation implements LiveHullSink {
       const freeFlight = chase?.flight.enabled && chase.deck === undefined && (draw.pilot || draw.id.startsWith('fx:mirage:'))
       const turn = freeFlight ? chase.turn : bank / .14
       const climb = freeFlight ? chase.climb : draw.climb ?? 0
+      // Let the limbs carry most of the bank. Excess roll hides the bent
+      // knee behind the straight leg in the rear camera.
+      node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
-        this.reduced.matches ? 0 : climb, this.reduced.matches)
+        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0)
     }
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0
@@ -922,9 +927,19 @@ export class ThreeShipPresentation implements LiveHullSink {
       for (const node of this.hulls.values()) {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
-        if (node.thrust && !node.transient)
-          this.exhaust.add(node.rig?.engines.matrixWorld ?? node.object.matrixWorld,node.ports,node.thrust,node.lampOpacity,
-            this.fieldTime,node.key.startsWith('fighter'),node.engineWear,node.exhaustPaint)
+        if (node.thrust && !node.transient) {
+          const rig=node.rig
+          const lift=rig?.lift ?? 0
+          const power=node.thrust*(1+lift*(lift>0 ? 1.08 : .66))
+          this.exhaust.add(rig?.engines.matrixWorld ?? node.object.matrixWorld,node.ports,power,
+            node.lampOpacity*(1+Math.min(0,lift)*.44),this.fieldTime,node.key.startsWith('fighter'),node.engineWear,node.exhaustPaint)
+          // Follow the ankle pivots in the existing exhaust batch. Fade
+          // out at level flight and never light the feet on the deck.
+          if (rig && lift>.01 && rig.airborne>.01) for (const p of rig.sides) {
+            this.exhaust.add(p.boot.matrixWorld,bootPorts,power*1.32,node.lampOpacity*lift*rig.airborne,
+              this.fieldTime,false,node.engineWear,node.exhaustPaint)
+          }
+        }
         if (node.bossForceField || node.pilotProtection) continue
         const batch = this.batches.get(node.key), surface = node.surfaces[0]
         if (node.body && surface && batch && batch.count > 1) {

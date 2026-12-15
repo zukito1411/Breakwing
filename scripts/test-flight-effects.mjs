@@ -149,8 +149,10 @@ for (const ninja of [false,true]) {
   if(!ninja)near(a.body.hatch.rotation.x,0)
   const shoulder=projected(a.body.sides[0].arm)
   const fist=projected(a.body.sides[0].hand)
-  assert(shoulder.y>fist.y+45)
+  assert(shoulder.y>fist.y+18 && shoulder.y<fist.y+45 && fist.z<shoulder.z-12,
+    'guard keeps elbows bent with fists forward at waist level')
   assert(projected(a.body.head).y-projected(a.body.sides[0].boot).y>166)
+  poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
   const stowed=a.body.sides[0].upper?.rotation.z
   for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
     for (const burning of [0,.25,.5,.75,1]){
@@ -199,19 +201,40 @@ for (const ninja of [false,true]) {
   const snapshot=()=>a.palette.flatMap(m=>m.elements)
   const [port,starboard]=a.body.sides
   const flight=(turn,climb,phase,landscape=false,chase=true)=>{
-    poseMechHull(a.body,{...base,landscape,firePhase:phase},chase,turn,500,climb)
+    poseMechHull(a.body,{...base,pilot:true,landscape,firePhase:phase},chase,turn,500,climb)
   }
   for(const [landscape,chase] of [[false,false],[true,false],[false,true]]) {
+    poseMechHull(a.body,{...base,pilot:true,landscape,crouch:1},chase,0,0)
+    const sole=(p,x,z)=>projected(p.boot,new Vector3(x,-18.8,z))
+      .applyAxisAngle(new Vector3(1,0,0),chase?-1.43:0)
+    const floor=sole(port,0,0).y
+    for (const p of a.body.sides) {
+      assert(p.knee.rotation.x<-1.8)
+      for(const x of [-7,7])for(const z of [-25,8])near(sole(p,x,z).y,floor)
+      if(p.pod)near(p.pod.scale.x,0)
+    }
+    assert(sole(starboard,0,0).x-sole(port,0,0).x>95,'wide planted stance')
     flight(0,0,0,landscape,chase)
     const release=snapshot()
     const hands=a.body.sides.map(p=>projected(p.hand))
     flight(0,0,1,landscape,chase)
     assert.deepEqual(snapshot(),release,'continuous cooldown wrap')
     flight(0,0,.64,landscape,chase)
-    assert(projected(starboard.hand).distanceTo(hands[1])>40,'throw or thrust must extend from windup')
-    if(!ninja) {
-      assert(projected(port.hand).distanceTo(hands[0])>40)
-      assert(hands[0].x < -5 && hands[1].x > 5 && hands[1].x-hands[0].x<34,'palms meet without crossing')
+    if(ninja) {
+      assert(projected(starboard.hand).distanceTo(hands[1])>40,'Spiegel throws from the right hand')
+      assert(!starboard.pod && !port.pod)
+    } else {
+      for (const p of a.body.sides) {
+        near(p.pod.scale.x,1)
+        near(p.flash.scale.x,0)
+        assert(p.rotor.rotation.z>0)
+      }
+      flight(0,0,.17,landscape,chase)
+      for(const [i,p] of a.body.sides.entries()) {
+        near(projected(p.hand).distanceTo(hands[i]),0)
+        assert(p.flash.scale.x>.9 && p.side*projected(p.rotor).x>30,'both shoulders fire in guard')
+      }
+      flight(0,0,.64,landscape,chase)
     }
     const neutral=snapshot()
     for(const [x,y] of [[-1,0],[1,0],[0,1],[0,-1]]) {
@@ -225,10 +248,18 @@ for (const ninja of [false,true]) {
     assert(inside.thigh.rotation.x>outside.thigh.rotation.x+1)
     assert(inside.knee.rotation.x<outside.knee.rotation.x-.65)
     assert(inside.arm.rotation.x>outside.arm.rotation.x+.25)
+    const rear=p=>projected(p.boot).applyAxisAngle(new Vector3(0,1,0),s*.32)
+      .applyAxisAngle(new Vector3(1,0,0),.20-Math.PI/2)
+    assert(rear(inside).y>rear(outside).y+20,'lift must read from the actual banked rear view')
+    assert(Math.abs(outside.knee.rotation.x)<.06,'trailing leg straight')
+    flight(0,s,undefined,true,false)
+    assert(inside.thigh.rotation.x>outside.thigh.rotation.x+1.5,'rotate input axes in landscape')
   }
   flight(0,1,.4)
+  near(a.body.lift,1)
   const climbBoot=projected(port.boot)
   flight(0,-1,.4)
+  near(a.body.lift,-1)
   assert(climbBoot.distanceTo(projected(port.boot))>45)
   const before=snapshot()
   const strike=(move,side,progress,reduced=false)=>{
@@ -410,7 +441,11 @@ for (const mode of ['vertical','landscape','chase']) {
     view.list(shots,'bolt')
   }
   effects.update(view,view?844:390,view?390:844,{...frame,landscape:mode==='landscape',shots,guestShots:[],enemyShots:[]})
-  assert.equal(effects.tracers.root.children[2].count,1)
+  const rounds=effects.tracers.root.children[2]
+  assert.equal(rounds.count,2,'one core volley draws a matching pair of tracer heads')
+  const l=new Matrix4(),r=new Matrix4()
+  rounds.getMatrixAt(0,l);rounds.getMatrixAt(1,r)
+  assert(new Vector3().setFromMatrixPosition(l).distanceTo(new Vector3().setFromMatrixPosition(r))>2)
   assert.equal(effects.tracers.root.children[3].count,1)
 }
 const paintTest=['needle','laser','spread','scatter'].map((k,i)=>shot(k,i))

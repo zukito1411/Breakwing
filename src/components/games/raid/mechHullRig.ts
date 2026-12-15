@@ -6,6 +6,7 @@ const limb = (root:Object3D,side:number) => {
   const arm=root.getObjectByName('side'+side)!, leg=root.getObjectByName('hip'+side)!
   const hinge=root.getObjectByName('hinge'+side)
   return {
+    pod:arm.getObjectByName('pod'), rotor:arm.getObjectByName('rotor'), flash:arm.getObjectByName('flash'),
     side, shoulder:arm.getObjectByName('shoulder')!, arm:arm.getObjectByName('arm')!,
     elbow:arm.getObjectByName('elbow')!, hand:arm.getObjectByName('hand')!,
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
@@ -30,7 +31,7 @@ export function rigMechHull(object:Object3D) {
   object.traverse(child=>{
     if(!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial))return
     const material=child.material
-    material.customProgramCacheKey=()=>'raid-rigid-v3-'+palette.length
+    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length
     material.onBeforeCompile=shader=>{
       shader.uniforms.mechJoints={value:palette}
       shader.uniforms.mechPower=power
@@ -52,7 +53,9 @@ export function rigMechHull(object:Object3D) {
       shader.fragmentShader='uniform float mechPower; varying float vMechLight, vMechFinish; varying vec2 vMechDetail;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         float access = 1.;
-        if(vMechLight>2.5) {
+        if(vMechLight>3.5) {
+          totalEmissiveRadiance += vec3(3.2,1.22,.19);
+        } else if(vMechLight>2.5) {
           float arc = length(vMechDetail)-105.;
           float rim = abs(arc);
           float hot = 1.-smoothstep(.42,1.42+fwidth(arc),rim);
@@ -89,100 +92,107 @@ export function rigMechHull(object:Object3D) {
       `)
     }
   })
-  return {frame,transforms,power,engines:frame.getObjectByName('engines')!,
+  return {frame,transforms,power,lift:0,airborne:0,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
 }
 
 export type MechRig = ReturnType<typeof rigMechHull>
 
+// Measured in ankle-local units. The recessed sole socket ends at -18.8.
+export const bootPorts = [[0,-18.9,0,9.6]]
+
 const clamp = (x:number) => Math.min(1,Math.max(-1,x))
 const ease = (start:number,end:number,t:number) => smooth(Math.max(0,Math.min(1,(t-start)/(end-start))))
 const mix = (a:number,b:number,t:number) => a+(b-a)*t
 
-// The frame carries the pelvis. Arm/heavy leg pivots are mirrored by the
-// model, so a positive local splay moves either limb away from the ribs.
-function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,climb:number,time:number) {
+// The pelvis drives the lower body. The mirrored pivots let either knee
+// take the lead without rotating the pilot away from the flight path.
+function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,climb:number,time:number,deckPitch:number) {
   const ninja=draw.key==='spiegel', view=draw.landscape && !chase
   const display=draw.inspection ? 1 : 0, dock=smooth(draw.crouch??0)
   const flight=(1-display)*(1-dock)
-  // In the side camera the playfield is rotated clockwise. Forward travel
-  // stretches the suit out, reverse travel brings the feet under the pilot.
-  const bank=view ? 0 : turn*flight
-  const lift=(view ? -turn : climb)*flight
-  const drive=view ? climb*flight : 0
+  // The landscape playfield is rotated clockwise. Resolve physical screen
+  // directions before choosing a leg or throttling the engines.
+  const lateral=clamp((view ? climb : turn)*1.55)*flight
+  const lift=clamp((view ? -turn : climb)*1.45)*flight
+  const bank=view ? 0 : lateral
   const rise=Math.max(0,lift), dive=Math.max(0,-lift)
-  const boost=Math.max(0,drive), brake=Math.max(0,-drive)
+  const advance=view ? Math.max(0,lateral) : 0
+  const brake=view ? Math.max(0,-lateral) : 0
   const sway=Math.sin(time*.003)*flight
-  const lean=Math.abs(bank)
-  const pitch=display ? 0 : chase ? 1.23+dock*.17 : view ? .34+dock*1.02 : .16+dock*.14
-
-  // Both ends of the actual firing cycle describe the same frame. Hold
-  // through the cooldown wrap so the last rendered hands are at release
-  // when the simulation reads the muzzle, even at the fast Burning cadence.
-  const phase=draw.firePhase
-  const release=phase===undefined ? draw.attack??0
+  const pitch=chase ? 1.16 : view ? -.23 : -.08
+  const bodyPitch=flight*pitch+deckPitch*dock+.016*sway-.10*Math.abs(bank)
+    -.15*dive-.35*advance+.24*brake
+  const phase=ninja ? draw.firePhase : undefined
+  // Only Spiegel throws. Both ends of the cooldown put the throwing
+  // hand at the release point used by the projectile renderer.
+  const release=phase===undefined ? (ninja ? draw.attack??0 : 0)
     : 1-ease(.075,.36,phase)+ease(.64,.90,phase)
-  const recoil=phase===undefined ? 0 : ease(.055,.21,phase)*(1-ease(.21,.43,phase))
   const load=phase===undefined ? 0 : ease(.30,.64,phase)*(1-ease(.64,.88,phase))
-  const follow=ninja && phase!==undefined ? ease(.02,.23,phase)*(1-ease(.23,.49,phase)) : 0
-  const brace=flight*(.17*load+.09*recoil-.19*release)
-  const twist=ninja ? -.52*load+.36*release+.47*follow : -.22*load+.09*recoil
-  const bodyPitch=pitch+.018*sway+.21*rise-.17*dive-.61*boost+.36*brake-.11*lean+flight*(.055*load-.07*release)
-  const shoulderPitch=brace-.15*boost-.10*lean-.09*dive
-  rig.frame.rotation.set(bodyPitch,flight*twist*.26,-bank*(chase?.15:.39),'XYZ')
-  rig.frame.position.set(0,-15*dock,0)
-  rig.chest.rotation.set(shoulderPitch-.19*dock-.05*display,.073*display-.23*bank+twist*.74,
-    -.14*bank+.065*follow)
-  rig.head.rotation.set(flight*(view ? .80 : chase ? .52 : .40)+.18*dock-.055*display
-    -shoulderPitch+.33*boost+.11*rise-.14*dive,-.15*bank-.136*display-.81*twist,.20*bank)
+  const follow=phase===undefined ? 0 : ease(.02,.23,phase)*(1-ease(.23,.49,phase))
+  const twist=-.52*load+.36*release+.47*follow
+  const shoulderPitch=-.12*flight-.31*dock-.05*display-.10*advance-.09*Math.abs(bank)
+    +.16*load-.15*release
+  rig.frame.rotation.set(bodyPitch,flight*twist*.26,-bank*(chase ? .10 : .24),'XYZ')
+  rig.frame.position.set(0,-19*dock,0)
+  rig.chest.rotation.set(shoulderPitch,.073*display-.22*bank+twist*.74,-.12*bank+.065*follow)
+  rig.head.rotation.set(flight*(view ? .42 : chase ? .53 : .28)+.32*dock-.055*display
+    +.20*advance+.12*rise-.12*dive,-.15*bank-.136*display-.81*twist,.18*bank)
 
+  // Stow on the deck and during inspection. The collar extends before
+  // the first volley. Spin and flash on the shot clock, never the arms.
+  const deployment=draw.pilot || draw.firePhase!==undefined ? flight : 0
+  const cycle=draw.firePhase===undefined ? undefined : draw.firePhase%1
+  const flash=cycle===undefined ? 0 : Math.max(0,1-Math.min(cycle,1-cycle)*15,
+    1-Math.abs(cycle-.17)*19,1-Math.abs(cycle-.30)*20)
+  rig.engines.rotation.x=-.71+.44*rise-.10*dive
+  const aim=(chase ? Math.PI/2-.45*climb : view ? 0 : .88)-bodyPitch-shoulderPitch
   for (const p of rig.sides) {
     const s=p.side, lead=s===1
-    const inside=Math.max(0,s*bank), outside=Math.max(0,-s*bank)
-    const firing=!ninja || lead
-    const reach=firing ? release : 0
-    const drawBack=firing ? load : 0
-    // The leading arm comes into guard as the outside arm streams back.
-    // Spiegel cocks one elbow above the shoulder and throws across the
-    // chest. God gathers both fists at the ribs and drives the palms in.
-    const ready=view ? (lead ? -.50 : .72) : chase ? (lead ? .18 : -.46) : -.16+.22*s
-    const guard=flight*ready+.22*dock-.16*display+.54*inside-.53*outside
-      -.38*rise-.30*boost+.36*dive+.25*brake+.035*sway
-    const cock=ninja ? .83 : -.36
-    const point=chase ? 1.74-.45*climb : view ? 1.43 : 2.05
-    const aim=point-bodyPitch-shoulderPitch+(chase ? 1.23 : 0)
-    const fold=.21+display*(.195+s*.075)+.8*dock+(.58+.19*s+(chase?.21:0))*flight
-      +.48*inside-.25*outside-.29*rise-.18*boost+.14*brake
-    const counter=firing ? 0 : load-release-follow
-    const swing=mix(guard,cock,drawBack)+.52*counter
-    const curl=mix(Math.max(.15,fold),ninja?1.99:1.57,drawBack)+.24*counter
-    const spread=.18+(.048+.035*s)*display+(chase?.20:.08)*flight
-      +.45*outside+.19*dive+.17*brake+.025*sway
-    p.shoulder.rotation.set(.24*reach-.15*drawBack,.15*reach,
-      .02+.16*reach+.21*outside+(ninja?.25:.42)*drawBack)
-    p.arm.rotation.set(mix(swing,aim,reach)-.28*follow*(lead?1:0),
-      mix(.12*inside+(ninja?-.65:.25)*drawBack,ninja?-.27:0,reach)+(lead?.52:0)*follow,
-      mix(spread+(ninja?.86:.67)*drawBack,ninja?.035:-.33,reach),'YXZ')
-    p.elbow.rotation.set(Math.max(.09,mix(curl,.14,reach))+.26*recoil,
-      .10*reach,-.14*display-(ninja?.06:.38)*drawBack)
-    p.hand.rotation.set(-.11+.16*reach-.24*drawBack+.19*follow,ninja?-.26*reach:.31*reach,0)
+    const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
+    if(p.pod && p.rotor && p.flash) {
+      p.pod.position.z=-5-12*deployment+1.8*flash
+      p.pod.rotation.set(aim,.22*bank*s,0,'YXZ')
+      p.pod.scale.setScalar(deployment)
+      p.rotor.rotation.z=(cycle??0)*Math.PI*4
+      p.flash.scale.setScalar(flash)
+    }
+    // Low fists and bent elbows stay clear of the deployed shoulders.
+    const guard=flight*(-.16+.32*inside-.54*outside-.28*rise+.21*dive+.035*sway)
+      -.27*dock-.16*display
+    const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
+      +1.89*dock+display*(.405+s*.075)
+    const spread=.18+(.048+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+    const reach=lead ? release : 0
+    const cock=lead ? load : 0
+    const counter=lead ? 0 : load-release-follow
+    const point=(chase ? 3.0-.45*climb : view ? 1.43 : 2.05)-bodyPitch-shoulderPitch
+    p.shoulder.rotation.set(.24*reach-.15*cock,.15*reach,.02+.16*reach+.21*outside+.25*cock)
+    p.arm.rotation.set(mix(mix(guard,.83,cock)+.52*counter,point,reach)-(lead ? .28*follow : 0),
+      mix(.12*inside-.65*cock,-.27,reach)+(lead ? .52*follow : 0),
+      mix(spread+.86*cock,.035,reach),'YXZ')
+    p.elbow.rotation.set(Math.max(.09,mix(mix(fold,1.99,cock)+.24*counter,.14,reach)),
+      .10*reach,-.14*display-.06*cock)
+    p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
-    // Swap the loaded knee on reversals, with a longer trailing leg on
-    // climbs and a wider, knees-forward stance when checking speed.
-    const stance=(view ? -.46 : chase ? .39 : .16)*s*(1-lean)
-    const tuck=flight*((view?.39:chase?.28:.16)+stance+.037*sway)
-      +.94*inside-.48*outside-.54*rise+.62*dive-.38*boost+.64*brake
-      +flight*((lead?.36:-.23)*(load+.55*recoil)-(lead?.20:.06)*release)
-    const bend=flight*((view?.80:chase?.68:.47)+stance*.88)
-      +.68*inside-.30*outside-.22*rise+.28*dive-.25*boost+.35*brake+(lead?.35:.04)*load
-    const split=display*(ninja?.205:.25)
-    p.thigh.rotation.set(.055*display+dock*1.22+tuck,-.18*inside-.10*brake,
-      split+.065*(1-display)+.11*flight+.16*dock+.22*outside+.21*dive+.10*brake+.17*load+.085*recoil,'ZXY')
-    p.knee.rotation.set(-.11*display-2.02*dock-Math.max(.10*flight,bend),0,0)
-    p.boot.rotation.set(.055*display+.8*dock-(chase?.30:.14)*flight-.38*rise-.21*boost+.24*dive+.17*inside,
-      -(.34-.1*s)*display-.15*brake,-split-.13*dive,'ZXY')
+    // Raise the thigh as well as folding the shin. In rear projection a
+    // knee bend alone leaves both soles at almost the same screen height.
+    const neutral=(view ? .46-.26*s : .23)+.032*sway-.46*rise+.96*dive
+    const tuck=mix(mix(neutral,-.10-.24*rise,outside),2.03+.10*dive,inside)
+    const bend=mix(mix((view ? .58 : .32)-.24*rise+.88*dive,.045,outside),1.86,inside)
+    const split=display*(ninja ? .205 : .25)
+    const splay=flight*(.14+.24*inside+.055*outside+.13*dive)+.65*dock
+    p.thigh.rotation.set(.055*display+1.10*dock+flight*tuck,-.11*inside,
+      split+.065*display+splay,'ZXY')
+    p.knee.rotation.set(-.11*display-1.95*dock-flight*bend,0,0)
+    // Invert the entire thigh/knee chain at touchdown, including splay.
+    // The final local yaw toes the boots out without tilting either sole.
+    p.boot.rotation.set(.055*display+.85*dock+flight*(-.22-.48*rise+.20*dive+.18*inside+.10*brake),
+      -(.34-.1*s)*display-.24*dock,-split-.65*dock,'XZY')
   }
+  rig.lift=lift
+  rig.airborne=flight
 }
 
 // The position curve arrives early and eases back after impact. Use the
@@ -215,6 +225,9 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   rig.head.rotation.set(-lean*.7+(upper?.3:0)*drive,side*twist*.80,-side*.10*drive)
 
   for (const p of rig.sides) {
+    // Reused pilot/afterimage rigs must never carry a flash into melee.
+    p.pod?.scale.setScalar(0)
+    p.flash?.scale.setScalar(0)
     const active=p.side===-side // camera-facing arm on either approach
     const strikeArm=active && !kick && !block
     // Keep the opposite fist up at the chin, then pull it past the hip
@@ -253,27 +266,30 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   }
 }
 
-export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false) {
+export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0) {
   const burn=smooth(draw.burning??(draw.key==='godGundamBurning'?1:0))
+  rig.lift=rig.airborne=0
+  rig.engines.rotation.x=-.71
   if(draw.strike) poseStrike(rig,draw.strike,reduced)
-  else poseFlight(rig,draw,chase,clamp(turn),clamp(climb),time)
+  else poseFlight(rig,draw,chase,clamp(turn),clamp(climb),time,deckPitch)
   rig.power.value=draw.key==='spiegel'?0:burn
   if(rig.hatch)rig.hatch.rotation.x=-2.53*burn
   if(rig.halo)rig.halo.scale.setScalar(burn<.03?0:burn)
   const view=draw.landscape && !chase
-  const flight=draw.inspection || draw.strike ? 0 : 1-smooth(draw.crouch??0)
-  // The folded fins follow the shoulders with a short delay. Let the
-  // silhouette open at release without overriding the full Burning fan.
-  const phase=draw.firePhase
-  const flare=phase===undefined ? 0 : 1-ease(.10,.44,phase)+ease(.69,.98,phase)
+  const flight=rig.airborne
+  const crouch=smooth(draw.crouch??0)
+  // The fins follow travel only. Firing never cycles the whole suit.
   for(const p of rig.sides) {
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
       p.hinge.rotation.set(view ? flight*.84*burn : -.16*(1-burn),view ? -flight*.8 : 0,view ? -flight*burn*.6 : 0)
-      const sweep=flight*(1-burn)*(.31*flare+.18*Math.max(0,-p.side*turn)+.14*Math.abs(climb))
-      p.upper.rotation.z=-1.014+1.734*burn+sweep
-      p.middle.rotation.z=-1.138+1.158*burn+.58*sweep
-      p.lower.rotation.z=-1.29+.49*burn
+      // Uncover the lifting leg on the inside of a bank, and keep the
+      // lowest fins above the soles while the knees are compressed.
+      const inside=Math.max(0,p.side*clamp((view ? climb : turn)*1.55))
+      const sweep=flight*(.27+.15*Math.abs(climb)+.71*inside)+.57*crouch
+      p.upper.rotation.z=-1.014+1.734*burn+(1-burn)*sweep
+      p.middle.rotation.z=-1.138+1.158*burn+(1-burn)*sweep*.87
+      p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79+.25*burn*inside*flight
     }
   }
   for(const {bone,parent,local} of rig.transforms) {

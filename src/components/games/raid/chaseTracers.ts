@@ -50,7 +50,10 @@ export function createChaseTracers() {
       varying vec3 ribbon,glow;
       void main() {
         float cap=max(0.,max(-ribbon.y,ribbon.y-ribbon.z));
-        float r2=dot(vec2(ribbon.x,cap),vec2(ribbon.x,cap));
+        // God Gundam fires two narrow streams packed into one ribbon.
+        // They share one damage event and one depth trajectory.
+        vec2 offset=cell < -1.5 ? vec2(abs(ribbon.x)-.58,cap)*2.65 : vec2(ribbon.x,cap);
+        float r2=dot(offset,offset);
         float a=clamp(ribbon.y/max(.01,ribbon.z),0.,1.);
         float body=exp(-r2*13.)*mix(.24,.95,a);
         float tip=exp(-r2*5.-abs(ribbon.y-ribbon.z)*2.);
@@ -121,7 +124,7 @@ export function createChaseTracers() {
       const blue=core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
       // A hostile using a shared head retains its red warning corona.
       const cell=hostile ? (kind==='boss' ? 3 : kind==='blade' ? 4 : kind==='scatterBoss' ? 5 : kind==='needle' ? 6 : -1)
-        : missile || core || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
+        : core ? -2 : missile || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
       const distance=b?.distance ?? .995, tailDistance=b?.tailDistance ?? 1.002
       const bx=b ? b.worldX/distance : (shot.x*.01-.5)*w/height
       const by=b ? b.worldY/distance : shot.y*.01-.5
@@ -153,6 +156,11 @@ export function createChaseTracers() {
         const shift=.45*length/Math.max(.001,Math.hypot(mx,my,dz))
         startX-=vx*shift
         startY-=vy*shift
+      } else if (core) {
+        const gap=radius*height*distance*.58
+        const r=radius*height*distance*.16
+        if (!solids.orb(x+gap*dy,y+gap*dx,z,r,red,green,blue)) return
+        solids.orb(x-gap*dy,y-gap*dx,z,r,red,green,blue)
       } else if (orb && !solids.orb(x,y,z,radius*height*distance*.39,red,green,blue)) return
       submitted.add(shot)
       // A near-camera muzzle can otherwise paint a solid line all the way
