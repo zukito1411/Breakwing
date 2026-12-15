@@ -71,6 +71,7 @@ try {
     return {maps:sheets.size,width:[...sheets][0].image.width}
   },fighters)
   assert.deepEqual(shared,{maps:1,width:2048})
+  const suitMaps=new Set()
   for(const key of ['godGundam','godGundamBurning','spiegel']) for(const landscape of [false,true]) {
     const label=key+' ('+(landscape?'landscape':'portrait')+')'
     const stats=await page.evaluate(async({key,landscape})=>{
@@ -81,14 +82,19 @@ try {
         pilot:true,thrust:.75,pilotProtection:{field:1,shield:.25}})
       scene.present()
       const node=scene.hulls.get('subject')
+      const map=node.surfaces[0].material.map
       return {drawn,protected:scene.protectedPilots.includes(node),power:node.rig.power.value,
+        uuid:map.uuid,dim:[map.image.width,map.image.height],
         ports:scene.exhaust.mesh.count,...scene.getShipStats()}
     },{key,landscape})
     assert.ok(stats.drawn&&stats.protected&&stats.hulls===1,label)
     assert.ok(stats.triangles>10000,label+' must submit articulated geometry')
+    assert.deepEqual(stats.dim,[1536,1536])
+    suitMaps.add(stats.uuid)
     assert.equal(stats.ports,2)
     assert.equal(stats.power,key==='godGundamBurning'?1:0)
   }
+  assert.equal(suitMaps.size,2,'Burning reuses the base suit material map')
   const hash=buffer=>createHash('sha256').update(buffer).digest('hex')
   await page.evaluate(()=>window.shipFixture.draw('rocket',.001,false))
   const a=hash(await page.screenshot({clip:{x:240,y:130,width:420,height:420}}))

@@ -1,12 +1,12 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D } from 'three'
-import { Armor } from './mechArmor'
+import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
+import { Armor, unwrapArmor, SUIT_ATLAS_SIZE } from './mechArmor'
 
 // Match the rear drawings in art/source-ships and the release and launch
 // poses in public/assets/ships/sideview. Pivot dimensions are in hull units.
-const pearl=0xeff4fc, ice=0xb1c2d7, satin=0xd4deeb, alloy=0x73849e, joint=0x303e52, gap=0x101627
-const black=0x303444, graphite=0x4b5365, vermilion=0xe81435, crimson=0x980e29
-const cobalt=0x1749bf, navy=0x142f77, gold=0xffc02b, amber=0xffdc62, sensor=0x26ffb6
+const pearl=0xf6f8fc, ice=0xb1c2d7, satin=0xd4deeb, alloy=0x73849e, joint=0x303e52, gap=0x101627
+const black=0x343847, graphite=0x505a70, vermilion=0xe11832, crimson=0x980e29
+const cobalt=0x1649ba, navy=0x142f77, gold=0xffc02b, amber=0xffdc62, sensor=0x26ffb6
 
 // Build the two halves across the same centerline, including the rake of
 // the plate. Local -Z faces the pilot's line of sight.
@@ -20,25 +20,41 @@ function helmet(ninja:boolean) {
   a.curve(shell,[[.5,17,14,0,3],[4,21,17,0,2],[13,22,21,0,.8],[17,21,20,0,1],
     [20,18,17,0,1],[22,13,13,0,1],[23.4,7,8,0,1],[23.8,2,3,0,1]],.94,24)
   a.curve(trim,[[1,ninja?26:21,12,0,6],[4,23,13,0,5],[10,21,12,0,5],[15,19,11,0,4]])
+  // Recessed brow, two-piece cheek guards and flared helmet skirts.
   a.curve(gap,[[3,12,8,0,-6],[10,18,9,0,-7],[15,19,8,0,-6]])
   a.hull(shell,[[15,6,16,0,-4],[21,6.5,22,0,-.3],[24,6,18],[25.4,5,12,0,.2]])
   for(const s of [-1,1]){
     const panel=flank(a,s)
     a.tube(joint,[s*9,10,0],[s*11.3,10,0],5.4)
     a.tube(trim,[s*11.3,10,0],[s*12.3,10,0],4.8,4)
-    a.tube(shell,[s*12.3,10,0],[s*12.7,10,0],3.3)
+    a.tube(joint,[s*12.3,10,0],[s*12.7,10,0],3.4)
+    a.tube(shell,[s*12.7,10,0],[s*13.1,10,0],2.9,2.5)
+    a.tube(alloy,[s*13.1,10,0],[s*13.3,10,0],1.2,1)
+    a.hull(shell,[[.2,4,7,10.8*s,3],[5,5,11,s*9.7,2],[11,3,9,s*9.6,1]])
+    panel(trim,-8.7,4,[[8,.2],[12,-.2],[11,6],[9,11],[7,8]],.23)
+    panel(gap,-11,1.2,[[10,2],[11.5,1.6],[11.1,4.8],[10,6]],.23)
+    panel(ice,-8,4,[[4,18],[5,21],[8,19],[11,12],[9,11]],.26)
+    a.tube(joint,[s*8,15.9,-7],[s*8,15.9,-10.4],1.4)
+    a.tube(ninja?alloy:gold,[s*8,15.9,-10.4],[s*8,15.9,-10.9],1.08,.92)
+    a.tube(gap,[s*8,15.9,-10.9],[s*8,15.9,-11.1],.56)
     a.hull(ninja?pearl:trim,[[1,3.6,6,s*8,-6],[4,5,8,s*8.5,-6.6],[11,5,10,s*8.3,-6],[14,3,7,s*8,-6]])
     panel(pearl,-12,2.3,[[5.3,9.6],[8,11],[10.6,9],[10.5,2.5],[6,.2],[5.2,3]],.13)
-    for(let i=0;i<3;i++)panel(joint,-13.65,.65,[[7,2.5+i*2.25],[9.6,3.6+i*2.25],[9.6,4.6+i*2.25],[7,3.6+i*2.25]],.16)
+    if(ninja){
+      panel(gap,-13.6,1.2,[[7,9.3],[9.5,9.5],[9.1,3.8],[7.2,2.6]],.16)
+      for(const y of [5.5,7.6])panel(ice,-14,.9,[[7.4,y],[9.4,y+.2],[9.4,y+.91],[7.4,y+.7]],.16)
+      panel(shell,-13.1,2.7,[[1,13],[7,16],[11.7,13.8],[12,16],[8,21],[0,19]],.28)
+    }else for(let i=0;i<3;i++)panel(joint,-13.65,.65,[[7,2.5+i*2.25],[9.6,3.6+i*2.25],[9.6,4.6+i*2.25],[7,3.6+i*2.25]],.16)
     panel(gap,-13.35,2,[[0,11.8],[8.3,14],[7,10],[1,9]],.24)
-    panel(sensor,-14.1,1.4,[[1,11.4],[7.3,12.9],[6.2,11],[2,10.2]],.24)
+    panel(sensor,-14.1,1.4,[[.94,11.2],[7.75,13.42],[6,11],[2.4,10.02]],.24)
     panel(shell,-13.5,3,[[0,11.7],[9.8,14.6],[10.4,16],[7.1,19.7],[0,18]],.37)
     panel(trim,-14.8,1.6,[[0,12.2],[10,15],[8.4,16.1],[0,14.7]],.32)
-    panel(pearl,-15.6,3,[[0,10.9],[5.9,9],[5.4,3],[2,.4],[0,1]],.54)
+    panel(ice,-15.6,3,[[0,10.9],[5.9,9],[5.4,3],[2,.4],[0,1]],.54)
+    panel(pearl,-16.65,2.2,[[.1,10.1],[4.9,8.25],[4.4,3],[1.9,1.8],[.1,4]],.61)
+    panel(satin,-17.6,1.3,[[0,11.9],[1,10.5],[2.9,8.9],[0,9.3]],.56)
     panel(trim,8.5,5,[[2,3],[9,1],[11,9],[6,15],[3,12]],-.17)
     panel(gap,11.5,1,[[4,4],[8,3],[8,5],[4,6]],-.12)
-    a.spike(gold,[s*2,16,-14],[s*(ninja?23:28),ninja?39:34,-12],5.8,4.8)
-    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*17,37,-6],4,3.2)
+    a.spike(gold,[s*2,16,-14],[s*(ninja?24.5:30),ninja?41:34,-12],6.25,4.5)
+    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
   }
   a.block(gap,0,22.2,-11.3,5,4,2.6)
   a.block(sensor,0,22.4,-12.8,3.5,2.3,1)
@@ -46,8 +62,12 @@ function helmet(ninja:boolean) {
   a.block(ninja?vermilion:sensor,0,21.5,11.2,3.3,1.9,1)
   if(!ninja)a.spike(gold,[0,18,-14],[0,32,-17],3.1,2)
   a.plate(ninja?gold:pearl,-15.6,3.7,[[-3.8,20],[3.8,20],[3,15],[0,12.4],[-3,15]])
-  a.plate(ninja?pearl:ice,-17.6,1,[[-2,18],[2,18],[0,14]])
-  for(let i=0;i<2;i++)a.block(gap,0,6.3+i*1.5,-16.95,4.2-i,.56,.75)
+  a.plate(ninja?pearl:gap,-17.6,1,[[-2.5,18.7],[2.5,18.7],[1.9,15.6],[0,14],[-1.9,15.6]])
+  a.plate(ninja?gold:sensor,-18.3,.7,[[-1.8,18.1],[1.8,18.1],[1.2,16.1],[0,15],[-1.2,16.1]])
+  if(ninja){
+    a.plate(ice,-17.6,1.2,[[-3,8],[-4,9],[0,10],[4,9],[3,8],[0,6.2]])
+    a.plate(pearl,-18,.76,[[-3.3,8.65],[0,9.65],[3.3,8.65],[2,7.85],[0,7]])
+  }else for(let i=0;i<2;i++)a.block(gap,0,6.3+i*1.5,-17.83,4.6-i,.54,.64)
   a.hull(vermilion,[[-1.3,2.5,3,0,-14],[1,4.5,5,0,-15],[4.6,3.6,5,0,-15.5],[5.9,1.8,2,0,-16]])
   a.recess(0,0,0,15,.49)
   return a
@@ -58,8 +78,21 @@ function torso(ninja:boolean) {
   a.curve(joint,[[8,26,21],[24,29,24],[40,38,25],[53,39,23],[62,17,16]])
   a.tube(gap,[0,58,0],[0,72,0],7.8,6.5)
   a.tube(alloy,[0,64,0],[0,69,0],6.9,7.1)
+  a.curve(ninja?graphite:navy,[[59,27,23],[63,26,20],[65,21,18]],.55)
+  for(const s of [-1,1]){
+    a.tube(joint,[s*5,60,-6],[s*4,69,-4],2,1.7)
+    a.tube(alloy,[s*5,63,-6],[s*4.6,66,-5],1.8)
+    a.hull(ninja?pearl:cobalt,[[57,8,16,s*10,1],[62,8,23,s*11,1],[65,6,15,s*11,4],[67,5,8,s*11,6]])
+  }
   a.curve(ninja?black:crimson,[[13,34,26],[18,32,28],[25,36,30],[33,42,31]],.55)
   a.hull(ninja?graphite:vermilion,[[17,30,26],[21,35,29],[30,40,33],[34,39,31]])
+  for(const s of [-1,1]){
+    const panel=flank(a,s)
+    panel(ninja?graphite:crimson,-15,3,[[3,16],[16,19],[19,22],[18,29],[3,33]],.12)
+    for(let i=0;i<2;i++)panel(ninja?black:vermilion,-17,2,[[6,17+i*5],[16,19+i*5],[18,23+i*5],[7,21+i*5]],.12)
+    a.tube(alloy,[s*15,12,5],[s*20,33,6],2,1.5)
+    a.tube(joint,[s*15,14,5],[s*18,24,5.6],2.6,2.5)
+  }
   a.curve(shell,[[29,36,28],[33,46,34],[41,54,37],[52,57,37],[58,51,32],[62,37,25]],.48)
   for(const s of [-1,1]) {
     const panel=flank(a,s)
@@ -73,8 +106,9 @@ function torso(ninja:boolean) {
       for(let i=0;i<2;i++)panel(pearl,-28,1.4,[[7.5,36+i*4.1],[11.8+2*i,36+i*4.1],[13.5+i*2,39+i*4.1],[7.5,40+i*4.1]],.25)
       for(const [x,y] of [[19,54],[17,41],[11,32]]){
         const z=-25+.23*x
-        a.tube(ice,[s*x,y,z+3],[s*x,y,z-.6],3.55)
+        a.tube(joint,[s*x,y,z+3],[s*x,y,z-.6],3.7,3.6,14)
         a.tube(gold,[s*x,y,z-.6],[s*x,y,z-2.6],3.25,2.67,12)
+        a.tube(amber,[s*x,y,z-2.6],[s*x,y,z-2.9],2.3,2.05,12)
       }
       panel(crimson,-10,8,[[16,30],[23,34],[26,41],[23,29],[17,25]])
     }else{
@@ -92,6 +126,14 @@ function torso(ninja:boolean) {
   if(ninja){
     a.hull(pearl,[[19,9,6,0,-22],[27,12,6,0,-24],[33,12,7,0,-25],[57,18,9,0,-25],[60,15,11,0,-19]])
     a.plate(satin,-29.1,2,[[-7.6,56],[7.6,56],[4.7,32],[-4.7,32]])
+    for(const s of [-1,1]){
+      const panel=flank(a,s)
+      panel(pearl,-27.1,2,[[9,57],[17,56],[16,48],[10,47]],.26)
+      panel(ice,-30.45,1,[[.4,35],[4.4,39],[5.4,49],[7,52],[5.1,36],[.4,33]])
+      panel(satin,-30.8,1.3,[[0,35],[4.4,39],[6.2,52],[0,53]])
+    }
+    a.mark(joint,2,0,47,-31.56,7.5,1.8)
+    a.plate(pearl,-30.4,1,[[-7,56],[7,56],[5.6,53],[-5.6,53]])
   }else{
     a.hull(cobalt,[[19,4,7,0,-17],[29,16,12,0,-19],[36,21,12,0,-20],[50,17,8,0,-17]])
     a.tube(gold,[0,44,-19],[0,44,-25],8.7,8,16)
@@ -109,6 +151,13 @@ function breastplate() {
   const a=new Armor()
   a.hull(navy,[[-3,5,6,0,3],[4,19.5,9,0,2],[17,20,9,0,2],[20,14,7,0,3]])
   a.curve(cobalt,[[-3,3,4,0,1],[1,13,5,0,-.6],[6,19,7,0,-1],[14,20,7,0,-1],[18.5,17,6,0,.1],[19.5,14,5,0,.5]],.51)
+  for(const s of [-1,1]){
+    const panel=flank(a,s)
+    panel(navy,-3.35,2.6,[[0,-1],[8,5],[9.2,13],[7.5,17.5],[3,17],[0,11]],.19)
+    panel(cobalt,-4.45,2.3,[[0,-.5],[7,5.8],[8.5,13],[7.3,18.4],[2,18.4],[0,15]],.21)
+    panel(0x215ece,-5.66,1.5,[[0,1],[3.4,5.4],[3,15],[0,18]],.35)
+    panel(ice,-5.98,1.15,[[4,17],[6.7,17],[7,16],[4,16]],.21)
+  }
   a.recess(0,0,2,9,.27)
   return a
 }
@@ -126,6 +175,9 @@ function hips(ninja:boolean) {
       panel(graphite,20.7,3,[[2,10],[18,11],[29,-24],[18,-31],[2,-30]],-.17,-.16)
       panel(black,22,3.5,[[5,7],[16,8],[22,-13],[12,-19],[6,-14]],-.17,-.16)
       for(const y of [2,-6])a.tube(gold,[s*13,y,18],[s*13,y,23-.16*y],2.1)
+      panel(black,23,2,[[3,-22],[10,-21],[19,-23],[27,-19],[28,-22],[19,-29],[3,-29]],-.17,-.16)
+      panel(crimson,24.3,1,[[18,-27],[26,-21],[25,-24],[20,-28]],-.17,-.16)
+      a.mark(ice,2,s*10,-26,24.25-1.7+4.16,10,2,-s*.17,-.16)
     }else{
       a.hull(pearl,[[-24,3,19,s*32,3],[-14,8,26,s*29,2],[6,11,26,s*23],[11,8,20,s*22]])
       a.tube(alloy,[s*30,-14,-9],[s*24,10,-9],2.6)
@@ -136,6 +188,9 @@ function hips(ninja:boolean) {
       panel(pearl,14,11,[[2,13],[19,12],[24,-16],[4,-8]])
       panel(navy,19,6,[[5,9],[18,10],[26,-13],[18,-38],[9,-20]],-.09,-.12)
       panel(cobalt,22,3.6,[[7,6],[16,8],[23,-12],[17,-33],[10,-20]],-.09,-.12)
+      panel(0x245ed4,23,3.1,[[10,3],[17,4],[19,-13],[16,-26],[13,-18]],-.09,-.12)
+      panel(navy,24.4,1.4,[[14,-18],[20,-8],[19,-14],[16,-21]],-.09,-.12)
+      a.mark(ice,3,s*14,-4,24.8-1.26+.48,7,1.5,-s*.09,-.12)
       panel(ice,22,5,[[5,10],[18,12],[17,5],[6,3]],-.09)
     }
   }
@@ -165,7 +220,15 @@ function pauldron(ninja:boolean) {
       const panel=(tint:number,d:number,path:[number,number][])=>a.plate(tint,13*z,d,path,.1,-.06*z)
       panel(graphite,5,[[-11,7],[8,17],[28,15],[28,4],[10,-9],[-9,-12]])
       panel(black,6,[[-10,6],[8,16],[26,14],[26,5],[9,-8],[-8,-11]])
-      panel(gold,8,[[-9,3],[2,1],[2,-4],[-8,-8]])
+      panel(gap,8,[[-10,4],[3,2],[3,-5],[-8,-9]])
+      panel(gold,9.3,[[-9,3],[2,1],[2,-4],[-8,-8]])
+      panel(amber,10.1,[[-8,2],[1,.5],[.6,-1],[-8,-1]])
+      panel(graphite,7.6,[[-9,6],[9,16],[26,14],[24,12],[9,12],[2,7]])
+      panel(0x3c4254,7.3,[[3,6],[10,11],[17.5,11],[17.5,6],[24,5],[7,-6],[3,-6]])
+      panel(black,8.1,[[4,-4],[12,-2],[18,2],[22,2],[10,-7],[5,-8]])
+      panel(vermilion,8.5,[[9,-7],[19,.1],[21,.3],[13,-6]])
+      a.mark(satin,0,10.1,5,z*(17.12-.606),12,3.4,-.06*z)
+      a.mark(alloy,2,7,.7,z*(17.08-.42),7.6,1.5,-.06*z)
       panel(graphite,7,[[19,11],[27,14],[27,6],[19,6]])
     }
   } else {
@@ -180,8 +243,16 @@ function pauldron(ninja:boolean) {
       panel(joint,13.4,3,[[-10,5],[4,11],[13,26],[16,25],[16,18],[7,3],[-10,-3]])
       panel(pearl,13.8,3.5,[[-10,6],[-4,13],[8,23],[14,25],[12,17],[4,7],[-8,3]])
       panel(vermilion,15.6,3.1,[[-11,4],[2,8],[12.5,21],[13,27],[16,27],[15,19],[5,4],[-10,-1]])
+      panel(satin,15.4,1.9,[[-8.4,7],[-3,12.9],[8.2,22.4],[10,23],[8,17],[.2,9]])
+      panel(pearl,16,2.1,[[-3,12],[2,18],[9,23],[7,18.5],[1,12]])
+      panel(joint,16.1,1.3,[[-3,9],[3,12],[8,18],[4,11]])
+      panel(0xff3d42,17,1.5,[[-9,3.8],[3,7.8],[5,10],[3,7],[-9,2]])
+      panel(0xba0829,15,2.6,[[2,-4],[10,-1],[16,10],[12,-3],[3,-8]])
+      panel(gap,15.8,2,[[3,-4],[9,-2],[11,.8],[10,-3],[4,-5.7]])
+      a.mark(pearl,2,6.5,-3.55,s*(17.18-.52),5.5,1.08,-.08*s)
       panel(crimson,17.1,1.1,[[-8,3],[-5,4],[-5,1],[-8,.3]])
     }
+    for(let i=0;i<3;i++)a.profile(joint,15,2,[[-4,7+i*2],[4,7+i*2],[4,8+i*2],[-4,8+i*2]],0,.28)
     a.hull(satin,[[12,4,18,14],[19,5,24,15.5],[26,3,24,15]])
     a.profile(pearl,17,2,[[-11,24],[-9,26],[9,26],[11,24],[8,18],[-8,18]],0,-.04)
     a.profile(ice,18,1,[[-7,24],[7,24],[6,21],[-6,21]],0,-.04)
@@ -215,14 +286,25 @@ function forearm(ninja:boolean) {
     a.profile(graphite,16.8,2,[[-6,-13],[-7,4],[-4,8],[5,8],[8,4],[6,-13],[0,-17]],0,.11)
     a.profile(black,17.7,1.5,[[-4,-10],[-5,3],[5,3],[4,-10],[0,-13]],0,.11)
     a.tube(graphite,[8,-6,-6],[8,-6,-10],3.8,3)
-    a.spike(pearl,[14.8,5,1],[36,70,1],12,6.8)
-    a.plate(alloy,-2,1,[[11,9],[15,16],[12,16],[11,13]])
+    a.spike(ice,[14.8,5,1],[41,73,1],13,7)
+    a.spike(pearl,[12.8,5,1],[41,73,1],9.5,7.3)
+    a.plate(alloy,-1.4,2,[[15,9],[19,10],[22,24],[18,15]])
+    a.tube(joint,[9,-7,6],[9,-7,11],3.7,3.15)
+    a.tube(ice,[9,-7,11],[9,-7,11.5],2.1,1.7)
+    for(const s of [-1,1]){
+      a.plate(graphite,10*s,2.2,[[-5,-10],[-1,-5],[3,-7],[5,-20],[-2,-23],[-5,-18]])
+      a.plate(black,11*s,1.6,[[-4,-11],[0,-7],[4,-17],[1,-20],[-4,-18]])
+      a.mark(satin,2,0,-16,12.1*s,6.5,1.5)
+    }
   } else {
     a.curve(pearl,[[-31,13,14],[-23,16,19],[-9,16,20],[-5,13,15]],.63)
     a.hull(navy,[[-35,4,11,7],[-29,9,18,6],[-13,14,23,5],[-5,13,21,5],[1,7,12,6,1]])
     a.hull(cobalt,[[-34,5,9,8],[-22,11,18,8],[-7,14,24,7],[4,11,15,7,1],[19,5,6,7,3],[23,1,2,6,4]])
     for(const s of [-1,1]){
       a.plate(cobalt,s*10.4,3,[[-5,-9],[6,-4],[12,-8],[12,-16],[3,-18],[-4,-15]])
+      a.plate(navy,s*12,1.7,[[-3,-12],[1,-10],[7,-10],[11,-13],[4,-16],[-2,-15]])
+      a.plate(0x2961ce,s*12.8,1.3,[[0,-11],[6,-11],[10,-13],[4,-15]])
+      a.mark(ice,2,4.5,-13,13.61*s,5,1.1)
       a.plate(cobalt,s*10,2.6,[[2,-19],[6,-18],[6,-25],[2,-29],[-1,-25],[-1,-20]])
       a.plate(gold,s*6,5,[[10,-2],[14,1],[18,-5],[20,-17],[18,-29],[14,-22],[12,-12]])
       a.spike(amber,[16,-8,s*8],[18,-29,s*8],5,3)
@@ -266,13 +348,25 @@ function thigh(ninja:boolean) {
     a.plate(graphite,-20,2.3,[[-8,9],[5,10],[13,-12],[3,-25],[-7,-20]],.08,.21,.16)
     a.plate(black,-21.3,2,[[-9,11],[5,11],[8,2],[-8,-5]],.08,.21,.16)
     a.plate(graphite,-22.4,1,[[-7,9],[4,9],[5,3],[-7,-2]],.08,.21,.16)
+    a.plate(black,-21.7,1.8,[[-6,-6],[9,-.2],[12,-11],[4,-22],[-5,-18]],.12,.21,.16)
+    a.plate(graphite,-22.7,1.4,[[-5,-9],[7,-4],[10,-11],[3,-20],[-5,-17]],.12,.21,.16)
+    a.mark(satin,2,1,-13,-25.58,10,2.58,.21,.16)
+    a.mark(gold,1,1,-16.4,-26.1,6,1.3,.21,.16)
   }else{
     a.hull(navy,[[-39,1,4,2,-21],[-27,11,8,2,-20],[-9,18,12,0,-17],[6,16,12,-1,-14],[11,12,10,-2,-13]])
     a.plate(joint,-21.3,3,[[0,5],[6,-8],[6,-25],[2,-34],[-3,-25],[-5,-6]],.12,.14,.1)
     a.plate(cobalt,-22.9,4,[[-6,8],[0,6],[3,-8],[3,-24],[1,-32],[-6,-21],[-9,-6]],.09,-.22,.1)
     a.plate(cobalt,-22.6,3,[[3,5],[10,-9],[8,-24],[2,-36],[6,-23],[6,-8]],.09,.23,.1)
+    a.plate(navy,-24.8,1.7,[[-6,-10],[-1,-7],[3,-8],[2,-22],[-4,-19]],.09,-.22,.1)
+    a.plate(0x245bcb,-25.5,1.4,[[-5,-11],[-1,-8],[2,-9],[1,-20],[-3,-18]],.09,-.22,.1)
+    a.mark(satin,2,-1.7,-14,-27.48,5.5,1.5,-.22,.1)
     a.plate(pearl,-21,4,[[-9,12],[1,10],[-3,2],[-7,-4],[-10,-2]],.12,-.04,.12)
   }
+  a.profile(ice,10.5,2.2,[[-5,-12],[7,-12],[8,-24],[2,-36],[-6,-34],[-8,-21]])
+  a.profile(pearl,11.7,1.7,[[-6,-17],[6,-17],[7,-25],[1,-33],[-5,-32]])
+  a.plate(ice,12,3,[[-7,-25],[-5,-20],[5,-20],[7,-25],[4,-35],[-4,-35]])
+  a.plate(joint,13.4,2,[[-5,-27],[5,-27],[3,-33],[-3,-33]])
+  for(let j=0;j<2;j++)a.block(alloy,0,-29-j*2.1,14.6,7-j,.85,.7)
   a.recess(0,-15,0,29,.44)
   a.recess(0,-48,0,19)
   a.recess(0,6,0,22,.38)
@@ -293,10 +387,14 @@ function shin(ninja:boolean) {
     a.hull(black,[[-25,7,7,0,-11],[-15,13,12,0,-11],[1,18,14,0,-11],[11,15,10,0,-10],[13,12,8,0,-9]],.38)
     a.plate(graphite,-16.5,4,[[-5,12],[5,12],[7,-3],[4,-16],[0,-21],[-4,-16],[-7,-3]],.15,0,-.1)
     a.plate(black,-18,2,[[-4,10],[4,10],[5,-4],[3,-15],[0,-18],[-3,-15],[-5,-4]],.12,0,-.1)
+    a.mark(ice,2,0,-3,-19.05,7,1.73,0,-.1)
   }else{
     a.curve(pearl,[[-25,4,5,0,-12],[-21,9,9,0,-12],[-9,14,14,0,-12],[1,16,15,0,-11],[8,14,14,0,-10],[12,9,10,0,-10],[14,3,4,0,-9]],.76)
     a.plate(ice,-17,2,[[-4,8],[0,11],[4,8],[0,3]])
     a.plate(gold,-18,1.5,[[-3,8],[3,8],[0,4]])
+    a.plate(satin,-17,4,[[-5,1],[5,1],[3,-13],[0,-21],[-3,-13]],.1,0,-.08)
+    a.plate(pearl,-19,2.7,[[-4,.5],[4,.5],[2,-12],[0,-17],[-2,-12]],.1,0,-.08)
+    a.mark(joint,2,0,-3,-20.25,6.5,1.46,0,-.08)
     for(const s of [-1,1])flank(a,s)(satin,-10.6,5,[[7,-7],[11,3],[12,-11],[5,-25],[3,-26]],.29)
   }
   // Split calf shell over the ankle actuator and the rear cooling plenum.
@@ -304,9 +402,18 @@ function shin(ninja:boolean) {
   a.profile(shell,14,2.1,[[-5,-12],[-2,-6],[6,-7],[10,-11],[10,-18],[4,-23],[0,-24]],0,.085)
   a.profile(trim,14.7,1.4,[[1,-12],[8,-12],[7,-16],[4,-19],[1,-19]],0,.085)
   a.profile(joint,15.3,.9,[[2,-13],[7,-13],[6,-15],[2,-15]],0,.085)
+  a.profile(joint,11,2.4,[[-6,-23],[10,-21],[6,-27],[2,-32],[-3,-29]],0,.08)
+  a.profile(shell,11.8,2.9,[[-6,-24],[9,-22],[4,-27],[0,-33],[-4,-31]],0,.08)
+  a.plate(trim,10.6,3.6,[[-6,-42],[0,-37],[6,-42],[7,-50],[-7,-50]])
+  a.plate(joint,12.5,1.5,[[-5,-43],[5,-43],[4,-50],[-4,-50]])
+  for(const s of [-1,1])a.tube(alloy,[s*3,-50,13],[s*3,-42,13],1.15,1.2,8)
   a.hull(shell,[[-56,20,21],[-51,21,24],[-43,16,21],[-40,10,18]])
   a.tube(joint,[-11,-55,0],[11,-55,0],5)
   a.tube(ice,[10,-55,0],[12,-55,0],4,3)
+  a.plate(trim,-11,3,[[-6,-43],[-5,-36],[0,-30],[5,-36],[6,-43],[0,-48]],.11,0,.035)
+  a.plate(shell,-12,3,[[-5,-43],[-4,-37],[0,-32],[4,-37],[5,-43],[0,-47]],.11,0,.035)
+  a.plate(joint,-13.25,1,[[-3,-43],[-3,-41],[3,-41],[3,-43]],.12,0,.035)
+  a.plate(alloy,-13.45,1,[[-2,-42.6],[-2,-41.5],[2,-41.5],[2,-42.6]],.12,0,.035)
   a.recess(0,-4,-9,22,.46)
   a.recess(0,-36,6,17,.3)
   a.recess(0,-55,0,15,.4)
@@ -332,6 +439,12 @@ function foot(ninja:boolean) {
   a.tube(trim,[12.8,0,1],[13.2,0,1],2.6,2.4,12)
   a.plate(crimson,-32.4,1.4,[[-3.6,-15],[-2.1,-11],[2.1,-11],[3.6,-15]],.1,0,-.07)
   a.hull(joint,[[-17.8,14,27,0,-1],[-16,18,31,0,-2]])
+  a.plate(vermilion,-33,1.2,[[-5,-15],[-4,-12],[4,-12],[5,-15]])
+  a.plate(0xff4a4a,-33.75,.75,[[-3,-14],[-2,-12.8],[2,-12.8],[3,-14]])
+  a.plate(joint,13.5,3,[[-8,-4],[8,-4],[7,2],[-7,2]])
+  for(let i=0;i<2;i++)a.block(alloy,0,-2.5+i*2.3,15,12,1,1.4)
+  a.plate(trim,-26,3,[[-5,-9],[-3,-7],[3,-7],[5,-9],[2,-10],[-2,-10]],.08,0,.1)
+  a.plate(joint,-27.6,1,[[-3,-9],[3,-9],[2,-9.8],[-2,-9.8]],.08,0,.1)
   a.tube(alloy,[0,-17,0],[0,-18.4,0],6.3)
   a.tube(gap,[0,-18.4,0],[0,-18.8,0],4.8)
   for(let j=0;j<4;j++)a.block(joint,0,-17,-15-j*4,15-j,1.5,1.9)
@@ -352,6 +465,11 @@ function backpack(ninja:boolean) {
     panel(ninja?vermilion:navy,19,6,[[9,16],[14,20],[24,15],[24,-1],[11,-4]],-.05)
     panel(gap,22,2,[[11,15],[14,17],[22,14],[22,.3],[12,-1]],-.05)
     for(let i=0;i<4;i++)a.block(ninja?crimson:alloy,s*16.6,1.6+i*3.5,22.2,9,1.4,2)
+    panel(ninja?satin:0x2160cb,19,4,[[9,17],[15,22],[24,18],[24,14],[15,18],[10,15]],-.05)
+    panel(ninja?graphite:navy,19,4,[[24,14],[26,12],[25,0],[22,-4],[23,7]],-.05)
+    a.mark(ninja?joint:pearl,1,s*16.9,18.8,20.48,6,1.4,-.05*s)
+    a.tube(alloy,[s*8,12,15],[s*8,-8,16],1.5,1.8)
+    a.tube(joint,[s*8,12,15],[s*8,4,15.4],2.1)
     panel(ninja?pearl:ice,17,4,[[10,-6],[22,-4],[20,-14],[15,-19],[12,-15]])
     if(!ninja){
       a.hull(cobalt,[[-33,2,4,s*6,9],[-15,8,9,s*6,12],[12,7,13,s*6,10],[24,4,6,s*6,7]])
@@ -362,6 +480,11 @@ function backpack(ninja:boolean) {
       a.hull(vermilion,[[19,8,16,s*16,4],[24,8,18,s*16,3],[26,7,11,s*16,2]])
     }
   }
+  a.plate(ninja?pearl:navy,18,4,[[-7,19],[7,19],[6,12],[0,9],[-6,12]],.1,0,-.035)
+  a.mark(ninja?joint:pearl,0,0,15.24,19.72,10.8,2.66,0,-.035)
+  a.plate(ninja?black:navy,19,4,[[-6,1],[6,1],[4,-7],[-4,-7]])
+  a.plate(gap,21,2,[[-4,0],[4,0],[3,-5],[-3,-5]])
+  for(let j=0;j<2;j++)a.block(alloy,0,-1-j*2,22,6,1,1.4)
   a.recess(0,-5,1,23)
   a.recess(0,0,0,23,.31)
   return a
@@ -387,8 +510,33 @@ function binders(red:boolean) {
     a.plate(joint,0,10,[[4,4],[23,7],[26,1],[11,-3],[3,-3]])
     a.plate(navy,0,11,[[5,3],[22,6],[24,2],[11,-2],[4,-2]])
   }
+  for(const s of [-1,1]){
+    if(red){
+      a.plate(0xd91126,5.5*s,1.6,[[12,1],[26,6],[57,5],[66,2],[54,-1],[23,-3]],.09)
+      a.plate(0xff4e35,6.2*s,1.2,[[22,4],[56,4],[59,3],[27,2]])
+      a.plate(crimson,5.1*s,2,[[54,-3],[64,1],[68,1],[61,-4]])
+      a.mark(pearl,2,30,-.35,6.53*s,11,2.36)
+      a.plate(gap,4.2*s,2,[[72,3],[81,3],[81,-2],[74,-2]])
+      for(let j=0;j<3;j++)a.block(alloy,75+j*2.2,0,5.3*s,.92,4,1)
+      a.plate(vermilion,4*s,2,[[83,3],[101,3],[107,0],[101,-3],[83,-3]])
+    }else{
+      a.plate(satin,4.3*s,2,[[32,7],[51,8],[69,4],[56,2],[39,2]])
+      a.plate(pearl,5.1*s,1.9,[[37,7],[50,7],[63,4],[55,3],[42,3]])
+      a.plate(alloy,4.4*s,1.7,[[36,-6],[67,-5],[90,1],[92,0],[69,-6]])
+      a.plate(pearl,4.8*s,1.8,[[38,-4],[70,-4],[89,2],[79,3],[60,.2],[40,.6]])
+      a.plate(satin,4.5*s,1.6,[[70,7],[101,7],[113,0],[100,4],[90,3]])
+      a.plate(joint,4.8*s,1.4,[[101,6],[103,5],[111,-.3],[103,-5],[108,-.3]])
+      a.plate(vermilion,5.2*s,1.4,[[117,2],[133,-2],[123,-4],[118,-3],[126,-2]])
+      a.plate(ice,4.5*s,1.8,[[29,6],[31,6],[35,-6],[33,-6]])
+      a.mark(joint,0,53,-1.6,5.93*s,12.4,3.1)
+      a.mark(crimson,2,87,5.48,5.48*s,10,2.15)
+      a.mark(ice,1,15,2.8,5.77*s,8,2)
+    }
+  }
   a.tube(alloy,[0,0,-5],[0,0,5],5)
-  a.tube(joint,[0,0,5],[0,0,6],3)
+  a.tube(joint,[0,0,5],[0,0,6.4],4)
+  a.tube(gold,[0,0,6.4],[0,0,6.9],2.6,2.4)
+  a.tube(joint,[0,0,6.9],[0,0,7.4],1.6,1.45)
   return a
 }
 
@@ -398,20 +546,27 @@ export function mechPorts(ninja:boolean) {
   return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
 }
 
-export function buildMechHull(ninja:boolean) {
-  const material=new MeshStandardMaterial({vertexColors:true,metalness:.22,roughness:.52})
+export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
+  const material=new MeshStandardMaterial({map:surface,transparent:true,vertexColors:true,metalness:.22,roughness:.52})
   const frame=new Group()
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   part(hips(ninja),'waist',frame,0,14)
   const chest=part(torso(ninja),'chest',frame,0,14)
   if(!ninja)part(breastplate(),'hatch',chest,0,33,-27)
-  part(helmet(ninja),'head',chest,0,68)
+  part(helmet(ninja),'head',chest,0,66)
   const pack=part(backpack(ninja),'pack',chest,0,45,21)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
     jets.tube(alloy,[x,y+3,z],[x,y-.1,z],d*.69,d*.7,14)
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6
+      jets.tube(joint,[x+d*.58*Math.cos(a),y+5,z+d*.58*Math.sin(a)],
+        [x+d*.69*Math.cos(a),y,z+d*.69*Math.sin(a)],.43,.43,5)
+    }
+    jets.tube(joint,[x,y+.3,z],[x,y-.12,z],d*.64,d*.62,20)
+    jets.tube(0x28b5fe,[x,y-.12,z],[x,y-.22,z],d*.57,d*.57,20)
     jets.tube(gap,[x,y,z],[x,y-.3,z],d*.55)
     jets.tube(0x51edff,[x,y-.3,z],[x,y-.5,z],d*.43,d*.42,16)
     jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
@@ -419,11 +574,7 @@ export function buildMechHull(ninja:boolean) {
   part(jets,'engines',pack,0,ninja?-11:-6,ninja?16:21).rotation.x=-.71
   if(!ninja) {
     const halo=new Armor()
-    for(let i=0;i<80;i++){
-      const a=i*Math.PI/40, b=(i+1)*Math.PI/40
-      for(const r of [101,105,109])halo.tube(r===105?amber:r===101?vermilion:gold,
-        [r*Math.cos(a),r*Math.sin(a),0],[r*Math.cos(b),r*Math.sin(b),0],r===105?1.45:.8,r===105?1.45:.8,4)
-    }
+    halo.corona(amber)
     part(halo,'halo',pack,0,-8,-18)
   }
   for(const s of [-1,1]){
@@ -463,6 +614,7 @@ export function buildMechHull(ninja:boolean) {
     delete bone.userData.panel
     const index=panel.index!.array
     if(bone.matrixWorld.determinant()<0){
+      panel.userData.flipMarks=true
       for(let i=0;i<index.length;i+=3){
         const temp=index[i+1]; index[i+1]=index[i+2]; index[i+2]=temp
       }
@@ -484,6 +636,20 @@ export function buildMechHull(ninja:boolean) {
     panel.setAttribute('mechFinish',new Uint8BufferAttribute(finish,1))
     panels.push(panel)
   })
+  unwrapArmor(panels)
+  for(const panel of panels)if(panel.userData.flipMarks){
+      // The second half shares the porcelain charts. Only reverse the
+      // stencils, which are unique to the first 92 rows of the atlas.
+      const uv=panel.attributes.uv
+      for(let i=0;i<uv.count;i++)if(uv.getY(i)>.004 && uv.getY(i)<.056){
+        const u=uv.getX(i)*SUIT_ATLAS_SIZE
+        uv.setX(i,(310+600*Math.floor(u/300)-u)/SUIT_ATLAS_SIZE)
+      }
+  }
+  // Blend the corona over the completed armor. Otherwise its transparent
+  // edge can write depth before a shin and cut a hole through the pilot.
+  const ring=panels.findIndex(panel=>panel.name==='halo')
+  if(ring>=0)panels.push(...panels.splice(ring,1))
   const geometry=mergeGeometries(panels)
   geometry.boundingSphere=new Sphere(new Vector3(),225)
   const model=new Group()

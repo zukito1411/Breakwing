@@ -125,6 +125,19 @@ for (const ninja of [false,true]) {
   assert.equal(Math.max(...mechPivot.array),a.palette.length-1)
   assert.ok(normal.array.every(Number.isFinite))
   assert.ok(position.array.every(Number.isFinite))
+  const {uv}=a.mesh.geometry.attributes
+  assert.equal(uv.count,position.count)
+  assert.ok(uv.array.every(n=>n>=0 && n<=1),'all UVs stay in their sheet')
+  const region=i=>uv.getY(i)>.058?'surface':uv.getY(i)>.004?'mark':'hardware'
+  const ids=a.mesh.geometry.index.array
+  for(let i=0;i<ids.length;i+=3){
+    assert.equal(region(ids[i]),region(ids[i+1]))
+    assert.equal(region(ids[i]),region(ids[i+2]))
+  }
+  const pivot=a.body.sides[0].thigh.userData.pivot
+  for(let i=0;i<position.count;i++)if(mechPivot.getX(i)===pivot){
+    assert.ok(position.getZ(i)>-30,'boot trim must follow the ankle')
+  }
   assert.equal(mechFinish.count,position.count)
   assert.ok(mechFinish.array.includes(1) && mechFinish.array.includes(0))
   assert.ok(raidOcclusion.array.every(n=>n>=0 && n<=1))
@@ -166,6 +179,9 @@ for (const ninja of [false,true]) {
     const [l,r]=a.body.sides.map(p=>projected(p.upper,new Vector3(136,-2,0)))
     assert(l.x<-110 && r.x>110,'opposite wing pivots, full span')
     assert.equal(other.body.power.value,0)
+    const haloVertex=i=>mechPivot.getX(i)===a.body.halo.userData.pivot
+    const firstHalo=ids.findIndex(haloVertex)
+    assert.ok(firstHalo>0 && ids.subarray(firstHalo).every(haloVertex),'blend the halo last')
   }
   poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
   const [left,right]=a.body.sides.map(p=>projected(p.boot))

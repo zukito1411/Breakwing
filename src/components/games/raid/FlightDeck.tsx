@@ -16,8 +16,8 @@ const views = [
   { yaw: -1.48, pitch: -0.28, focus: -0.09, zoom: 1.82 },
 ]
 const suitViews = [
-  {yaw:2.77,pitch:.06,focus:0,zoom:.93},
-  {yaw:3.39,pitch:.16,focus:.253,zoom:2.3},
+  {yaw:2.58,pitch:.08,focus:0,zoom:.97},
+  {yaw:3.38,pitch:.08,focus:.266,zoom:2.32},
   {yaw:-.42,pitch:-.19,focus:.16,zoom:1.84},
   {yaw:.18,pitch:-.1,focus:.04,zoom:.84},
 ]

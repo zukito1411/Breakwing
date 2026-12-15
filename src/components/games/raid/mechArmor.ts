@@ -7,7 +7,68 @@ type Section = [number, number, number, number?, number?]
 type Outline = [number, number][]
 const color = new Color(), normal = new Vector3(), edge = new Vector3()
 
+// Rectangles are rounded to hundredths before packing. The offline shadow
+// baker and WebGL loader must agree even across different JS math libraries.
+type Island={ first:number; end:number; width:number; height:number }
+export const SUIT_ATLAS_SIZE=1536
+export function unwrapArmor(panels:BufferGeometry[]){
+  const tiles: {island:Island; uv:Float32Array}[]=[]
+  const shared=new Map<string,BufferGeometry>()
+  const copies:[BufferGeometry,BufferGeometry][]=[]
+  for(const panel of panels){
+    const key=panel.name==='lower'?'upper':panel.name
+    const twin=shared.get(key)
+    if(twin){
+      copies.push([panel,twin])
+      delete panel.userData.islands
+      continue
+    }
+    shared.set(key,panel)
+    const uv=panel.attributes.uv.array as Float32Array
+    for(const island of panel.userData.islands as Island[])tiles.push({island,uv})
+    delete panel.userData.islands
+  }
+  tiles.sort((a,b)=>b.island.height-a.island.height)
+  const side=SUIT_ATLAS_SIZE
+  let x=0,y=92,row=0
+  for(const {island:{first,end,width,height},uv} of tiles){
+    const w=Math.ceil(width)+5,h=Math.ceil(height)+5
+    if(x+w>side){x=0;y+=row;row=0}
+    if(y+h>side)throw Error('Armor charts exceed the baked map')
+    for(let i=first;i<end;i+=2){
+      uv[i]=(uv[i]+x+2.5)/side
+      uv[i+1]=(uv[i+1]+y+2.5)/side
+    }
+    row=Math.max(row,h)
+    x+=w
+  }
+  for(const [panel,twin] of copies)panel.attributes.uv.array.set(twin.attributes.uv.array)
+}
+
 export class Armor {
+  private uv:number[]=[]
+  private islands:Island[]=[]
+  private chart(first:number){
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+    const uv=this.uv
+    for(let i=first;i<uv.length;i+=2){
+      minX=Math.min(minX,uv[i]);maxX=Math.max(maxX,uv[i])
+      minY=Math.min(minY,uv[i+1]);maxY=Math.max(maxY,uv[i+1])
+    }
+    const w=Math.round(100*(maxX-minX))*.01,h=Math.round(100*(maxY-minY))*.01
+    if(w<.91 || h<.91 || w*h<4){
+      uv.fill(3/SUIT_ATLAS_SIZE,first)
+      return
+    }
+    const scale=1.63
+    for(let i=first;i<uv.length;i+=2){
+      const u=uv[i]-minX,v=uv[i+1]-minY
+      uv[i]=(w>h?u:v)*scale
+      uv[i+1]=(w>h?v:u)*scale
+    }
+    this.islands.push({first,end:uv.length,width:Math.max(w,h)*scale,height:Math.min(w,h)*scale})
+  }
+
   private xyz: number[] = []
   private normals: number[] = []
   private paint: number[] = []
@@ -24,7 +85,20 @@ export class Armor {
     normal.subVectors(vertices[1],vertices[0]).cross(edge.subVectors(vertices[2],vertices[0])).normalize()
     const offset = this.xyz.length / 3
     color.setHex(tint)
-    for (const v of vertices) this.vertex(v,normal,value)
+    const first=this.uv.length
+    // Use the longest edge as a baseline for thin, swept surfaces.
+    let longest=-1
+    for(let i=0;i<vertices.length;i++){
+      const a=vertices[i],b=vertices[(i+1)%vertices.length],len=a.distanceToSquared(b)
+      if(len>longest+1e-5){longest=len;edge.subVectors(b,a)}
+    }
+    edge.normalize()
+    const across=new Vector3().crossVectors(normal,edge)
+    for (const v of vertices) {
+      this.vertex(v,normal,value)
+      this.uv.push(v.dot(edge),v.dot(across))
+    }
+    this.chart(first)
     for (let i=2; i<vertices.length; i++) this.indices.push(offset,offset+i-1,offset+i)
   }
 
@@ -63,23 +137,27 @@ export class Armor {
       return new Vector3(x+.5*w*profile(Math.sin(t)),y,z+.5*d*profile(Math.cos(t)))
     }))
     this.face([...rings[0]].reverse(),tint,.74)
-    const start=this.xyz.length/3
+    const start=this.xyz.length/3,first=this.uv.length
+    const circumference=Math.max(...sections.map(([,w,d])=>Math.PI*.5*(w+d)))
     color.setHex(tint)
     const tangent=new Vector3(), rise=new Vector3(), next=new Vector3()
     for(let j=0;j<rings.length;j++){
       const ring=rings[j]
-      for(let i=0;i<sides;i++){
+      for(let k=0;k<=sides;k++){
+        const i=k%sides
+        this.uv.push(k*circumference/sides,sections[j][0])
         tangent.subVectors(ring[(i+1)%sides],ring[(i+sides-1)%sides])
         rise.subVectors(ring[i],rings[Math.max(0,j-1)][i]).normalize()
         next.subVectors(rings[Math.min(rings.length-1,j+1)][i],ring[i]).normalize()
         normal.crossVectors(tangent,rise.add(next)).normalize()
         this.vertex(ring[i],normal,j===0?.74:j===rings.length-1?.86:1)
-        if(j){
-          const a=start+(j-1)*sides+i, b=start+(j-1)*sides+(i+1)%sides
-          this.indices.push(a,b,b+sides,a,b+sides,a+sides)
+        if(j && k<sides){
+          const a=start+(j-1)*(sides+1)+k,b=a+1
+          this.indices.push(a,b,b+sides+1,a,b+sides+1,a+sides+1)
         }
       }
     }
+    this.chart(first)
     this.face(rings[rings.length-1],tint)
   }
 
@@ -115,6 +193,37 @@ export class Armor {
         this.face([a[i],a[k],b[k],b[i]],tint,j===2?.77:1)
       }
     }
+  }
+
+  // A closed elliptical torus. The outer and inner edges feather in
+  // the material, while the axial thickness holds up in a side view.
+  corona(tint:number){
+    color.setHex(tint)
+    const steps=144,sides=12
+    for(let i=0;i<steps;i++){
+      const a=2*Math.PI*i/steps,x=Math.cos(a),y=Math.sin(a)
+      for(let j=0;j<sides;j++){
+        const b=2*Math.PI*j/sides,r=Math.cos(b),z=Math.sin(b)
+        this.vertex(new Vector3(x*(105+9*r),y*(105+9*r),z*2.3),new Vector3(x*r,y*r,4*z).normalize(),1)
+        this.uv.push(0,0)
+        const next=(i+1)%steps,k=(j+1)%sides
+        this.indices.push(i*sides+j,next*sides+j,next*sides+k,i*sides+j,next*sides+k,i*sides+k)
+      }
+    }
+  }
+
+  // Flush markings use the reserved top strip of the cavity atlas. Orient
+  // every mark to read left-to-right from its visible side.
+  mark(ink:number,tile:number,x:number,y:number,z:number,w:number,h:number,rake=0,tilt=0){
+    const offset=this.xyz.length/3,sign=Math.sign(z)
+    color.setHex(ink)
+    normal.set(-rake,-tilt,1).normalize().multiplyScalar(sign)
+    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+      const dx=u*w*.5*sign,dy=v*h*.5
+      this.vertex(new Vector3(x+dx,y+dy,z+dx*rake+dy*tilt),normal,1)
+      this.uv.push((155+tile*300+u*142)/SUIT_ATLAS_SIZE,(45-v*36)/SUIT_ATLAS_SIZE)
+    }
+    this.indices.push(offset,offset+1,offset+2,offset,offset+2,offset+3)
   }
 
   // Outer flank in (back, up) coordinates, rotated onto the mirrored limb.
@@ -162,6 +271,10 @@ export class Armor {
     geometry.setAttribute('normal',new Float32BufferAttribute(this.normals,3))
     geometry.setAttribute('color',new Float32BufferAttribute(this.paint,3))
     geometry.setAttribute('raidOcclusion',new Float32BufferAttribute(this.light,4))
+    geometry.setAttribute('uv',new Float32BufferAttribute(this.uv,2))
+    geometry.name=name
+    geometry.userData.islands=name==='halo'?[]:this.islands
+    if(name==='halo')geometry.attributes.uv.array.fill(3/SUIT_ATLAS_SIZE)
     geometry.setIndex(this.indices)
     const mesh=new Group()
     mesh.userData.panel=geometry

@@ -6,7 +6,7 @@ import { flightPaint, isFlightPaint } from './flightPanelAtlas'
 import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
 import { buildMechHull, mechPorts } from './mechBody'
 import { isRaidMech } from './mechArtwork'
-import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
+import { Group, Mesh, MeshStandardMaterial, TextureLoader, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getPublicAssetUrl } from '../sound'
 import { ENEMY_HULL_SPECS } from './enemyHulls'
@@ -47,7 +47,11 @@ function admittedLoad<T>(work: () => Promise<T>): Promise<T> {
 export const CRUISE_HULL_KEYS = ['rockyFlyby', 'graceFlyby'] as const
 export const isCruiseHull = (key: string) => key === CRUISE_HULL_KEYS[0] || key === CRUISE_HULL_KEYS[1]
 
-export function hullKey(key: string) { return key === 'mesiah' ? 'mesiahBlack' : key }
+export function hullKey(key: string) {
+  // Burning is a pose. Reuse the geometry, texture and pool across the change.
+  if (key === 'godGundamBurning') return 'godGundam'
+  return key === 'mesiah' ? 'mesiahBlack' : key
+}
 
 export function loadHull(key: string): Promise<HullAsset> {
   key = hullKey(key)
@@ -62,7 +66,11 @@ export function loadHull(key: string): Promise<HullAsset> {
     const enemy = ENEMY_HULL_SPECS[key]
     if (isRaidMech(key)) {
       const ninja=key==='spiegel'
-      object.add(buildMechHull(ninja))
+      const file=ninja?'spiegel':'god-gundam'
+      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+'-cavity-v1.webp'))
+        .catch(()=>null)
+      if(map)map.flipY=false
+      object.add(buildMechHull(ninja,map))
       registration={registration:[448/288,448/288,0,0],nozzles:mechPorts(ninja),wing:[]}
     } else if (enemy) {
       const image = new Image()

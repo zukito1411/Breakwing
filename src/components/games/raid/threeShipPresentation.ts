@@ -546,7 +546,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   // rotation and the user's scale. Recenter it on this simulation tick.
   mechReleaseOffset(id:string,key:string) {
     const node=this.hulls.get(id)
-    if(!node?.rig || !node.group.visible || node.key!==key || this.chase)return
+    if(!node?.rig || !node.group.visible || node.key!==hullKey(key) || this.chase)return
     const center=this.nozzlePoint.setFromMatrixPosition(node.group.matrixWorld).project(this.camera)
     const cx=center.x,cy=center.y
     let x=0,y=0
@@ -702,8 +702,21 @@ export class ThreeShipPresentation implements LiveHullSink {
       group.rotation.set(pitch, yaw, inbound ? 0 : angle, 'YXZ')
     }
     if(draw.inspection) {
-      if (node.rig) group.rotation.set(draw.inspection.pitch,angle,0,'XYZ')
-      else group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
+      if (node.rig) {
+        group.rotation.set(draw.inspection.pitch,angle,0,'XYZ')
+        if(this.inspection){
+          // Cross the front key with a cool backlight in the hangar. Reuse
+          // the scene lights and leave the campaign's sector lighting alone.
+          this.keyDirection.set(-.6,.62,.77).normalize()
+          this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(this.keyDirection,1800)
+          this.keyLight.color.setHex(0xffefd9)
+          this.keyLight.intensity=3.48
+          this.fillLight.position.copy(this.fillLight.target.position).add(this.lightDirection.set(1350,780,-340))
+          this.fillLight.color.setHex(0xa0cfff)
+          this.fillLight.intensity=1.94
+          this.ambientLight.intensity=1.15
+        }
+      } else group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
     }
     if (draw.landscape) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
