@@ -1,3 +1,4 @@
+import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight } from './chaseFlight'
 import { ChaseView, drawFlightSight } from './chaseView'
 import { drawChaseAlerts, drawChaseAttacks, drawChaseBoss } from './chaseWarnings'
@@ -207,6 +208,8 @@ export function GradiusRaid({
   const landscape = flightView !== 'vertical'
   const flightViewRef = useRef(flightView)
   flightViewRef.current = flightView
+  const [touchStick] = useState(() => new ChaseTouchStick())
+  const stickRingRef = useRef<HTMLDivElement | null>(null)
   const [flight] = useState(() => new ChaseFlight())
   const [chaseCamera] = useState(() => new ChaseView(flight))
   const shipSize = useRaidShipSize()
@@ -528,6 +531,7 @@ export function GradiusRaid({
       phaseRef.current,
       Boolean(carrierStopRef.current?.remaining),
       initialLaunchRef.current,
+      stageEntryRef.current > 0,
       raidModeRef.current,
       stageRef.current,
       waveRef.current,
@@ -1078,6 +1082,7 @@ export function GradiusRaid({
       return
     }
 
+    if (touchStick.active) pointerTargetRef.current = touchStick.targetFor(guestPlayer, GAMEPAD_POINTER_LEAD)
     movePlayerWithInput(guestPlayer, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(guestPlayer, progressRef.current))
     const event = randomEventsRef.current.find(event => event.kind === 'rift')
     if (event && event.warning <= 0) pullIntoBlackHole(guestPlayer, getBlackHole(event), dt, 34)
@@ -2026,7 +2031,10 @@ export function GradiusRaid({
     const visibleWrecks = chase && !carrier ? chase.list(wrecksRef.current,'debris') : wrecksRef.current
     const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive,chase)
     const spatialHazards = shipsRef.current?.render({ chase,
-      environment:chase && !carrierActive ? {
+      environment:!carrierActive ? {
+        reduced:reducedMotion, landscape:landscapeRef.current,
+        landmarks:chase ? undefined : pixiBackground?.getSpatialWrecks(),
+        shots:visibleShots, guestShots:visibleGuestLocalShots, enemyShots:visibleEnemyShots,
         stage:sceneryStage, age:journeyStageAgeRef.current, fleet:pixiBackground?.fleetSize ?? 0,
         flyby:projectileGlow && !activeBoss && raidModeRef.current==='campaign' && stageClearRef.current<=0 && stageEntryRef.current<=0,
         wrecks:visibleWrecks, meteors:visibleMeteors, field:gravityField,
@@ -2035,7 +2043,9 @@ export function GradiusRaid({
       width: cssWidth,height: cssHeight,dpr,landscape:landscapeRef.current,measureGpu: measured,
       lighting: pixiBackground?.getShipLighting(), dock: carrier?.backdrop ?? 0,
       combat:carrierActive?undefined:{chase,time,paused:!playing,ripples:visibleRipples,shots:visibleShots,muzzles:muzzleFlashesRef.current,destructionEffects,deepSpace:projectileGlow},
-      eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 }) && chase && !carrierActive
+      eclipseAt: (x,y) => pixiBackground?.getEclipseAt(x,y) ?? 0 }) && !carrierActive
+    const spatialShots = spatialHazards ? shipsRef.current?.spatialShots : undefined
+    pixiBackground?.useSpatialWrecks(!!spatialHazards)
     costs.backgroundMs = measured ? performance.now() - backgroundStart : 0
     // One WebGL pass now presents animated scenery and pooled foreground
     // sprites together. The complex Canvas overlay still draws every frame.
@@ -2049,7 +2059,7 @@ export function GradiusRaid({
       height: cssHeight,
       dpr,
       visualScale,
-      chase,
+      chase, spatialShots,
       landscape: landscapeRef.current,
       reducedMotion,
       time,
@@ -2099,7 +2109,6 @@ export function GradiusRaid({
             cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
             getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
             { scale: 1, engine: carrier.engine, hideCombatFx: true }, false, exhaustCtx, cssHeight)
-          shipsRef.current?.drawChaseEngines(ctx, color, carrier.engine)
         }
         const second = isGuestView ? playerRef.current : remotePlayerRef.current
         flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
@@ -2901,7 +2910,7 @@ export function GradiusRaid({
           size * (.24 + drift * .14), size * (.27 + drift * .14), enemy.id, false, (1 - drift) * .32)
         damagedShipsDrawn += 1
       }
-      if (enemy.cruiseManeuver === 'sweep' && enemy.hp > 0 && Math.abs(enemy.fighterBankVx ?? 0) > 8 && !reducedMotion) {
+      if (!spatialHazards && enemy.cruiseManeuver === 'sweep' && enemy.hp > 0 && Math.abs(enemy.fighterBankVx ?? 0) > 8 && !reducedMotion) {
         const size = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current) * (chase?.scale(enemy) ?? 1)
         const heading = Math.atan2(toX(enemy.fighterBankVx ?? 0), toY(enemy.vy))
         const throttle = Math.min(1, Math.abs(enemy.fighterBankVx ?? 0) / 44)
@@ -2944,8 +2953,8 @@ export function GradiusRaid({
 
     let homingLockId: number | undefined
     for (const shot of visibleShots) {
-      if (chase?.traced(shot)) continue
       if (!isGuestView && homingLockId === undefined && shot.kind === 'homing') homingLockId = shot.homingTargetId
+      if (spatialShots?.has(shot)) continue
       if (gpuForegroundDrawn && isGpuPlayerShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       if (!raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 12)) continue
       const warped = startWarp(shot)
@@ -2954,8 +2963,8 @@ export function GradiusRaid({
     }
     // Preserve immediate visual feedback for locally predicted guest shots.
     for (const shot of visibleGuestLocalShots) {
-      if (chase?.traced(shot)) continue
       if (isGuestView && homingLockId === undefined && shot.kind === 'homing') homingLockId = shot.homingTargetId
+      if (spatialShots?.has(shot)) continue
       if (gpuForegroundDrawn && isGpuPlayerShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       if (!raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 12)) continue
       const warped = startWarp(shot)
@@ -2977,9 +2986,9 @@ export function GradiusRaid({
     const hideOwnShipForBarrage = Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
     const hideAllyShipForBarrage = Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
     const hideDevilAssistForBarrage = Boolean(devilAssistShipRef && !stageClearActive && isGodGundamBarragePilot(devilAssistShipRef, progressRef.current) && (devilAssistShipRef.godMeleeCloak ?? 0) > 0)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, toX, toY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, toX, toY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(devilAssistShipRef) : devilAssistShipRef, toX, toY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, toX, toY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, ownShipRef)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, toX, toY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, allyShipRef)
+    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(devilAssistShipRef) : devilAssistShipRef, toX, toY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, devilAssistShipRef)
     const journeyRim = COSMIC_REGIONS[
       backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SQUID || stageRef.current === 4 ? 3
         : backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SNAKE || stageRef.current === 9 ? 1
@@ -2998,9 +3007,8 @@ export function GradiusRaid({
         getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
         sameScreenIdentityAura && !captured && color !== '#facc15' ? color : null, journeyRim,
         pixiBackground?.getEclipseAt(toX(pilot.x), toY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
-        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx, chase ? cssHeight : 0)
+        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx, chase ? cssHeight : 0, spatialHazards)
       if (chase && pilot.hp > 0 && !captured) {
-        shipsRef.current?.drawChaseEngines(ctx, color, .56 + (pilot.engineBoost ?? 0) * .34)
         if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
           drawFlightSight(ctx, chase, source, cssWidth, cssHeight, source === ownShipRef ? '#84f4fe' : '#ffd480')
       }
@@ -3140,7 +3148,7 @@ export function GradiusRaid({
     }
 
     for (const shot of visibleEnemyShots) {
-      if (chase?.traced(shot)) continue
+      if (spatialShots?.has(shot)) continue
       // Beam columns may cross the screen even when their origin is outside.
       if (shot.kind !== 'beam' && !raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 16)) continue
       if (gpuForegroundDrawn && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
@@ -3990,7 +3998,7 @@ export function GradiusRaid({
         viewport.cssWidth, viewport.cssHeight, firingPose || reducedFlightMotion ? 0 : bank, landscapeRef.current,
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
-    const defaultScoutOffset = isArk
+    const defaultScoutOffset = flight.enabled ? 7.4 : isArk
       ? (isSmallViewport ? 14 : 7.4)
       : (isSmallViewport ? 12 : 5.6)
     const scoutScale = isArk ? 0.9 : 0.86
@@ -5496,6 +5504,7 @@ export function GradiusRaid({
     if (player.hp > 0 && !playerInGodBarrage) {
       const beforeLift = flight.lift
       if (flight.enabled) player.y = flight.controlY
+      if (touchStick.active) pointerTargetRef.current = touchStick.targetFor(player, GAMEPAD_POINTER_LEAD)
       movePlayerWithInput(player, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(player, progressRef.current))
       if (flight.enabled) {
         flight.finishMove(player,previousPlayerY,dt,previousPlayerX,
@@ -5597,7 +5606,7 @@ export function GradiusRaid({
     }
 
     const isSmallViewport = Boolean(viewportMetricsRef.current && viewportMetricsRef.current.cssWidth < 640)
-    if (player.hp > 0 && !playerInGodBarrage) updatePlayerTimers(player, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
+    if (player.hp > 0 && !playerInGodBarrage) updatePlayerTimers(player, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, flight.enabled)
     if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) updatePlayerTimers(remotePlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
     if (devilAssistPlayer && devilAssistPlayer.hp > 0) updatePlayerTimers(devilAssistPlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
     if (isGodGundamBarragePilot(player, progressRef.current)) clearPickupLoadout(player)
@@ -8387,9 +8396,19 @@ export function GradiusRaid({
   const updatePointer = (clientX: number, clientY: number, pointerType: string) => {
     const root = rootRef.current
     if (!root) return
+    if (touchStick.active) {
+      if (pointerType === 'touch') touchStick.move(clientX, clientY)
+      return
+    }
     const rect = root.getBoundingClientRect()
     const isMouse = pointerType === 'mouse'
     if (flightViewRef.current === 'chase' && !isMouse) {
+      if (pointerType === 'touch' && steeringPointerIdRef.current === null &&
+          touchStick.begin(stickRingRef.current, rect, clientX, clientY)) {
+        pointerTargetRef.current = null
+        pointerVisualRef.current = null
+        return
+      }
       // Relative touch steering leaves the ship visible and lets a thumb
       // reach the bottom edge without dragging through the system gesture bar.
       const own = multiplayerSessionRef.current && !multiplayerSessionRef.current.isHost
@@ -8426,11 +8445,15 @@ export function GradiusRaid({
     }
   }
 
-  const clearPointer = () => {
+  const clearPointer = useCallback(() => {
+    const id = steeringPointerIdRef.current
     pointerTargetRef.current = null
     pointerVisualRef.current = null
     steeringPointerIdRef.current = null
-  }
+    touchStick.reset()
+    const root = rootRef.current
+    if (id !== null && root?.hasPointerCapture(id)) root.releasePointerCapture(id)
+  }, [touchStick])
 
   const isUiPointerTarget = (target: EventTarget | null) => (
     target instanceof HTMLElement && Boolean(target.closest('button'))
@@ -8461,6 +8484,23 @@ export function GradiusRaid({
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
   const carrierStop = carrierStopRef.current
   const nukeStageLocked = snapshot.phase === 'playing' && (snapshot.stageClear > 0 || stageEntryRef.current > 0 || Boolean(carrierStop?.remaining))
+  const showFlightStick = flightView === 'chase' && !sameScreenCoop && snapshot.phase === 'playing' &&
+    player.hp > 0 && !nukeStageLocked
+  useEffect(() => {
+    if (!showFlightStick) return
+    const cancel = () => {
+      if (steeringPointerIdRef.current !== null) clearPointer()
+    }
+    window.addEventListener('blur', cancel)
+    window.addEventListener('resize', cancel)
+    document.addEventListener('visibilitychange', cancel)
+    return () => {
+      cancel()
+      window.removeEventListener('blur', cancel)
+      window.removeEventListener('resize', cancel)
+      document.removeEventListener('visibilitychange', cancel)
+    }
+  }, [showFlightStick, clearPointer])
   const nukeReady = snapshot.phase === 'playing' && !nukeStageLocked && snapshot.nukeCooldown <= 0
   useEffect(() => {
     if (snapshot.phase !== 'playing') return
@@ -8746,6 +8786,12 @@ export function GradiusRaid({
         />
       )}
 
+      {showFlightStick && (
+        <div className="raid__flight-stick" ref={stickRingRef} aria-hidden="true">
+          <i /><span />
+        </div>
+      )}
+
       {nukeReady && (
         <button
           className="raid__nuke-quick"
@@ -8774,7 +8820,9 @@ export function GradiusRaid({
         <div className="raid__fleet-radio">
           <FleetRadio>
             {command[openingCue]}
-            {openingCue === 'steer' && <small>{window.matchMedia('(pointer: coarse)').matches ? command.steerTouch : command.steerKeys}</small>}
+            {openingCue === 'steer' && <small>{window.matchMedia('(pointer: coarse)').matches
+              ? showFlightStick ? command.steerStick : command.steerTouch
+              : command.steerKeys}</small>}
           </FleetRadio>
         </div>
       )}

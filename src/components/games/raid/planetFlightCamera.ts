@@ -3,6 +3,9 @@ import { LANDSCAPE_VIEW_YAW, raidCameraFocal } from './raidView'
 // Ground UVs, terrain vertices and vent attachments use this same world space.
 // X is the flight direction, Y is altitude and Z is distance across the ground.
 export const PLANET_FLIGHT_ALTITUDE = 1.6
+const NADIR_HEIGHT = 4.36
+const NADIR_CENTER = 2.39
+const NADIR_VIEW = [1,0] as const
 export const PLANET_FLIGHT_TEXTURE_SCALE = .42
 // An integer number of material repeats also makes long flights wrap seamlessly.
 export const PLANET_FLIGHT_PERIOD = 7 / PLANET_FLIGHT_TEXTURE_SCALE
@@ -14,8 +17,10 @@ export const planetFlightX = (x: number, travel: number) =>
 
 export type PlanetFlightPoint = { x: number; y: number; scale: number }
 export function projectPlanetFlightPoint(x: number, altitude: number, distance: number,
-  width: number, height: number, travel: number, out: PlanetFlightPoint) {
-  const [c, s] = PLANET_FLIGHT_VIEW, down = PLANET_FLIGHT_ALTITUDE - altitude
+  width: number, height: number, travel: number, out: PlanetFlightPoint, overhead=false) {
+  const [c, s] = overhead ? NADIR_VIEW : PLANET_FLIGHT_VIEW
+  const down = (overhead ? NADIR_HEIGHT : PLANET_FLIGHT_ALTITUDE) - altitude
+  if (overhead) distance-=NADIR_CENTER
   const depth = s * distance + c * down, focal = raidCameraFocal(width)
   out.scale = focal / Math.max(.025, depth)
   out.x = width / 2 + planetFlightX(x, travel) * out.scale
@@ -38,4 +43,29 @@ export function projectChasePeak(x: number, altitude: number, distance: number,
   out.x = view.eyeX(width) + (lane-view.cameraX*.49)*out.scale
   out.y = view.eyeY(height) + (groundHeight(view)-altitude)*out.scale
   return out
+}
+
+// Uniforms shared by the ocean/rock plane and the raised island geometry.
+// Outside chase view the third lens component holds the cross-track origin.
+export function setPlanetCamera(u: {
+  uViewport:Float32Array; uView:Float32Array; uChase:Float32Array
+  uAltitude:number; uTravel:number; uFocal:number
+}, width:number, height:number, seconds:number, chase?:Chase, overhead=false) {
+  u.uViewport[0]=width; u.uViewport[1]=height
+  u.uChase[3]=chase ? 1 : 0
+  if (chase) {
+    u.uFocal=chase.focal(height)
+    u.uAltitude=groundHeight(chase)
+    u.uView[0]=0; u.uView[1]=1
+    u.uChase[0]=chase.eyeX(width)/width
+    u.uChase[1]=chase.eyeY(height)/height
+    u.uChase[2]=chase.cameraX*.49
+    u.uTravel=groundTravel(chase)
+  } else {
+    u.uFocal=raidCameraFocal(width)
+    u.uTravel=planetFlightTravel(seconds)
+    u.uView.set(overhead ? NADIR_VIEW : PLANET_FLIGHT_VIEW)
+    u.uAltitude=overhead ? NADIR_HEIGHT : PLANET_FLIGHT_ALTITUDE
+    u.uChase[2]=overhead ? NADIR_CENTER : 0
+  }
 }

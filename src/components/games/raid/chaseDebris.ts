@@ -2,6 +2,7 @@ import {
   AdditiveBlending, Color, ConeGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, ShaderMaterial, Vector3,
 } from 'three'
+import { raidCameraFocal } from './raidView'
 import type { ChaseView } from './chaseView'
 import { Plating } from './chasePlating'
 import { MAX_METEORS, MAX_WRECKS } from './constants'
@@ -9,7 +10,11 @@ import type { DerelictWreck, MeteorHazard } from './types'
 import { getRaidSectorLight } from './sectorAtmosphere'
 import { gravityWarp, sampleBlackHoleCapture, type GravityField, type GravityWarp } from './blackHoleDistortion'
 
+export type WreckAnchor = {
+  x:number; y:number; size:number; alpha:number; rotation:number; station:boolean; passing:boolean
+}
 export type DebrisFrame = {
+  landmarks?: readonly WreckAnchor[]; reduced:boolean
   stage: number; age: number; fleet: number; flyby: boolean
   wrecks: readonly DerelictWreck[]; meteors: readonly MeteorHazard[]
   field: GravityField | null
@@ -113,7 +118,7 @@ function salvage(station: boolean) {
 type Salvage = ReturnType<typeof salvage>
 function hulk(shape:Salvage) {
   const body=new Mesh(shape.skin,new MeshStandardMaterial({
-    vertexColors:true, roughness:.69, metalness:.48, side:DoubleSide,
+    vertexColors:true, roughness:.61, metalness:.4, emissive:0x080d16, side:DoubleSide,
   }))
   const lights=new Mesh(shape.lamps,new MeshBasicMaterial({vertexColors:true,toneMapped:false}))
   const group=new Group()
@@ -129,19 +134,32 @@ export class ChaseDebris {
   private readonly station=hulk(this.ring)
   private readonly fleet=hulk(this.ship)
   private readonly passing=hulk(this.ship)
+  private readonly landmarks: ReturnType<typeof hulk>[]=[]
   private readonly obstacles=Array.from({length:MAX_WRECKS+1},()=>hulk(this.ship))
   private readonly pose=new Object3D()
   private readonly direction=new Vector3()
   private readonly rocks=new InstancedMesh(new IcosahedronGeometry(1,2),
     new MeshStandardMaterial({vertexColors:true,roughness:.87,flatShading:true}),MAX_METEORS)
-  private readonly tails=new InstancedMesh(new ConeGeometry(1,1,9,1,true),
+  private readonly tails=new InstancedMesh(new ConeGeometry(1,1,14,9,true),
     new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,side:DoubleSide,
+      uniforms:{seconds:{value:0}},
       vertexShader:`varying vec2 tex;
-        void main(){tex=uv; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 tex;
+        uniform float seconds;
         void main(){
-          float flame=pow(1.-tex.y,2.)*(.52+.34*sin(79.*tex.x+tex.y*9.));
-          gl_FragColor=vec4(1.,.14+.53*flame,.04+.32*flame,flame);
+          tex=uv;
+          float t=uv.y, a=tex.x*6.283185;
+          vec3 q=position;
+          q.xz*=1.+.19*sin(4.*a-16.*t+seconds*9.)+.13*sin(7.*a-25.*t);
+          q.xz+=vec2(sin(8.*t+seconds*4.),cos(12.*t+seconds*5.))*t*.24;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(q,1.);
+        }`,
+      fragmentShader:`varying vec2 tex;
+        uniform float seconds;
+        void main(){
+          float a=tex.x*6.283185;
+          float w=sin(a*9.+sin(a*6.+tex.y*9.)-tex.y*9.+seconds*8.);
+          float heat=pow(1.-tex.y,2.1)*(.66+.27*w);
+          gl_FragColor=vec4(1.,.12+.7*heat,.035+.42*heat,heat*1.32);
         }`,
     }),MAX_METEORS)
 
@@ -167,15 +185,38 @@ export class ChaseDebris {
     }
   }
 
-  update(view:ChaseView,frame:DebrisFrame,w:number,h:number) {
-    const {age,stage,fleet,field}=frame, f=view.focal(h)
-    const t=view.reduced ? 0 : age
+  update(view:ChaseView|undefined,frame:DebrisFrame,w:number,h:number) {
+    const {age,stage,fleet,field}=frame, f=view ? view.focal(h) : raidCameraFocal(h)
+    const t=frame.reduced ? 0 : age
+    const cx=view ? view.eyeX(w) : w*.5, cy=view ? view.eyeY(h) : h*.5
     // Origin is the eye projection on the player plane. An offset at range
     // d therefore subtends 1/d of its near-plane angle.
-    this.root.position.set(view.eyeX(w),h-view.eyeY(h),0)
+    this.root.position.set(cx,h-cy,0)
+    let live=0
+    if (!view && frame.landmarks) for (const a of frame.landmarks) {
+      if (a.alpha<=.01 || a.x<-a.size || a.x>w+a.size || a.y<-a.size || a.y>h+a.size) continue
+      if (!this.landmarks[live]) {
+        const item=hulk(this.ship)
+        item.body.material.transparent=item.lights.material.transparent=true
+        item.body.material.depthWrite=item.lights.material.depthWrite=false
+        item.body.material.color.setHex(0x8b9eaf)
+        this.landmarks.push(item)
+        this.root.add(item.group)
+      }
+      const {body,lights,group}=this.landmarks[live++]
+      const shape=a.station ? this.ring : this.ship
+      body.geometry=shape.skin; lights.geometry=shape.lamps
+      const distance=a.passing ? 2.3 : 4.3
+      group.visible=true
+      group.position.set((a.x-cx)*distance,(cy-a.y)*distance,(1-distance)*f)
+      group.scale.setScalar(distance*a.size/(a.station ? 96 : 87))
+      group.rotation.set(a.station ? .56 : 1.03,.48+.07*Math.sin(t*.09),-a.rotation,'ZXY')
+      body.material.opacity=lights.material.opacity=a.alpha*(a.passing ? .85 : .55)
+    }
+    for(let i=live;i<this.landmarks.length;i++) this.landmarks[i].group.visible=false
     const flagship=this.fleet.group, ring=this.station.group
-    flagship.visible=ring.visible=fleet>0
-    if (fleet>0) {
+    flagship.visible=ring.visible=!!view && fleet>0
+    if (view && fleet>0) {
       const d=12.6/(.65+fleet)
       const sway=view.cameraX*.43, rise=view.cameraY-.4
       flagship.position.set(w*d*.364-sway*h,(.08*d+rise+.2*Math.sin(t*.06))*h,(1-d)*f)
@@ -188,8 +229,8 @@ export class ChaseDebris {
     const sector=getRaidSectorLight(stage)
     const pass=(age-(sector?.wreckAt ?? Infinity))/3.8
     const near=this.passing.group
-    near.visible=frame.flyby && !view.reduced && pass>=0 && pass<1
-    if (near.visible) {
+    near.visible=!!view && frame.flyby && !frame.reduced && pass>=0 && pass<1
+    if (view && near.visible) {
       const side=Math.sign(sector!.sun[0])||1, d=7.5-6.55*pass
       near.position.set(side*w*1.5-view.cameraX*h*.25,h*(.67-.59*pass),(1-d)*f)
       near.rotation.set(-.54,1.07,side*(.45+pass*.62))
@@ -203,12 +244,21 @@ export class ChaseDebris {
       const item=this.obstacles[n++]
       if (!item) return
       const {group,body,lights}=item
-      const shape=(wreck.variant ?? 0)%3===0 ? this.ring : this.ship
+      const shape=(wreck.variant ?? 8)>=4 ? this.ring : this.ship
       body.geometry=shape.skin; lights.geometry=shape.lamps
       group.visible=true
-      group.position.set((x-view.eyeX(w))*d,(view.eyeY(h)-y)*d,(1-d)*f)
-      group.scale.setScalar(wreck.width*view.laneWidth*h/(shape===this.ship ? 72 : 96))
-      group.rotation.set(.46+.1*Math.sin(t*.24+wreck.phase),.93+.08*Math.sin(t*.13),(wreck.rotation ?? 0)+.17*Math.sin(t*.27+wreck.phase),'ZXY')
+      group.position.set((x-cx)*d,(cy-y)*d,(1-d)*f)
+      const roll=(wreck.rotation ?? 0)+.13*Math.sin(t*.27+wreck.phase)
+      if (view) {
+        group.scale.setScalar(wreck.width*view.laneWidth*h/(shape===this.ship ? 72 : 96))
+        group.rotation.set(.46+.1*Math.sin(t*.24+wreck.phase),.93+.08*Math.sin(t*.13),roll,'ZXY')
+      } else {
+        const sx=wreck.width*w*.01*d,sy=wreck.height*h*.01*d
+        if (shape===this.ship) group.scale.set(sx/70,sx/83,sy/88)
+        else group.scale.set(sx/94,sy/90,sx/94)
+        group.rotation.set((shape===this.ship ? 1.14 : .31)+.07*Math.sin(t*.24+wreck.phase),
+          .16+.08*Math.sin(t*.13),-roll,'ZXY')
+      }
       body.material.opacity=lights.material.opacity=alpha
       body.material.transparent=lights.material.transparent=alpha<1
       group.matrixAutoUpdate=!warp
@@ -218,26 +268,30 @@ export class ChaseDebris {
       }
     }
     for (const wreck of frame.wrecks)
-      draw(wreck,wreck.x*w*.01,wreck.y*h*.01,1/view.scale(wreck),gravityWarp(field,wreck))
+      draw(wreck,wreck.x*w*.01,wreck.y*h*.01,view ? 1/view.scale(wreck) : 1.055,gravityWarp(field,wreck))
     if (field?.captures) for (const capture of field.captures) {
       if (capture.kind!=='wreck') continue
       const sample=sampleBlackHoleCapture(capture,field.age,field)
-      if (sample) draw(capture.body,sample.x,sample.y,1/view.scale(capture.body),sample.warp,sample.alpha)
+      if (sample) draw(capture.body,sample.x,sample.y,view ? 1/view.scale(capture.body) : 1.055,sample.warp,sample.alpha)
     }
     for (;n<this.obstacles.length;n++) this.obstacles[n].group.visible=false
 
     let count=0
+    this.tails.material.uniforms.seconds.value=t
     const meteor=(rock:MeteorHazard,x:number,y:number,warp?:GravityWarp|null,fade=1)=>{
       if (count>=MAX_METEORS) return
-      const d=1/view.scale(rock), r=h*rock.radius*view.laneWidth*fade
+      const d=view ? 1/view.scale(rock) : 1.025
+      const r=rock.radius*fade*(view ? h*view.laneWidth : Math.sqrt(w*h)*d*.01)
       const {pose,direction}=this
-      pose.position.set((x-view.eyeX(w))*d,(view.eyeY(h)-y)*d,(1-d)*f)
+      pose.position.set((x-cx)*d,(cy-y)*d,(1-d)*f)
       pose.scale.setScalar(r)
       pose.rotation.set(rock.phase+t,rock.id+t*.74,rock.phase)
       pose.updateMatrix()
       if (warp) warpBasis(pose.matrix.elements,warp)
       this.rocks.setMatrixAt(count,pose.matrix)
-      direction.set(-rock.vx*h*view.laneWidth,0,-rock.vy*f*view.stride).normalize()
+      if (view) direction.set(-rock.vx*h*view.laneWidth,0,-rock.vy*f*view.stride)
+      else direction.set(-rock.vx*w,rock.vy*h,0)
+      direction.normalize()
       pose.position.addScaledVector(direction,r*3.15)
       pose.quaternion.setFromUnitVectors(along,direction)
       pose.scale.set(r*1.25,r*6.3,r*1.25)
@@ -250,6 +304,7 @@ export class ChaseDebris {
       const sample=sampleBlackHoleCapture(capture,field.age,field)
       if (sample) meteor(capture.body,sample.x,sample.y,sample.warp,Math.sqrt(sample.alpha))
     }
+    this.root.visible=live>0 || near.visible || flagship.visible || count>0 || this.obstacles[0].group.visible
     for (const batch of [this.rocks,this.tails]) {
       batch.visible=count>0
       batch.count=count
@@ -258,7 +313,7 @@ export class ChaseDebris {
   }
   dispose() {
     for (const shape of [this.ring,this.ship]) {shape.skin.dispose();shape.lamps.dispose()}
-    for (const item of [this.station,this.fleet,this.passing,...this.obstacles]) {
+    for (const item of [this.station,this.fleet,this.passing,...this.obstacles,...this.landmarks]) {
       item.body.material.dispose();item.lights.material.dispose()
     }
     for (const mesh of [this.rocks,this.tails]) {mesh.geometry.dispose();mesh.material.dispose();mesh.dispose()}

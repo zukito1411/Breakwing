@@ -76,3 +76,39 @@ assert.ok(rule,'missing landscape quick control rule')
 for (const declaration of [/display:\s*inline-flex/,/right:/,/bottom:/,/opacity:\s*\.55/,/pointer-events:\s*auto/,/touch-action:\s*none/,/min-height:\s*60px/,/border-radius:\s*50%/]) assert.match(rule[1],declaration)
 console.log('Landscape quick special and independent multitouch steering checks passed')
 
+
+// Continuous third-person thumbstick movement uses the live control position
+// each frame. A stationary finger still moves the pilot after pointermove.
+const stickSource=readFileSync(new URL('../src/components/games/raid/chaseTouchStick.ts', import.meta.url),'utf8')
+const stickCode=ts.transpileModule(stickSource,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}}).outputText
+const {ChaseTouchStick}=await import('data:text/javascript;base64,'+Buffer.from(stickCode).toString('base64'))
+const stick=new ChaseTouchStick()
+const ring={offsetWidth:110,dataset:{},style:{setProperty(){},removeProperty(name){delete this[name]}}}
+const rect={left:18,top:36,width:844,height:390}
+assert.equal(stick.begin(null,rect,100,300),false)
+assert.equal(stick.begin(ring,rect,530,300),false)
+assert.equal(stick.begin(ring,rect,100,112),false)
+assert.equal(stick.begin(ring,rect,100,300),true)
+assert.equal(ring.dataset.active,'true')
+const center={x:50,y:53}
+stick.move(102,298)
+assert.deepEqual(stick.targetFor(center,12),center)
+stick.move(118,300)
+const fine=stick.targetFor(center,12).x-50
+assert(fine>0 && fine<6)
+stick.move(158,242)
+const target={...stick.targetFor(center,12)}
+assert(target.x>50 && target.y<53)
+assert(Math.abs(Math.hypot(target.x-50,target.y-53)-12)<1e-7)
+assert(stick.targetFor(target,12).x>target.x)
+assert.deepEqual(stick.targetFor({x:95,y:14},12),{x:96,y:13})
+stick.reset()
+stick.move(90,310)
+assert.deepEqual(stick.targetFor(center,12),center)
+assert.equal(stick.active,false)
+assert.equal(ring.dataset.active,undefined)
+assert.equal(ring.style.left,undefined)
+assert.equal(stick.begin(ring,rect,19,425),true)
+assert.deepEqual(stick.targetFor(center,12),center)
+stick.reset()
+console.log('Chase stick zone, response, held input, cancellation and edge limits passed')

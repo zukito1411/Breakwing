@@ -49,6 +49,7 @@ export type RaidGpuForegroundFrame = {
   enemies: readonly Enemy[]
   missileSmoke?: readonly MissileSmokePuff[]
   destructionEffects?: readonly DestructionParticle[]
+  spatialShots?: ReadonlySet<Shot>
   shots: readonly Shot[]
   guestShots: readonly Shot[]
   enemyShots: readonly Shot[]
@@ -509,19 +510,19 @@ export class RaidGpuForeground {
   private updateShots(frame: RaidGpuForegroundFrame) {
     this.visibleShots.clear()
     for (const shot of frame.shots) {
-      if (frame.chase?.traced(shot)) continue
+      if (frame.spatialShots?.has(shot)) continue
       const id = shot.id * 3
       this.showPlayerShot(frame, shot, id)
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.guestShots) {
-      if (frame.chase?.traced(shot)) continue
+      if (frame.spatialShots?.has(shot)) continue
       const id = shot.id * 3 + 1
       this.showPlayerShot(frame, shot, id, true)
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.enemyShots) {
-      if (frame.chase?.traced(shot)) continue
+      if (frame.spatialShots?.has(shot)) continue
       const id = shot.id * 3 + 2
       if (!this.showSpecialShot(frame, shot, id) && !this.showCombatShot(frame, shot, id, true)) {
         const style = enemyStyle(shot, frame.drawAdvancedShotFx, frame.visualScale)

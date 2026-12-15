@@ -252,7 +252,7 @@ export function movePlayerWithInput(player: Player, dt: number, pointerTarget: V
   player.spiegelAfterimages = afterimages
 }
 
-export function updatePlayerTimers(player: Player, dt: number, enemies: Enemy[], isSmallViewport: boolean, landscape = false) {
+export function updatePlayerTimers(player: Player, dt: number, enemies: Enemy[], isSmallViewport: boolean, landscape = false, chase=false) {
   player.fireCooldown = Math.max(0, player.fireCooldown - dt)
   WEAPON_KEYS.forEach((key) => {
     player.weaponCooldowns[key] = Math.max(0, player.weaponCooldowns[key] - dt)
@@ -281,8 +281,8 @@ export function updatePlayerTimers(player: Player, dt: number, enemies: Enemy[],
       player.optionStacks = 0
     }
   }
-  updateMesiahDrones(player, enemies, dt, isSmallViewport)
-  updateMesiahScoutDrones(player, enemies, dt, isSmallViewport, landscape)
+  updateMesiahDrones(player, enemies, dt, isSmallViewport,chase)
+  updateMesiahScoutDrones(player, enemies, dt, isSmallViewport, landscape,chase)
   player.invuln = Math.max(0, player.invuln - dt)
   if (player.barrageRecovery) player.barrageRecovery = Math.max(0, player.barrageRecovery - dt)
   player.shield = Math.max(0, player.shield - dt * 0.16)

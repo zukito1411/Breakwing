@@ -1,6 +1,5 @@
 import { Container, RenderTexture, Geometry, GlProgram, Mesh, Shader, UniformGroup, type Texture, type Renderer } from 'pixi.js'
-import { raidCameraFocal } from './raidView'
-import { groundHeight, groundTravel, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_VIEW, planetFlightTravel } from './planetFlightCamera'
+import { setPlanetCamera, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_VIEW } from './planetFlightCamera'
 import type { ShipLightingFrame } from './shipLighting'
 
 const vertex = `#version 300 es
@@ -33,7 +32,7 @@ void main() {
   float down = uView.x-ray.y*uView.y;
   if (uChase.w > .5 && down <= 0.) discard;
   float depth = uAltitude/max(.025,down);
-  vec2 uv = vec2(ray.x*depth+uTravel,(uView.y+ray.y*uView.x)*depth)*.42;
+  vec2 uv = vec2(ray.x*depth+uTravel,(uView.y+ray.y*uView.x)*depth+uChase.z)*.42;
   if (uChase.w > .5) uv = vec2(ray.x*depth+uChase.z,depth+uTravel)*.42;
   vec3 paint = ground(uv);
   float h = dot(paint,vec3(.2126,.7152,.0722));
@@ -114,25 +113,12 @@ export class PlanetFlightSurface {
       renderer.render({ container: scene, target, clear: true })
     } finally { parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView) {
+  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false) {
     const u = this.parameters.uniforms
-    u.uViewport[0] = width; u.uViewport[1] = height
-    u.uFocal = raidCameraFocal(width); u.uWet = wet ? 1 : 0
+    setPlanetCamera(u,width,height,seconds,chase,overhead)
+    u.uWet = wet ? 1 : 0
     u.uTexel[0] = 1/paint.width; u.uTexel[1] = 1/paint.height
-    u.uTravel = planetFlightTravel(seconds)
     if (this.mesh.texture !== paint) { this.mesh.texture = paint; this.mesh.shader!.resources.uGround = paint.source }
-    u.uChase[3] = chase ? 1 : 0
-    u.uView.set(PLANET_FLIGHT_VIEW)
-    u.uAltitude = PLANET_FLIGHT_ALTITUDE
-    if (chase) {
-      u.uFocal = chase.focal(height)
-      u.uAltitude = groundHeight(chase)
-      u.uView[0] = 0; u.uView[1] = 1
-      u.uChase[0] = chase.eyeX(width)/width
-      u.uChase[1] = chase.eyeY(height)/height
-      u.uChase[2] = chase.cameraX*.49
-      u.uTravel = groundTravel(chase)
-    }
     if (lighting) {
       u.uExposure = lighting.exposure ?? 1
       u.uSun[0] = chase ? lighting.sun[0] : -lighting.sun[1]; u.uSun[1] = chase ? lighting.sun[1] : -lighting.sun[0]; u.uSun[2] = lighting.sun[2]

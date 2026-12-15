@@ -54,11 +54,13 @@ function getMesiahEscortTarget(escort: MesiahDroneUnit, home: Vec, enemies: Enem
   return target
 }
 
-function flyMesiahEscort(escort: MesiahDroneUnit, home: Vec, player: Player, enemies: Enemy[], dt: number, idleFire = false) {
+function flyMesiahEscort(escort: MesiahDroneUnit, home: Vec, player: Player, enemies: Enemy[], dt: number, idleFire = false, chase=false) {
   const target = getMesiahEscortTarget(escort, home, enemies)
   escort.targetId = target?.id ?? null
-  const flank = target ? clamp(target.x - home.x, -23, 23) * .62 : 0
-  const depth = target ? clamp(target.y + 21 - home.y, -11, 14) : 0
+  // Stay in front of the chase camera when a close enemy circles behind.
+  // Move the actual emitters with the escorts so their fire stays attached.
+  const flank = target ? clamp(target.x - home.x, -23, 23) * (chase ? .19 : .62) : 0
+  const depth = target ? clamp(target.y + 21 - home.y, -11, chase ? 1 : 14) : 0
   const dx = clamp(home.x + flank, 4, 96) - escort.x
   const dy = clamp(home.y + depth, 13, 94) - escort.y
   const step = Math.min(1 - Math.exp(-dt * 5.5), 54 * dt / Math.max(.01, Math.hypot(dx, dy)))
@@ -69,17 +71,17 @@ function flyMesiahEscort(escort: MesiahDroneUnit, home: Vec, player: Player, ene
   escort.canFire = player.mesiahDroneTimer > .32 && (target ? getMesiahEscortAim(escort, target) !== null : idleFire)
 }
 
-export function updateMesiahDrones(player: Player, enemies: Enemy[], dt: number, isSmallViewport: boolean) {
-  const offset = isSmallViewport ? MESIAH_DRONE_MOBILE_HOME_OFFSET : MESIAH_DRONE_HOME_OFFSET
+export function updateMesiahDrones(player: Player, enemies: Enemy[], dt: number, isSmallViewport: boolean, chase=false) {
+  const offset = chase ? 6.8 : isSmallViewport ? MESIAH_DRONE_MOBILE_HOME_OFFSET : MESIAH_DRONE_HOME_OFFSET
   for (const drone of normalizeMesiahDrones(player)) {
-    const home = { x: clamp(player.x + offset * drone.side, 4, 96), y: clamp(player.y + 4, 13, 94) }
+    const home = { x: clamp(player.x + offset * drone.side, 4, 96), y: clamp(player.y + (chase ? -.6 : 4), 13, 94) }
     drone.active = player.ship.key === 'mesiah' && player.hp > 0
-    if (drone.active) flyMesiahEscort(drone, home, player, enemies, dt)
+    if (drone.active) flyMesiahEscort(drone, home, player, enemies, dt,false,chase)
     else Object.assign(drone, home, { targetId: null, rotation: 0, canFire: false })
   }
 }
 
-export function updateMesiahScoutDrones(player: Player, enemies: Enemy[], dt: number, isSmallViewport: boolean, landscape = false) {
+export function updateMesiahScoutDrones(player: Player, enemies: Enemy[], dt: number, isSmallViewport: boolean, landscape = false, chase=false) {
   const supportStacks = getOptionSupportStacks(player)
   const active = player.hp > 0 && supportStacks > 0
   const mesiah = player.ship.key === 'mesiah'
@@ -87,11 +89,13 @@ export function updateMesiahScoutDrones(player: Player, enemies: Enemy[], dt: nu
   const offset = mesiah ? (isSmallViewport ? 28 : 21) : ark ? (isSmallViewport ? 8.2 : 5) : (isSmallViewport ? 12 : 5.6)
   for (const scout of normalizeMesiahScoutDrones(player)) {
     const enabled = active && scout.stack < supportStacks
-    const spacing = mesiah ? offset + scout.stack * 5 : offset
-    const depth = mesiah ? 7.4 + scout.stack * 6 : ark ? 7.2 : 1.8
+    const spacing = chase ? (mesiah ? 11.3+scout.stack*4 : ark ? 5 : 8.8)
+      : mesiah ? offset + scout.stack * 5 : offset
+    const depth = chase ? (mesiah ? -2.7-scout.stack*3.5 : ark ? -3.4 : .65)
+      : mesiah ? 7.4 + scout.stack * 6 : ark ? 7.2 : 1.8
     const home = { x: clamp(player.x + scout.side * spacing, 4, 96), y: mesiah ? clamp(player.y + depth, 13, 94) : player.y + depth }
     if (updateScoutFlight(scout, enabled, home, dt, landscape)) continue
-    if (mesiah) flyMesiahEscort(scout, home, player, enemies, dt, true)
+    if (mesiah) flyMesiahEscort(scout, home, player, enemies, dt, true,chase)
     else Object.assign(scout, home, { targetId: null, rotation: 0, canFire: true })
   }
 }
@@ -118,6 +122,9 @@ export function drawRaidOptions(
   mesiahVisualShipKey = 'mesiahBlack',
   landscape = false,
   exhaustCtx = ctx,
+  spatialEngines = false,
+  chase?: import('./chaseView').ChaseView,
+  source=player,
 ) {
   const isArk = player.ship.key === 'dreadnought'
   const isMesiah = player.ship.key === 'mesiah' && player.hp > 0
@@ -133,16 +140,18 @@ export function drawRaidOptions(
   const drawSupportPair = (shipKey: string, offset: number, yOffset: number, maxBox: number, scale: number, _filter: string, pickup = false) => {
     const optionShipSize = getShipSpriteSize(shipKey, 'option')
     const drawSize = Math.min(optionShipSize * scale, maxBox) * (landscape ? 1.15 : 1) * supportSizeScale
-    const banking = getRaidBankingFrame(shipKey, formationBank, landscape, false)
+    const banking = spatialEngines ? undefined : getRaidBankingFrame(shipKey, formationBank, landscape, false)
 
     for (const side of [-1, 1]) {
       const scout = pickup ? pickupScouts.find(scout => scout.side === side && scout.stack === 0) : undefined
       if (pickup && !scout?.active) continue
-      const x = toX(scout?.x ?? clamp(player.x + offset * side, 4, 96))
-      const y = toY(scout?.y ?? player.y + yOffset) + (scout && scout.flightPhase !== 'active' ? 0 : Math.sin(time / 900 + (side > 0 ? 0.18 : 0)) * 2.5)
+      const escortY=source.y+yOffset
+      const escortX=clamp(source.x+offset*side,4,96)
+      const x = toX(scout?.x ?? (chase ? chase.xAt(escortX,escortY) : escortX))
+      const y = toY(scout?.y ?? (chase ? chase.yAt(escortY,chase.flight.pilotLift(source)) : escortY)) + (scout && scout.flightPhase !== 'active' ? 0 : Math.sin(time / 900 + (side > 0 ? 0.18 : 0)) * 2.5)
       const rotation = scout?.rotation ?? 0
       const throttle = scout && scout.flightPhase !== 'active' ? 1.1 : .14 + (player.engineBoost ?? 0) * .58
-      drawSupportEngineTrail(exhaustCtx, x, y, drawSize, time, rotation, isRaid2DMech(shipKey) ? .7 : .9, shipKey, throttle, landscape, banking?.nozzles)
+      if (!spatialEngines || isRaid2DMech(shipKey)) drawSupportEngineTrail(exhaustCtx, x, y, drawSize, time, rotation, isRaid2DMech(shipKey) ? .7 : .9, shipKey, throttle, landscape, banking?.nozzles)
       if (isRaid2DMech(shipKey)) {
         const sprite = landscape ? getRaidSideShipCanvasSprite(shipKey) : getShipCanvasSprite(shipKey)
         if (sprite?.loaded) {
@@ -151,7 +160,7 @@ export function drawRaidOptions(
         }
       } else {
         ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.translate(-x,-y)
-        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side, { engineBoost: throttle })
+        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side, { thrust: spatialEngines ? .4+.61*(throttle) : 0, escortRange: chase && (scout ? 1/chase.scale(scout) : chase.range(escortY)), engineBoost: throttle })
         ctx.restore()
       }
     }
@@ -160,7 +169,7 @@ export function drawRaidOptions(
   if (isArk) {
     drawSupportPair(
       'rocket',
-      viewportWidth < 640 ? 14 : 7.4,
+      chase ? 7.4 : viewportWidth < 640 ? 14 : 7.4,
       1.8,
       viewportWidth < 860 ? 35 : 50,
       1.25,
@@ -189,10 +198,10 @@ export function drawRaidOptions(
       const y = toY(drone.y) + Math.sin(time / (idle ? 520 : 135) + drone.side) * (idle ? 1.4 : 0.8)
       const alpha = idle ? 0.72 : 1
       const scale = idle ? 0.9 : 1
-      const banking = getRaidBankingFrame(droneShipKey, idle ? 0 : clamp(drone.rotation, -.14, .14), landscape, false)
-      drawSupportEngineTrail(exhaustCtx, x, y, drawSize * scale, time, idle ? 0 : drone.rotation, idle ? 0.7 : 0.92, droneShipKey, idle ? .06 : .70, landscape, banking?.nozzles)
+      const banking = spatialEngines ? undefined : getRaidBankingFrame(droneShipKey, idle ? 0 : clamp(drone.rotation, -.14, .14), landscape, false)
+      if (!spatialEngines) drawSupportEngineTrail(exhaustCtx, x, y, drawSize * scale, time, idle ? 0 : drone.rotation, idle ? 0.7 : 0.92, droneShipKey, idle ? .06 : .70, landscape, banking?.nozzles)
       ctx.save();ctx.translate(x,y);ctx.rotate(idle?0:drone.rotation);ctx.translate(-x,-y)
-      drawLiveHull(ctx,droneShipKey,x,y,drawSize*scale,idle?0:clamp(drone.rotation,-.14,.14),alpha,landscape,color+':drone:'+drone.side, { engineBoost: idle ? .06 : .70 })
+      drawLiveHull(ctx,droneShipKey,x,y,drawSize*scale,idle?0:clamp(drone.rotation,-.14,.14),alpha,landscape,color+':drone:'+drone.side, { thrust: spatialEngines ? .4+.61*(idle ? .06 : .70) : 0, escortRange: chase && 1/chase.scale(drone), engineBoost: idle ? .06 : .70 })
       ctx.restore()
     }
   }
@@ -206,10 +215,10 @@ export function drawRaidOptions(
         if (!scout.active) continue
         const x = toX(scout.x)
         const y = toY(scout.y)
-        const banking = getRaidBankingFrame(scoutShipKey, clamp(scout.rotation, -.14, .14), landscape, false)
-        drawSupportEngineTrail(exhaustCtx, x, y, scoutSize, time, scout.rotation, 0.9, scoutShipKey, scout.canFire ? .48 : .78, landscape, banking?.nozzles)
+        const banking = spatialEngines ? undefined : getRaidBankingFrame(scoutShipKey, clamp(scout.rotation, -.14, .14), landscape, false)
+        if (!spatialEngines) drawSupportEngineTrail(exhaustCtx, x, y, scoutSize, time, scout.rotation, 0.9, scoutShipKey, scout.canFire ? .48 : .78, landscape, banking?.nozzles)
         ctx.save();ctx.translate(x,y);ctx.rotate(scout.rotation);ctx.translate(-x,-y)
-        drawLiveHull(ctx,scoutShipKey,x,y,scoutSize,clamp(scout.rotation,-.14,.14),1,landscape,color+':scout:'+scout.stack+':'+scout.side, { engineBoost: scout.canFire ? .48 : .78 })
+        drawLiveHull(ctx,scoutShipKey,x,y,scoutSize,clamp(scout.rotation,-.14,.14),1,landscape,color+':scout:'+scout.stack+':'+scout.side, { thrust: spatialEngines ? .4+.61*(scout.canFire ? .48 : .78) : 0, escortRange: chase && 1/chase.scale(scout), engineBoost: scout.canFire ? .48 : .78 })
         ctx.restore()
       }
     } else {
@@ -740,6 +749,7 @@ export function drawRaidPlayer(
   exhaustBloom = false,
   exhaustCtx = ctx,
   chaseHeight = 0,
+  spatialEngines = false,
 ) {
   const x = toX(player.x)
   const y = toY(player.y)
@@ -795,7 +805,8 @@ export function drawRaidPlayer(
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
   const nozzles = livePoints?.nozzles ?? (landscape ? getRaidSideShipNozzles(sideVisualKey) : undefined) ?? getRaidShipNozzles(sideVisualKey)
 
-  if (!chaseHeight && !isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
+  const useJets = !!chaseHeight || spatialEngines
+  if (!useJets && !isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
     exhaustCtx.save()
     exhaustCtx.globalAlpha *= presentation?.engine ?? 1
     drawHullExhaust(exhaustCtx, x, y, renderSize, time, engineBoost, visualShipKey, undefined, trailColor, cosmeticShipKey, landscape && Boolean(sideSprite?.loaded), livePoints?.nozzles, player, reducedMotion || phase !== 'playing' || !!presentation)
@@ -893,6 +904,8 @@ export function drawRaidPlayer(
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
     landscape, color, { pilot: true, attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+      exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor) : undefined,
+      thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
       service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
       bay: presentation ? 0 : clamp(Math.min(cycle/.17,(.38-cycle)/.064),0,1),
       pilotProtection: field > 0 || shield > 0 ? { field, shield,

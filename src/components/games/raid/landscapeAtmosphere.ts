@@ -150,7 +150,7 @@ export class LandscapePlanetAtmosphere {
     await this.surface?.prepare(renderer)
     for (const terrain of this.terrain.values()) await terrain.prepare(renderer)
   }
-  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView) {
+  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false) {
     const art = this.art.get(kind)
     if (!art) return
     if (this.lastTime === null) this.motionTime = time
@@ -182,13 +182,13 @@ export class LandscapePlanetAtmosphere {
     // layers are completely covered by the opaque ground; skip their submission.
     this.sky.visible = !!chase; this.celestialSky.root.visible = false
     this.sky.width = w; this.sky.height = chase ? chase.eyeY(h)*1.65 : h
-    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase)
+    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase,overhead)
     this.water.visible = false; this.water.position.set(-w * .015 + Math.sin(t * .13) * w * .006, frame.horizon)
     this.water.width = w * 1.03; this.water.height = h - frame.horizon
     this.water.alpha = .96 + Math.sin(t * .33) * .025
     for (const [terrainKind, terrain] of this.terrain) {
       terrain.mesh.visible = terrainKind === kind
-      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced,chase)
+      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced,chase,overhead)
     }
     const sunX = chase ? lighting?.sun[0] ?? .49 : -(lighting?.sun[1] ?? -.49)
     const sunY = chase ? -(lighting?.sun[1] ?? .61) : lighting?.sun[0] ?? -.61
@@ -245,10 +245,10 @@ export class LandscapePlanetAtmosphere {
         continue
       }
       const point = chase ? projectChasePeak(peak.x,this.ventHeights[i],peak.distance,w,h,chase,this.attachment)
-        : projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment)
+        : projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment,overhead)
       const visible = point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
       vent.visible = visible
-      vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*.035
+      vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*(overhead ? .11 : .035)
       if (visible && chase) field?.add(point.x,point.y,point.scale*.52,point.scale*.44,opacity)
       else if (visible) field?.add(point.y,logicalHeight-point.x,point.scale*.44,point.scale*.52,opacity)
       vent.tint = 0xff632b; vent.alpha = .32 + Math.sin(t*.7+i*2)*.055
@@ -305,6 +305,7 @@ export class LandscapePlanetAtmosphere {
       line.tint = wet ? 0xb3d3eb : 0xd5ac97
     }
   }
+  get ready() { return !!this.surface && this.terrain.size===2 }
   get seconds() { return this.frame.seconds }
   hide() { this.root.visible = false; this.lastTime = null }
   destroy() {

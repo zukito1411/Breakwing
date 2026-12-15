@@ -5,8 +5,9 @@ import {
   BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   MeshBasicMaterial, PlaneGeometry, LineSegments, ShaderMaterial, AdditiveBlending, DoubleSide,
 } from 'three'
-import { CHASE_FOV, type ChaseView } from './chaseView'
-import { createChaseTracers } from './chaseTracers'
+import type { ChaseView } from './chaseView'
+import type { Shot } from './types'
+import { createChaseTracers, type ProjectileFrame } from './chaseTracers'
 
 // Build the deck in metres. Panels share two draw calls, including the
 // beveled shoulders, island bridges, inset hangars, catwalks and runway lights.
@@ -266,27 +267,47 @@ function buildDrift() {
   return dust
 }
 
-export type ChaseEnvironment = DebrisFrame & PhenomenaFrame
-export class ChaseScenery {
+export type FlightEnvironment = DebrisFrame & PhenomenaFrame & ProjectileFrame
+
+/** World effects share one camera and depth buffer with the live hulls.
+ * The launch deck and nearby dust are allocated only for the chase view. */
+export class FlightEffects {
   private readonly debris = new ChaseDebris()
   private readonly phenomena = new ChasePhenomena()
-  private readonly carrier = buildCarrier()
-  private readonly dust = buildDrift()
   private readonly tracers = createChaseTracers()
   readonly root = new Group()
+  readonly submitted = new Set<Shot>()
   constructor() {
-    this.root.add(this.debris.root,this.phenomena.root,this.carrier.root,this.dust,this.tracers.mesh)
+    this.root.add(this.debris.root,this.phenomena.root,this.tracers.root)
   }
-  update(view: ChaseView, w: number, h: number, environment?: ChaseEnvironment) {
-    this.debris.root.visible=this.phenomena.root.visible=!!environment
-    if (environment) {
-      this.debris.update(view,environment,w,h)
-      this.phenomena.update(view,environment,w,h)
-    }
+  update(view:ChaseView|undefined,w:number,h:number,frame?:FlightEnvironment) {
+    this.submitted.clear()
+    this.root.visible=false
+    if (!frame) return
+    this.debris.update(view,frame,w,h)
+    this.phenomena.update(view,frame,w,h,this.submitted)
+    this.tracers.update(view,frame,w,h,this.submitted)
+    this.root.visible=this.debris.root.visible || this.phenomena.root.visible || this.tracers.root.visible
+  }
+  dispose() {
+    this.root.removeFromParent()
+    this.submitted.clear()
+    this.debris.dispose()
+    this.phenomena.dispose()
+    this.tracers.dispose()
+  }
+}
+
+export class ChaseScenery {
+  private readonly carrier = buildCarrier()
+  private readonly dust = buildDrift()
+  readonly root = new Group()
+  constructor() {
+    this.root.add(this.carrier.root,this.dust)
+  }
+  update(view: ChaseView, w: number, h: number) {
     const deck = this.carrier.root
     const cx=view.eyeX(w), cy=h-view.eyeY(h)
-    this.tracers.mesh.position.set(cx,cy,0)
-    this.tracers.update(view.bolts,h,h*.5/Math.tan(CHASE_FOV*Math.PI/360))
     deck.visible = view.deck !== undefined
     if (deck.visible) {
       const travel = view.deck ?? 0
@@ -310,10 +331,7 @@ export class ChaseScenery {
   }
   dispose() {
     this.root.removeFromParent()
-    this.debris.dispose()
-    this.phenomena.dispose()
     this.carrier.dispose()
-    this.tracers.dispose()
     this.dust.geometry.dispose()
     this.dust.material.dispose()
   }

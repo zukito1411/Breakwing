@@ -1,9 +1,10 @@
-import { ChaseScenery, type ChaseEnvironment } from './chaseScenery'
+import { ChaseScenery, FlightEffects, type FlightEnvironment } from './chaseScenery'
 import { CHASE_FOV, type ChaseView } from './chaseView'
 import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
 import { HullDestructionBatch } from './hullDestruction'
+import { HullExhaust, fighterSockets } from './hullExhaust'
 import { HullLampBatch } from './hullLampBatch'
 import { bindHullLamps, type HullLampBinding } from './hullLampAnchors'
 import { updateEnemyBank, type EnemyBankPose } from './enemyBanking'
@@ -28,10 +29,10 @@ import { bindLiveHulls, unbindLiveHulls, type LiveHullDraw, type LiveHullDestruc
 
 const needsProtectionContour = (key: string) => !ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key)
 
-type HullNode = { bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
+type HullNode = { exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
 
 /** Live player, support, fighter and cosmetic-copy meshes share one transparent layer.
- * Pixi owns scenery GLBs; Canvas retains exhaust, weapon and energy effects. */
+ * Pixi owns scenery GLBs and Canvas retains the HUD and fallback effects. */
 export class ThreeShipPresentation implements LiveHullSink {
   private renderer: WebGLRenderer | null = null
   private readonly gpuTimer = new ShipGpuTimer()
@@ -71,6 +72,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private localField?: ShipLightingFrame['field']
   private eclipseAt: ((x: number,y: number) => number) | undefined
   private readonly world = new Scene()
+  private readonly exhaust = new HullExhaust()
   private readonly lamps = new HullLampBatch()
   private readonly radiance = new HullRadiance()
   private readonly horizon = new Quaternion()
@@ -93,6 +95,8 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly viewTurn = new Quaternion()
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
+  private effects?: FlightEffects
+  get spatialShots() { return this.effects?.submitted }
   private readonly nozzlePoint = new Vector3()
   private readonly flightAxis = new Vector3(0,1,0)
   private readonly flightViewTurn = new Quaternion().setFromAxisAngle(this.flightAxis,hullViewYaw(true))
@@ -317,7 +321,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       renderer.domElement.className = 'raid__ship-canvas'
       renderer.domElement.addEventListener('webglcontextlost', this.lost)
       renderer.domElement.addEventListener('webglcontextrestored', this.restored)
-      this.world.add(this.lamps.points)
+      this.world.add(this.lamps.points, this.exhaust.mesh)
       for (const light of [this.keyLight, this.fillLight, this.ambientLight]) {
         light.layers.enable(BOSS_FORCE_FIELD_LAYER)
         light.layers.enable(PILOT_FORCE_FIELD_LAYER)
@@ -335,7 +339,12 @@ export class ThreeShipPresentation implements LiveHullSink {
       host.replaceChildren(renderer.domElement)
       if(!this.inspection)bindLiveHulls(this)
       await this.lamps.prepare(renderer,this.camera,this.uploadTarget)
-      if(this.inspection)return !this.disposed
+      if(this.inspection || this.disposed)return !this.disposed
+      // Admit the shared projectile and event shaders during the existing
+      // loading pass, before the first volley or environmental encounter.
+      this.effects = new FlightEffects()
+      this.effects.root.visible=false
+      this.world.add(this.effects.root)
       await this.bossForceField.prepare(renderer)
       await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack')])
       // The distant patrols share instanced flight frames. Warm the second
@@ -360,7 +369,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
-  render(frame: { width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: ChaseEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
+  render(frame: { width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: FlightEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
     const renderer = this.renderer
     if (!renderer || this.disposed || this.contextLost) return false
     this.frame++
@@ -381,13 +390,14 @@ export class ThreeShipPresentation implements LiveHullSink {
       if(!this.inspection)this.bossForceField.resize(renderer, this.width, this.height)
     }
     const chase = frame.chase
+    this.effects?.update(chase,this.width,this.height,frame.environment)
     if (chase) {
       if (!this.chaseScenery) {
         this.chaseScenery = new ChaseScenery()
         this.world.add(this.chaseScenery.root)
       }
       this.chaseScenery.root.visible = true
-      this.chaseScenery.update(chase, this.width, this.height, frame.environment)
+      this.chaseScenery.update(chase, this.width, this.height)
       const cx = chase.eyeX(this.width), cy = chase.eyeY(this.height)
       // Shift the lens with the tracking arm. The near plane stays registered
       // to the HUD, while depth and the angle on the engines change in flight.
@@ -490,13 +500,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.projectEngines(ctx,node,power,gold)
   }
 
-  drawChaseEngines(ctx: CanvasRenderingContext2D, id: string, power: number) {
-    const node = this.hulls.get(id)
-    if (!this.chase || !node || node.used !== this.frame || !node.group.visible || power <= .01) return
-    node.object.updateWorldMatrix(true,false)
-    this.projectEngines(ctx,node,power,false)
-  }
-
   private projectEngines(ctx: CanvasRenderingContext2D, node: HullNode, power: number, gold: boolean) {
     const ports = getHullRegistration(node.key)?.nozzles
     if (!ports?.length) return
@@ -536,7 +539,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     const prepared = prepareHullSurfaces(asset.object,key,renderer,this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.radiance,this.combatLights)
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
-    return { bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
+    const ports = key.startsWith('fighter') && body ? fighterSockets(body,key) : asset.registration.nozzles
+    return { ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
       materials: prepared.owned, surfaces: prepared.bindings }
   }
 
@@ -571,6 +575,9 @@ export class ThreeShipPresentation implements LiveHullSink {
     node.used = this.frame
     if (node.body) node.body.visible = true
     node.transient=draw.id.startsWith('fx:')
+    node.exhaustPaint=draw.exhaustPaint
+    node.engineWear=draw.pilot ? draw.wear : undefined
+    node.thrust=draw.thrust ?? (key.startsWith('fighter') && draw.id.startsWith('enemy:') ? .67 : 0)
     const { group } = node
     group.visible = draw.alpha > .01
     const strength = draw.bossForceField ?? 0
@@ -596,7 +603,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     const contact = chase?.contacts.get(draw.id)
     const eye = this.camera.position
     const focal = eye.z
-    const depth = contact ? focal*(contact.distance-1) : Math.max(0,draw.depth ?? 0)
+    const range=contact?.distance ?? draw.escortRange
+    const depth = range!==undefined ? focal*(range-1) : Math.max(0,draw.depth ?? 0)
     const perspective = 1+depth/focal
     if (contact) {
       // World positions are in camera-height units. Keep only small authored
@@ -627,7 +635,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       group.quaternion.multiply(view)
     }
     // The same world-size body now travels through the pilot plane.
-    const worldSize = draw.size * (contact ? perspective : chase && draw.depth ? 1.24 : 1)
+    const worldSize = draw.size * (contact ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) node.lampSize = worldSize/perspective
     group.matrixAutoUpdate = !draw.warp
@@ -771,10 +779,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     // Recount on each pass so a singleton never becomes its own second copy.
     for (const batch of this.batches.values()) { batch.count = 0; batch.instances.reset() }
     this.lamps.clear()
+    this.exhaust.begin()
     for(const batch of this.destruction.values())batch.present()
     this.shieldedHulls.length = 0
     this.protectedPilots.length = 0
-    let visible = this.deathCount>0 || !!this.chase
+    let visible = this.deathCount>0 || !!this.chase || !!this.effects?.root.visible
     for (const node of this.hulls.values()) {
       if (!node.group.visible) continue
       visible = true
@@ -793,6 +802,9 @@ export class ThreeShipPresentation implements LiveHullSink {
       for (const node of this.hulls.values()) {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
+        if (node.thrust && !node.transient)
+          this.exhaust.add(node.object.matrixWorld,node.ports,node.thrust,node.lampOpacity,
+            this.fieldTime,node.key.startsWith('fighter'),node.engineWear,node.exhaustPaint)
         if (node.bossForceField || node.pilotProtection) continue
         const batch = this.batches.get(node.key), surface = node.surfaces[0]
         if (node.body && surface && batch && batch.count > 1) {
@@ -802,6 +814,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       }
       this.lamps.addFlashes(this.combatLights.worldPositions,this.combatLights.colors.value)
       this.lamps.present()
+      this.exhaust.present()
       for (const batch of this.batches.values()) batch.instances.present()
       this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
     }
@@ -846,6 +859,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.disposed) return
     this.disposed = true
     unbindLiveHulls(this)
+    this.effects?.dispose()
+    this.effects = undefined
     this.chaseScenery?.dispose()
     this.chaseScenery = undefined
     for (const node of this.hulls.values()) this.releaseNode(node)
@@ -862,6 +877,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.reflectionTargets.length = 0
     this.radiance.clear()
     this.lamps.destroy()
+    this.exhaust.dispose()
     this.uploadTarget.dispose()
     this.bossForceField.dispose()
     this.shieldedHulls.length = 0

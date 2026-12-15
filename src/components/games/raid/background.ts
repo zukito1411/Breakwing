@@ -21,6 +21,8 @@ import { CelestialClock } from './celestialMotion'
 import { sampleStarBrightness } from './starVariability'
 import { preloadCelestialArt } from './celestialArt'
 import { COMBAT_TILE, getRaidCombatFrame } from './combatArt'
+import { BLACK_HOLE_AXIS_RATIO } from './events'
+import type { WreckAnchor } from './chaseDebris'
 import { getWreckTexture, preloadWreckArt } from './wreckArt'
 import { sceneryWreckDesign, wreckRunSeed } from './wreckVariety'
 import { createSurfaceCameraFrame, sampleSurfaceCamera, getSurfaceIslandY, positiveSurfaceModulo } from './surfaceMotion'
@@ -1313,6 +1315,7 @@ export class PixiRaidBackground {
       // for ~80ms during an active boss; the GPU sprite-scrolling, boss body
       // transforms, player controls and combat still advance each game frame.
       const bossGraphicsInterval = bossIntensity > 0.1 && (width <= 900 || height <= 600) ? 80 : 40
+      const terrainReady=this.landscapeAtmosphere.ready
       const redrawGeometry = geometryKey !== this.geometryCacheKey ||
         time < this.lastGeometryUpdateMs ||
         time - this.lastGeometryUpdateMs >= bossGraphicsInterval
@@ -1322,7 +1325,7 @@ export class PixiRaidBackground {
         this.updateNebula(width, height, seconds, palette, stageTheme, isLow)
         this.updateBossTint(width, height, seconds, palette, bossIntensity, devilCorruption, isLow)
         this.updateAmbientGlows(width, height, isLow, isMedium, palette, stageTheme)
-        this.updateSurface(width, height, seconds, palette, quality, groundTheme, Boolean(frame.landscape || frame.chase))
+        this.updateSurface(width, height, seconds, palette, quality, groundTheme, terrainReady)
         this.updateFinalBattleBackdrop(width, height, seconds, stageTheme, quality, finalBattleIntensity)
         this.updateAmbientExplosions(width, height, seconds, isLow, isMedium, stageTheme)
       }
@@ -1338,6 +1341,8 @@ export class PixiRaidBackground {
         Boolean(frame.landscape), Boolean(frame.chase))
       // Only the scenery moves with the camera. Foreground rocks and
       // projectiles stay registered with their gameplay bearings.
+      this.useSpatialWrecks(false)
+      this.replacedWrecks.length=0
       const chase = frame.chase
       const onSurface = (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))
         && (!this.journey.enabled || this.journey.worldAlpha > 0)
@@ -1357,7 +1362,7 @@ export class PixiRaidBackground {
           const c=Math.cos(this.scene.rotation),s=Math.sin(this.scene.rotation),zoom=this.scene.scale.x
           cam.lens[0]=.5+(c*dx+s*dy)/(width*zoom)
           cam.lens[1]=.5+(c*dy-s*dx)/(height*zoom)
-          cam.lens[2]=hole.radius*(chase ? .01*width/zoom : .016*Math.min(width,height))/cam.focal
+          cam.lens[2]=hole.radius*(chase ? .01*width/zoom : .01*Math.sqrt(width*height/BLACK_HOLE_AXIS_RATIO))/cam.focal
           cam.lens[3]=hole.strength
         }else cam.lens[2]=0
       }
@@ -1394,17 +1399,14 @@ export class PixiRaidBackground {
       // Keep this stage flag for the existing orbital effects mode selection.
       const space = !isWateryWorldTheme(stageTheme) && !isVolcanicWorldTheme(stageTheme)
       this.nebulaGraphics.position.set(0, 0)
-      // Scrolling water/volcano island and cloud sprites are inexpensive
-      // position/visibility updates. They MUST advance each render frame,
-      // independently of the 40-80 ms cached vector-ground redraw cadence.
-      if (!frame.landscape && !frame.chase && quality !== 'low' && isWateryWorldTheme(groundTheme)) {
+      // Keep the original painted floor available until the surface and
+      // both terrain meshes have been prepared.
+      if (!terrainReady && quality !== 'low' && isWateryWorldTheme(groundTheme)) {
         this.updateWateryWorldAssetSprites(width, height, seconds, quality)
-      } else if (!frame.landscape && !frame.chase && quality !== 'low' && isVolcanicWorldTheme(groundTheme)) {
+      } else if (!terrainReady && quality !== 'low' && isVolcanicWorldTheme(groundTheme)) {
         this.updateVolcanicWorldAssetSprites(width, height, seconds, quality)
       }
-      if ((frame.landscape || frame.chase) && (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))) {
-        // The playfield is rotated clockwise for side flight. Keep atmospheric
-        // clouds upright on screen and remove the overhead terrain landmarks.
+      if (terrainReady && (isWateryWorldTheme(groundTheme) || isVolcanicWorldTheme(groundTheme))) {
         for (const sprite of this.wateryIslandSprites) sprite.visible = false
         for (const sprite of this.volcanicIslandSprites) sprite.visible = false
         for (const sprite of this.wateryCloudSprites) sprite.visible = false
@@ -1877,9 +1879,9 @@ export class PixiRaidBackground {
     this.worldScene.alpha = alpha
     this.skyScene.visible = alpha < 0.999
     this.solidScenery.visible = alpha < 0.999
-    const atmospheric = (landscape || !!chase) && world
+    const atmospheric = this.landscapeAtmosphere.ready && world
     if (atmospheric) this.landscapeAtmosphere.update(width, height, seconds * 1000,
-      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting, chase)
+      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting, chase, !landscape && !chase)
     else this.landscapeAtmosphere.hide()
     const zoom = this.reducedMotion || atmospheric ? 1 : this.journey.worldZoom
     this.worldScene.pivot.set(width * 0.5, height * 0.5)
@@ -2177,13 +2179,13 @@ export class PixiRaidBackground {
     }
   }
 
-  private updateSurface(width: number, height: number, seconds: number, palette: RaidPalette, quality: GraphicsQuality, stageTheme: number, landscape = false) {
+  private updateSurface(width: number, height: number, seconds: number, palette: RaidPalette, quality: GraphicsQuality, stageTheme: number, terrainReady = false) {
     const graphics = this.surfaceGraphics
     graphics.clear()
     this.hideWaterySurfaceSprites()
     const isMedium = quality === 'medium'
     const isWorld = isWateryWorldTheme(stageTheme) || isVolcanicWorldTheme(stageTheme)
-    if (isWorld && landscape) {
+    if (isWorld && terrainReady) {
       graphics.visible = false
       return
     }
@@ -2594,6 +2596,33 @@ export class PixiRaidBackground {
   getEclipseAt(x: number, y: number) {
     const eclipse = Math.max(orbitalShadowCoverage(this.orbitalShadow, x, y), orbitalShadowCoverage(this.wreckShadow, x, y))
     return eclipse + (1-eclipse)*this.shipLighting.field.sample(x,y)
+  }
+
+  // Retain the orbital camera, authored size, fade, flyby shadow and wrap
+  // schedule. The Three pass replaces only the visible salvage artwork.
+  private readonly wreckAnchors: WreckAnchor[] = []
+  private readonly replacedWrecks: Sprite[] = []
+  getSpatialWrecks() {
+    let count=0
+    const add=(s:Sprite,passing=false)=>{
+      if (!s.visible || s.texture===this.assetTextures.get('sun')) return
+      let station=s.texture===this.assetTextures.get('spaceStation')
+      for(let i=4;!station && i<=8;i++) station=s.texture===getWreckTexture(i)
+      const a=this.wreckAnchors[count] ??= {} as WreckAnchor
+      a.x=s.x; a.y=s.y; a.size=Math.max(s.width,s.height); a.alpha=s.alpha
+      a.rotation=s.rotation; a.station=station; a.passing=passing
+      this.replacedWrecks[count++]=s
+    }
+    if (this.solidScenery.visible) {
+      for (const s of this.wreckSprites) add(s)
+      for (const s of this.scenicSprites) add(s)
+      add(this.passingWreck,true)
+    }
+    this.replacedWrecks.length=this.wreckAnchors.length=count
+    return this.wreckAnchors
+  }
+  useSpatialWrecks(enabled:boolean) {
+    for(const sprite of this.replacedWrecks) sprite.renderable=!enabled
   }
 
   get fleetSize() { return this.journey.fleetSize }

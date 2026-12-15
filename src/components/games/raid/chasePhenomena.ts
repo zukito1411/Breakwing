@@ -4,16 +4,17 @@ import {
 } from 'three'
 import { MAX_ION_STRIKES, RANDOM_EVENT_WARNING_SECONDS } from './constants'
 import {
-  getSolarWave, ION_STRIKE_WARMUP, ionStrikeHalfWidth, ionStrikeIsLive,
+  BLACK_HOLE_AXIS_RATIO, getSolarWave, ION_STRIKE_WARMUP, ionStrikeHalfWidth, ionStrikeIsLive,
   SOLAR_FRONT_HALF_DEPTH, SOLAR_GAP_HALF_WIDTH, SOLAR_WAVE_CHARGE, SOLAR_WAVE_COUNT,
   SOLAR_WAVE_TRAVEL, type BlackHole,
 } from './events'
 import type { ChaseView } from './chaseView'
-import type { IonStrike, RaidRandomEvent } from './types'
+import type { IonStrike, RaidRandomEvent, Shot } from './types'
 
 export type PhenomenaFrame = {
   hole?: BlackHole; rift?: RaidRandomEvent; solar?: RaidRandomEvent
-  strikes: readonly IonStrike[]; age: number
+  strikes: readonly IonStrike[]; age: number; reduced: boolean; landscape: boolean
+  enemyShots: readonly Shot[]
 }
 const sat=(v:number)=>Math.max(0,Math.min(1,v))
 
@@ -119,9 +120,25 @@ function plasma(ion:boolean) {
           float hot=smoothstep(.44,.84,.6*arc+.4*f);
           float rim=mode>.5 ? pow(abs(x),7.) : exp(-x*2.);
           float a=(.075+.36*hot+.19*rim)*energy*(1.-smoothstep(.26,.5,abs(p.y)));
+          if(mode<-.5) {
+            // A concentrated leading edge at the damaging front, with a
+            // softer trail toward the incoming edge of the screen.
+            float front=exp(-28.*p.y*p.y);
+            a=(.33*hot+.61*front+.29*rim)*energy*(1.-smoothstep(.24,.5,abs(p.y)));
+            hot+=.47*front;
+          }
+          if(mode>.5) {
+            // Forked filaments share the exact borders of the charged lane.
+            // The centre only turns white during the live discharge.
+            float bend=(flow(vec2(p.y*21.,t*4.))-.45)*1.24;
+            float bolt=exp(-24.*abs(x-bend))+.56*exp(-38.*abs(x+.68*bend-.24));
+            float live=smoothstep(.7,1.3,energy);
+            a+=(.42*rim+.26*live+bolt*(.45+.86*live))*energy;
+            hot+=bolt*.8+live*.35;
+          }
           vec3 base=mode>.5 ? vec3(.18,.24,1.) : vec3(1.,.145,.025);
           vec3 fire=mode>.5 ? vec3(.7,.94,1.) : vec3(1.,.78,.22);
-          gl_FragColor=vec4(mix(base,fire,hot+.29*rim),a);
+          gl_FragColor=vec4(mix(base,fire,min(1.2,hot+.29*rim)),min(1.,a));
         }`,
     }))
 }
@@ -165,74 +182,96 @@ export class ChasePhenomena {
     this.root.add(this.singularity.root,...this.columns,...this.banks,...this.beams)
   }
 
-  update(view:ChaseView,frame:PhenomenaFrame,w:number,h:number) {
+  update(view:ChaseView|undefined,frame:PhenomenaFrame,w:number,h:number,submitted:Set<Shot>) {
     const {rift,hole,solar,strikes}=frame
-    const f=view.focal(h), lane=h*view.laneWidth
-    const z=(y:number)=>(1-view.range(y))*f
-    this.root.position.set(view.eyeX(w),h-view.eyeY(h),0)
+    const lane=view ? h*view.laneWidth : w*.01
+    const cx=view ? view.eyeX(w) : w*.5, cy=view ? view.eyeY(h) : h*.5
+    const center=view?.center ?? 50
+    const z=(y:number)=>view ? (1-view.range(y))*view.focal(h) : 0
+    this.root.position.set(cx,h-cy,0)
     const {root,disk,halo}=this.singularity
     root.visible=!!rift && !!hole
     if (hole && rift) {
       const formed=sat(1-rift.warning/RANDOM_EVENT_WARNING_SECONDS)
       const opacity=sat(formed*2)*sat((rift.duration-rift.age)/.62)
-      root.position.set((hole.x-view.center)*lane,-view.cameraY*h,z(hole.y))
-      root.scale.setScalar(lane*hole.radius)
-      root.rotation.z=-.22+.09*view.pan
+      const radius=lane*hole.radius
+      root.position.set((hole.x-center)*lane,view ? -view.cameraY*h : (50-hole.y)*h*.01,z(hole.y))
+      // Only the disk rolls. The core stays registered with the capture
+      // ellipse in the upright simulation even when CSS rotates the game.
+      const ry=view ? radius : hole.radius*h*.01/BLACK_HOLE_AXIS_RATIO
+      root.scale.set(radius,ry,view ? radius : Math.sqrt(radius*ry))
+      disk.rotation.z=halo.rotation.z=-.22+.09*(view?.pan ?? 0)-(frame.landscape ? Math.PI/2 : 0)
       const u=disk.material.uniforms
-      u.seconds.value=view.reduced ? 0 : rift.age+formed*.48
-      u.inclination.value=.22+.13*view.tilt
+      u.seconds.value=frame.reduced ? 0 : rift.age+formed*.48
+      u.inclination.value=.22+.13*(view?.tilt ?? 0)
       u.spin.value=hole.direction
       u.fade.value=halo.material.uniforms.fade.value=opacity
     }
 
-    for (let i=0;i<this.beams.length;i++) {
-      const beam=this.beams[i], shot=view.beams[i]
-      beam.visible=!!shot
-      if (!shot) continue
-      const x=shot.x*w*.01,y=shot.y*h*.01
-      const r=shot.radius*w*.01*1.33
+    let beams=0
+    for (const shot of view?.beams ?? frame.enemyShots) {
+      if (shot.kind!=='beam' || shot.life===undefined) continue
+      if (beams===this.beams.length) break
+      const beam=this.beams[beams++]
+      beam.visible=true
+      const x=shot.x*w*.01,y=shot.angle===undefined ? h*.5 : shot.y*h*.01
+      const angle=shot.angle ?? Math.PI/2
+      const dx=Math.cos(angle)*w, dy=Math.sin(angle)*h
+      // A normal to a beam in the 100 x 100 gameplay plane transforms
+      // inversely to the viewport aspect ratio.
+      const r=shot.radius*w*.0133*(view ? 1 : h/Math.hypot(dx,dy))
       const span=Math.hypot(w,h)+2*Math.hypot(x-w*.5,y-h*.5)
-      beam.position.set(x-view.eyeX(w),view.eyeY(h)-y,0)
-      beam.rotation.z=Math.PI/2-(shot.angle??Math.PI/2)
+      beam.position.set(x-cx,cy-y,0)
+      beam.rotation.z=Math.PI/2-(view ? angle : Math.atan2(dy,dx))
       beam.scale.set(r,span,r*.58)
       const u=beam.material.uniforms
       const life=sat((shot.life??0)/Math.max(.01,shot.maxLife??1))
       u.energy.value=sat(Math.sin(life*Math.PI)*1.25)
-      u.time.value=view.reduced?0:frame.age
-      // Unsubmitted beams still go through the ordinary renderer.
-      shot.tracer=true
+      u.time.value=frame.reduced?0:frame.age
+      if (view) view.beams[beams-1].tracer=true
+      submitted.add(shot)
     }
+    for (;beams<this.beams.length;beams++) this.beams[beams].visible=false
     for (let i=0;i<this.columns.length;i++) {
       const column=this.columns[i], strike=strikes[i]
       column.visible=!!strike
       if (!strike) continue
       const half=lane*ionStrikeHalfWidth(strike)
-      column.position.set((strike.x-view.center)*lane,-view.cameraY*h,0)
-      column.scale.set(half,3.1*h,.48*half)
+      column.position.set((strike.x-center)*lane,-(view?.cameraY ?? 0)*h,0)
+      column.scale.set(half,(view ? 3.1 : 2)*h,.48*half)
       const u=column.material.uniforms
       u.energy.value=ionStrikeIsLive(strike) ? 1.48 : strike.warmup>0 ?
         .21+.42*sat(1-strike.warmup/ION_STRIKE_WARMUP) : .28*sat(strike.life/.36)
-      u.seconds.value=view.reduced?0:frame.age+strike.id
+      u.seconds.value=frame.reduced?0:frame.age+strike.id
     }
     let used=0
     if (solar && solar.warning<=0) for (let i=0;i<SOLAR_WAVE_COUNT;i++) {
       const wave=getSolarWave(solar,i)
-      if (wave.age<0 || wave.age>SOLAR_WAVE_CHARGE+SOLAR_WAVE_TRAVEL || wave.y>view.rail+6) continue
+      if (wave.age<0 || wave.age>SOLAR_WAVE_CHARGE+SOLAR_WAVE_TRAVEL || (view && wave.y>view.rail+6)) continue
       const y=Math.max(-9,wave.y)
       for (const sign of [-1,1]) {
         const bank=this.banks[used++]
         bank.visible=true
         const edge=wave.gap+sign*SOLAR_GAP_HALF_WIDTH
         const span=sign===1 ? 108-edge : edge+8
-        bank.position.set((edge+sign*span*.5-view.center)*lane,-view.cameraY*h,z(y))
-        bank.scale.set(span*lane,3.6*h,z(y+SOLAR_FRONT_HALF_DEPTH)-z(y-SOLAR_FRONT_HALF_DEPTH))
+        const x=(edge+sign*span*.5-center)*lane
+        if (view) {
+          bank.position.set(x,-view.cameraY*h,z(y))
+          bank.scale.set(span*lane,3.6*h,z(y+SOLAR_FRONT_HALF_DEPTH)-z(y-SOLAR_FRONT_HALF_DEPTH))
+        } else {
+          // Keep the two charging banks in sight until they cross the rim.
+          bank.position.set(x,(50-Math.max(0,y))*h*.01,0)
+          bank.scale.set(span*lane,SOLAR_FRONT_HALF_DEPTH*.044*h,.018*h)
+        }
         const u=bank.material.uniforms
-        u.seconds.value=view.reduced?0:wave.age
+        u.mode.value=view ? 0 : -1
+        u.seconds.value=frame.reduced?0:wave.age
         u.edge.value=sign
-        u.energy.value=(.42+.86*sat(wave.age/SOLAR_WAVE_CHARGE))*sat((view.rail+6-y)/4)
+        u.energy.value=(.42+.86*sat(wave.age/SOLAR_WAVE_CHARGE))*(view ? sat((view.rail+6-y)/4) : 1)
       }
     }
     for (;used<this.banks.length;used++) this.banks[used].visible=false
+    this.root.visible=root.visible || this.beams[0].visible || this.columns[0].visible || this.banks[0].visible
   }
 
   dispose() {

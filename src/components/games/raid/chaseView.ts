@@ -12,6 +12,15 @@ const hullScale = (capital?: boolean, elite?: boolean) => capital ? 2.96 : elite
 type Kind = 'enemy' | 'rock' | 'bolt' | 'incoming' | 'escort' | 'pickup' | 'effect' | 'debris'
 type Projected = Vec & { distance: number; sizeFactor: number; heading: number; worldX: number; worldY: number }
 type Contact = Projected & Enemy
+export const MAX_FLIGHT_BOLTS = 768
+export function isFlightBolt(kind:Shot['kind'],hostile:boolean) {
+  return hostile
+    ? kind==='enemy'||kind==='blade'||kind==='needle'||kind==='scatterBoss'||
+      kind==='boss'||kind==='plasma'||kind==='orbShot'||kind==='voidShot'||kind==='superShot'||
+      kind==='squidBubble'||kind==='squidInk'||kind==='squidSpine'||kind==='snakeFang'||kind==='venomSpit'||kind==='poisonCloud'
+    : kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
+      kind==='rocket'||kind==='homing'
+}
 export type FlightBolt = Projected & Shot & {
   tailX: number; tailY: number; tailDistance: number; hostile: boolean; tracer: boolean
 }
@@ -41,7 +50,6 @@ export class ChaseView {
   readonly contacts = new Map<string, Contact>()
   readonly bolts: FlightBolt[] = []
   readonly beams: FlightBolt[] = []
-  traced(shot:Shot) { return (shot as FlightBolt).tracer }
   readonly sight = {x:50,y:40}
   private deckView = false
   center = 50
@@ -251,7 +259,9 @@ export class ChaseView {
     let n=0
     for (const raw of source) {
       const beam=kind==='incoming' && this.flight.enabled && (raw as Vec as Shot).kind==='beam'
-      if (!beam && (raw.y < -100 || (raw.y-this.station)*this.du>.84)) continue
+      // Preserve every escort slot, including inactive slots outside the
+      // frustum. Normalization depends on the fixed pair/stack indices.
+      if (kind!=='escort' && !beam && (raw.y < -100 || (raw.y-this.station)*this.du>.84)) continue
       let lift=0
       if (kind==='enemy') lift=this.flight.enemyLift(raw as Vec as Enemy)
       else if (kind==='rock') lift=this.flight.rockLift(raw as Vec as AsteroidHazard)
@@ -284,9 +294,7 @@ export class ChaseView {
         s.vy=(p.y-this.yAt(tailY,this.flight.shotLift(shot,tailY)))/.027
         s.hostile=kind==='incoming'
         p.sizeFactor=Math.min(1.7,Math.max(s.hostile ? .54 : .29,1.05/Math.sqrt(p.distance)))
-        s.tracer=this.bolts.length<768 && (s.hostile
-          ? shot.kind==='enemy'||shot.kind==='blade'||shot.kind==='needle'||shot.kind==='scatterBoss'
-          : shot.kind==='pulse'||shot.kind==='laser'||shot.kind==='needle'||shot.kind==='spread'||shot.kind==='scatter')
+        s.tracer=this.bolts.length<MAX_FLIGHT_BOLTS && isFlightBolt(shot.kind,s.hostile)
         if (s.tracer) {
           const exposure = shot.kind==='laser' ? .105 : s.hostile ? .095 : .071
           const t=shot.vy<0 && !s.hostile ? Math.max(0,Math.min(exposure,(this.station-shot.y)/(-shot.vy))) : exposure

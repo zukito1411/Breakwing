@@ -202,3 +202,25 @@ assert.ok(scene.vents.every(sprite=>!sprite.visible),'Pelagic retained Cinder er
 scene.hide();assert.equal(scene.root.visible,false)
 scene.destroy();assert.ok(admittedTerrain.every(terrain=>terrain.destroyed),'3D terrain leaked on teardown');assert.ok(owned.every(texture=>texture.destroyed),'planet material teardown leaked textures')
 console.log('Planet atmosphere: periodic terrain, distinct materials, upright horizon, pooled sprites, pause/resume, low quality, reduced motion, planet switching and texture teardown passed')
+
+// Verify that the overhead terrain, sampling plane and vent anchors share
+// the exact same lens, including after changing to or from a pursuit camera.
+{
+  const u={uChase:new Float32Array(4),uView:new Float32Array(2),uViewport:new Float32Array(2)}
+  const chase={distance:2,cameraX:.7,cameraY:.42,eyeX:w=>w*.49,eyeY:h=>h*.36,focal:h=>h}
+  camera.setPlanetCamera(u,852,393,9,chase)
+  for (const top of [true,false,true]) {
+    camera.setPlanetCamera(u,852,393,9,undefined,top)
+    assert.equal(u.uChase[3],0)
+    const [c,s]=u.uView
+    for (const peak of terrain.createPlanetTerrainPeaks('cinder')) {
+      const {x,distance,height}=peak
+      const point=camera.projectPlanetFlightPoint(x,height,distance,852,393,u.uTravel,{},top)
+      const cross=distance-u.uChase[2], down=u.uAltitude-height
+      const scale=u.uFocal/(s*cross+c*down)
+      assert(Math.abs(point.x-(426+camera.planetFlightX(x,u.uTravel)*scale))<.001)
+      assert(Math.abs(point.y-(196.5-(c*cross-s*down)*scale))<.001)
+    }
+  }
+}
+console.log('Overhead terrain and volcanic attachments share one camera after a view switch')

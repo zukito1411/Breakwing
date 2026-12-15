@@ -1,6 +1,5 @@
 import { Container, Geometry, GlProgram, Mesh, RenderTexture, Shader, UniformGroup, type Renderer, type Texture } from 'pixi.js'
-import { raidCameraFocal } from './raidView'
-import { groundHeight, groundTravel, peakDepth, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_PERIOD, PLANET_FLIGHT_VIEW, planetFlightTravel } from './planetFlightCamera'
+import { setPlanetCamera, peakDepth, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_PERIOD, PLANET_FLIGHT_VIEW } from './planetFlightCamera'
 import { buildPlanetTerrain, createPlanetTerrainPeaks } from './planetTerrainGeometry'
 import type { PlanetAtmosphereKind } from './planetAtmosphereArt'
 import type { ShipLightingFrame } from './shipLighting'
@@ -20,7 +19,7 @@ out vec2 paint, local;
 out float coast, up, distanceToCamera, geology, sunlit, exposure;
 void main() {
   float x = mod(aCenter.x-uTravel+uPeriod*.5,uPeriod)-uPeriod*.5+aPosition.x;
-  float d = aCenter.y+aPosition.z, down = uAltitude-aPosition.y;
+  float d = aCenter.y+aPosition.z-uChase.z, down = uAltitude-aPosition.y;
   if (uChase.w > .5) {
     float lane = (aCenter.y-2.39)*2.55 + .58*sin(aCenter.x*2.4+aCenter.y*3.1);
     x = lane - uChase.z + aPosition.x;
@@ -38,7 +37,7 @@ void main() {
   sunlit = smoothstep(-.12,.18,source.y-obstruction);
   exposure = max(.44,1.-dot(aHorizon,vec4(.47)));
   // Texture coordinates at the foot match the plane under it exactly.
-  paint = vec2(aCenter.x+aPosition.x,d)*.42;
+  paint = vec2(aCenter.x+aPosition.x,d+uChase.z)*.42;
   if (uChase.w > .5) paint = vec2(x+uChase.z,d+uTravel)*.42;
   local = aDetail.xy; coast = aDetail.z; up = aNormal.y;
   geology = sin(aCenter.x*3.91+aCenter.y*17.3); distanceToCamera = z;
@@ -176,23 +175,10 @@ export class PlanetFlightTerrain {
       renderer.render({ container: scene, target, clear: true })
     } finally { mesh.visible = visible; parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame, reduced = false, chase?: import('./chaseView').ChaseView) {
+  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame, reduced = false, chase?: import('./chaseView').ChaseView, overhead=false) {
     const u = this.parameters.uniforms
     u.uMotion = reduced ? 0 : 1
-    u.uViewport[0] = width; u.uViewport[1] = height
-    u.uFocal = raidCameraFocal(width); u.uTravel = planetFlightTravel(seconds)
-    u.uChase[3] = chase ? 1 : 0
-    u.uView.set(PLANET_FLIGHT_VIEW)
-    u.uAltitude = PLANET_FLIGHT_ALTITUDE
-    if (chase) {
-      u.uFocal = chase.focal(height)
-      u.uAltitude = groundHeight(chase)
-      u.uView[0] = 0; u.uView[1] = 1
-      u.uChase[0] = chase.eyeX(width)/width
-      u.uChase[1] = chase.eyeY(height)/height
-      u.uChase[2] = chase.cameraX*.49
-      u.uTravel = groundTravel(chase)
-    }
+    setPlanetCamera(u,width,height,seconds,chase,overhead)
     // Painter order only changes when a whole island passes the camera.
     // Reuse the triangle rows and the same GPU buffer, including on view changes.
     if (chase) {

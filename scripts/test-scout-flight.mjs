@@ -196,3 +196,28 @@ for (const landscape of [false, true]) {
   assert.deepEqual(m.draws.map(d => d.id), ids, 'same pooled Three actors survive into departure')
 }
 console.log('Scout Canvas/Three bridge: positions, headings, DPR, banking and pooled actor identities passed')
+
+// Keep every pickup stack ahead of the chase lens. Use the same positions
+// for rendering and for the real emitters, even on a narrow screen.
+for (const key of ['rocket','mesiah','dreadnought']) {
+  const pilot=player(key)
+  pilot.y=82
+  pilot.optionStacks=2
+  for(let frame=0;frame<100;frame++) m.updatePlayerTimers(pilot,1/60,[],true,false,true)
+  assert.equal(scouts(pilot).length,key==='mesiah'?4:2)
+  for(const scout of scouts(pilot)) {
+    assert.equal(scout.flightPhase,'active')
+    const distance=1+(pilot.y-scout.y)*.073
+    assert(distance>.9 && distance<1.5)
+    assert(Math.abs((scout.x-pilot.x)*.026/distance)<.42)
+  }
+  m.draws.length=0
+  const mock={scale:s=>1/(1+(pilot.y-s.y)*.073),range:y=>1+(pilot.y-y)*.073,
+    xAt:x=>x,yAt:y=>y,flight:{pilotLift:()=>0}}
+  m.drawRaidOptions(ctx,pilot,v=>4*v,v=>7*v,844,1000,'#fff',key,false,ctx,true,mock,pilot)
+  assert(m.draws.length>=scouts(pilot).length)
+  for (const hull of m.draws) {
+    assert(hull.thrust>0 && hull.escortRange>0,'each wing has power and an actual camera distance')
+  }
+}
+console.log('Chase scout spacing, stacked escorts, powered hulls and depth passed')
