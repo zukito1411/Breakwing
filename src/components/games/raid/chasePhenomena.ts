@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial,
-  RingGeometry, ShaderMaterial, SphereGeometry,
+  RingGeometry, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three'
 import { MAX_ION_STRIKES, RANDOM_EVENT_WARNING_SECONDS } from './constants'
 import {
@@ -143,23 +143,42 @@ function plasma(ion:boolean) {
     }))
 }
 
-// Cross the pilot plane with a lit cylindrical core. The cylinder is
-// centred on the projected collision line even during a rotating volley.
+// Classic views use the original column. Chase uses a camera-facing
+// cross section from the emitting hull through the locked flight point.
 function beamColumn() {
   return new Mesh(new CylinderGeometry(1,1,1,24,1,true),new ShaderMaterial({
-    uniforms:{energy:{value:0},time:{value:0}},
+    uniforms:{energy:{value:0},time:{value:0},width:{value:0},
+      origin:{value:new Vector3()},tip:{value:new Vector3()},side:{value:new Vector3()}},
     transparent:true, depthWrite:false, blending:AdditiveBlending,
     vertexShader:`
       varying vec2 uvBeam;
+      uniform vec3 origin,tip,side;
+      uniform float width;
       void main(){
         uvBeam=position.xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vec3 pos=position;
+        if(width>0.){
+          float t=position.y+.5;
+          pos=mix(origin,tip,t)+side*position.x*width;
+        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`
       varying vec2 uvBeam;
-      uniform float energy,time;
+      uniform float energy,time,width;
       void main(){
         float x=abs(uvBeam.x),y=uvBeam.y;
+        if(width>0.){
+          float core=1.-smoothstep(.035,.19+fwidth(x),x);
+          float halo=exp(-5.5*x*x);
+          float flow=.84+.16*sin(59.*y-time*32.);
+          // Alpha must fall off too. A black, opaque fringe would obscure
+          // the separate sky canvas despite additive blending in this pass.
+          vec3 rgb=mix(vec3(.06,.51,1.),vec3(.95,1.,1.),core);
+          float coverage=max(core,halo*flow)*(1.-smoothstep(.74,1.,x));
+          gl_FragColor=vec4(rgb,coverage*energy*(1.-smoothstep(.36,.50,y)));
+          return;
+        }
         float pulse=.9+.1*sin(200.*y+time*17.+3.*x);
         float core=exp(-30.*x*x);
         float rim=exp(-42.*abs(x-.75));
@@ -179,6 +198,7 @@ export class ChasePhenomena {
   // Consecutive waves briefly overlap at opposite ends of the course.
   private readonly banks=Array.from({length:4},()=>plasma(false))
   constructor() {
+    for (const beam of this.beams) beam.frustumCulled=false
     this.root.add(this.singularity.root,...this.columns,...this.banks,...this.beams)
   }
 
@@ -214,19 +234,36 @@ export class ChasePhenomena {
       if (beams===this.beams.length) break
       const beam=this.beams[beams++]
       beam.visible=true
-      const x=shot.x*w*.01,y=shot.angle===undefined ? h*.5 : shot.y*h*.01
-      const angle=shot.angle ?? Math.PI/2
-      const dx=Math.cos(angle)*w, dy=Math.sin(angle)*h
-      // A normal to a beam in the 100 x 100 gameplay plane transforms
-      // inversely to the viewport aspect ratio.
-      const r=shot.radius*w*.0133*(view ? 1 : h/Math.hypot(dx,dy))
-      const span=Math.hypot(w,h)+2*Math.hypot(x-w*.5,y-h*.5)
-      beam.position.set(x-cx,cy-y,0)
-      beam.rotation.z=Math.PI/2-(view ? angle : Math.atan2(dy,dx))
-      beam.scale.set(r,span,r*.58)
       const u=beam.material.uniforms
+      if (view) {
+        const p=view.beams[beams-1]
+        const focal=view.focal(h)
+        u.origin.value.set(p.tailX*h,-p.tailY*h,(1-p.tailDistance)*focal)
+        u.tip.value.set(p.worldX*h,-p.worldY*h,(1-p.distance)*focal)
+        // Carry on a short distance beyond the cockpit. Perspective
+        // expands the near end naturally without an infinite screen stripe.
+        const past=Math.min(.52,p.distance*.52/Math.max(.01,p.tailDistance-p.distance))
+        u.tip.value.lerp(u.origin.value,-past)
+        const dx=p.worldX/p.distance-p.tailX/p.tailDistance
+        const dy=p.worldY/p.distance-p.tailY/p.tailDistance
+        u.side.value.set(-dy,-dx,0).normalize()
+        u.width.value=h*.043*shot.radius*.45
+        beam.position.set(0,0,0)
+        beam.rotation.z=0
+        beam.scale.setScalar(1)
+      } else {
+        u.width.value=0
+        const x=shot.x*w*.01,y=shot.angle===undefined ? h*.5 : shot.y*h*.01
+        const angle=shot.angle ?? Math.PI/2
+        const dx=Math.cos(angle)*w, dy=Math.sin(angle)*h
+        const r=shot.radius*w*.0133*h/Math.hypot(dx,dy)
+        const span=Math.hypot(w,h)+2*Math.hypot(x-w*.5,y-h*.5)
+        beam.position.set(x-cx,cy-y,0)
+        beam.rotation.z=Math.PI/2-Math.atan2(dy,dx)
+        beam.scale.set(r,span,r*.58)
+      }
       const life=sat((shot.life??0)/Math.max(.01,shot.maxLife??1))
-      u.energy.value=sat(Math.sin(life*Math.PI)*1.25)
+      u.energy.value=view ? .64+.36*Math.sin(life*Math.PI) : sat(Math.sin(life*Math.PI)*1.25)
       u.time.value=frame.reduced?0:frame.age
       if (view) view.beams[beams-1].tracer=true
       submitted.add(shot)

@@ -59,6 +59,7 @@ export class ChaseView {
   climb = 0
   distance = 0
   speed = 0
+  sunSide = 0
   deck: number | undefined
   launch = 0
   clock = 0
@@ -100,7 +101,7 @@ export class ChaseView {
     } else if (dt>0) {
       const blend = 1-Math.exp(-dt*8.4)
       this.followX += (x-this.followX)*blend
-      this.followLift += (lift-this.followLift)*blend
+      this.followLift += (lift-this.followLift)*(1-Math.exp(-dt*6.1))
       // Analytic critically damped response to the pilot's actual travel.
       // Weapon lock never drives the fuselage or the chase camera.
       const rate = 18, decay = Math.exp(-rate*dt)
@@ -137,14 +138,14 @@ export class ChaseView {
     this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
     this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
     this.horizon = deck ? .33+.13*(approach!==undefined ? ease(approach/.78) : 1-ease((this.launch-.57)/.43))
-      : .33+.032*this.climb+.035*this.tilt
+      : .33+.088*this.climb-.064*this.tilt
     this.principal = .5-.032*this.turn
-    this.altitude = .407 + this.followLift*.036
+    this.altitude = .407 + this.followLift*.032
     if (!deck && !shared) {
       // Compress only the last part of the spring arm's travel. A fast
       // dive on touch must leave room for the engines and bottom HUD.
       const displacement = this.horizon + this.altitude - lift*.043 - .737
-      const room = displacement > 0 ? .079 : .164
+      const room = displacement > 0 ? .081 : .166
       this.altitude += room*Math.tanh(displacement/room)-displacement
     }
     const dz = 82
@@ -176,11 +177,15 @@ export class ChaseView {
     return (this.horizon + (this.altitude-lift*.043)/this.range(y))*100
   }
   get stride() { return this.du }
+  // Sky layers move with lens attitude, while nearby objects also carry
+  // their depth-dependent parallax. Do not steer the sky during docking.
+  get skyX() { return this.deckView || this.reduced ? 0 : -.069*this.pan-.041*this.turn }
+  get skyY() { return this.deckView || this.reduced ? 0 : this.horizon-.33 }
   get rail() { return this.station }
   get laneWidth() { return this.ux }
   get cameraX() { return (this.center-50)*this.ux }
   get cameraY() { return this.altitude }
-  pitch() { return -Math.PI/2 + .345*this.climb + (Math.PI/2-1.43)*this.deckLight }
+  pitch() { return -Math.PI/2 + .45*this.climb + (Math.PI/2-1.43)*this.deckLight }
   yaw() { return -.184*this.turn }
   // Never feed the vertical view's boarding animation back through the
   // perspective divide. The chase pilot stays on a single flight rail.
@@ -207,18 +212,49 @@ export class ChaseView {
     const y=owner.y+dy
     return {x:this.xAt(owner.x+dx,y),y:this.yAt(y,this.flight.pilotLift(owner)-dy*this.flight.aimUp)}
   }
-  // A sweeping beam cuts through the pilot plane. Project its warning,
-  // illuminated stripe and hit test from the same lateral/altitude axes.
-  beam(x:number,y:number,angle:number|undefined,radius:number) {
-    const a = angle ?? Math.PI/2
-    const dx = Math.cos(a)*this.ux, dy = Math.sin(a)*.32*.043
-    return {x:this.xAt(x,this.station), y:this.yAt(this.station,(53-y)*.32),
-      angle:angle===undefined ? undefined : Math.atan2(dy,dx),
-      radius:radius*100/this.aspect*this.ux*.32*.043/Math.hypot(dx,dy)}
+  // The network and local co-op simulation retain their shared 2D lanes.
+  // Anchor a beam to the point on that lane nearest the flight gate, even
+  // for a nearly horizontal sweep where a slope would become singular.
+  private readonly gate = {x:0,y:0}
+  sharedBeam(x:number,y:number,angle:number|undefined) {
+    const dx=angle===undefined ? 0 : Math.cos(angle)
+    const dy=angle===undefined ? 1 : Math.sin(angle)
+    const along=(50-x)*dx+(82-y)*dy
+    this.gate.x=x+dx*along
+    this.gate.y=y+dy*along
+    return this.gate
   }
-  beamWarning(ctx:CanvasRenderingContext2D,w:number,h:number) {
-    ctx.translate(w*this.xAt(0,this.station)/100,h*this.yAt(this.station,53*.32)/100)
-    ctx.scale(100*this.ux/this.aspect,100*.32*.043/this.aspect)
+  // FlightBolt carries both endpoints in the same world frame used by
+  // the hulls. In shared flight the authority still owns a flat playfield.
+  // Intersect that field at the appropriate station for the co-op camera.
+  private projectBeam(s:FlightBolt,shot:Shot) {
+    const ray=this.flight.beamRay(shot)
+    let source=ray?.owner
+    if (!source) {
+      for (const e of this.contacts.values()) if (e.isBoss) {
+        source=this.sources.get(e)
+        break
+      }
+    }
+    const hit=ray?.target ?? this.sharedBeam(shot.x,shot.y,shot.angle)
+    const target=hit.x
+    const lift='lift' in hit ? hit.lift : 0
+    const rail='y' in hit ? hit.y : this.station
+    const startY=source?.y ?? 18
+    const startLift=source ? this.flight.enemyLift(source) : 0
+    // Place the muzzle just in front of the bow on its projected bearing.
+    s.tailDistance=this.range(startY)*.89
+    const port=ray?.port ?? (source ? this.flight.beamPort(source,shot.x,shot.angle) : 0)
+    s.tailX=((source?.x ?? 50)+port-this.center)*this.ux*.89
+    s.tailY=(this.altitude-startLift*.043)*.89
+    s.worldX=(target-this.center)*this.ux
+    s.worldY=this.altitude-lift*.043
+    s.distance=this.range(rail)
+    s.x=this.xAt(target,rail)
+    s.y=this.yAt(rail,lift)
+    s.hostile=true
+    s.tracer=false
+    this.beams.push(s)
   }
   ion(strike:IonStrike) {
     return {...strike,x:this.xAt(strike.x,this.station),width:strike.width*this.ux*100/this.aspect}
@@ -301,7 +337,7 @@ export class ChaseView {
     if (!out) { out=[]; this.lists.set(source,out) }
     let n=0
     for (const raw of source) {
-      const beam=kind==='incoming' && this.flight.enabled && (raw as Vec as Shot).kind==='beam'
+      const beam=kind==='incoming' && (raw as Vec as Shot).kind==='beam'
       // Preserve every escort slot, including inactive slots outside the
       // frustum. Normalization depends on the fixed pair/stack indices.
       if (kind!=='escort' && !beam && (raw.y < -100 || (raw.y-this.station)*this.du>.84)) continue
@@ -325,9 +361,10 @@ export class ChaseView {
       } else if (kind==='bolt'||kind==='incoming') {
         const shot=raw as Vec as Shot
         const s=p as unknown as FlightBolt
-        if (this.flight.enabled && shot.kind==='beam' && shot.life!==undefined) {
-          Object.assign(s,this.beam(shot.x,shot.y,shot.angle,shot.radius))
-          if (kind==='incoming') this.beams.push(s)
+        if (beam && shot.life!==undefined) {
+          this.projectBeam(s,shot)
+          out[n++]=p
+          continue
         }
         const tailY=shot.y-shot.vy*.027
         s.vx=(p.x-this.xAt(shot.x-shot.vx*.027,tailY))/.027

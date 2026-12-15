@@ -151,7 +151,8 @@ export function drawCommandBossEnergy(ctx: CanvasRenderingContext2D, enemy: Enem
       for (let j = 0; j < i; j++) {
         if (preview[j].x === shot.x && preview[j].y === shot.y) { sharedMuzzle = true; break }
       }
-      if (!sharedMuzzle) drawBossFx(ctx, BOSS_FX.muzzle,
+      // The flight renderer already lights the actual beam port.
+      if (!sharedMuzzle && !(chase && shot.kind==='beam')) drawBossFx(ctx, BOSS_FX.muzzle,
         toX(chase ? chase.xAt(shot.x,shot.y) : shot.x), toY(chase ? chase.yAt(shot.y,lift) : shot.y),
         diameter, diameter * 1.18, .9 * (1 - progress), 0, true)
     }

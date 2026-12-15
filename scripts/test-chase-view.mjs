@@ -214,29 +214,65 @@ for(let i=0;i<=612;i++){
 }
 close(lastY,73.7)
 close(lastPitch,-Math.PI/2)
-// A horizontal beam is dodgeable by climbing. Its warning uses the same
-// transform as the damaging line at every screen aspect.
+// Every charge shares one cross-section with the damaging beam. Verify
+// muzzle registration, independent altitude dodging and the live sweep.
 for (const [w,h] of [[844,390],[1024,768],[1920,1080]]) {
   view.reset()
   flight.controlY=53
   view.update(1,2,pilot,false,false,false,0,undefined,undefined,w/h)
-  const beam={x:50,y:53,radius:3,kind:'beam',life:1,angle:0,vx:0,vy:0}
+  const boss={...fighter(43,20),isBoss:true,bossKind:'final'}
+  flight.windup(boss,1)
+  const [hull]=view.list([boss],'enemy')
+  const beam={x:pilot.x,y:50,radius:3,kind:'beam',life:1,maxLife:1,vx:0,vy:0}
+  flight.registerVolley(boss,[beam],0,pilot,[boss],true)
   const [line]=view.list([beam],'incoming')
+  close(line.x,view.pilot(pilot).x)
   close(line.y,view.pilot(pilot).y)
-  let ox,oy,sx,sy
-  view.beamWarning({translate:(x,y)=>{ox=x;oy=y},scale:(x,y)=>{sx=x;sy=y}},w,h)
-  close(ox+w*.5*sx,line.x*w/100)
-  close(oy+w*.53*sy,line.y*h/100)
-  const diagonal=view.beam(50,53,Math.PI/4,3)
-  close(Math.tan(diagonal.angle),sy/sx)
+  close(view.eyeX(w)+line.tailX*h/line.tailDistance,hull.x*w*.01)
+  close(view.eyeY(h)+line.tailY*h/line.tailDistance,hull.y*h*.01)
+  assert(line.tailDistance>line.distance && view.beams[0]===line)
+  assert(flight.beamHits(beam,pilot,3.2))
   flight.controlY=32
   assert(view.pilot(pilot).y<line.y-10)
-  assert.equal(beam.y,53)
+  assert(!flight.beamHits(beam,pilot,3.2),'climbing must clear a straight laser')
+  close(beam.y,50)
+  boss.x=55
+  const moved=view.list([beam],'incoming')[0]
+  close(view.eyeX(w)+moved.tailX*h/moved.tailDistance,view.xAt(boss.x,boss.y)*w*.01)
+  close(moved.y,view.yAt(pilot.y,0))
+  flight.controlY=53
+  for(const angle of [0,Math.PI/4,-Math.PI/4,Math.PI*.75]){
+    const sweep={...beam,x:50,y:53,angle}
+    flight.registerVolley(boss,[sweep],0,pilot,[boss],true)
+    const center=pilot.x
+    for(const progress of [0,.25,.5,.75,1]){
+      const mark=flight.beamTarget({},boss,50,53,angle,progress)
+      sweep.life=1-progress
+      const [hit]=view.list([sweep],'incoming')
+      close(hit.x,view.xAt(mark.x,pilot.y))
+      close(hit.y,view.yAt(pilot.y,mark.lift))
+      assert.equal(flight.beamHits(sweep,pilot,3.2),progress===.5)
+    }
+    close(pilot.x,center)
+  }
   const ion=view.ion({x:pilot.x,width:2})
   close(ion.x,view.pilot(pilot).x)
   const nuke=view.nuke({startX:pilot.x,startY:pilot.y,targetX:50,targetY:20})
   close(nuke.startY,view.pilot(pilot).y)
   assert(nuke.targetY<nuke.startY)
+}
+// Twin ports split about the commander's clamped aim, including at the walls.
+for (const [bossAimX,center] of [[8,26],[50,50],[92,74]]) {
+  const owner={bossAttackPattern:'twinBeam',bossAimX,radius:22}
+  assert(flight.beamPort(owner,center-14)<0 && flight.beamPort(owner,center+14)>0)
+}
+// A co-op client must show the lane owned by the host, even when it is
+// almost parallel to the flight gate.
+for(const angle of [undefined,0,1e-7,Math.PI/4,-Math.PI/4,Math.PI*.75]) {
+  const gate=view.sharedBeam(36,52,angle)
+  const a=angle??Math.PI/2
+  close((gate.x-36)*Math.sin(a)-(gate.y-52)*Math.cos(a),0)
+  close((gate.x-50)*Math.cos(a)+(gate.y-82)*Math.sin(a),0)
 }
 const destruction={x:target.x,y:target.y,enemyId:target.id,tier:'fighter',seed:8,vx:0,vy:40}
 const last=view.list([target],'enemy')[0]
@@ -306,11 +342,13 @@ for (const fps of [30,60,120]) {
   close(p.x,50+35*(.5-(1-Math.exp(-31*.5))/31))
   close(f.controlY,53-(p.x-50))
   assert(v.turn>.73 && v.climb>.73 && v.pitch()>-Math.PI/2 && v.yaw()<0)
+  assert(v.skyY>.08,'climb must lower the horizon and sky together')
   const bank=v.turn
   step(-35,35)
   assert(v.turn>0 && v.turn<=bank+.01,'reversal must not snap to the other side')
   for(let i=0;i<fps*.5;i++)step(-35,35)
   assert(v.turn<-.70 && v.climb<-.70 && v.pitch()<-Math.PI/2 && v.yaw()>0)
+  assert(v.skyY<-.045,'dive must bring the horizon up')
   for(let i=0;i<fps;i++)step(0,170)
   close(f.controlY,93)
   for(let i=0;i<fps;i++)step(0,0,i%2===0)

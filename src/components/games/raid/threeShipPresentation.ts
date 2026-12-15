@@ -491,7 +491,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     const space = (1-indoor)*state.spaceWeight
     const backlight = Math.max(0, -state.sun[2])
     const vacuum = this.chase ? space : 0
-    this.keyLight.intensity *= 1+.16*vacuum
+    // Warm grazing light from the visible star, cooler bounce on the
+    // opposite flank. Leave indoor and surface lighting on their probes.
+    const direct = Math.abs(this.chase?.sunSide ?? 0)*vacuum
+    this.keyLight.intensity *= 1+.16*vacuum+.28*direct
+    this.keyLight.color.b *= 1-.18*direct
     this.keyLight.color.r *= 1+.06*vacuum
     this.fillLight.color.r *= 1-.22*vacuum
     this.fillLight.color.b *= 1+.17*vacuum

@@ -295,7 +295,7 @@ function buildCarrier(root: Group) {
 /** Nearby dust has finite depth. Distant suns, galaxies and planets stay on
  * the orbital renderer, so they never accelerate through the windshield. */
 function buildDrift() {
-  const data = new Float32Array(240 * 2 * 3)
+  const data = new Float32Array(336 * 2 * 3)
   let seed = 3
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   for (let i = 0; i<data.length; i+=6) {
@@ -306,20 +306,22 @@ function buildDrift() {
   geometry.setAttribute('position',new Float32BufferAttribute(data,3))
   const material = new ShaderMaterial({
     transparent:true, depthWrite:false, blending:AdditiveBlending,
-    uniforms:{ travel:{value:0}, speed:{value:0}, visibility:{value:1} },
+    uniforms:{ travel:{value:0}, speed:{value:0}, visibility:{value:1}, sunX:{value:0} },
     vertexShader:`
-      uniform float travel, speed, visibility;
-      varying float alpha;
+      uniform float travel, speed, visibility, sunX;
+      varying float alpha, warm;
       void main() {
         float nearEnd = step(1.5,position.z);
-        float q = fract(position.z-travel);
+        float seed = fract(dot(position.xy,vec2(17.29,23.57)));
+        float q = fract(position.z-travel*(.66+.56*seed));
         float z = q*6.8 - 1.10;
-        float intensity = smoothstep(0.,.12,q) * (1.-smoothstep(.48,1.,q));
-        alpha = intensity * visibility * mix(.66,.025,nearEnd);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy,-z-nearEnd*(.032+.16*speed),1.);
+        float intensity = smoothstep(.015,.115,q) * (1.-smoothstep(.43,.99,q));
+        warm = smoothstep(-.2,1.2,position.x*sunX)*(.43+.57*seed);
+        alpha = intensity*visibility*mix(.27+.46*seed,.016,nearEnd);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy,-z-nearEnd*(.012+(.06+.21*seed)*speed),1.);
       }`,
-    fragmentShader:`varying float alpha;
-      void main() { gl_FragColor=vec4(.57,.82,1.,alpha); }`,
+    fragmentShader:`varying float alpha, warm;
+      void main() { gl_FragColor=vec4(mix(vec3(.51,.76,1.),vec3(1.,.79,.48),warm),alpha); }`,
   })
   const dust = new LineSegments(geometry, material)
   dust.frustumCulled=false
@@ -391,7 +393,8 @@ export class ChaseScenery {
     dust.position.set(cx-view.cameraX*h,cy+(view.cameraY-.407)*h,0)
     dust.scale.setScalar(h)
     dust.material.uniforms.travel.value = view.distance
-    dust.material.uniforms.speed.value = view.speed
+    dust.material.uniforms.sunX.value = view.sunSide
+    dust.material.uniforms.speed.value = view.speed+.16*Math.abs(view.climb)
     dust.material.uniforms.visibility.value = 1-view.deckLight
   }
   dispose() {

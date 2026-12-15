@@ -522,7 +522,7 @@ export class RaidGpuForeground {
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.enemyShots) {
-      if (frame.spatialShots?.has(shot)) continue
+      if (frame.spatialShots?.has(shot) || (frame.chase && shot.kind==='beam' && shot.life!==undefined)) continue
       const id = shot.id * 3 + 2
       if (!this.showSpecialShot(frame, shot, id) && !this.showCombatShot(frame, shot, id, true)) {
         const style = enemyStyle(shot, frame.drawAdvancedShotFx, frame.visualScale)

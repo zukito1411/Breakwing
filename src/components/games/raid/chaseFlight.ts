@@ -3,6 +3,8 @@ import type { AsteroidHazard, Enemy, Player, Shot, Vec } from './types'
 // X is cross-track, Y is the existing campaign's longitudinal station. Lift
 // is an independent axis. One grid interval corresponds to four metres.
 const clampFlight = (a: number, b: number, v: number) => Math.max(a, Math.min(b,v))
+type Aim = { x:number; lift:number }
+type BeamLock = Aim & { owner:Enemy; port:number; target:Aim }
 type Trajectory = { start: number; lift: number; slope: number }
 
 // The chase camera cannot show a tail gun or a broadside at the pilot plane.
@@ -16,7 +18,8 @@ export function inChaseFiringArc(gunner: Vec, target: Vec) {
 export class ChaseFlight {
   private pilot?: Player
   private trajectories = new WeakMap<Shot, Trajectory>()
-  private locks = new WeakMap<Enemy, number>()
+  private locks = new WeakMap<Enemy, Aim>()
+  private rays = new WeakMap<Shot, BeamLock>()
   readonly strikeHeight = 3.2
   private run = -1
   private barrel = -1
@@ -48,6 +51,7 @@ export class ChaseFlight {
     this.target = undefined
     this.trajectories = new WeakMap()
     this.locks = new WeakMap()
+    this.rays = new WeakMap()
   }
 
   // Use the existing acceleration, controller deadzones, ship stats and boost
@@ -175,12 +179,22 @@ export class ChaseFlight {
       const shot = shots[j]
       // Slow both components equally so the muzzle and intercept still agree.
       if (incidental) { shot.vx *= .84; shot.vy *= .84 }
+      if (shot.kind==='beam' && shot.life!==undefined) {
+        // Retain the emitting hull, but never follow the pilot after wind-up.
+        const aim = this.locks.get(enemy)
+        this.rays.set(shot,{owner:enemy,port:this.beamPort(enemy,shot.x,shot.angle),
+          x:aim?.x ?? player.x,lift:aim?.lift ?? this.lift,target:{x:0,lift:0}})
+      }
       this.track(shot, true, player, enemies, enemy)
     }
   }
 
   // Keep every burst and its telegraph in the plane chosen at wind-up.
-  commit(enemy: Enemy) { this.locks.set(enemy,this.lift) }
+  commit(enemy: Enemy) {
+    const lock=this.locks.get(enemy)
+    if (lock) { lock.x=this.pilot?.x ?? 50; lock.lift=this.lift }
+    else this.locks.set(enemy,{x:this.pilot?.x ?? 50,lift:this.lift})
+  }
   lockCrossfire(enemy: Enemy) {
     if (this.enabled && !this.locks.has(enemy)) this.commit(enemy)
   }
@@ -189,7 +203,56 @@ export class ChaseFlight {
     this.commit(enemy)
     return seconds + .24
   }
-  attackLift(enemy: Enemy) { return this.locks.get(enemy) ?? this.lift }
+  attackLift(enemy: Enemy) { return this.locks.get(enemy)?.lift ?? this.lift }
+  // Separate emitters across the bow. Freeze this local offset at release
+  // so rolling a sweep never switches it to the other side of the hull.
+  beamPort(owner:Enemy,x:number,angle?:number) {
+    const pattern=owner.chargePattern
+    const half=owner.radius*.36
+    if (owner.bossAttackPattern==='twinBeam') return x<clampFlight(26,74,owner.bossAimX ?? 50) ? -half : half
+    if (angle!==undefined && (pattern==='cross'||pattern==='rotate')) {
+      const first=pattern==='rotate' ? owner.phase+Math.PI/4 : owner.chargeLane<50 ? Math.PI/4 : -Math.PI/4
+      return Math.cos(angle-first)>.7 ? -half : half
+    }
+    if (pattern==='pincer'||pattern==='trident'||pattern==='scatter') {
+      return half*clampFlight(-1,1,(x-owner.chargeLane)/24)
+    }
+    return 0
+  }
+  // Aim points in the cross-track / altitude plane. A straight laser stays
+  // on its mark. A sweeping laser traverses a finite path through the lock.
+  beamTarget(out:Aim, owner:Enemy, x:number, y:number, angle:number|undefined, progress:number,
+    lock: Aim | undefined = this.locks.get(owner)) {
+    const lift = lock?.lift ?? this.lift
+    const center = lock?.x ?? this.pilot?.x ?? 50
+    const travel = 2*clampFlight(0,1,progress)-1
+    if (angle===undefined) {
+      out.x=x
+      out.lift=lift
+    } else if (angle===0) {
+      out.x=center+travel*9
+      out.lift=(53-y)*.32
+    } else {
+      out.x=center+Math.cos(angle)*travel*9
+      out.lift=lift-Math.sin(angle)*travel*7
+    }
+    return out
+  }
+  beamRay(shot:Shot) {
+    const ray=this.rays.get(shot)
+    if (ray) this.beamTarget(ray.target,ray.owner,shot.x,shot.y,shot.angle,
+      1-(shot.life ?? 0)/Math.max(.01,shot.maxLife ?? 1),ray)
+    return ray
+  }
+  beamRadius(radius:number, pilotRadius:number) {
+    return .31*radius + .66*this.cockpitRadius(pilotRadius)
+  }
+  beamHits(shot:Shot, pilot:Player, pilotRadius:number) {
+    const ray=this.beamRay(shot)
+    if (!ray || ray.owner.y>=pilot.y) return false
+    const dx=pilot.x-ray.target.x, dy=this.pilotLift(pilot)-ray.target.lift
+    return dx*dx+dy*dy <= this.beamRadius(shot.radius,pilotRadius)**2
+  }
   cockpitRadius(radius: number) { return this.enabled ? .63*radius : radius }
   inStrike(enemy: Enemy, target: Player, x: number, y: number, width: number, depth: number) {
     return Math.abs(target.x-x)<width && Math.abs(target.y-y)<depth &&

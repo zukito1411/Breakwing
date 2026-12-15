@@ -10,6 +10,7 @@ import { getSurfaceTerrain } from './surfaceArt'
 // Author the initial composition once, then project persistent kilometre positions.
 export class OrbitalCamera extends SpaceCamera {
   readonly lens = new Float32Array(4)
+  readonly attitude = new Float32Array(2)
   zone=0
   age=0
   project(node: Sprite, out: SpacePlacement, width: number, height: number, epoch: number,
@@ -40,8 +41,8 @@ export class OrbitalCamera extends SpaceCamera {
       // Keep very large derelicts outside the sight even at minimum range.
       node.alpha*=Math.min(1,Math.max(0,(distance/out.referenceDistanceKm-.14)*6))
     }
-    node.position.set(width * .5 + (out.xKm - this.positionKm[0]) * pixelsPerKm,
-      height * .5 + (out.yKm - this.positionKm[1]) * pixelsPerKm)
+    node.position.set(width * (.5+this.attitude[0]) + (out.xKm - this.positionKm[0]) * pixelsPerKm,
+      height * (.5+this.attitude[1]) + (out.yKm - this.positionKm[1]) * pixelsPerKm)
     // Respect any authored reflection, while deriving scale from physical span.
     node.scale.set(Math.sign(node.scale.x || 1) * out.widthKm * pixelsPerKm / node.texture.width,
       Math.sign(node.scale.y || 1) * out.heightKm * pixelsPerKm / node.texture.height)
@@ -233,18 +234,18 @@ function gasGeometry() {
 }
 
 const gasVertex = quadVertex.replace('void main()', `
-uniform vec2 uView;
+uniform vec2 uView, uAttitude;
 uniform vec3 uEye, uBearing;
 varying float lightPath;
 varying vec2 distantUV, midUV, nearUV;
 void main()`).replace('  uv = aPosition;', `
   uv = aPosition;
-  vec2 slope = (aPosition-.5)*uView;
+  vec2 slope = (aPosition-.5-uAttitude)*uView;
   vec3 ray = normalize(vec3(slope,1.));
   // Fit the painted cloud banks to the gate in both flight orientations.
   // The previous 35 degree lens cropped most of the luminous outer arms.
   // Preserve ray curvature and the three different parallax distances.
-  vec2 gate = aPosition-.5;
+  vec2 gate = aPosition-.5-uAttitude;
   vec2 field = mix(gate,ray.xy/max(uView,vec2(.001)),.36);
   distantUV = .5 + field*.987 + uEye.xy*.006;
   midUV = .5 + field*.84 + (uEye.xy-slope*uEye.z)*.092;
@@ -356,6 +357,7 @@ void main() {
 export class CosmicGasVolume {
   private readonly params = new UniformGroup({
     uBend:{value:new Float32Array(4),type:'vec4<f32>'},
+    uAttitude: {value:new Float32Array(2),type:'vec2<f32>'},
     uView: { value: new Float32Array(2), type:'vec2<f32>' },
     uBearing: { value: new Float32Array(3), type:'vec3<f32>' },
     uGalaxy: { value: 0, type:'f32' },
@@ -395,6 +397,7 @@ export class CosmicGasVolume {
     this.params.uniforms.uView[0] = width/camera.focal
     this.params.uniforms.uView[1] = height/camera.focal
     this.params.uniforms.uEye.set(camera.eye)
+    this.params.uniforms.uAttitude.set(camera.attitude)
     this.params.uniforms.uBearing.set(camera.sunDirection)
     this.params.uniforms.uBend.set(camera.lens)
     if (this.galaxy) {
@@ -434,7 +437,7 @@ uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 uniform vec3 uStarEye, uDustEye;
 uniform vec4 uLens;
 uniform float uZone,uAge;
-uniform vec2 uViewport;
+uniform vec2 uViewport, uAttitude;
 uniform float uFocal, uTime, uDensity, uSpeed, uVariability;
 varying vec2 corner;
 varying vec3 spectrum;
@@ -470,6 +473,7 @@ void main() {
     vec2 centroid = .5+vec2(cos(a)*.34,sin(a*1.35)*.37);
     pos = uViewport*centroid + (aStar.xy-uStarEye.xy)*uFocal*.06;
   }
+  pos += uViewport*uAttitude;
   if(!dust && uLens.z>0.) {
     vec2 delta = pos-uLens.xy*uViewport;
     float radius = uLens.z*uFocal;
@@ -541,6 +545,7 @@ export class OrbitalStars {
     uZone:{value:0,type:'f32'},uAge:{value:0,type:'f32'},
     uStarEye: {value:new Float32Array(3),type:'vec3<f32>'},
     uDustEye: {value:new Float32Array(3),type:'vec3<f32>'},
+    uAttitude: {value:new Float32Array(2),type:'vec2<f32>'},
     uViewport: {value:new Float32Array(2),type:'vec2<f32>'},
     uFocal: {value:1,type:'f32'},
     uSpeed: {value:0,type:'f32'},
@@ -589,6 +594,7 @@ export class OrbitalStars {
     u.uViewport[0] = width
     u.uViewport[1] = height
     u.uLens.set(camera.lens)
+    u.uAttitude.set(camera.attitude)
     u.uZone=camera.zone
     u.uAge=reduced?0:camera.age
     u.uStarEye.set(camera.starEye)

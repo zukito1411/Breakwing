@@ -2570,10 +2570,10 @@ export function GradiusRaid({
       const maxLife = shot.maxLife ?? FINAL_BOSS_BEAM_LIFE_SECONDS
       const lifeRatio = clamp(life / Math.max(0.01, maxLife), 0, 1)
       const alpha = Math.min(1, Math.sin(lifeRatio * Math.PI) * 1.25)
-      const width = Math.max(chase ? 2 : 42, (shot.radius / WIDTH) * cssWidth * 2.2)
-      const coreWidth = Math.max(chase ? 1 : 8, width * 0.22)
+      const width = Math.max(42, (shot.radius / WIDTH) * cssWidth * 2.2)
+      const coreWidth = Math.max(8, width * 0.22)
       const diagonal = Math.hypot(cssWidth,cssHeight)
-      const length = chase ? diagonal + 2*Math.hypot(x-cssWidth/2,y-cssHeight/2) : diagonal*1.45
+      const length = diagonal*1.45
 
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
@@ -3082,8 +3082,8 @@ export function GradiusRaid({
       }
     }
 
-    if (chase && !carrierActive && flight.enabled) {
-      drawChaseAttacks(ctx,chase,enemiesRef.current,cssWidth,cssHeight,enemyShotsRef.current,playerRef.current)
+    if (chase && !carrierActive) {
+      drawChaseAttacks(ctx,chase,enemiesRef.current,cssWidth,cssHeight,enemyShotsRef.current,ownShipRef ?? playerRef.current)
     } else {
       drawFinalChargeLines(ctx, visibleEnemies, toX, cssWidth, cssHeight, time)
       drawDevilChargeWarnings(ctx, visibleEnemies, toX, toY, cssWidth, cssHeight, time)
@@ -3125,6 +3125,33 @@ export function GradiusRaid({
     }
 
     const drawHostileShot = (shot: Shot, capture = false) => {
+      if (chase && shot.kind==='beam' && shot.life!==undefined) {
+        // A rift consumes the remaining light at the horizon. A captured
+        // shot no longer has a source or a damaging path.
+        if (capture) {
+          ctx.save()
+          ctx.fillStyle='#9aeaff'
+          ctx.beginPath()
+          ctx.arc(toX(shot.x),toY(shot.y),Math.max(1,shot.radius),0,Math.PI*2)
+          ctx.fill()
+          ctx.restore()
+          return
+        }
+        const ray=shot as import('./chaseView').FlightBolt
+        ctx.save()
+        ctx.beginPath()
+        ctx.moveTo(chase.eyeX(cssWidth)+ray.tailX*cssHeight/ray.tailDistance,
+          chase.eyeY(cssHeight)+ray.tailY*cssHeight/ray.tailDistance)
+        ctx.lineTo(toX(shot.x),toY(shot.y))
+        ctx.strokeStyle='rgba(31,165,255,.54)'
+        ctx.lineWidth=shot.radius*cssHeight*.025
+        ctx.stroke()
+        ctx.strokeStyle='#ecfcff'
+        ctx.lineWidth=Math.max(1,ctx.lineWidth*.24)
+        ctx.stroke()
+        ctx.restore()
+        return
+      }
       if (!gpuForegroundDrawn || capture) {
         const spec = getGpuBossProjectileSpec(shot, visualScale, cssWidth, cssHeight, time, canvasBossArtSpec)
         const texture = spec ? applyRaidBossArtwork(spec) : undefined
@@ -3173,7 +3200,7 @@ export function GradiusRaid({
       if (spatialShots?.has(shot)) continue
       // Beam columns may cross the screen even when their origin is outside.
       if (shot.kind !== 'beam' && !raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 16)) continue
-      if (gpuForegroundDrawn && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
+      if (gpuForegroundDrawn && !(chase && shot.kind==='beam' && shot.life!==undefined) && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       const warped = startWarp(shot)
       drawHostileShot(shot)
       endCanvasGravityWarp(ctx, warped)
@@ -6304,7 +6331,7 @@ export function GradiusRaid({
               ;[-18, 18].forEach((offset) => {
                 enemyShotsRef.current.push({ id: shotId++, x: chargeLane + offset, y: enemy.y + 18, vx: offset * 0.18, vy: 36, damage: 1, kind: 'blade', radius: 1.8 })
               })
-              addRipple(50, chargeTargetY, '#ef4444', 25)
+              if (!flight.enabled) addRipple(50, chargeTargetY, '#ef4444', 25)
             } else if (chargePattern === 'cross') {
               for (const target of livingPlayersThisTick) {
                 if (target.hp <= 0) continue
@@ -6332,7 +6359,7 @@ export function GradiusRaid({
               const baseAngle = enemy.phase + Math.PI / 4
               emitDevilBeam(50, 50, baseAngle, getDevilBossBeamRadius(chargePattern), 1.22)
               emitDevilBeam(50, 50, baseAngle + Math.PI / 2, getDevilBossBeamRadius(chargePattern), 1.22)
-              addRipple(50, 50, '#ef4444', 28)
+              if (!flight.enabled) addRipple(50, 50, '#ef4444', 28)
             } else if (chargePattern === 'diagonal') {
               const startX = enemy.x
               const startY = enemy.y + 10
@@ -6356,11 +6383,15 @@ export function GradiusRaid({
             } else {
               forEachDevilBossBeamLane(chargeLane, chargePattern, (lane) => {
                 emitDevilBeam(lane, 50, undefined, getDevilBossBeamRadius(chargePattern), 1.08)
-                addRipple(lane, 50, '#ef4444', chargePattern === 'scatter' ? 14 : 19)
+                if (!flight.enabled) addRipple(lane, 50, '#ef4444', chargePattern === 'scatter' ? 14 : 19)
               })
             }
-            spawnSparks(enemy.x, enemy.y + 12, '#ef4444', 68, 9)
-            markBossAttack(enemy, chargePattern === 'diagonal' || chargePattern === 'cross' ? 'strike' : 'beam')
+            const strike = chargePattern === 'diagonal' || chargePattern === 'cross'
+            if (flight.enabled && !strike) {
+              addRipple(enemy.x,enemy.y,'#ef4444',14)
+              spawnSparks(enemy.x,enemy.y,'#ef4444',28,9)
+            } else spawnSparks(enemy.x, enemy.y + 12, '#ef4444', 68, 9)
+            markBossAttack(enemy, strike ? 'strike' : 'beam')
             triggerScreenShake(chargePattern === 'diagonal' ? 1.5 : 2.25, chargePattern === 'rotate' ? 300 : 220)
             if (chargePattern === 'diagonal') {
               devilSnakeBurstLeft = Math.max(0, devilSnakeBurstLeft - 1)
@@ -6406,8 +6437,13 @@ export function GradiusRaid({
             const aimY = flight.enabled && chargePattern==='horizontal' ? flight.controlY : target.y
             chargeTargetY = chargePattern === 'diagonal' ? clamp(aimY, 32, 88) : clamp(aimY + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
             chargeCooldown = 999
-            addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
-            spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
+            if (flight.enabled && chargePattern!=='cross' && chargePattern!=='diagonal') {
+              addRipple(enemy.x,enemy.y,'#ef4444',10)
+              spawnSparks(enemy.x,enemy.y,'#fb7185',18,8)
+            } else {
+              addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
+              spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
+            }
             chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
@@ -6439,27 +6475,28 @@ export function GradiusRaid({
             }
             if (chargePattern === 'horizontal') {
               emitFinalBeam(50, chargeLane, 0)
-              addRipple(50, chargeLane, '#38bdf8', 22)
+              if (!flight.enabled) addRipple(50, chargeLane, '#38bdf8', 22)
             } else if (chargePattern === 'diagonal') {
               emitFinalBeam(50, 50, chargeLane < 50 ? Math.PI / 4 : -Math.PI / 4)
-              addRipple(50, 50, '#38bdf8', 24)
+              if (!flight.enabled) addRipple(50, 50, '#38bdf8', 24)
             } else if (chargePattern === 'cross') {
               const angle = chargeLane < 50 ? Math.PI / 4 : -Math.PI / 4
               emitFinalBeam(50, 50, angle)
               emitFinalBeam(50, 50, angle + Math.PI / 2)
-              addRipple(50, 50, '#38bdf8', 28)
+              if (!flight.enabled) addRipple(50, 50, '#38bdf8', 28)
             } else if (chargePattern === 'rotate') {
               const angle = enemy.phase + Math.PI / 4
               emitFinalBeam(50, 50, angle, 0.46)
               emitFinalBeam(50, 50, angle + Math.PI / 2, 0.46)
-              addRipple(50, 50, '#38bdf8', 32)
+              if (!flight.enabled) addRipple(50, 50, '#38bdf8', 32)
             } else {
               forEachFinalBossBeamLane(chargeLane, chargePattern, (lane) => {
                 emitFinalBeam(lane, 50)
-                addRipple(lane, 50, '#38bdf8', chargePattern === 'scatter' ? 14 : 22)
+                if (!flight.enabled) addRipple(lane, 50, '#38bdf8', chargePattern === 'scatter' ? 14 : 22)
               })
             }
-            spawnSparks(enemy.x, enemy.y + 8, '#38bdf8', 84, 9)
+            spawnSparks(enemy.x, flight.enabled ? enemy.y : enemy.y+8, '#38bdf8', flight.enabled ? 28 : 84, 9)
+            if (flight.enabled) addRipple(enemy.x,enemy.y,'#38bdf8',14)
             markBossAttack(enemy, 'beam')
             if (wasRapidCharge) beamVolleyLeft = Math.max(0,beamVolleyLeft-1)
             const linked = beamVolleyLeft>0
@@ -6489,8 +6526,9 @@ export function GradiusRaid({
             chargeLane = mirageLane(chargePattern,pilot.x,flight.enabled ? flight.controlY : pilot.y,dodge)
             chargeCooldown = 999
             const laneCount = getFinalBossBeamLaneCount(chargePattern)
-            addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
-            spawnSparks(enemy.x, enemy.y + 6, '#38bdf8', 52, 8)
+            if (flight.enabled) addRipple(enemy.x,enemy.y,'#38bdf8',10)
+            else addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
+            spawnSparks(enemy.x, flight.enabled ? enemy.y : enemy.y+6, '#38bdf8', flight.enabled ? 18 : 52, 8)
             chargeTimer = flight.windup(enemy,chargeTimer)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
@@ -7824,8 +7862,9 @@ export function GradiusRaid({
         const hitRange = enemyShot.radius + flight.cockpitRadius(getRaidPlayerHitRadius(targetPlayer))
         if (enemyShot.kind === 'beam' && enemyShot.life !== undefined) {
           const beamHitRange = enemyShot.radius * 0.82 + getRaidPlayerHitRadius(targetPlayer) * 0.72
-          const beamY = flight.enabled ? flight.controlY : targetPlayer.y
-          const beamHits = enemyShot.angle === undefined
+          const beamY = targetPlayer.y
+          const beamHits = flight.enabled ? flight.beamHits(enemyShot,targetPlayer,getRaidPlayerHitRadius(targetPlayer))
+            : enemyShot.angle === undefined
             ? Math.abs(enemyShot.x - targetPlayer.x) <= beamHitRange
             : Math.abs((targetPlayer.x - enemyShot.x) * Math.sin(enemyShot.angle) - (beamY - enemyShot.y) * Math.cos(enemyShot.angle)) <= beamHitRange
           if (beamHits) {

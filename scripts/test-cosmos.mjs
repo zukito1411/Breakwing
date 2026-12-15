@@ -70,7 +70,7 @@ try {
 } finally {delete globalThis.__failAllRemasters}
 // Use real scene methods, stubbing Pixi objects only: no browser/device FPS claim.
 let source=read('src/components/games/raid/background.ts').replace(/^import .*\n/gm,'')
-const sceneHelpers=['depthProjection','starVariability','sectorAtmosphere','stage13At5','cruiseTiming','wreckVariety','flightEffects']
+const sceneHelpers=['depthProjection','starVariability','sectorAtmosphere','stage13At5','cruiseTiming','wreckVariety','flightEffects','chaseSun']
 source=sceneHelpers.map(name=>read('src/components/games/raid/'+name+'.ts').replace(/^import .*\n/gm,'')).join('\n')+`
 const sceneryTint=${material.sceneryTint.toString()};
 const createRaidJourneyView=${journey.createRaidJourneyView.toString()};
@@ -122,6 +122,13 @@ class CelestialClock {advance(time){return time/1000}}
 class RaidTravelMotion {x=0;y=0;drift=0;}
 `+source
 const background=await load(source)
+// Camera pitch and bank must move the solar bearing with the sky.
+const sun={},turned={}
+background.sunBearing(sun,{skyX:0,skyY:0},844,390,1,-1,-.4)
+background.sunBearing(turned,{skyX:.1,skyY:-.08},844,390,1,-1,-.4)
+assert.ok(sun.x>0 && sun.x<422 && sun.y>0 && sun.y<195)
+assert.ok(Math.abs(turned.x-sun.x-84.4)<1e-6)
+assert.ok(Math.abs(turned.y-sun.y+31.2)<1e-6)
 const scene=new background.PixiRaidBackground()
 scene.planetSprites.forEach((sprite,i)=>sprite.zIndex=material.PLANET_DEPTH[i])
 for(const key of ['galaxy','galaxy2','galaxy3','galaxy4','asteroid','planet1','planet2','planet3','planet4','planet5','planetNebula','spaceStation','sun'])scene.assetTextures.set(key,{width:400,height:400})

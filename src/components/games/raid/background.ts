@@ -1,3 +1,4 @@
+import { ChaseSun, sunBearing } from './chaseSun'
 // Register Pixi's optional upload system before creating either renderer consumer.
 import 'pixi.js/prepare'
 import { SpaceBackdrop } from './spaceBackdrop'
@@ -838,6 +839,9 @@ export class PixiRaidBackground {
   private readonly scene = new Container()
   private readonly skyScene = new Container()
   private readonly solarCorona = new Sprite(Texture.EMPTY)
+  private readonly chaseSun = new ChaseSun()
+  private readonly bearing = {x:0,y:0}
+  private readonly starPlate = new Container()
   // Apply once to the regional gas, wisps and gradients. Galaxy and stellar
   // brightness stay independent of this layer, including the sprite fallback.
   private readonly nebulaOpacity = .30
@@ -1007,17 +1011,18 @@ export class PixiRaidBackground {
         this.depthStarTexture.source.scaleMode = 'linear'
         this.astrophage.prepare(this.depthStarTexture)
       }
+      this.skyScene.addChild(this.starPlate)
       this.farStarSprites.forEach(sprite => {
         sprite.texture = this.depthStarTexture ?? Texture.WHITE
         sprite.anchor.set(.5);sprite.visible = false
-        this.skyScene.addChild(sprite)
+        this.starPlate.addChild(sprite)
       })
       this.depthStarSprites.forEach((sprite, index) => {
         sprite.texture = this.depthStarTexture ?? Texture.WHITE
         sprite.anchor.set(0.5)
         sprite.tint = index % 9 === 0 ? 0xffe5bf : 0xdbeafe
         sprite.visible = false
-        this.skyScene.addChild(sprite)
+        this.starPlate.addChild(sprite)
       })
       this.worldScene.addChild(this.journeySurfaceSprite)
       this.worldScene.addChild(this.surfaceGraphics)
@@ -1115,7 +1120,7 @@ export class PixiRaidBackground {
       host.appendChild(canvas)
       await this.loadAssets()
       if (this.destroyed || this.app !== app) return false
-      const sceneryTextures = [...this.paintedStarMaps.values()]
+      const sceneryTextures = [...this.paintedStarMaps.values(),...this.chaseSun.prepare(this.skyScene,this.scene)]
       if (this.solarCorona.texture !== Texture.EMPTY) sceneryTextures.push(this.solarCorona.texture)
       // A first or repeated upload of these images can block a flight frame.
       // Keep the shared scenery sources resident across quiet sectors.
@@ -1202,6 +1207,7 @@ export class PixiRaidBackground {
     this.combatRocks.destroy()
     this.sceneryHulls.destroy()
     this.sceneryShipKeys.clear()
+    this.chaseSun.dispose()
     if (this.solarCorona.texture !== Texture.EMPTY) this.solarCorona.texture.destroy(true)
     this.backdrop.destroy()
     this.asteroidBelt.destroy()
@@ -1352,6 +1358,9 @@ export class PixiRaidBackground {
       this.scene.rotation=0
       if(this.orbitalCamera){
         const cam=this.orbitalCamera,hole=frame.lens
+        cam.attitude[0]=chase?.skyX ?? 0
+        cam.attitude[1]=chase?.skyY ?? 0
+        this.starPlate.position.set(cam.attitude[0]*width,cam.attitude[1]*height)
         cam.age=frame.sectorAge??0;cam.zone=Math.max(0,this.cosmosRegion)
         if(hole && !this.reducedMotion){
           cam.lens[0]=hole.x*.01
@@ -1423,7 +1432,7 @@ export class PixiRaidBackground {
           if (sprite.visible && sprite.texture === this.assetTextures.get('sun')) { sun = sprite; break }
         }
         const corona = this.solarCorona
-        corona.visible = !!sun && !frame.hideSunDisc && corona.texture !== Texture.EMPTY
+        corona.visible = !chase && !!sun && !frame.hideSunDisc && corona.texture !== Texture.EMPTY
         if (sun && corona.visible) {
           corona.position.copyFrom(sun.position)
           corona.width = corona.height = sun.width * 2.4
@@ -1431,7 +1440,27 @@ export class PixiRaidBackground {
           corona.rotation=this.reducedMotion?0:celestialSeconds*.016
           corona.alpha = sun.alpha*(1-.68*this.getEclipseAt(sun.x,sun.y))
         }
-        if (sectorLight && !sun) this.orbitalCamera.setSunDirection(...sectorLight.sun)
+        const sunlight=this.chaseSun
+        sunlight.disc.visible=sunlight.ghosts.visible=false
+        if (chase) chase.sunSide=0
+        if (chase && space) {
+          // Replace the painted plate only in forward flight. The selected
+          // sector bearing now drives both the camera flare and the hulls.
+          const key=sectorLight?.sun
+          sunBearing(this.bearing,chase,width,height,frame.stageNumber ?? 1,key?.[0] ?? -.61,key?.[1] ?? -.49)
+          const {x,y}=this.bearing
+          this.orbitalCamera.setSunDirection((x-chase.eyeX(width))/chase.focal(height),
+            (y-chase.eyeY(height))/chase.focal(height),-1)
+          let gain=frame.hideSunDisc ? 0 : (1-chase.deckLight)*(1-this.journey.worldAlpha)
+          for(const planet of this.planetSprites) {
+            if(!planet.visible || planet.alpha<=.001) continue
+            const radius=planet.width*this.globeStyle(planet.texture).radius
+            const gap=Math.hypot(planet.x-x,planet.y-y)-radius
+            gain*=1-planet.alpha*Math.max(0,Math.min(1,.5-gap/(height*.064)))
+          }
+          chase.sunSide=Math.sign(x-width*.5)*gain
+          sunlight.draw(chase,width,height,x,y,gain,isLow)
+        } else if (sectorLight && !sun) this.orbitalCamera.setSunDirection(...sectorLight.sun)
         else this.orbitalCamera.setSunPosition(sun?.x, sun?.y)
         const surface = isWateryWorldTheme(groundTheme) ? 1 : isVolcanicWorldTheme(groundTheme) ? 2 : 0
         const coverage = this.getEclipseAt(width*.5,height*.5)
@@ -1451,7 +1480,7 @@ export class PixiRaidBackground {
       // Keep the projected light bearing while Solar Flare hides the disk.
       const sunTexture = this.assetTextures.get('sun')
       for (const sprite of this.scenicSprites) {
-        sprite.renderable = !frame.hideSunDisc || sprite.texture !== sunTexture
+        sprite.renderable = (!frame.hideSunDisc && !chase) || sprite.texture !== sunTexture
       }
       this.updateSceneryBloom(stageTheme, isLow, isMedium)
       for (let i=0;i<this.moonSystems.length;i++) {
@@ -2740,7 +2769,7 @@ export class PixiRaidBackground {
     for (let index = 0; index < this.scenicSprites.length; index += 1) {
       const sprite = this.scenicSprites[index]
       const scenic = scene.scenic[index]
-      if (chase && scenic?.asset !== 'sun') { sprite.visible=false; continue }
+      if (chase) { sprite.visible=false; continue }
       const region = COSMIC_REGIONS[this.cosmosRegion < 0 ? 0 : this.cosmosRegion]
       const landmark = this.cosmosRegion >= 2 ? getCosmosLandmark(region.landmark) : undefined
       if (!chase && index === 0 && landmark && !isLow && shouldDrawRaidGalaxies(stageTheme)) {

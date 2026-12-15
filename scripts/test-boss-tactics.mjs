@@ -13,7 +13,7 @@ const fire=runtime.slice(runtime.indexOf('  const fireEnemy = useCallback('),run
 assert.ok(start>0 && end>start && fire.includes('squidSpine'))
 const constants=read('constants.ts').match(/^export const (?:BOSS_RUSH_\w+_SCALE|FINAL_BOSS_BEAM_\w+|MULTIPLAYER_MAX_ENEMY_SHOTS) = [0-9.]+$/gm)
 const source=[
-  strip(read('chaseFlight.ts')), 'const flight = new ChaseFlight()',
+  strip(read('chaseFlight.ts')), 'export const flight = new ChaseFlight()',
   constants.join('\n'),strip(read('structuralDamage.ts')),strip(read('bossTactics.ts')),strip(read('bossAttacks.ts')),
   strip(read('bossCatalog.ts')),strip(read('stageEncounters.ts')),
   read('network.ts').split('export function interpolateEnemyVisual(').slice(1).map(v=>'export function interpolateEnemyVisual('+v.split('function getEnemyIdMap')[0]).join(''),
@@ -140,6 +140,35 @@ for (const [stage,kind] of bosses.slice(0,3)) for (let damage=1;damage<=3;damage
   const rates=[30,60,144].map(fps=>fight(stage,kind,fps,'campaign','hard',true,500,damage))
   assert.ok(Math.max(...rates)-Math.min(...rates)<=2,kind+' damaged timing drift '+rates)
   count+=rates.length
+}
+// Run each Mirage release through the real scheduler. A climb between
+// lock and discharge must not steer the shot towards the new position.
+let run=0
+for(const pattern of ['single','trident','pincer','scatter','cross','diagonal','rotate','horizontal']) {
+  const e={id:1,x:50,y:23,radius:25,hp:900,maxHp:1000,isBoss:true,bossKind:'final',shieldTime:0,phase:.1,vy:5,vx:0,
+    chargeTimer:.01,chargeCooldown:99,chargeLane:pattern==='cross'||pattern==='diagonal'?35:50,chargePattern:pattern,chargeTargetY:53,
+    mirageCooldown:30,fireCooldown:1,trainSlot:0,pathSpeed:.05,originX:50,pattern:0,amplitude:0}
+  const {player,shots}=m.reset(e,15,'campaign','normal',false)
+  player.x=50
+  m.flight.begin(player,++run,true)
+  m.flight.windup(e,1)
+  m.flight.controlY=23
+  m.tick(1/60,0)
+  const beams=shots.filter(s=>s.kind==='beam')
+  assert.equal(beams.length,pattern==='cross'||pattern==='rotate'?2:m.getFinalBossBeamLaneCount(pattern),pattern)
+  const ports=new Set()
+  for(const beam of beams) {
+    const ray=m.flight.beamRay(beam)
+    assert.equal(ray.owner,e)
+    assert.equal(ray.lift,0)
+    ports.add(ray.port)
+    if(pattern==='single') {
+      assert(!m.flight.beamHits(beam,player,3.2))
+      m.flight.controlY=53
+      assert(m.flight.beamHits(beam,player,3.2))
+    }
+  }
+  assert.equal(ports.size,beams.length,pattern+' emitters')
 }
 const prev={isBoss:true,specialStep:1,chargePattern:'cross',chargeLane:12,chargeTimer:0,chargeTargetY:60}
 const next={...prev,specialStep:2,chargeTimer:1.08,chargeLane:87,chargeTargetY:78}

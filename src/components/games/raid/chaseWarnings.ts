@@ -1,7 +1,7 @@
 import { inChaseFiringArc } from './chaseFlight'
 import type { ChaseView } from './chaseView'
 import { getRaidPlayerHitRadius } from './shipSize'
-import { ASTEROID_CLUSTER_WARNING_SECONDS, RANDOM_EVENT_WARNING_SECONDS } from './constants'
+import { FINAL_BOSS_BEAM_LIFE_SECONDS, ASTEROID_CLUSTER_WARNING_SECONDS, RANDOM_EVENT_WARNING_SECONDS } from './constants'
 import { campaignContact } from './campaignContact'
 import { getGenericBossArt } from './bossCatalog'
 import { bossChargeKind } from './bossWarnings'
@@ -16,6 +16,7 @@ import type { AsteroidHazard, DerelictWreck, Enemy, IonStrike, MeteorHazard, Pla
 type Context=CanvasRenderingContext2D
 const sat=(v:number)=>Math.min(1,Math.max(0,v))
 const preview=createCommandVolley()
+const beamAim={x:0,lift:0}
 const danger='#ff816b'
 const safe='#73f9e6'
 const signals:Record<RaidRandomEventKind,[string,string]> = {
@@ -54,20 +55,86 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
       ctx.stroke()
     }
   }
-  function beam(x:number,y:number,angle:number|undefined,radius:number,alpha:number) {
-    const p=view.beam(x,y,angle,radius)
-    const r=p.radius*w*.01
-    ctx.save()
-    ctx.translate(w*p.x*.01,h*p.y*.01)
-    ctx.rotate(p.angle??Math.PI/2)
-    ctx.globalAlpha=.18*alpha
-    ctx.fillStyle=danger
-    ctx.fillRect(-w*3,-r,w*6,2*r)
-    ctx.globalAlpha=alpha; ctx.strokeStyle='#ffaf81';ctx.lineWidth=1.4
-    ctx.setLineDash([8,5])
+  function sharedLane(x:number,y:number,angle:number|undefined,radius:number,active:boolean) {
+    const gate=view.sharedBeam(x,y,angle)
+    const dx=angle===undefined ? 0 : Math.cos(angle)
+    const dy=angle===undefined ? 1 : Math.sin(angle)
+    const half=radius*.82+getRaidPlayerHitRadius(pilot)*.72
+    // Project the footprint of the host's collision line onto the shared
+    // flight surface, stopping at the edge of the play area.
     ctx.beginPath()
-    for (const s of [-1,1]) { ctx.moveTo(-3*w,s*r);ctx.lineTo(3*w,s*r) }
+    for(const side of [-1,1]) {
+      const a=gate.x+dy*half*side,b=gate.y-dx*half*side
+      let min=-150,max=150
+      if (Math.abs(dx)>.0001) {
+        min=Math.max(min,((dx>0 ? 0 : 100)-a)/dx)
+        max=Math.min(max,((dx>0 ? 100 : 0)-a)/dx)
+      }
+      if (Math.abs(dy)>.0001) {
+        min=Math.max(min,((dy>0 ? 0 : 96)-b)/dy)
+        max=Math.min(max,((dy>0 ? 96 : 0)-b)/dy)
+      }
+      if (min>=max) return
+      const start=side<0 ? min : max, end=side<0 ? max : min
+      ctx.lineTo(px(a+dx*start,b+dy*start),py(b+dy*start,0))
+      ctx.lineTo(px(a+dx*end,b+dy*end),py(b+dy*end,0))
+    }
+    ctx.closePath()
+    ctx.fillStyle=ctx.strokeStyle=active ? '#66dfff' : danger
+    ctx.globalAlpha=active ? .32 : .12
+    ctx.fill()
+    ctx.globalAlpha=.8;ctx.lineWidth=1.3;ctx.stroke()
+  }
+  function beam(owner:Enemy,x:number,y:number,angle:number|undefined,radius:number,alpha:number) {
+    const ox=px(owner.x+flight.beamPort(owner,x,angle),owner.y),oy=py(owner.y,flight.enemyLift(owner))
+    if (!flight.enabled) {
+      const gate=view.sharedBeam(x,y,angle)
+      ctx.save()
+      ctx.globalAlpha=alpha;ctx.strokeStyle='#ffae7b';ctx.lineWidth=1.4
+      ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(px(gate.x,gate.y),py(gate.y,0));ctx.stroke()
+      sharedLane(x,y,angle,radius,false)
+      ctx.restore()
+      return
+    }
+    const r=flight.beamRadius(radius,getRaidPlayerHitRadius(pilot))
+    const rx=w*(view.xAt(r,rail)-view.xAt(0,rail))*.01
+    const ry=h*.043*r
+    const start=flight.beamTarget(beamAim,owner,x,y,angle,0)
+    const ax=px(start.x,rail),ay=py(rail,start.lift)
+    ctx.save()
+    ctx.globalAlpha=alpha
+    ctx.strokeStyle='#ffae7b'
+    ctx.lineWidth=1.4
+    ctx.setLineDash([7,5])
+    ctx.beginPath()
+    ctx.moveTo(ox,oy)
+    ctx.lineTo(ax,ay)
     ctx.stroke()
+    ctx.setLineDash([])
+    if (angle!==undefined) {
+      // Mark the actual swept course, including rotation during discharge.
+      ctx.beginPath()
+      ctx.moveTo(ax,ay)
+      for (let i=1;i<=8;i++) {
+        const spin=owner.bossKind==='final' && owner.chargePattern==='rotate' ? .46 : 0
+        const point=flight.beamTarget(beamAim,owner,x,y,angle+spin*FINAL_BOSS_BEAM_LIFE_SECONDS*i/8, i/8)
+        ctx.lineTo(px(point.x,rail),py(rail,point.lift))
+      }
+      ctx.globalAlpha=alpha*.14;ctx.lineWidth=ry*2;ctx.lineCap='round';ctx.stroke()
+      ctx.globalAlpha=alpha;ctx.lineWidth=1.3;ctx.stroke()
+    }
+    ctx.beginPath()
+    ctx.ellipse(ax,ay,rx,ry,0,0,Math.PI*2)
+    ctx.strokeStyle=danger
+    ctx.stroke()
+    ctx.globalAlpha=alpha*.12;ctx.fillStyle=danger;ctx.fill()
+    ctx.globalCompositeOperation='lighter'
+    ctx.fillStyle='#ff8646'
+    ctx.globalAlpha=alpha*.22
+    ctx.beginPath();ctx.arc(ox,oy,h*(.013+.023*alpha),0,Math.PI*2);ctx.fill()
+    ctx.globalAlpha=alpha
+    ctx.fillStyle='#ffe9b5'
+    ctx.beginPath();ctx.arc(ox,oy,2+alpha*2,0,Math.PI*2);ctx.fill()
     ctx.restore()
   }
   ctx.save()
@@ -82,7 +149,7 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
       const strength=.44+.5*sat(1-(e.bossAttackTimer??0)/Math.max(.01,duration))
       for (let i=0;i<count;i++) {
         const shot=preview[i]
-        if (shot.kind==='beam') beam(shot.x,shot.y,undefined,shot.radius,strength)
+        if (shot.kind==='beam') beam(e,shot.x,shot.y,undefined,shot.radius,strength)
         else if (shot.vy>0 && rail>shot.y) {
           const x=shot.x+shot.vx*(rail-shot.y)/shot.vy
           path(shot.x,shot.y,lift,x,rail,danger,strength*(next?.35:.68))
@@ -144,14 +211,26 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
       path(e.x,e.y,lift,lane,target,danger,alpha,2.6)
     } else if (kind==='final'||kind==='devil') {
       const last=kind==='final'
-      const r=last?getFinalBossBeamRadius(pattern):getDevilBossBeamRadius(pattern)
-      if (pattern==='horizontal') beam(50,last?lane:target,0,r,alpha)
+      const r=last ? getFinalBossBeamRadius(pattern)*(e.rapidCharge ? .82 : 1) : getDevilBossBeamRadius(pattern)
+      if (pattern==='horizontal') beam(e,50,last?lane:target,0,r,alpha)
       else if (pattern==='rotate'||pattern==='diagonal'||pattern==='cross') {
         const a=pattern==='rotate'?e.phase+Math.PI/4:lane<50?Math.PI/4:-Math.PI/4
-        beam(50,50,a,r,alpha)
-        if (pattern!=='diagonal') beam(50,50,a+Math.PI/2,r,alpha)
-      } else (last?forEachFinalBossBeamLane:forEachDevilBossBeamLane)(lane,pattern,x=>beam(x,50,undefined,r,alpha))
+        beam(e,50,50,a,r,alpha)
+        if (pattern!=='diagonal') beam(e,50,50,a+Math.PI/2,r,alpha)
+      } else (last?forEachFinalBossBeamLane:forEachDevilBossBeamLane)(lane,pattern,x=>beam(e,x,50,undefined,r,alpha))
     }
+  }
+  if (!flight.enabled) for(const shot of shots) {
+    if(shot.kind==='beam' && shot.life!==undefined) sharedLane(shot.x,shot.y,shot.angle,shot.radius,true)
+  }
+  // A small hardpoint flash keeps the origin readable when the beam
+  // passes directly through the camera bearing.
+  for (const ray of view.beams) {
+    const x=view.eyeX(w)+ray.tailX*h/ray.tailDistance
+    const y=view.eyeY(h)+ray.tailY*h/ray.tailDistance
+    ctx.globalAlpha=.86
+    ctx.fillStyle='#dbfaff'
+    ctx.beginPath();ctx.arc(x,y,h*.008,0,Math.PI*2);ctx.fill()
   }
   // Only the most imminent impact gets a reticle, even in a full barrage.
   // Predict in world space so a pass above the canopy stays unmarked.

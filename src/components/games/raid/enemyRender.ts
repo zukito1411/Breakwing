@@ -213,19 +213,19 @@ export function drawRaidEnemy(
       if (!chase) drawBossResidualHit(ctx, enemy, size)
       ctx.restore()
       if (enemy.hp > 0) {
-        if (!chase?.flight.enabled && displayBossKind === 'squid' && enemy.chargeTimer > 0 && enemy.chargePattern !== 'rotate') {
+        if (!chase && displayBossKind === 'squid' && enemy.chargeTimer > 0 && enemy.chargePattern !== 'rotate') {
           // Keep the actual target warning; the whip itself is a lit 3D limb.
           drawBossFx(ctx,BOSS_FX.precision,toX(enemy.chargeLane),toY(enemy.chargeTargetY??enemy.y+34),
             size*.24,size*.17,.7,0,true)
         }
-        if (!chase?.flight.enabled && displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
+        if (!chase && displayBossKind === 'snake' && (enemy.chargeTimer > 0 || (enemy.chargePattern === 'cross' && (enemy.beamVolleyRecovery ?? 0) > 0))) {
           drawSnakeVenomTelegraph(ctx,enemy,toX,toY,size,time,landscape,true)
         }
         drawRaidEnemyHealthBar(ctx, enemy, x, y, size, viewportWidth, toY(100), landscape, false, chase)
       }
       return
     }
-    if (!chase?.flight.enabled) drawCommandBossTelegraph(ctx, enemy, toX, toY, viewportWidth)
+    if (!chase) drawCommandBossTelegraph(ctx, enemy, toX, toY, viewportWidth)
     const reducedMotion = prefersRaidReducedMotion()
     const recoil = !reducedMotion && enemy.bossImpact?.kind === 'heavy' ? (enemy.bossImpactTime ?? 0) * size * .12 : 0
     const drift = enemy.hp <= 0 && !reducedMotion ? (1 - defeatFade) * (enemy.id % 2 ? -.18 : .18) : 0
