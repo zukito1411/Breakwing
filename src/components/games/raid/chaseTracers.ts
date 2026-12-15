@@ -157,6 +157,12 @@ export function createChaseTracers() {
       // A near-camera muzzle can otherwise paint a solid line all the way
       // to the reticle. Keep every projectile, shorten only the pilot trail.
       const gain=hostile ? 1 : view ? (.88-.33*density)*Math.min(1,1.5/Math.sqrt(distance)) : 1
+      if (view && hostile && len > .105) {
+        // Keep the head and true trajectory. Close flybys should not stretch
+        // a screen-wide slash across the dodge lane.
+        len=.105
+        vx=dx*len;vy=dy*len
+      }
       if (!hostile) {
         const limit=kind==='laser' ? .127 : kind==='pulse' ? .057 : missile ? .047 : .072
         len=Math.max(radius*.95,Math.min(len,limit*(1-.43*density)))

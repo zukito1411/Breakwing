@@ -176,8 +176,11 @@ export class RaidScenePresentation {
         const particles=this.destructionEffects.particles
         const first=particles.length
         this.destructionEffects.add({...burst,x:wreck.x,y:wreck.y,vx:0,vy:0},seconds,
-          Math.min(height,size*wreck.scale),width,height,reduced,burst.profile)
-        for(let j=first;j<particles.length;j++) particles[j].alpha*=wreck.fade
+          chase!.hullSize(shape,size,height,wreck.scale),width,height,reduced,burst.profile,Math.min(1,wreck.scale))
+        for(let j=first;j<particles.length;j++) {
+          particles[j].alpha*=wreck.fade
+          particles[j].distance=wreck.distance
+        }
       }
       if(!burst.finalePlayed && burst.profile.finale>0 && seconds>=burst.profile.finale && phase==='playing') {
         burst.finalePlayed=true
@@ -207,7 +210,7 @@ export class RaidScenePresentation {
       const wreck=chase?.wreck(burst,seconds,profile.style===6?Math.min(1,seconds/2.85):0)
       if (wreck && !wreck.fade) continue
       const x=toX(wreck?.x ?? burst.x), y=toY(wreck?.y ?? burst.y)
-      const span=wreck?Math.min(toY(100),size*wreck.scale):size
+      const span=wreck?chase!.hullSize(shape,size,toY(100),wreck.scale):size
       if(tier==='capital' && burst.bossKind!=='devil' && !reduced && profile.style!==6)
         drawCapitalBreak(_ctx,x,y,span,seconds,profile.finale,burst.seed)
       if(profile.style===6) {

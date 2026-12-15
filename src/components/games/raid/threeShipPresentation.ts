@@ -307,7 +307,25 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
-  async init(host: HTMLDivElement) {
+  private prepareChase() {
+    if (!this.chaseScenery) {
+      // Borrow the already prepared flight frame and paint, retaining the
+      // asset until disposal so a cache trim cannot retire its texture.
+      const mesiah = acquireHull('mesiahBlack')
+      if (!mesiah) throw new Error('Mesiah flight frame unavailable')
+      try {
+        this.chaseScenery = new ChaseScenery(mesiah.object)
+      } catch (error) {
+        releaseHull('mesiahBlack',mesiah.object)
+        throw error
+      }
+      this.world.add(this.chaseScenery.root)
+      this.chaseScenery.root.visible = false
+    }
+    return this.chaseScenery
+  }
+
+  async init(host: HTMLDivElement, chase = false) {
     if (this.disposed) return false
     try {
       const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
@@ -349,6 +367,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       await this.bossForceField.prepare(renderer)
       await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack'),preloadRaidCombatArt()])
       if (this.disposed) return false
+      // Build the carrier while loading, before the first launch frame.
+      if (chase) this.prepareChase()
       const source=getRaidCombatFrame(COMBAT_TILE.plasma)?.source
       if(source?.resource){
         const boss=getRaidProjectileMaterial('boss',true)?.texture
@@ -383,6 +403,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     const renderer = this.renderer
     if (!renderer || this.disposed || this.contextLost) return false
     this.frame++
+    this.bossForceField.resetBounds()
     if (!this.reduced.matches && !frame.combat?.paused) this.fieldTime = frame.combat?.time ?? 0
     this.deathCount=0
     for(const batch of this.destruction.values())batch.reset()
@@ -402,16 +423,16 @@ export class ThreeShipPresentation implements LiveHullSink {
     const chase = frame.chase
     this.effects?.update(chase,this.width,this.height,frame.environment)
     if (chase) {
-      if (!this.chaseScenery) {
-        this.chaseScenery = new ChaseScenery()
-        this.world.add(this.chaseScenery.root)
+      // The selection screen can draw while the hull worker is still busy.
+      if (this.chaseScenery || getHullRegistration('mesiahBlack')) {
+        const scenery = this.prepareChase()
+        scenery.root.visible = true
+        scenery.update(chase, this.width, this.height)
       }
-      this.chaseScenery.root.visible = true
-      this.chaseScenery.update(chase, this.width, this.height)
       const cx = chase.eyeX(this.width), cy = chase.eyeY(this.height)
       // Shift the lens with the tracking arm. The near plane stays registered
       // to the HUD, while depth and the angle on the engines change in flight.
-      this.camera.far = Math.max(20000,chase.focal(this.height)*40)
+      this.camera.far = Math.max(20000,chase.focal(this.height)*80)
       this.camera.fov = CHASE_FOV
       this.camera.position.set(cx, this.height-cy, this.height*.5 / Math.tan(CHASE_FOV*Math.PI/360))
       this.camera.setViewOffset(this.width, this.height, this.width/2-cx, this.height/2-cy, this.width, this.height)
@@ -595,7 +616,19 @@ export class ThreeShipPresentation implements LiveHullSink {
     node.thrust=draw.thrust ?? (key.startsWith('fighter') && draw.id.startsWith('enemy:') ? .67 : 0)
     const { group } = node
     group.visible = draw.alpha > .01
-    const strength = draw.bossForceField ?? 0
+    const contact = this.chase?.contacts.get(draw.id)
+    // Resolve a faint silhouette first, then the armor and shield as it closes.
+    let approach = contact ? Math.min(1, 12/contact.distance) : 1
+    if (contact && contact.distance > 8) {
+      // A new formation already has a bearing at the horizon. Bring its
+      // lights up over the first third of a second, even when its lead
+      // ship spawns just outside the gate. Close reinforcements stay solid.
+      const age = contact.cruiseEliteAge ?? contact.formationAge ?? 1
+      const t = Math.min(1,Math.max(0,age*3))
+      const far = Math.min(1,(contact.distance-8)/5)
+      approach *= 1-.94*far*(1-t*t*(3-2*t))
+    }
+    const strength = (draw.bossForceField ?? 0)*approach*approach
     if ((strength > 0) !== (node.bossForceField > 0)) {
       node.object.traverse(child => {
         if (strength > 0) child.layers.enable(BOSS_FORCE_FIELD_LAYER)
@@ -603,6 +636,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       })
     }
     node.bossForceField = strength
+    if (strength > 0) this.bossForceField.include(draw.x,draw.y,
+      draw.size*(draw.bossPose || draw.warp ? 2 : 1)+20)
     const shield = draw.pilotProtection
     if (shield && (shield.field > 0 || shield.shield > 0)) {
       // Bound the composite; the mask itself uses the actual perspective camera.
@@ -615,7 +650,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     const angle=draw.angle
     const chase = this.chase
     const family = ENEMY_HULL_SPECS[key]?.family
-    const contact = chase?.contacts.get(draw.id)
     const eye = this.camera.position
     const focal = eye.z
     const range=contact?.distance ?? draw.escortRange
@@ -637,7 +671,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Local +Y is the fighter's longitudinal axis. Pitch it into the
       // screen before applying bank so the camera sees the actual stern.
       const rear = draw.pilot || (!family && !draw.depth)
-      const pitch = draw.id==='recovery-carrier' ? -1.5+.58*chase.exterior : rear ? chase.pitch()
+      const pitch = rear ? chase.pitch()
         : draw.bossPose ? -.13 : family === 'boss' ? -1.03 : family === 'elite' ? -1.02 : -1.39
       const inbound = contact && family==='normal'
       const yaw = rear ? chase.yaw() : inbound ? contact.heading : 0
@@ -652,7 +686,10 @@ export class ThreeShipPresentation implements LiveHullSink {
     // The same world-size body now travels through the pilot plane.
     const worldSize = draw.size * (contact ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
-    if (chase) node.lampSize = worldSize/perspective
+    if (chase) {
+      node.lampSize = worldSize/perspective
+      node.lampOpacity *= approach
+    }
     group.matrixAutoUpdate = !draw.warp
     if (draw.warp) {
       group.updateMatrix()
@@ -710,9 +747,9 @@ export class ThreeShipPresentation implements LiveHullSink {
         }
       }
     }
-    // Background actors lose contrast with distance. Keep their metal solid
-    // so small panels don't turn into stippled pixels as the camera moves.
-    const exposure = depth > 0 && draw.id.startsWith('story:') ? 1/(1+depth*.0024) : 1
+    // Keep the background flybys solid. In chase view the same entry
+    // curve drives hull contrast, emissive lamps and engine glare.
+    const exposure = contact ? .22+.78*approach : depth > 0 && draw.id.startsWith('story:') ? 1/(1+depth*.0024) : 1
     const heat = this.localField?.sample(draw.x,draw.y,true) ?? 0
     const drive = Math.min(1,Math.max(0,(draw.engineBoost ?? .18)/1.35))*(1-dock)
     // Large hulls enter the penumbra a wing at a time. Sample the local
@@ -727,7 +764,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     for (const surface of node.surfaces) {
       if (surface.wear) sampleSurfaceWear(surface.wear,draw,this.reduced.matches)
       surface.local.set(heat,drive,dx,dy)
-      surface.material.opacity = draw.alpha * surface.opacity
+      surface.material.opacity = node.lampOpacity * surface.opacity
       surface.material.emissiveIntensity = surface.emissiveIntensity + Math.max(0, node.hit) * .38
       if (surface.damageBlink) surface.damageBlink.value = node.hit < 0
       // Shadow the incident light, leaving the painted albedo and weak
@@ -876,7 +913,10 @@ export class ThreeShipPresentation implements LiveHullSink {
     unbindLiveHulls(this)
     this.effects?.dispose()
     this.effects = undefined
-    this.chaseScenery?.dispose()
+    if (this.chaseScenery) {
+      this.chaseScenery.dispose()
+      releaseHull('mesiahBlack',this.chaseScenery.mesiah)
+    }
     this.chaseScenery = undefined
     for (const node of this.hulls.values()) this.releaseNode(node)
     this.hulls.clear()

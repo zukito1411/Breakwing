@@ -1,3 +1,4 @@
+import { inChaseFiringArc } from './chaseFlight'
 import type { ChaseView } from './chaseView'
 import { getRaidPlayerHitRadius } from './shipSize'
 import { ASTEROID_CLUSTER_WARNING_SECONDS, RANDOM_EVENT_WARNING_SECONDS } from './constants'
@@ -71,7 +72,7 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
   }
   ctx.save()
   for (const e of enemies) {
-    if (e.hp<=0) continue
+    if (e.hp<=0 || e.y>=rail) continue
     const lift=flight.enemyLift(e)
     const next=e.bossAttackState==='burst'
     aim=flight.attackLift(e)
@@ -92,7 +93,11 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
     const alpha=.48+.52*sat(1-e.chargeTimer)
     const lane=e.chargeLane, target=e.chargeTargetY??rail, pattern=e.chargePattern
     if (e.cruiseManeuver==='crossfire') {
-      path(e.x,e.y,lift,e.x,rail,'#ffc270',alpha,1.8)
+      if (inChaseFiringArc(e,pilot) && target >= e.y+19) {
+        const muzzle=e.y+2.5
+        const intercept=e.x+(lane-e.x)*(rail-muzzle)/(target-muzzle)
+        path(e.x,muzzle,lift,intercept,rail,'#ffc270',alpha,1.8)
+      }
     } else if (e.miniBossAttack) {
       const attack=e.miniBossAttack
       if (attack==='drill'||attack==='screen'||attack==='crossfire') {

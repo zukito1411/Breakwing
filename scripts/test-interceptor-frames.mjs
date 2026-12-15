@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three'
 
 const { outputFiles } = await build({
   stdin: {
     contents: `
     export * from './interceptor'
+    export * from './mesiahBay'
     export * from './flightKeys'
     export * from './flightFrames'
     export * from './hullOcclusionBake'
@@ -21,7 +22,7 @@ const { outputFiles } = await build({
   format: 'esm',
   write: false,
 })
-const { buildInterceptor, isInterceptor, frames, projectHull, getHullLampDesign } = await import(
+const { cutMesiahBay, buildInterceptor, isInterceptor, frames, projectHull, getHullLampDesign } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
 )
 const fleet = JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json', 'utf8'))
@@ -32,6 +33,28 @@ assert.deepEqual(
 )
 assert.equal(keys.length, 20)
 for (const k of ['rockyFlyby', 'graceFlyby', 'spiegel', 'commandHull3', 'alienHull1']) assert.ok(!isInterceptor(k))
+
+// Check both launch paths through the actual worker geometry, double sided.
+{
+  const {position,index}=buildInterceptor('mesiahBlack',fleet.mesiahBlack.nozzles)
+  const original=new BufferGeometry()
+  original.setAttribute('position',new BufferAttribute(position,3))
+  original.setIndex(new BufferAttribute(index,1))
+  const before=index.slice()
+  const bay=cutMesiahBay(original)
+  assert.deepEqual(index,before,'the playable fighter must retain its closed hull')
+  assert.ok(bay.drawRange.count < index.length && bay.drawRange.count > index.length*.5)
+  const carrier=new Mesh(bay,new MeshStandardMaterial({side:DoubleSide}))
+  const cast=(start,direction)=>new Raycaster(new Vector3(...start),new Vector3(...direction)).intersectObject(carrier)
+  for (const x of [-8,0,8]) {
+    for (const z of [-4,2,7]) assert.equal(cast([x,-200,z],[0,1,0]).length,0,'blocked recovery lane')
+    for (const y of [25,50,75]) assert.equal(cast([x,y,0],[0,0,1]).length,0,'blocked launch')
+  }
+  for (const x of [-40,40]) assert.ok(cast([x,0,200],[0,0,-1]).length,'missing wing')
+  carrier.material.dispose()
+  original.dispose()
+  bay.dispose()
+}
 
 function checkPanels(key, { position, index, uv, finish }) {
   const n = position.length / 3

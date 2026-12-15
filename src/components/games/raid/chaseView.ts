@@ -156,11 +156,18 @@ export class ChaseView {
   eyeX(width: number) { return width*this.principal }
   eyeY(height: number) { return height*this.horizon }
   range(y: number) {
-    // Extend the route past the spawn gate. Ships start as pinpoints in
-    // the distance, grow past the pilot plane and pass behind the camera.
-    const gate = Math.max(0,-y)
-    const g2=gate*gate
-    return Math.max(.14,1 + (this.station-y)*this.du + g2*(.022+.82/(1+.048*g2)))
+    // The old gate magnified an entire wing in its last two grid units.
+    // Match the derivative on both sides of zero and join the combat rail
+    // smoothly at 14. All actors, lights and trails share this approach.
+    const base = 1 + (this.station-y)*this.du
+    if (y >= 14) return Math.max(.14,base)
+    if (y >= 0) {
+      const t = 1-y/14
+      return base + 4*t*t*t*t
+    }
+    const far = Math.max(0,-y-6)
+    const gate = Math.min(6,-y)
+    return base + 4 + gate*(8/7 + .125*gate) + (8/7+1.5)*far/(1+.045*far)
   }
   xAt(x: number,y: number) {
     return (this.principal + (x-this.center)*this.ux/this.aspect/this.range(y))*100
@@ -187,6 +194,14 @@ export class ChaseView {
 
   scale(object: Vec) {
     return (object as Projected).sizeFactor ?? 1
+  }
+  // Ripple art has an authored size floor and atlas selection. Scale the
+  // completed image, so distant flashes never regain a full-size minimum.
+  effectScale(point: Vec) { return Math.min(1.3, 1.35/this.depthOf(point)) }
+  depthOf(point: Vec) { return (point as Projected).distance ?? 1 }
+  hullSize(enemy: Enemy, base: number, height: number, scale=this.scale(enemy)) {
+    const cap = enemy.isBoss ? (enemy.bossKind==='final' ? .42 : enemy.bossKind==='squid' ? .29 : .35) : .76
+    return Math.min(height*cap,base*scale)
   }
   muzzle(owner:Player,dx:number,dy:number) {
     const y=owner.y+dy
@@ -281,7 +296,7 @@ export class ChaseView {
 
   // Reuse frame arrays and projected counterparts. Neither Three nor Pixi
   // can accidentally move a simulation actor, even on a failed render pass.
-  list<T extends Vec>(source: readonly T[], kind:Kind): T[] {
+  list<T extends Vec>(source: readonly T[], kind:Kind, approach=1): T[] {
     let out=this.lists.get(source) as T[]|undefined
     if (!out) { out=[]; this.lists.set(source,out) }
     let n=0
@@ -295,7 +310,7 @@ export class ChaseView {
       else if (kind==='rock') lift=this.flight.rockLift(raw as Vec as AsteroidHazard)
       else if (kind==='bolt'||kind==='incoming') lift=this.flight.shotLift(raw as Vec as Shot)
       else if (kind==='escort'||kind==='pickup') lift=this.flight.lift
-      else if (kind==='effect') lift=this.effectHeight(raw)
+      else if (kind==='effect') lift=(raw as Vec & { lift?: number }).lift ?? this.effectHeight(raw)
       const p=this.project(raw,lift)
       if (kind==='enemy') {
         const enemy=raw as Vec as Enemy
@@ -329,12 +344,27 @@ export class ChaseView {
           s.tailDistance=this.range(back)
           this.bolts.push(s)
         }
-      } else if (kind==='rock') p.sizeFactor=1.58/p.distance
+      } else if (kind==='rock') {
+        // Travel on the same sight line from the vanishing point. At the
+        // handoff both position and velocity match the simulated obstacle.
+        if (approach<1) {
+          p.distance *= 1+3*(1-unit(approach))**2
+          p.x=(this.principal+p.worldX/(this.aspect*p.distance))*100
+          p.y=(this.horizon+p.worldY/p.distance)*100
+        }
+        p.sizeFactor=1.58/p.distance
+      }
       else if (kind==='effect') {
-        const scale = Math.min(1.6,1.52/Math.sqrt(p.distance))
-        if ('size' in p && typeof p.size==='number') p.size*=scale
-        if ('width' in p && typeof p.width==='number') p.width*=scale
-        if ('height' in p && typeof p.height==='number') p.height*=scale
+        // Project the shutter interval too. A particle travelling along the
+        // rail has very little screen velocity near the horizon.
+        const spark = p as unknown as Projected & {vx?:number; vy?:number; size:number}
+        if (spark.vx!==undefined && spark.vy!==undefined) {
+          const back = raw.y - spark.vy*.02
+          const depth = this.range(back)
+          spark.vx = (p.x-(this.principal+(p.worldX-spark.vx*.02*this.ux)/(this.aspect*depth))*100)*50
+          spark.vy = (p.y-(this.horizon+p.worldY/depth)*100)*50
+          spark.size *= this.effectScale(p)
+        }
       }
       out[n++]=p
     }

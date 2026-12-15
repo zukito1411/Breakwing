@@ -103,14 +103,14 @@ function drawCloakScan(ctx: CanvasRenderingContext2D, x: number, y: number, size
 
 /** Short, local effects driven by the same encounter clock as the attacks. */
 export function drawCommandBossEnergy(ctx: CanvasRenderingContext2D, enemy: Enemy,
-  toX: (v: number) => number, toY: (v: number) => number, size: number) {
+  toX: (v: number) => number, toY: (v: number) => number, size: number, chase?: import('./chaseView').ChaseView) {
   const age = enemy.bossEncounterAge
   if (enemy.hp <= 0 || age === undefined) return
 
   if (enemy.bossArtStage === 1 && enemy.bossAttackSerial === 0 && enemy.bossAttackPattern === 'beam'
     && enemy.bossAttackState === 'recovery' && (enemy.bossRecoverySeconds ?? 0) - (enemy.bossAttackTimer ?? 0) >= .68) {
-    const x = toX(enemy.x), y = toY(enemy.y + 4)
-    const radius = Math.max(8, size * .12)
+    const x = toX(enemy.x), y = chase ? toY(enemy.y)+size*.08 : toY(enemy.y + 4)
+    const radius = Math.max(chase ? 3 : 8, size * .12)
     ctx.save()
     ctx.strokeStyle = '#a1ffdb'
     ctx.lineWidth = 2
@@ -140,16 +140,19 @@ export function drawCommandBossEnergy(ctx: CanvasRenderingContext2D, enemy: Enem
   const volleyAge = age - (enemy.bossLastVolleyAge ?? -Infinity)
   if (volleyAge >= 0 && volleyAge < .18) {
     const motionReduced = prefersRaidReducedMotion()
-    const count = writeCommandVolley(enemy, preview, Math.max(0, (enemy.bossBurstIndex ?? 1) - 1))
+    const source = chase?.sources.get(enemy) ?? enemy
+    const lift = chase?.flight.enemyLift(source) ?? 0
+    const count = writeCommandVolley(source, preview, Math.max(0, (enemy.bossBurstIndex ?? 1) - 1))
     const progress = volleyAge / .18
-    const diameter = Math.max(12, size * .15) * (motionReduced ? 1 : 1 + progress * .5)
+    const diameter = Math.max(chase ? 2 : 12, size * .15) * (motionReduced ? 1 : 1 + progress * .5)
     for (let i = 0; i < count; i++) {
       const shot = preview[i]
       let sharedMuzzle = false
       for (let j = 0; j < i; j++) {
         if (preview[j].x === shot.x && preview[j].y === shot.y) { sharedMuzzle = true; break }
       }
-      if (!sharedMuzzle) drawBossFx(ctx, BOSS_FX.muzzle, toX(shot.x), toY(shot.y),
+      if (!sharedMuzzle) drawBossFx(ctx, BOSS_FX.muzzle,
+        toX(chase ? chase.xAt(shot.x,shot.y) : shot.x), toY(chase ? chase.yAt(shot.y,lift) : shot.y),
         diameter, diameter * 1.18, .9 * (1 - progress), 0, true)
     }
   }

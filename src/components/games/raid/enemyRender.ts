@@ -32,6 +32,8 @@ export function getBossDefeatFade(enemy: Enemy) {
   return authoredDefeatAlpha(enemy.defeatStyle,enemy.defeatFinale,STAGE_CLEAR_SECONDS-remaining,clamp(remaining/STAGE_CLEAR_SECONDS,0,1))
 }
 
+// Top-down fallback for unlocated damage. The chase view already shows the
+// lit hull and the actual impact, so a second flash at center is misleading.
 function drawBossResidualHit(ctx: CanvasRenderingContext2D, enemy: Enemy, size: number) {
   if (enemy.bossImpactTime || !enemy.hitFlash) return
   const alpha = Math.min(.66, enemy.hitFlash * 2.8)
@@ -134,9 +136,10 @@ export function drawRaidEnemy(
   const x = toX(enemy.x)
   const y = toY(enemy.y)
   const baseSize = getEnemyCanvasSize(enemy, viewportWidth, landscape) * (viewportWidth > 1100 ? 0.96 : 1)
-  const size = chase ? Math.min(toY(enemy.isBoss ? (enemy.bossKind==='final' ? 42 : enemy.bossKind==='squid' ? 29 : 35) : 76),baseSize*chase.scale(enemy)) : baseSize
+  const size = chase ? chase.hullSize(enemy,baseSize,toY(100)) : baseSize
+  const source = chase?.sources.get(enemy) ?? enemy
 
-  const bossForceField = enemy.isBoss || enemy.isMiniBoss ? getBossForceFieldStrength(enemy) : 0
+  const bossForceField = enemy.isBoss || enemy.isMiniBoss ? getBossForceFieldStrength(source) : 0
   const enemyBank: EnemyBankMotion | undefined = (enemy.isBoss || enemy.isMiniBoss) && enemy.bossKind !== 'devil'
     ? { x: enemy.x, y: enemy.y, time, paused: paused || enemy.hp <= 0,
       kind: enemy.isMiniBoss ? 'elite' : enemy.bossKind === 'squid' || enemy.bossKind === 'snake' ? 'organic'
@@ -158,7 +161,7 @@ export function drawRaidEnemy(
       drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
         time, skipGpuStageBossBody, landscape)
       if (landscape) ctx.translate(0, size * 0.28)
-      drawBossResidualHit(ctx, enemy, size)
+      if (!chase) drawBossResidualHit(ctx, enemy, size)
       ctx.restore()
       if (enemy.hp > 0) {
         const bodyX = landscape ? x + size * 0.28 : x
@@ -168,7 +171,7 @@ export function drawRaidEnemy(
       return
     }
     if (displayBossKind === 'squid' || displayBossKind === 'snake' || displayBossKind === 'final') {
-      const introProgress = getStageBossIntroProgress(enemy, displayBossKind)
+      const introProgress = getStageBossIntroProgress(source, displayBossKind)
       const introScale = 0.74 + introProgress * 0.26
       ctx.save()
       ctx.translate(x, y)
@@ -207,7 +210,7 @@ export function drawRaidEnemy(
           starboardGone:enemy.bossKind!=='final' && enemy.starboardLoss===1,targetX:localX/(landscape?Math.cos(ORGANIC_BOSS_VIEW_YAW):1),
           targetY:localY,motion:reduced?0:1}:undefined,
       })
-      drawBossResidualHit(ctx, enemy, size)
+      if (!chase) drawBossResidualHit(ctx, enemy, size)
       ctx.restore()
       if (enemy.hp > 0) {
         if (!chase?.flight.enabled && displayBossKind === 'squid' && enemy.chargeTimer > 0 && enemy.chargePattern !== 'rotate') {
@@ -228,18 +231,17 @@ export function drawRaidEnemy(
     const drift = enemy.hp <= 0 && !reducedMotion ? (1 - defeatFade) * (enemy.id % 2 ? -.18 : .18) : 0
     const hullOpacity = getCommandBossHullOpacity(enemy)
     if (enemy.bossManeuver === 'phaseShift') {
-      const source = chase?.sources.get(enemy) ?? enemy
       drawCommandPhaseAfterimages(source, (ghostX, alpha, index) => {
         drawGenericBossShip(ctx, enemy, toX(chase ? chase.xAt(ghostX,source.y) : ghostX), y, size, rotation, floatScale, alpha, landscape, undefined,
           'fx:command-phase:' + enemy.id + ':' + index)
       })
     }
     drawGenericBossShip(ctx, enemy, x, y - recoil, size, rotation + drift, floatScale, defeatFade * hullOpacity, landscape, enemyBank, undefined, bossForceField)
-    drawCommandBossEnergy(ctx, enemy, toX, toY, size)
+    drawCommandBossEnergy(ctx, enemy, toX, toY, size, chase)
     ctx.save()
     ctx.translate(x, y)
     ctx.globalAlpha *= defeatFade
-    drawBossResidualHit(ctx, enemy, size)
+    if (!chase) drawBossResidualHit(ctx, enemy, size)
     ctx.restore()
     if (enemy.hp > 0 && sampleCommandBossCloak(enemy) < .8) {
       ctx.save()
@@ -264,7 +266,7 @@ export function drawRaidEnemy(
     }
     ctx.save()
     ctx.translate(x, y)
-    drawBossResidualHit(ctx, enemy, size)
+    if (!chase) drawBossResidualHit(ctx, enemy, size)
     ctx.restore()
     if (!captured) drawRaidEnemyHealthBar(ctx, enemy, x, y, size * .82, viewportWidth, toY(100), landscape)
     return
@@ -284,12 +286,12 @@ export function drawRaidEnemy(
   }
   const projected = size
   const hit = Math.min(1, (enemy.hitFlash ?? 0) / .16)
-  const charge = getRaidFighterCharge(enemy)
+  const charge = getRaidFighterCharge(source)
   const muzzle = Math.min(1, (enemy.fighterShotFlash ?? 0) / FIGHTER_FIRE_FLASH)
   const texture = hit ? getRaidCombatFrame(COMBAT_TILE.ionImpact)
     : muzzle ? getRaidCombatFrame(COMBAT_TILE.muzzle) : charge ? getRaidCombatFrame(COMBAT_TILE.charge) : undefined
   if (texture) {
-    const edge = projected * (hit ? .74 : muzzle ? .76 : .46)
+    const edge = projected * (hit ? (chase ? .36 : .74) : muzzle ? .76 : .46)
     const gunHeading = fighterGunHeading(enemy.fighterShotAngle, heading, viewportWidth, toY(100))
     drawRaidCombatTexture(ctx, texture, x+Math.sin(gunHeading)*projected*(hit ? .02 : .34),
       y+Math.cos(gunHeading)*projected*(hit ? .02 : .34), edge, edge, 0, true, hit || muzzle || charge)

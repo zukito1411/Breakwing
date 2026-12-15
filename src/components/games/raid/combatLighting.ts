@@ -24,6 +24,8 @@ export class CombatLightField {
   update(width: number, height: number, view: Matrix4, input?: CombatLightInput) {
     this.count=0;this.positions.value.fill(0);this.colors.value.fill(0)
     if (!input) return
+    const chase=input.chase
+    const cx=chase?.eyeX(width) ?? 0, cy=chase?.eyeY(height) ?? 0, f=chase?.focal(height) ?? 0
     // Delayed core/partial failures light nearby hulls at the actual blast,
     // rather than emitting an early explosion just to drive the lighting.
     let blast:DestructionParticle|undefined,blastScore=0
@@ -32,8 +34,13 @@ export class CombatLightField {
       const score=particle.width*(1-particle.progress)**2
       if(score>blastScore){blast=particle;blastScore=score}
     }
-    if(blast && this.count<4)this.add(blast.x*width/100,height-blast.y*height/100,30,
-      Math.max(65,Math.min(300,blast.width*1.25)),1,.42,.12,2.6*(1-blast.progress)**2)
+    // Unproject screen-space flashes back to their hull plane before
+    // evaluating falloff. A distant kill must never light the cockpit.
+    if(blast && this.count<4) {
+      const d=blast.distance ?? 1
+      this.add(cx+(blast.x*width/100-cx)*d,height-cy-(blast.y*height/100-cy)*d,30+(1-d)*f,
+        Math.max(65,Math.min(300,blast.width*d*1.25)),1,.42,.12,2.6*(1-blast.progress)**2)
+    }
     // Reserve up to two of the existing four lights for firing pilots.
     let firstPilot: Player | undefined
     if (!input.paused) for (let i = input.muzzles.length - 1; i >= 0; i--) {
@@ -62,14 +69,16 @@ export class CombatLightField {
       if(index<0 || this.count>=4)break
       const r=input.ripples[index],age=1-r.life/Math.max(.001,r.maxLife)
       this.color.set(r.color)
-      this.add(r.x*width/100,height-r.y*height/100,36,Math.max(65,Math.min(270,r.size*12)),
+      const d=chase?.depthOf(r) ?? 1
+      this.add(cx+(r.x*width/100-cx)*d,height-cy-(r.y*height/100-cy)*d,36+(1-d)*f,Math.max(65,Math.min(270,r.size*12)),
         this.color.r,this.color.g,this.color.b,2.5*Math.exp(-age*6))
     }
     for (let i=input.shots.length-1;i>=0 && this.count<4;i--) {
       const s=input.shots[i]
       if (s.kind!=='rocket' && s.kind!=='homing' || s.y<0 || s.y>100) continue
       const warm=s.kind==='rocket'
-      this.add(s.x*width/100,height-s.y*height/100,14,58,warm?1:.2,warm?.38:.65,warm?.08:1,.7)
+      const d=chase?.depthOf(s) ?? 1
+      this.add(cx+(s.x*width/100-cx)*d,height-cy-(s.y*height/100-cy)*d,14+(1-d)*f,58,warm?1:.2,warm?.38:.65,warm?.08:1,.7)
     }
     // Transform up to four light centers once per frame. The fourth component
     // stores the radius in world units, unchanged by the rigid view transform.

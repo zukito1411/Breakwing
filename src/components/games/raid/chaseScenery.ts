@@ -1,5 +1,6 @@
 import { ChaseDebris, type DebrisFrame } from './chaseDebris'
 import { ChasePhenomena, type PhenomenaFrame } from './chasePhenomena'
+import { cutMesiahBay } from './mesiahBay'
 import { Plating } from './chasePlating'
 import { createDeckCrew } from './chaseCrew'
 import { flightPaint } from './flightPanelAtlas'
@@ -13,7 +14,18 @@ import { createChaseTracers, type ProjectileFrame } from './chaseTracers'
 
 // Build the deck in metres. Panels share two draw calls, including the
 // beveled shoulders, island bridges, inset hangars, catwalks and runway lights.
-function buildCarrier() {
+function buildCarrier(root: Group) {
+  const hull = root.children[0]
+  if (!(hull instanceof Mesh)) throw new Error('Missing Mesiah hull')
+  // Flight-frame +Y points toward the bow and +Z is deck elevation.
+  hull.geometry = cutMesiahBay(hull.geometry)
+  hull.rotation.x = -Math.PI/2
+  hull.scale.set(5.4,3.54,5.5)
+  hull.position.set(0,22,-302)
+  hull.material = hull.material.clone()
+  hull.material.roughness = .48
+  hull.material.metalness = .36
+  hull.material.emissiveIntensity = .09
   const steel = new Plating(true), lights = new Plating()
   const ink = 0x101923, iron = 0x354558, pewter = 0x728294, alloy = 0x9da9b4
   const ember = 0xffb13d, blue = 0x92ebff, stripe = 0xeba842
@@ -255,14 +267,20 @@ function buildCarrier() {
       float spill = smoothstep(31.,45.,point.x) * (1.-smoothstep(45.,59.,point.x));
       diffuseColor.rgb *= tint * mix(ambient,1.-rail*.68,floorMix) * (1.-inside*(.19+.44*frame));
       diffuseColor.rgb += vec3(.025,.092,.135) * spill * inside * (1.-frame) * (1.-smoothstep(0.,16.,abs(vDeck.y-32.)));
-      diffuseColor.rgb += floorMix * lamp * runner * vec3(.01,.105,.15);
+      // Soft pools beneath the overhead work lights and amber edge markers.
+      float apron = 1. / (1.+.052*(point.x-40.)*(point.x-40.));
+      float panel = 1. / (1.+.009*(point.x-13.)*(point.x-13.));
+      diffuseColor.rgb += floorMix * (lamp * runner * vec3(.018,.16,.24)
+        + panel * inside * (1.-frame) * vec3(.045,.065,.084)
+        + apron * runner * vec3(.16,.064,.012));
     `)
   }
   const signals = new Mesh(lights.geometry(), new MeshBasicMaterial({vertexColors:true,toneMapped:false}))
-  const root = new Group()
   const crew=createDeckCrew()
   root.add(body,signals,shadow,crew.mesh,...doors)
   return {root,doors,shadow,crew,dispose() {
+    hull.geometry.dispose()
+    hull.material.dispose()
     crew.dispose()
     for(const door of doors){door.geometry.dispose();door.material.dispose()}
     shadow.geometry.dispose()
@@ -341,10 +359,11 @@ export class FlightEffects {
 }
 
 export class ChaseScenery {
-  private readonly carrier = buildCarrier()
+  private readonly carrier: ReturnType<typeof buildCarrier>
   private readonly dust = buildDrift()
   readonly root = new Group()
-  constructor() {
+  constructor(readonly mesiah: Group) {
+    this.carrier = buildCarrier(mesiah)
     this.root.add(this.carrier.root,this.dust)
   }
   update(view: ChaseView, w: number, h: number) {
@@ -355,7 +374,8 @@ export class ChaseScenery {
       const travel = view.deck ?? 0
       deck.scale.setScalar(h/100)
       const rise=Math.max(0,(view.launch-.65)/.35)
-      deck.rotation.x = .018
+      // Pitch the whole ship into alignment, including the hatch and lights.
+      deck.rotation.x = .018 + .31*view.exterior
       deck.position.set(w/2,h*(.238-travel*.018-.86*rise*rise),travel*h)
       const {doors,shadow,crew}=this.carrier
       crew.mesh.visible=travel<2.72 && travel>-3.5

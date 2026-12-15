@@ -7,7 +7,7 @@ const src = name => readFileSync(new URL('../src/components/games/raid/'+name+'.
 const run = async code => import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(code, {
   compilerOptions: { module:ts.ModuleKind.ESNext, target:ts.ScriptTarget.ES2022 },
 }).outputText).toString('base64'))
-const { ChaseView, ChaseFlight, CHASE_FOV, chasePilotScale, SpaceCamera } = await run(
+const { ChaseView, ChaseFlight, inChaseFiringArc, CHASE_FOV, chasePilotScale, SpaceCamera } = await run(
   [src('raidView'),src('spaceWorld').replace(/^import .*$/m,''),src('chaseFlight'),src('chaseView')].join('\n'))
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-6,actual+' vs '+expected)
 const fighter = (x,y,id=13) => ({x,y,id,hp:40,radius:3,vx:0,vy:14})
@@ -55,6 +55,73 @@ const at=(t,x,y,paused=false,reduced=false,shared=false,launch,approach)=>{
   view.update(t,2,pilot,paused,reduced,shared,1,launch,approach)
 }
 at(0,50,53)
+{
+// A scout can fire down the lane, never after a pass or from the wing tips.
+assert(inChaseFiringArc(fighter(40,30),pilot))
+for(const gunner of [fighter(50,85),fighter(50,82),fighter(50,60),fighter(5,50)]) {
+  assert(!inChaseFiringArc(gunner,pilot))
+}
+const waves = new ChaseFlight()
+const shooter = fighter(40,23)
+const volley = () => [{x:40,y:23,vx:8,vy:40,kind:'enemy'},{x:40,y:23,vx:12,vy:40,kind:'enemy'}]
+waves.begin(pilot,1,true)
+const cross={...shooter,cruiseManeuver:'crossfire'}
+waves.lockCrossfire(cross)
+waves.controlY=25
+waves.lockCrossfire(cross)
+const crossing=volley()
+waves.registerVolley(cross,crossing,0,pilot,[cross],true)
+close(waves.shotLift(crossing[0],pilot.y),0)
+const active=volley()
+waves.registerVolley(shooter,active,0,pilot,[shooter],false)
+close(active[0].vy,33.6)
+close(active[1].vx/active[1].vy,.3)
+close(waves.cockpitRadius(3.2),3.2*.63)
+assert.equal(waves.fighterSlots(20,2),0)
+waves.advanceFire(.22)
+assert.equal(waves.fighterSlots(20,2),0,'a pair needs more spacing than a single')
+waves.advanceFire(.04)
+assert.equal(waves.fighterSlots(20,8),1)
+assert.equal(waves.fighterSlots(20,14),0)
+for(const script of [{isBoss:true},{isMiniBoss:true},{cruiseManeuver:'crossfire'}]){
+  const attack=volley()
+  waves.registerVolley({...shooter,...script},attack,0,pilot,[shooter],true)
+  close(attack[1].vy,40)
+  assert.equal(waves.fighterSlots(8,4),5)
+}
+waves.registerVolley(shooter,volley(),0,pilot,[shooter],false)
+waves.begin(pilot,2,true)
+assert.equal(waves.fighterSlots(8,0),8)
+waves.begin(pilot,3,false)
+close(waves.cockpitRadius(3.2),3.2)
+assert.equal(waves.fighterSlots(20,12),20)
+assert.equal(waves.chase,false)
+waves.begin(pilot,4,false,true)
+assert(waves.chase && !waves.enabled,'co-op keeps the shared collision plane')
+
+// Both the distance and the rate of approach are continuous through entry.
+for(const gate of [-6,0,14]) {
+  const a=view.range(gate-.001), b=view.range(gate), c=view.range(gate+.001)
+  assert(a>b && b>c)
+  close(a-b,b-c)
+}
+const far = Object.freeze({x:58,y:-15,lift:6,vx:10,vy:21,size:4})
+const [spark]=view.list([far],'effect')
+close(spark.y,view.yAt(far.y,far.lift))
+close(spark.vy,(spark.y-view.yAt(far.y-.42,6))*50)
+close(spark.size,4*view.effectScale(spark))
+assert(spark.size<.3 && spark.vy < 1)
+const [distant,near]=view.list([{...fighter(50,-15),isBoss:true},{...fighter(50,38),isBoss:true}],'enemy')
+assert(view.hullSize(distant,280,390)<view.hullSize(near,280,390))
+assert(view.hullSize(near,800,390)<=390*.35)
+}
+const rocks=[{id:5,x:70,y:-4}]
+const distantRock={...view.list(rocks,'rock',0)[0]}
+const entry={...view.list(rocks,'rock',1)[0]}
+assert.deepEqual(entry,view.list(rocks,'rock')[0])
+assert(distantRock.sizeFactor < entry.sizeFactor && distantRock.distance > entry.distance)
+close((distantRock.y-view.eyeY(100))*4,entry.y-view.eyeY(100))
+close(flight.effectLift(70,-4,[],rocks),flight.rockLift(rocks[0]))
 const rest=view.pilot(pilot).y
 at(16,51,51)
 assert(view.turn>0 && view.climb>0 && view.pilot(pilot).y<rest)

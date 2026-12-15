@@ -5,6 +5,14 @@ import type { AsteroidHazard, Enemy, Player, Shot, Vec } from './types'
 const clampFlight = (a: number, b: number, v: number) => Math.max(a, Math.min(b,v))
 type Trajectory = { start: number; lift: number; slope: number }
 
+// The chase camera cannot show a tail gun or a broadside at the pilot plane.
+// Only the authoritative simulation schedules fire. Shared-screen pilots use
+// the same forward check against their own assigned target.
+export function inChaseFiringArc(gunner: Vec, target: Vec) {
+  const range = target.y - gunner.y
+  return range >= 27 && Math.abs(target.x - gunner.x) <= range * .78 + 3
+}
+
 export class ChaseFlight {
   private pilot?: Player
   private trajectories = new WeakMap<Shot, Trajectory>()
@@ -12,9 +20,11 @@ export class ChaseFlight {
   readonly strikeHeight = 3.2
   private run = -1
   private barrel = -1
+  private volleyWait = 0
   private lateralSpeed = 0
   private verticalSpeed = 0
   controlY = 53
+  chase = false
   enabled = false
   aimX = 0
   aimUp = 0
@@ -23,13 +33,15 @@ export class ChaseFlight {
 
   get lift() { return (53 - this.controlY) * .32 }
 
-  begin(player: Player, run: number, enabled: boolean) {
-    if (this.enabled === enabled && player === this.pilot && run === this.run) return
+  begin(player: Player, run: number, enabled: boolean, chase = enabled) {
+    if (this.chase === chase && this.enabled === enabled && player === this.pilot && run === this.run) return
+    this.chase = chase
     this.enabled = enabled
     this.pilot = player
     this.run = run
     this.controlY = 53
     this.barrel = -1
+    this.volleyWait = 0
     this.lateralSpeed = this.verticalSpeed = 0
     this.aimX = this.aimUp = 0
     this.aimDistance = 90
@@ -78,6 +90,26 @@ export class ChaseFlight {
   }
   pilotLift(pilot: Player) { return this.enabled && this.pilot === pilot ? this.lift : 0 }
 
+  // Resolve a blast once at birth. A drifting fragment must not snap onto
+  // another fighter when it crosses its lane a few frames later.
+  effectLift(x:number, y:number, enemies:readonly Enemy[], rocks:readonly AsteroidHazard[]) {
+    if (!this.enabled) return undefined
+    let best = 64, lift = 0
+    if (this.pilot) {
+      const d = (x-this.pilot.x)**2 + (y-this.pilot.y)**2
+      if (d < best) { best=d; lift=this.lift }
+    }
+    for (const e of enemies) {
+      const d = (x-e.x)**2 + (y-e.y)**2
+      if (d < best) { best=d; lift=this.enemyLift(e) }
+    }
+    for (const rock of rocks) {
+      const d = (x-rock.x)**2 + (y-rock.y)**2
+      if (d < best) { best=d; lift=this.rockLift(rock) }
+    }
+    return lift
+  }
+
   // A small forward cone helps automatic fire meet a contact in the same
   // lane. An unassisted round keeps the heading it had on leaving the hull.
   sight(player: Player, enemies: readonly Enemy[], lateral: number, vertical: number, cloak?: (enemy:Enemy)=>number) {
@@ -125,15 +157,40 @@ export class ChaseFlight {
     }
   }
 
+  // Spend a slot per intact volley. Scripted crossfires and bosses keep
+  // their authored timing, but count against space for incidental shots.
+  advanceFire(dt: number) {
+    this.volleyWait = Math.max(0, this.volleyWait - dt)
+  }
+  fighterSlots(available: number, incoming: number) {
+    if (!this.enabled) return available
+    return this.volleyWait > 0 ? 0 : Math.max(0, Math.min(available, 9 - incoming))
+  }
+  registerVolley(enemy: Enemy, shots: Shot[], first: number, player: Player, enemies: readonly Enemy[], locked: boolean) {
+    if (!this.enabled || first === shots.length) return
+    if (!locked) this.commit(enemy)
+    const incidental = !enemy.isBoss && !enemy.isMiniBoss && enemy.cruiseManeuver !== 'crossfire'
+    if (incidental) this.volleyWait = .21 + .045 * (shots.length - first - 1)
+    for (let j = first; j < shots.length; j++) {
+      const shot = shots[j]
+      // Slow both components equally so the muzzle and intercept still agree.
+      if (incidental) { shot.vx *= .84; shot.vy *= .84 }
+      this.track(shot, true, player, enemies, enemy)
+    }
+  }
+
   // Keep every burst and its telegraph in the plane chosen at wind-up.
   commit(enemy: Enemy) { this.locks.set(enemy,this.lift) }
+  lockCrossfire(enemy: Enemy) {
+    if (this.enabled && !this.locks.has(enemy)) this.commit(enemy)
+  }
   windup(enemy: Enemy, seconds: number) {
     if (!this.enabled) return seconds
     this.commit(enemy)
     return seconds + .24
   }
   attackLift(enemy: Enemy) { return this.locks.get(enemy) ?? this.lift }
-  cockpitRadius(radius: number) { return this.enabled ? .72*radius : radius }
+  cockpitRadius(radius: number) { return this.enabled ? .63*radius : radius }
   inStrike(enemy: Enemy, target: Player, x: number, y: number, width: number, depth: number) {
     return Math.abs(target.x-x)<width && Math.abs(target.y-y)<depth &&
       (!this.enabled || Math.abs(this.pilotLift(target)-this.attackLift(enemy))<this.strikeHeight)

@@ -330,6 +330,7 @@ export function drawResponse(
   w: number,
   h: number,
   reduced: boolean,
+  chase?: import('./chaseView').ChaseView,
 ) {
   let marks = 0
   for (const e of enemies) {
@@ -350,14 +351,16 @@ export function drawResponse(
         ctx.lineTo(x + dx, y + dy)
         ctx.stroke()
         ctx.restore()
-        flare(ctx, COMBAT_TILE.charge, x + dx, y + dy, 19, 19, 0, 0.67)
+        const glow = 19 * (chase?.effectScale(a) ?? 1)
+        flare(ctx, COMBAT_TILE.charge, x + dx, y + dy, glow, glow, 0, 0.67)
       }
     }
     if (e.ambush || e.retreating) drawBossFx(ctx, BOSS_FX.aim, x, y, 24, 24, 0.53)
     if (e.scorch && !e.isBoss && !e.isMiniBoss && !e.bossKind && marks++ < 14) {
-      const sx = x + ((e.scarX ?? 0) * w) / 100,
-        sy = y + ((e.scarY ?? 0) * h) / 100
-      const s = Math.max(8, Math.min(w, h) * 0.033)
+      const lateral = chase ? h * chase.laneWidth / chase.depthOf(e) : w / 100
+      const sx = x + (e.scarX ?? 0) * lateral
+      const sy = chase ? y : y + ((e.scarY ?? 0) * h) / 100
+      const s = Math.max(8, Math.min(w, h) * 0.033) * (chase?.effectScale(e) ?? 1)
       const heat = sat(e.scorch * 2.4)
       flare(ctx, COMBAT_TILE.fireImpact, sx, sy, s * heat, s * heat * 0.48, e.id, heat * 0.85)
       if (!reduced && heat > 0.25) flare(ctx, COMBAT_TILE.spark, sx, sy, s * 1.55, s * 0.15, 0.22, heat)

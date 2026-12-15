@@ -473,11 +473,12 @@ export function drawAsteroidHazard(
   toY: (value: number) => number,
   viewportWidth: number,
   time: number,
+  depthScale = 1,
 ) {
   const x = toX(asteroid.x)
   const y = toY(asteroid.y)
   const baseSize = asteroid.tier === 2 ? 280 : asteroid.tier === 1 ? 150 : 78
-  const size = Math.max(30, Math.min(viewportWidth * (asteroid.tier === 2 ? 0.29 : asteroid.tier === 1 ? 0.16 : 0.085), baseSize))
+  const size = depthScale * Math.max(30, Math.min(viewportWidth * (asteroid.tier === 2 ? 0.29 : asteroid.tier === 1 ? 0.16 : 0.085), baseSize))
 
   const asteroidSprite = getRaidOtherCanvasSprite('asteroid')
   if (asteroidSprite.loaded && asteroidSprite.image.complete) {

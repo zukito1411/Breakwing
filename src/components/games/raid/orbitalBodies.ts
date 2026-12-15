@@ -553,7 +553,11 @@ export class OrbitalCombatRocks {
     const mesh = surface.mesh
     const nearSize = Math.max(30, asteroid.tier === 2 ? Math.min(width * .29, 280)
       : asteroid.tier === 1 ? Math.min(width * .16, 150) : Math.min(width * .085, 78))
-    const size = nearSize * scale * ((asteroid as AsteroidHazard & { sizeFactor?: number }).sizeFactor ?? 1)
+    // The chase lens already applied the approach in depth, including its
+    // own horizon. The off-screen vertical entry belongs to flat views.
+    const projectedSize = (asteroid as AsteroidHazard & { sizeFactor?: number }).sizeFactor
+    if (projectedSize !== undefined) scale = 1
+    const size = nearSize * scale * (projectedSize ?? 1)
     const actualX = asteroid.x * width / 100, actualY = asteroid.y * height / 100
     const x = capture?.x ?? width * .5 + (actualX - width * .5) * scale
     const entryY = Math.min(actualY, -nearSize * .65 - 16)

@@ -190,7 +190,7 @@ export type Enemy = Vec & StructuralWear & {
   bossEncounterAge?: number
   bossPhaseStartedAge?: number
   bossLastVolleyAge?: number
-  bossImpact?: Readonly<Vec & { kind: BossImpactKind; shotId: number }>
+  bossImpact?: Readonly<Vec & { kind: BossImpactKind; shotId: number; lift?: number }>
   bossImpactTime?: number
   bossAttackState?: 'warning' | 'burst' | 'recovery'
   bossAttackPattern?: CommandPattern
@@ -298,6 +298,7 @@ export type PowerUp = Vec & {
 }
 
 export type Spark = Vec & {
+  lift?: number
   id: number
   vx: number
   vy: number
@@ -309,6 +310,7 @@ export type Spark = Vec & {
 }
 
 export type Ripple = Vec & {
+  lift?: number
   id: number
   life: number
   maxLife: number

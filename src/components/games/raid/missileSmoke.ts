@@ -4,14 +4,14 @@ import type { Shot } from './types'
 
 export const MISSILE_SMOKE_CAPACITY = 256
 const INTERVAL = .028, LIFETIME = .4
-export type MissileSmokePuff = { x: number; y: number; age: number; size: number; alpha: number; rotation: number }
+export type MissileSmokePuff = { scale: number; x: number; y: number; age: number; size: number; alpha: number; rotation: number }
 type Emitter = { id: number; x: number; y: number; elapsed: number; seen: number }
 
 /** Client-only exhaust history: fixed storage, no simulation or network fields.
  * Puffs stay on the flown path, expand and fade even after the missile hits. */
 export class MissileSmokeTrails {
   readonly puffs: MissileSmokePuff[] = Array.from({length:MISSILE_SMOKE_CAPACITY}, () =>
-    ({x:0,y:0,age:LIFETIME,size:0,alpha:0,rotation:0}))
+    ({scale:1,x:0,y:0,age:LIFETIME,size:0,alpha:0,rotation:0}))
   private readonly emitters = new Map<number,Emitter>()
   private readonly slots: Emitter[] = Array.from({length:64}, () => ({id:-1,x:0,y:0,elapsed:0,seen:0}))
   private cursor = 0
@@ -40,7 +40,7 @@ export class MissileSmokeTrails {
     }
     for (const puff of this.puffs) {
       const progress=puff.age/LIFETIME
-      puff.size=24+38*progress
+      puff.size=(24+38*progress)*puff.scale
       puff.alpha=.48*(1-progress)*(1-progress)
     }
   }
@@ -53,7 +53,8 @@ export class MissileSmokeTrails {
       if (speed<.001) continue
       const material=getRaidProjectileMaterial(shot.kind)
       const length=material?.width ?? (shot.kind==='rocket' ? 24 : 22)*missileVisualScale(shot.kind)
-      const tail=length*scale*(material ? .44 : .4)
+      const depth = (shot as Shot & { sizeFactor?: number }).sizeFactor ?? 1
+      const tail=length*scale*depth*(material ? .44 : .4)
       const x=shot.x-vx/speed*tail/sx,y=shot.y-vy/speed*tail/sy
       const id=shot.id*3+channel
       let emitter=this.emitters.get(id)
@@ -73,6 +74,7 @@ export class MissileSmokeTrails {
         const blend=dt>0 ? Math.max(0,Math.min(1,1-emitter.elapsed/dt)) : 1
         const puff=this.puffs[this.cursor]
         puff.x=emitter.x+(x-emitter.x)*blend;puff.y=emitter.y+(y-emitter.y)*blend
+        puff.scale=depth
         puff.age=emitter.elapsed;puff.rotation=id*2.399+this.cursor*.37
         this.cursor=(this.cursor+1)%this.puffs.length
       }

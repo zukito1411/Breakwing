@@ -414,6 +414,16 @@ assert.ok(coreX > 195 && coreY > 168.8)
 assert.ok(Math.hypot(coreX - 195, coreY - 168.8) <= 130 * .39 + 1e-8)
 impactBoss.bossImpactTime = 0
 assert.equal(damage.recordBossImpact(impactBoss, { ...contact, kind: 'rocket' }, false), 'heavy')
+// The hit is above the hull, even though the shot's longitudinal contact
+// coordinate is below it in the classic view. Halving angular size must
+// also halve the on-screen flash, without the old 16-pixel minimum.
+impactBoss.bossImpactTime=0
+damage.recordBossImpact(impactBoss,{...contact,kind:'rocket'},false,2)
+sprites.length=0
+for (const scale of [1,.5]) damage.drawBossImpact(effectsContext,impactBoss,195,168.8,2*scale,1.5*scale,60*scale,false,true)
+assert.equal(sprites.length,2)
+assert(sprites[0][2] < 168.8 && sprites[1][2] > sprites[0][2])
+assert(sprites[0][3]<16 && sprites[0][3]===2*sprites[1][3])
 console.log('Boss VFX: projected beam widths, per-muzzle artwork, shield field strength, hull and contact placement passed')
 
 // Real network interpolation preserves committed targets and never blends different attack warnings.
@@ -510,6 +520,7 @@ const hostLoop=runtime.slice(runtime.indexOf('    const enemies = enemiesRef.cur
 const fighterSource=read('src/components/games/raid/stageEncounters.ts').replace(/^import .*\n/gm,'')
 try {
 const host=await load(source+fighterSource+strip(read('src/components/games/raid/chaseFlight.ts'))+`
+${read('src/components/games/raid/constants.ts').match(/^export const MULTIPLAYER_MAX_ENEMY_SHOTS = [0-9]+$/m)[0]}
 const HEIGHT=100,WIDTH=100,landscapeRef={current:false};
 export const player={x:50,y:82,hp:10},livingPlayersThisTick=[player];
 export const flight=new ChaseFlight();
@@ -552,6 +563,20 @@ for(const s of host.enemyShotsRef.current) {
   assert.ok(Math.abs(host.flight.shotLift(s,host.player.y))<1e-5,'retargeted after warning')
 }
 assert.equal(host.legacyFires,0,'ordinary bosses still call the legacy fire path')
+// Run the same flyby in both cameras. The classic scout has a tail gun.
+function scoutPass(chase, y, run) {
+  const scout={id:500,variant:host.LEGACY_FIGHTER_COUNT,x:50,y,vx:0,vy:5,hp:40,maxHp:40,originX:50,
+    trainSlot:0,pathSpeed:.05,pattern:0,amplitude:0,phase:0,fireCooldown:0,
+    chargeTimer:0,chargeCooldown:0,shieldTime:0}
+  host.flight.begin(host.player,run,chase)
+  host.enemiesRef.current=[scout]
+  host.enemyShotsRef.current=[]
+  for(let i=0;i<30;i++) host.tick(1/60,20000+i*1000/60)
+  return host.enemyShotsRef.current
+}
+assert(scoutPass(false,94,2).some(shot=>shot.vy<0),'classic tail gun should still fire')
+assert.equal(scoutPass(true,94,3).length,0,'a passed scout fired behind the chase camera')
+assert(scoutPass(true,24,4).some(shot=>shot.vy>0),'approaching scouts must remain a threat')
 console.log('Command host integration: all twelve ships emit through the real enemy loop, retain dt timing/movement, and bypass the old pause/fire callback')
 
 } catch (error) { throw new Error(`Production host loop check: ${error.name}: ${error.message}`) }

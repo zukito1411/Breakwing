@@ -38,7 +38,7 @@ for(const scale of [1,1.2,1.5]) for(const landscape of [false,true]) for(const k
 const runtime=read('src/components/games/raid/GradiusRaidRuntime.tsx')
 assert.match(read('src/components/games/raid/events.ts'), /function ionStrikeHalfWidth[^}]+return strike\.width \* 0?\.62/)
 for (const text of [
-  'enemyShot.radius + getRaidPlayerHitRadius(targetPlayer)',
+  'enemyShot.radius + flight.cockpitRadius(getRaidPlayerHitRadius(targetPlayer))',
   'enemyShot.radius * 0.82 + getRaidPlayerHitRadius(targetPlayer) * 0.72',
   'enemy.radius + getRaidPlayerHitRadius(targetPlayer)',
   'asteroid.radius + getRaidPlayerHitRadius(targetPlayer)',

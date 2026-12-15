@@ -345,7 +345,7 @@ export class RaidGpuForeground {
       pair.ship.visible = false
       {
         const hit = Math.min(1, (alien.hitFlash ?? 0) / .16)
-        const charge = getRaidFighterCharge(alien)
+        const charge = getRaidFighterCharge(frame.chase?.sources.get(alien) ?? alien)
         const muzzle = Math.min(1, (alien.fighterShotFlash ?? 0) / FIGHTER_FIRE_FLASH)
         const effect = hit ? getRaidCombatFrame(COMBAT_TILE.ionImpact)
           : muzzle ? getRaidCombatFrame(COMBAT_TILE.muzzle) : charge ? getRaidCombatFrame(COMBAT_TILE.charge) : undefined
@@ -353,7 +353,7 @@ export class RaidGpuForeground {
         pair.glow.visible = Boolean(effect)
         if (effect) {
           const projected = size
-          const edge = projected * (hit ? .74 : muzzle ? .76 : .46)
+          const edge = projected * (hit ? (frame.chase ? .36 : .74) : muzzle ? .76 : .46)
           pair.glow.texture = effect
           pair.glow.blendMode = 'add'
           pair.glow.width = edge
@@ -589,11 +589,12 @@ export class RaidGpuForeground {
       for (let i = Math.max(0, frame.ripples.length - frame.maxRipples); i < frame.ripples.length; i++) {
         const ripple = frame.ripples[i]
         const progress = 1 - ripple.life / Math.max(0.001, ripple.maxLife)
-        const diameter = explosionDiameter(ripple.size, frame.visualScale, progress)
+        const scale = frame.chase?.effectScale(ripple) ?? 1
+        const diameter = explosionDiameter(ripple.size, frame.visualScale, progress) * scale
         if (!raidObjectInView(frame.bounds, ripple.x, ripple.y,
           Math.max(ripple.size * 3, diameter * 50 / frame.width),
           Math.max(ripple.size * 3, diameter * 50 / frame.height))) continue
-        const radius = ripple.size * 2.7 * (0.35 + progress * 1.05)
+        const radius = scale * ripple.size * 2.7 * (0.35 + progress * 1.05)
         const tint = this.colorTint(ripple.color)
         const red = (tint >>> 16) & 255
         const green = (tint >>> 8) & 255
@@ -631,7 +632,7 @@ export class RaidGpuForeground {
           const corona = getRaidCombatFrame(COMBAT_TILE.ionImpact)
           if (corona && progress < 0.65) {
             this.paintParticle(corona, ripple.x * sx, ripple.y * sy,
-              Math.max(20, ripple.size * 4.5) * frame.visualScale, tint,
+              Math.max(20, ripple.size * 4.5) * frame.visualScale * scale, tint,
               Math.max(0, 1 - progress / 0.65) * 0.65, undefined, ripple.id * 2.399)
           }
         }
@@ -643,17 +644,18 @@ export class RaidGpuForeground {
         const spark = frame.sparks[i]
         if (!raidObjectInView(frame.bounds, spark.x, spark.y, 3)) continue
         const life = Math.max(0, spark.life / Math.max(0.001, spark.maxLife))
+        const floor = Math.min(1,frame.chase?.effectScale(spark) ?? 1)
         const fragment = spark.fragment ? debris : undefined
         if (fragment) {
-          this.paintParticle(fragment, spark.x * sx, spark.y * sy, Math.max(3, spark.size * 1.7),
-            0xffffff, life, Math.max(3, spark.size * 1.3), spark.id + (1 - life) * 4)
+          this.paintParticle(fragment, spark.x * sx, spark.y * sy, Math.max(3*floor, spark.size * 1.7),
+            0xffffff, life, Math.max(3*floor, spark.size * 1.3), spark.id + (1 - life) * 4)
         } else {
           const vx=spark.vx*sx, vy=spark.vy*sy
-          const length=sparkLength(vx,vy,spark.size,life,frame.reducedMotion)
+          const length=sparkLength(vx,vy,spark.size,life,frame.reducedMotion,floor)
           const rgb=this.colorTint(spark.color), heat=.56*life*life
           const hot=rgb+(((255-(rgb>>16))*heat)<<16)+(((255-((rgb>>8)&255))*heat)<<8)+(((255-(rgb&255))*heat)|0)
           this.paintParticle(this.sparkTexture, spark.x*sx, spark.y*sy, length, hot, life,
-            Math.max(2.6,spark.size*(.62+.36*life)), Math.atan2(vy,vx))
+            Math.max(2.6*floor,spark.size*(.62+.36*life)), Math.atan2(vy,vx))
         }
       }
     }

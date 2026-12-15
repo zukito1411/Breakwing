@@ -15,7 +15,7 @@ export function getBossForceFieldStrength(enemy: Enemy) {
   return isRaidBossShielded(enemy) ? .76 + flash * .24 : flash * .55
 }
 
-export function recordBossImpact(enemy: Enemy, shot: Shot, shielded: boolean): BossImpactKind | undefined {
+export function recordBossImpact(enemy: Enemy, shot: Shot, shielded: boolean, lift?: number): BossImpactKind | undefined {
   if (!enemy.isBoss && !enemy.isMiniBoss) return
   const x = shot.x - enemy.x
   const y = shot.y - enemy.y
@@ -24,13 +24,13 @@ export function recordBossImpact(enemy: Enemy, shot: Shot, shielded: boolean): B
   const kind = shielded ? 'shield' : heavy ? 'heavy' : exposedCore ? 'core' : 'armor'
   const recent = enemy.bossImpactTime ?? 0
   if (recent > .10 && (enemy.bossImpact?.kind !== 'armor' || kind === 'armor')) return
-  enemy.bossImpact = { kind, shotId: shot.id, x, y }
+  enemy.bossImpact = { kind, shotId: shot.id, x, y, lift }
   enemy.bossImpactTime = IMPACT_SECONDS
   return kind
 }
 
 export function drawBossImpact(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number,
-  pixelsPerX: number, pixelsPerY: number, size: number, reducedMotion: boolean) {
+  pixelsPerX: number, pixelsPerY: number, size: number, reducedMotion: boolean, chase = false) {
   const impact = enemy.bossImpact
   const time = enemy.bossImpactTime ?? 0
   if (!impact || time <= 0 || impact.kind === 'shield') return
@@ -38,12 +38,14 @@ export function drawBossImpact(ctx: CanvasRenderingContext2D, enemy: Enemy, x: n
   const heavy = impact.kind === 'heavy'
   const core = impact.kind === 'core'
   const dx = impact.x * pixelsPerX
-  const dy = impact.y * pixelsPerY
+  // In chase view the longitudinal offset points through the screen.
+  // Show the actual altitude of the hit on the near face of the hull.
+  const dy = chase ? -(impact.lift ?? 0) * pixelsPerY : impact.y * pixelsPerY
   // Keep contact on the drawn silhouette at every aspect ratio.
-  const projection = Math.min(1, size * .39 / Math.max(1, Math.hypot(dx, dy)))
+  const projection = Math.min(1, size * (chase ? .31 : .39) / Math.max(1, Math.hypot(dx, dy)))
   const atX = x + dx * projection
   const atY = y + dy * projection
-  const diameter = Math.max(16, size * (heavy || core ? .29 : .21))
+  const diameter = Math.max(chase ? 2 : 16, size * (heavy || core ? .29 : .21) * (chase ? .65 : 1))
     * (reducedMotion ? 1 : 1 + progress * .45)
   drawBossFx(ctx, core ? BOSS_FX.precision : BOSS_FX.impact, atX, atY,
     diameter, diameter, .93 * (1 - progress) ** 1.3, impact.shotId * .37, !heavy)
