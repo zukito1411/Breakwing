@@ -104,6 +104,10 @@ assert.equal(rig.boneTexture,null)
 // Exercise the same palette used by the flight, mask, hangar and strike passes.
 const {buildMechHull,mechPorts}=load('./mechBody')
 const {rigMechHull,poseMechHull}=load('./mechHullRig')
+const {plantedReach,plantedHalfSpan,orientSideMech,bootJetPower,bootJetGain}=load('./mechStance')
+for (const throttle of [bootJetPower,bootJetGain]) {
+  assert(throttle(-1)>0 && throttle(-1)<throttle(0) && throttle(0)<throttle(1))
+}
 for (const ninja of [false,true]) {
   const source=buildMechHull(ninja)
   const poseFor=()=>{
@@ -151,7 +155,8 @@ for (const ninja of [false,true]) {
   const fist=projected(a.body.sides[0].hand)
   assert(shoulder.y>fist.y+18 && shoulder.y<fist.y+45 && fist.z<shoulder.z-12,
     'guard keeps elbows bent with fists forward at waist level')
-  assert(projected(a.body.head).y-projected(a.body.sides[0].boot).y>166)
+  const lowestAnkle=Math.min(...a.body.sides.map(p=>projected(p.boot).y))
+  assert(projected(a.body.head).y-lowestAnkle>166,'full silhouette with one knee leading')
   poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
   const stowed=a.body.sides[0].upper?.rotation.z
   for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
@@ -189,11 +194,11 @@ for (const ninja of [false,true]) {
   const [left,right]=a.body.sides.map(p=>projected(p.boot))
   assert(left.x<-33 && right.x>33)
   near(left.y,right.y)
-  // Leaving the turntable must clear the ankle and elbow offsets.
+  // Leaving the turntable must restore the flight toe-out and clear the elbow offsets.
   poseMechHull(a.body,base,true,.15,0)
   for(const side of a.body.sides){
     near(side.boot.rotation.z,0)
-    near(side.boot.rotation.y,0)
+    near(side.boot.rotation.y,-.22)
     near(side.elbow.rotation.z,0)
   }
   // Sample the actual shader palette and attachment pivots, including
@@ -208,12 +213,52 @@ for (const ninja of [false,true]) {
     const sole=(p,x,z)=>projected(p.boot,new Vector3(x,-18.8,z))
       .applyAxisAngle(new Vector3(1,0,0),chase?-1.43:0)
     const floor=sole(port,0,0).y
+    near(a.body.airborne,0)
+    near(-floor,plantedReach(288,chase ? -1.43 : 0))
+    near(sole(starboard,0,0).x,288*plantedHalfSpan)
+    if(landscape) {
+      const basis=new Euler()
+      orientSideMech(basis,0,1)
+      // Canvas turns clockwise. Logical X becomes screen down and Y becomes right.
+      const head=projected(a.body.head).applyEuler(basis)
+      for(const p of a.body.sides) {
+        const foot=sole(p,0,0).applyEuler(basis)
+        near(foot.x,plantedReach(288))
+        assert(head.x<foot.x-125,'upright on the landscape deck')
+      }
+      assert(new Vector3(0,0,-1).applyEuler(basis).y>.8,'facing the bay door')
+    }
     for (const p of a.body.sides) {
       assert(p.knee.rotation.x<-1.8)
       for(const x of [-7,7])for(const z of [-25,8])near(sole(p,x,z).y,floor)
       if(p.pod)near(p.pod.scale.x,0)
     }
     assert(sole(starboard,0,0).x-sole(port,0,0).x>95,'wide planted stance')
+    poseMechHull(a.body,{...base,pilot:true,landscape,crouch:1,deckContact:.25},chase,0,0)
+    near(a.body.airborne,.75)
+    near(port.knee.rotation.x,-1.95)
+    flight(0,0,undefined,landscape,chase)
+    near(a.body.airborne,1)
+    for(const p of a.body.sides) {
+      const knee=projected(p.knee),ankle=projected(p.boot)
+      const spread=p.side*(ankle.x-knee.x)
+      assert(spread>8 && spread<16,'a modest outward V at cruise')
+      assert(p.boot.rotation.y<-.15 && p.boot.rotation.y>-.30)
+    }
+    if(ninja) {
+      assert(port.thigh.rotation.x>starboard.thigh.rotation.x+.4)
+      assert(port.knee.rotation.x<starboard.knee.rotation.x-.4)
+    } else {
+      near(port.thigh.rotation.x,starboard.thigh.rotation.x)
+      near(port.knee.rotation.x,starboard.knee.rotation.x)
+    }
+    if(landscape || chase) {
+      const basis=new Euler(-Math.PI/2,0,0)
+      if(landscape)orientSideMech(basis,0,0)
+      const head=projected(a.body.head).applyEuler(basis)
+      const heel=projected(starboard.boot).applyEuler(basis)
+      assert((landscape ? head.y-heel.y : heel.z-head.z)>85,'flight leans into travel')
+    }
     flight(0,0,0,landscape,chase)
     const release=snapshot()
     const hands=a.body.sides.map(p=>projected(p.hand))
@@ -237,9 +282,13 @@ for (const ninja of [false,true]) {
       flight(0,0,.64,landscape,chase)
     }
     const neutral=snapshot()
+    const wings=()=>a.body.sides.flatMap(p=>[p.hinge,p.upper,p.middle,p.lower]
+      .flatMap(part=>part?.matrix.elements ?? []))
+    const fixed=wings()
     for(const [x,y] of [[-1,0],[1,0],[0,1],[0,-1]]) {
       flight(x,y,.64,landscape,chase)
       assert.notDeepEqual(snapshot(),neutral,'both motion axes change the pilot')
+      assert.deepEqual(wings(),fixed,'steering cannot articulate the binders')
     }
   }
   for(const s of [-1,1]) {

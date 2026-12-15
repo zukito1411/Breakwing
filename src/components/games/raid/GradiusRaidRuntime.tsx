@@ -1,7 +1,7 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
 import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight, inChaseFiringArc } from './chaseFlight'
-import { ChaseView, drawFlightSight } from './chaseView'
+import { ChaseView, chasePilotScale, drawFlightSight } from './chaseView'
 import { drawChaseAlerts, drawChaseAttacks, drawChaseBoss } from './chaseWarnings'
 import { CoopLink, readCoopInput } from './coopLink'
 import { isOrganicBoss } from './destructionProfile'
@@ -26,7 +26,8 @@ import { commandBossReleaseCue, markBossAttack, playGuestBossAttack, stopBossAtt
 import { CarrierAudio } from './carrierAudio'
 import { getRaidBgmTrack, RAID_BGM_LEVEL } from './raidSoundtrack'
 import { CARRIER_RECOVERY_SECONDS, sampleCarrierRecovery, shouldRecoverAfterStage, shouldRecoverBeforeEndlessBoss, type CarrierStop } from './carrierRecovery'
-import { drawCarrierBoardingForeground, drawCarrierDeck, type CarrierDeckFrame } from './carrierDeck'
+import { plantedReach } from './mechStance'
+import { carrierStandingY, drawCarrierBoardingForeground, drawCarrierDeck, type CarrierDeckFrame } from './carrierDeck'
 import { sampleCarrierBoarding } from './carrierBoarding'
 import { sampleCarrierDockBlend, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START, CARRIER_EXIT_SECONDS, CARRIER_LAUNCH_SECONDS, MESIAH_ENTRY_SECONDS, sampleCarrierLaunch } from './carrierLaunch'
 import { useCarrierLaunchRequest } from './useCarrierLaunchRequest'
@@ -2140,25 +2141,47 @@ export function GradiusRaid({
       // deck during the approach, before the boarding animation takes over.
       const mechAge = underway ? undefined : !recovery ? carrierAge :
         recovery.backdrop >= 1 ? 0 : CARRIER_EXIT_SECONDS + .8*(1-recovery.backdrop)
+      // Keep soles at the floor through ignition. Clear the platform before
+      // extending the legs, and reverse that motion on recovery.
+      const liftTime=clamp((carrierAge-CARRIER_DEPARTURE_START)/1.65,0,1)
+      const planted=underway ? 0 : recovery ? 1 : reducedMotion ? Number(liftTime===0)
+        : 1-liftTime*liftTime*(3-2*liftTime)
+      const deckContact=recovery?.closing ?? planted
       if (chase) {
+        const second = isGuestView ? playerRef.current : remotePlayerRef.current
+        // The bay is measured in screen heights. The normal 18% formation
+        // pushes a pilot into each wall on wide phones. Use the two inner
+        // lanes until the camera clears the bay, including the return trip.
+        const paired=second && (ownShipRef?.ship.key==='coreLander' || second.ship.key==='coreLander')
+        const bay=paired ? chase.deckLight : 0
+        const spacing=18+(19*cssHeight/cssWidth-18)*bay
         const flyOut = (pilot: Player | null, color: string, slot: number) => {
           if (!pilot) return
-          const desired = underway ? carrier.y : chase.launchY()
+          let desired = underway ? carrier.y : chase.launchY()
+          const mech=getPlayerCoreLanderCombatModel(pilot,progressRef.current)
+          const size=mech ? getGodGundamGameplayRenderSize(cssWidth,false,pilot.sizeScale)
+            : getRaidPlayerHullSize(pilot.ship.key,cssWidth,false,pilot.sizeScale)
+          const projected=size*chasePilotScale(cssWidth,cssHeight)*(mech ? .81 : 1)
+          const scale=1-bay*(1-Math.min(1,cssHeight*.285/projected))
+          if (planted>0 && mech) {
+            // The raised landing strip is 24 metres above the scene origin.
+            const ground=76-100*plantedReach(projected*scale,chase.pitch())/cssHeight
+            desired+=(ground-desired)*planted
+          }
           // End on exactly the same projected pose and throttle as live flight.
           const u = recovery ? recovery.closing : briefing ? 1 : Math.min(1,stageEntryRef.current/1.15)
           const blend = u*u*(3-2*u)
           const py = chase.deckOriginY(pilot,sameScreenCoopRef.current)
           const px = chase.deckOriginX(pilot,sameScreenCoopRef.current)
           const launchY = py + (desired-py)*blend
-          const x = px + (50 + slot*18-px)*blend
+          const x = px + (50 + slot*spacing-px)*blend
           const cruise = .56+clamp(pilot.engineBoost ?? 0,0,1.35)*.34
           const engine = briefing && !underway ? 0 : cruise+(carrier.engine-cruise)*blend
           drawRaidPlayer(ctx, pilot, phaseRef.current, () => toX(x), () => toY(launchY),
             cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
             getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
-            { scale: 1, engine, hideCombatFx: true, carrierAge: mechAge }, false, exhaustCtx, cssHeight)
+            { scale, engine, hideCombatFx: true, carrierAge: mechAge, deckContact }, false, exhaustCtx, cssHeight)
         }
-        const second = isGuestView ? playerRef.current : remotePlayerRef.current
         flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
         flyOut(second, ALLY_PLAYER_COLOR, 1)
         shipsRef.current?.present()
@@ -2178,20 +2201,29 @@ export function GradiusRaid({
       const renderCarrierPilot = (pilot: Player | null, slot: number, color: string) => {
         if (!pilot) return
         const wingSpacing = briefing || approaching ? 1 : stageEntryRef.current / launchDuration
-        const targetX = carrier.x + slot * 12 * wingSpacing
-        const targetY = carrier.y + Math.abs(slot) * (2 + wingSpacing)
-        const isHostPilot = isGuestView ? slot !== 0 : slot === 0
-        const origin = isHostPilot ? stop?.hostStart : stop?.guestStart
-        const cx = recovery && origin ? origin.x + (targetX - origin.x) * recovery.closing : targetX
-        const cy = recovery && origin ? origin.y + (targetY - origin.y) * recovery.closing : targetY
-        const projectX = (value: number) => toX(value - pilot.x + cx)
-        const projectY = (value: number) => toY(value - pilot.y + cy)
+        const visualKey=getRaidPlayerVisualShipKey(pilot,progressRef.current)
+        const mech=pilot.ship.key==='coreLander' && (visualKey==='godGundam' || visualKey==='spiegel')
+        const sideMech=mech && landscapeRef.current
         const baseHull = getRaidPlayerHullSize(pilot.ship.key, cssWidth, landscapeRef.current, pilot.sizeScale)
         const deckSize = pilot.ship.key === 'dreadnought' && carrier.backdrop > 0
           ? 1 + .32 * (recovery?.closing ?? Math.max(0, 1 - carrier.shift / 1.3))
           : 1
         const displayScale = Math.min(carrier.scale, Math.max(1, cssWidth * .34 / baseHull)) * deckSize
         const hull = baseHull * displayScale
+        const renderHull = hull*(mech ? 1.08 : 1)
+        let targetX = carrier.x + slot * 12 * wingSpacing
+        if(sideMech && planted>0){
+          // The rotated playfield maps logical X to physical screen height.
+          const ground=100*(carrierStandingY(cssHeight,cssWidth)-plantedReach(renderHull))/cssWidth
+          targetX+=(ground-targetX)*planted
+        }
+        const targetY = carrier.y + Math.abs(slot) * (2 + wingSpacing + (sideMech ? 14*planted : 0))
+        const isHostPilot = isGuestView ? slot !== 0 : slot === 0
+        const origin = isHostPilot ? stop?.hostStart : stop?.guestStart
+        const cx = recovery && origin ? origin.x + (targetX - origin.x) * recovery.closing : targetX
+        const cy = recovery && origin ? origin.y + (targetY - origin.y) * recovery.closing : targetY
+        const projectX = (value: number) => toX(value - pilot.x + cx)
+        const projectY = (value: number) => toY(value - pilot.y + cy)
         const service = recovery && !underway && (pilot.portLoss || pilot.starboardLoss)
           ? clamp(1-(stop?.remaining ?? 0)/1.28,0,1) : 0
         const boardingFrame: CarrierDeckFrame | null = slot === 0 && !underway && carrier.backdrop > 0 ? {
@@ -2205,21 +2237,20 @@ export function GradiusRaid({
             mountHull:recovery?baseHull*Math.min(1.65,Math.max(1,cssWidth*.34/baseHull))*(pilot.ship.key==='dreadnought'?1.32:1):undefined,
             launchAge: recovery ? 0 : carrierAge, briefing: briefing || approaching, landingRelease: recovery?.release, reducedMotion, decorative: gfxProfile.drawDecorativeOverlays,
             shipX: landscapeRef.current ? cssHeight - toY(cy) : toX(cx),
-            shipY: landscapeRef.current ? toX(cx) : toY(cy), hullSize: hull * (pilot.ship.key === 'coreLander' && (getRaidPlayerVisualShipKey(pilot, progressRef.current) === 'godGundam' || getRaidPlayerVisualShipKey(pilot, progressRef.current) === 'spiegel') ? 1.08 : 1),
-            visualKey: getRaidPlayerVisualShipKey(pilot, progressRef.current),
-            groundedMech: pilot.ship.key==='coreLander'&&(getRaidPlayerVisualShipKey(pilot,progressRef.current)==='godGundam'||getRaidPlayerVisualShipKey(pilot,progressRef.current)==='spiegel')&&(recovery ? recovery.release < .5 : carrier.backdrop > 0),
+            shipY: landscapeRef.current ? toX(cx) : toY(cy), hullSize:renderHull, visualKey,
+            groundedMech: mech && (recovery ? recovery.release < .5 : carrier.backdrop > 0),
           } : null
-        if(boardingFrame?.groundedMech)boardingFrame.shipY-=boardingFrame.hullSize*.025
+        if(boardingFrame?.groundedMech && !sideMech)boardingFrame.shipY-=boardingFrame.hullSize*.025
         if(boardingFrame&&!boardingFrame.groundedMech)boardingFrame.liveDock=sampleLiveHullDock(boardingFrame.visualKey,
           boardingFrame.shipX,boardingFrame.shipY,boardingFrame.hullSize,boardingFrame.width,boardingFrame.height,boardingFrame.landscape,
           sampleCarrierBoarding(boardingFrame.launchAge,boardingFrame.briefing,reducedMotion,
             boardingFrame.ambientAge-(boardingFrame.briefing?0:boardingFrame.launchAge)).canopy,dockBlend)
         if (boardingFrame && carrierDeckCanvasRef.current) drawCarrierDeck(carrierDeckCanvasRef.current, boardingFrame)
         drawRaidPlayer(ctx, pilot, phaseRef.current, projectX, projectY, cssWidth, time, color,
-          getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
+          getCachedEquippedCosmetics(pilot.ship.key), visualKey,
           null, null, 0, 0, reducedMotion, landscapeRef.current,
           { scale: displayScale, engine: enginesCold ? 0 : carrier.engine, hideCombatFx: true, dock:dockBlend,
-            service, carrierAge: mechAge }, false, exhaustCtx)
+            service, carrierAge: mechAge, deckContact }, false, exhaustCtx)
         if (boardingFrame) {
           ctx.save()
           if (landscapeRef.current) { ctx.translate(0, cssHeight); ctx.rotate(-Math.PI / 2) }

@@ -745,7 +745,7 @@ export function drawRaidPlayer(
   _sunlight = 0,
   reducedMotion = false,
   landscape = false,
-  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; dock?: number; service?: number },
+  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; deckContact?: number; dock?: number; service?: number },
   exhaustBloom = false,
   exhaustCtx = ctx,
   chaseHeight = 0,
@@ -916,7 +916,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, ascent, attack, firePhase, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+    landscape, color, { pilot: true, ascent, attack, firePhase, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
         : rigged && coreLanderBurning && sideBurningKey ? '#ffae31' : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,

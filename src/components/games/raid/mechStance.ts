@@ -1,0 +1,23 @@
+import type { Euler } from 'three'
+
+// The crouch is measured from the hip pivot to the underside of the boots.
+// Keeping the joint angles here lets the dock use the same reach as the rig.
+export const stance = { drop:19, thigh:1.10, knee:1.95, spread:.65, sole:18.8 } as const
+const reach = 48*Math.cos(stance.thigh)+55*Math.cos(stance.thigh-stance.knee)
+export const plantedHalfSpan = (14+Math.sin(stance.spread)*reach)/288
+export function plantedReach(size:number, pitch=0) {
+  return size/288 * (stance.drop*Math.cos(pitch)-13 + Math.cos(stance.spread)*reach + stance.sole)
+}
+
+// The camera is rotated clockwise in side view. Cancel that roll, turn
+// toward the bay opening and let the skeleton supply the forward lean.
+export function orientSideMech(rotation:Euler, angle:number, dock:number) {
+  rotation.set(0,-1.94-.18*dock,angle+Math.PI/2,'ZYX')
+}
+
+export function bootJetPower(lift:number) {
+  return lift > 0 ? .30 + lift*1.27 : .30 + lift*.24
+}
+export function bootJetGain(lift:number) {
+  return lift > 0 ? .80 + lift*.20 : .80 + lift*.53
+}

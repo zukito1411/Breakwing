@@ -14,7 +14,7 @@ type LiveHullPose = {
   bossForceField?: number; pilotProtection?: PilotHullProtection
   burning?: number; strike?: { side: number; move: string; progress: number }
   climb?: number; firePhase?: number
-  attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose
+  attack?: number; crouch?: number; deckContact?: number; hit?: number; bossPose?: OrganicBossPose
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
 }
 export type LiveHullDraw = LiveHullPose & {

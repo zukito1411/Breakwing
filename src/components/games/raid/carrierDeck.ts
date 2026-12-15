@@ -1,8 +1,7 @@
 import { drawDockClamps, getDockClampAtlas, type DockMount } from './carrierClamps'
-import { CARRIER_IGNITION_START } from './carrierLaunch'
 import { sampleCrewPatrol } from './crewMotion'
 import { drawDeckCrew, drawDeckServices, drawDeckPatroller, getDeckAtlas } from './deckServiceArt'
-import { CARRIER_BOARDING_SECONDS, CARRIER_CLEAR_SECONDS } from './carrierLaunch'
+import { CARRIER_BOARDING_SECONDS, CARRIER_CLEAR_SECONDS, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START } from './carrierLaunch'
 import { drawBoardingLadder, drawCarrierCockpit, getCarrierBoardingGeometry, sampleCarrierBoarding } from './carrierBoarding'
 import { CARRIER_DECK_LAYOUTS, LANDSCAPE_BOARDING_FLOOR_Y } from './carrierDeckLayout'
 import type { DockMatrix, ProjectedDock } from './hullDocking'
@@ -12,6 +11,11 @@ export function carrierCover(width: number, height: number, landscape: boolean) 
   const sw = landscape ? 1672 : 1024, sh = landscape ? 941 : 1536
   const scale = Math.max(width / sw, height / sh)
   return { sw, sh, scale, x: (width - sw * scale) / 2, y: (height - sh * scale) / 2 }
+}
+
+export function carrierStandingY(width:number,height:number) {
+  const cover=carrierCover(width,height,true)
+  return cover.y+LANDSCAPE_BOARDING_FLOOR_Y*cover.scale
 }
 
 /** A pilot boards before the marshal leaves; ignition is forbidden until both finish. */
@@ -215,6 +219,12 @@ export function drawCarrierDeck(canvas: HTMLCanvasElement, frame: CarrierDeckFra
   if (!dock.mech) softDeckShadow(ctx,dock.x+(landscape?0:dock.hull*.025),
     landscape?LANDSCAPE_BOARDING_FLOOR_Y:dock.y+dock.hull*.035,
     dock.hull*.82,dock.hull*(landscape?.065:.85),.6*(1-clampRelease))
+  if (dock.mech && landscape) {
+    const contact=1-unit((launchAge-CARRIER_DEPARTURE_START)/1.2)
+    softDeckShadow(ctx,dock.x,LANDSCAPE_BOARDING_FLOOR_Y,dock.hull*.39,dock.hull*.055,.66*contact)
+    for (const side of [-1,1]) softDeckShadow(ctx,dock.x+dock.hull*(side*.10+.035),
+      LANDSCAPE_BOARDING_FLOOR_Y,dock.hull*.14,dock.hull*.022,contact)
+  }
   drawDockClamps(ctx,dock,clampRelease,undefined,dock.contacts?'back':'all')
   canvas.dataset.dockClampRenderer='atlas'
   canvas.dataset.dockClampLoaded=String(clampLoaded)

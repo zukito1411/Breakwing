@@ -232,15 +232,21 @@ function buildCarrier(root: Group) {
   })
   const shadow = new Mesh(new PlaneGeometry(54,62),new ShaderMaterial({
     transparent:true, depthWrite:false, side:DoubleSide,
-    uniforms:{ opacity:{value:1} },
+    uniforms:{ opacity:{value:1}, bootSpan:{value:0} },
     vertexShader:`varying vec2 plane;
       void main(){plane=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 plane; uniform float opacity;
+    fragmentShader:`varying vec2 plane; uniform float opacity,bootSpan;
       void main(){
         vec2 q=plane*vec2(1.,1.1);
         float wing=length(vec2(q.x*1.6,(q.y+abs(q.x)*.46)*4.2));
         float hull=length(q*vec2(3.35,1.68));
         float occlusion=1.-smoothstep(.14,.67,min(wing,hull));
+        if(bootSpan>0.) {
+          vec2 offset=vec2(abs(plane.x)-bootSpan,plane.y+.045);
+          float soles=1.-smoothstep(.22,1.,length(offset*vec2(15.,7.)));
+          gl_FragColor=vec4(.004,.009,.016,opacity*(.72*soles+.21*occlusion));
+          return;
+        }
         float exhaust=1.-smoothstep(0.,.13,length(vec2(abs(q.x)-.084,(q.y+.25)*.48)));
         gl_FragColor=vec4(mix(vec3(.006,.009,.018),vec3(.09,.64,1.),exhaust),opacity*(occlusion*.78+.37*exhaust));
       }`,
@@ -278,14 +284,18 @@ function buildCarrier(root: Group) {
   }
   const signals = new Mesh(lights.geometry(), new MeshBasicMaterial({vertexColors:true,toneMapped:false}))
   const crew=createDeckCrew()
-  root.add(body,signals,shadow,crew.mesh,...doors)
-  return {root,doors,shadow,crew,dispose() {
+  // Both co-op pilots share the plane geometry and have separate footprints.
+  const wingman=shadow.clone()
+  wingman.material=shadow.material.clone()
+  const shadows=[shadow,wingman]
+  root.add(body,signals,...shadows,crew.mesh,...doors)
+  return {root,doors,shadows,crew,dispose() {
     hull.geometry.dispose()
     hull.material.dispose()
     crew.dispose()
     for(const door of doors){door.geometry.dispose();door.material.dispose()}
     shadow.geometry.dispose()
-    shadow.material.dispose()
+    for (const contact of shadows) contact.material.dispose()
     body.geometry.dispose()
     body.material.dispose()
     signals.geometry.dispose()
@@ -366,11 +376,20 @@ export class FlightEffects {
 
 export class ChaseScenery {
   private readonly carrier: ReturnType<typeof buildCarrier>
+  private shadowCount=0
   private readonly dust = buildDrift()
   readonly root = new Group()
   constructor(readonly mesiah: Group) {
     this.carrier = buildCarrier(mesiah)
     this.root.add(this.carrier.root,this.dust)
+  }
+  placePilotShadow(x:number, bootSpan:number, contact:number) {
+    const shadow=this.carrier.shadows[this.shadowCount++]
+    if(!shadow || contact<=0)return
+    shadow.visible=true
+    shadow.position.x=x
+    shadow.material.uniforms.bootSpan.value=bootSpan/54
+    shadow.material.uniforms.opacity.value*=contact
   }
   update(view: ChaseView, w: number, h: number) {
     const deck = this.carrier.root
@@ -383,14 +402,17 @@ export class ChaseScenery {
       // Pitch the whole ship into alignment, including the hatch and lights.
       deck.rotation.x = .018 + .31*view.exterior
       deck.position.set(w/2,h*(.238-travel*.018-.86*rise*rise),travel*h)
-      const {doors,shadow,crew}=this.carrier
+      const {doors,shadows,crew}=this.carrier
       crew.mesh.visible=travel<2.72 && travel>-3.5
       if (crew.mesh.visible) crew.update(view.clock)
       doors[0].position.set(-25-54*view.opening,0,-191)
       doors[1].position.set(25+54*view.opening,0,-191)
-      shadow.visible=travel>-.76 && travel<7.52
-      shadow.position.set(0,.48,-travel*100)
-      shadow.material.uniforms.opacity.value=1-rise
+      this.shadowCount=travel>-.76 && travel<7.52 ? 0 : shadows.length
+      for(const shadow of shadows) {
+        shadow.visible=false
+        shadow.position.set(0,.48,-travel*100)
+        shadow.material.uniforms.opacity.value=1-rise
+      }
     }
     const dust = this.dust
     dust.visible = !view.reduced && view.deckLight<1

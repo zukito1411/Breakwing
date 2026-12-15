@@ -13,6 +13,7 @@ import { ShipGpuTimer } from './shipGpuTimer'
 import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
 import { bootPorts, poseMechHull, type MechRig } from './mechHullRig'
+import { bootJetGain, bootJetPower, orientSideMech, plantedHalfSpan } from './mechStance'
 import { isRaidMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
 import { SHIELDED_FIGHTER_HULLS } from './fighterHulls'
@@ -720,7 +721,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         }
       } else group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
     }
-    if (draw.landscape) {
+    if (draw.landscape && !node.rig) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)
@@ -728,8 +729,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (node.rig && draw.strike) {
       // Attacks approach along the physical screen axis in every view.
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
-    } else if (node.rig && draw.landscape && !chase) {
-      group.rotateY(-.69*(1-dock))
+    } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
+      orientSideMech(group.rotation,angle,dock)
     }
     // Rotate about the local wing axis, so the nozzle attachments and
     // running lights bank with the nose in each camera basis.
@@ -738,6 +739,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     const worldSize = draw.size * (node.rig && draw.escortRange ? (draw.strike ? perspective : 1) : contact || (chase && draw.ascent) ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) {
+      if (draw.pilot && chase.deck!==undefined && !draw.strike) {
+        const metres=100/this.height
+        this.chaseScenery?.placePilotShadow((draw.x-this.width*.5)*metres,
+          node.rig ? worldSize*plantedHalfSpan*metres : 0, node.rig ? draw.deckContact ?? 1 : 1)
+      }
       node.lampSize = worldSize/perspective
       node.lampOpacity *= approach
     }
@@ -933,10 +939,12 @@ export class ThreeShipPresentation implements LiveHullSink {
           const power=node.thrust*(1+lift*(lift>0 ? 1.08 : .66))
           this.exhaust.add(rig?.engines.matrixWorld ?? node.object.matrixWorld,node.ports,power,
             node.lampOpacity*(1+Math.min(0,lift)*.44),this.fieldTime,node.key.startsWith('fighter'),node.engineWear,node.exhaustPaint)
-          // Follow the ankle pivots in the existing exhaust batch. Fade
-          // out at level flight and never light the feet on the deck.
-          if (rig && lift>.01 && rig.airborne>.01) for (const p of rig.sides) {
-            this.exhaust.add(p.boot.matrixWorld,bootPorts,power*1.32,node.lampOpacity*lift*rig.airborne,
+          // Low idle flames stay attached to the moving ankle sockets.
+          // Only airborne pilots have live ports, never parked or melee rigs.
+          if (rig && rig.airborne>.01) {
+            const thrust=bootJetPower(lift)
+            const gain=node.lampOpacity*rig.airborne*bootJetGain(lift)
+            for (const p of rig.sides) this.exhaust.add(p.boot.matrixWorld,bootPorts,thrust,gain,
               this.fieldTime,false,node.engineWear,node.exhaustPaint)
           }
         }

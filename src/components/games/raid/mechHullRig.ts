@@ -1,5 +1,6 @@
 import { Matrix4, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
+import { stance } from './mechStance'
 
 const smooth = (x:number) => x*x*(3-2*x)
 const limb = (root:Object3D,side:number) => {
@@ -100,7 +101,7 @@ export function rigMechHull(object:Object3D) {
 export type MechRig = ReturnType<typeof rigMechHull>
 
 // Measured in ankle-local units. The recessed sole socket ends at -18.8.
-export const bootPorts = [[0,-18.9,0,9.6]]
+export const bootPorts = [[0,-stance.sole-.1,0,9.6]]
 
 const clamp = (x:number) => Math.min(1,Math.max(-1,x))
 const ease = (start:number,end:number,t:number) => smooth(Math.max(0,Math.min(1,(t-start)/(end-start))))
@@ -121,9 +122,11 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const advance=view ? Math.max(0,lateral) : 0
   const brake=view ? Math.max(0,-lateral) : 0
   const sway=Math.sin(time*.003)*flight
-  const pitch=chase ? 1.16 : view ? -.23 : -.08
-  const bodyPitch=flight*pitch+deckPitch*dock+.016*sway-.10*Math.abs(bank)
-    -.15*dive-.35*advance+.24*brake
+  // The chase arm already pitches up on a climb. Leave the torso leading
+  // the hips and let the trailing boots and head counter the pitch.
+  const pitch=chase ? .89 : view ? -.79 : -.08
+  const bodyPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
+    +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
   const phase=ninja ? draw.firePhase : undefined
   // Only Spiegel throws. Both ends of the cooldown put the throwing
   // hand at the release point used by the projectile renderer.
@@ -135,10 +138,10 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const shoulderPitch=-.12*flight-.31*dock-.05*display-.10*advance-.09*Math.abs(bank)
     +.16*load-.15*release
   rig.frame.rotation.set(bodyPitch,flight*twist*.26,-bank*(chase ? .10 : .24),'XYZ')
-  rig.frame.position.set(0,-19*dock,0)
+  rig.frame.position.set(0,-stance.drop*dock,0)
   rig.chest.rotation.set(shoulderPitch,.073*display-.22*bank+twist*.74,-.12*bank+.065*follow)
-  rig.head.rotation.set(flight*(view ? .42 : chase ? .53 : .28)+.32*dock-.055*display
-    +.20*advance+.12*rise-.12*dive,-.15*bank-.136*display-.81*twist,.18*bank)
+  rig.head.rotation.set(flight*(view ? .65 : chase ? .64 : .28)+.32*dock-.055*display
+    +.14*advance+(view || chase ? -.15*rise+.11*dive : .12*rise-.12*dive),-.15*bank-.136*display-.81*twist,.18*bank)
 
   // Stow on the deck and during inspection. The collar extends before
   // the first volley. Spin and flash on the shot clock, never the arms.
@@ -146,7 +149,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const cycle=draw.firePhase===undefined ? undefined : draw.firePhase%1
   const flash=cycle===undefined ? 0 : Math.max(0,1-Math.min(cycle,1-cycle)*15,
     1-Math.abs(cycle-.17)*19,1-Math.abs(cycle-.30)*20)
-  rig.engines.rotation.x=-.71+.44*rise-.10*dive
+  rig.engines.rotation.x=(view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive
   const aim=(chase ? Math.PI/2-.45*climb : view ? 0 : .88)-bodyPitch-shoulderPitch
   for (const p of rig.sides) {
     const s=p.side, lead=s===1
@@ -178,21 +181,28 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
 
     // Raise the thigh as well as folding the shin. In rear projection a
     // knee bend alone leaves both soles at almost the same screen height.
-    const neutral=(view ? .46-.26*s : .23)+.032*sway-.46*rise+.96*dive
-    const tuck=mix(mix(neutral,-.10-.24*rise,outside),2.03+.10*dive,inside)
-    const bend=mix(mix((view ? .58 : .32)-.24*rise+.88*dive,.045,outside),1.86,inside)
+    // Spiegel leads with the left knee at cruise. Yield that offset to
+    // the steering pose so the opposite leg can fully extend into a turn.
+    const leadKnee=ninja && !lead ? 1-Math.abs(lift) : 0
+    const neutral=(view ? .37 : chase ? .23 : .16)+.032*sway-.46*rise+.96*dive+.54*leadKnee
+    const flex=(view ? .52 : chase ? .32 : .22)-.24*rise+.88*dive+.58*leadKnee
+    const tuck=mix(mix(neutral,-.10-.24*rise,outside),(chase ? 2.22 : 2.03)+.10*dive,inside)
+    const bend=mix(mix(flex,.045,outside),chase ? 2.50 : 1.86,inside)
     const split=display*(ninja ? .205 : .25)
-    const splay=flight*(.14+.24*inside+.055*outside+.13*dive)+.65*dock
-    p.thigh.rotation.set(.055*display+1.10*dock+flight*tuck,-.11*inside,
+    const cruiseSpread=view || chase ? .235 : .19
+    const splay=flight*(mix(cruiseSpread,.4,inside)-.04*outside+.13*dive)+stance.spread*dock
+    p.thigh.rotation.set(.055*display+stance.thigh*dock+flight*tuck,-.11*inside,
       split+.065*display+splay,'ZXY')
-    p.knee.rotation.set(-.11*display-1.95*dock-flight*bend,0,0)
+    p.knee.rotation.set(-.11*display-stance.knee*dock-flight*bend,0,0)
     // Invert the entire thigh/knee chain at touchdown, including splay.
     // The final local yaw toes the boots out without tilting either sole.
-    p.boot.rotation.set(.055*display+.85*dock+flight*(-.22-.48*rise+.20*dive+.18*inside+.10*brake),
-      -(.34-.1*s)*display-.24*dock,-split-.65*dock,'XZY')
+    const ankle=(view ? -.16 : chase ? -.10 : -.22)-.38*rise+.20*dive+.18*inside+.10*brake
+    p.boot.rotation.set(.055*display+(stance.knee-stance.thigh)*dock+flight*ankle,
+      -(.34-.1*s)*display-.24*dock-.22*flight,-split-stance.spread*dock,'XZY')
   }
   rig.lift=lift
-  rig.airborne=flight
+  // The boots lift before the folded launch stance opens outside the bay.
+  rig.airborne=(1-display)*(1-(draw.deckContact ?? dock))
 }
 
 // The position curve arrives early and eases back after impact. Use the
@@ -276,20 +286,18 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
   if(rig.hatch)rig.hatch.rotation.x=-2.53*burn
   if(rig.halo)rig.halo.scale.setScalar(burn<.03?0:burn)
   const view=draw.landscape && !chase
-  const flight=rig.airborne
   const crouch=smooth(draw.crouch??0)
-  // The fins follow travel only. Firing never cycles the whole suit.
+  const flight=draw.inspection || draw.strike ? 0 : 1-crouch
+  // The binders are bolted to the pack. Only launch and Burning change
+  // their local deployment. Steering moves the complete assembly.
   for(const p of rig.sides) {
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
       p.hinge.rotation.set(view ? flight*.84*burn : -.16*(1-burn),view ? -flight*.8 : 0,view ? -flight*burn*.6 : 0)
-      // Uncover the lifting leg on the inside of a bank, and keep the
-      // lowest fins above the soles while the knees are compressed.
-      const inside=Math.max(0,p.side*clamp((view ? climb : turn)*1.55))
-      const sweep=flight*(.27+.15*Math.abs(climb)+.71*inside)+.57*crouch
+      const sweep=flight*.34+.57*crouch
       p.upper.rotation.z=-1.014+1.734*burn+(1-burn)*sweep
       p.middle.rotation.z=-1.138+1.158*burn+(1-burn)*sweep*.87
-      p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79+.25*burn*inside*flight
+      p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79
     }
   }
   for(const {bone,parent,local} of rig.transforms) {
