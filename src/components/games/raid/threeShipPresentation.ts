@@ -12,7 +12,8 @@ import { updateEnemyBank, type EnemyBankPose } from './enemyBanking'
 import { ShipGpuTimer } from './shipGpuTimer'
 import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
-import { isRaid2DMech } from './mechArtwork'
+import { poseMechHull, type MechRig } from './mechHullRig'
+import { isRaidMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
 import { SHIELDED_FIGHTER_HULLS } from './fighterHulls'
 import { aimSerpentBite, poseOrganicBoss } from './specialBossGeometry'
@@ -28,9 +29,9 @@ import { prepareHullSurfaces, type HullSurfaceBinding } from './shipSurface'
 import { acquireHull, getHullRegistration, hullKey, loadHull, releaseHull, trimHullAssets } from './liveHullAssets'
 import { bindLiveHulls, unbindLiveHulls, type LiveHullDraw, type LiveHullDestruction, type LiveHullSink } from './liveHullBridge'
 
-const needsProtectionContour = (key: string) => !ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key)
+const needsProtectionContour = (key: string) => !isRaidMech(key) && (!ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key))
 
-type HullNode = { exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
+type HullNode = { rig?: MechRig; exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
 
 /** Live player, support, fighter and cosmetic-copy meshes share one transparent layer.
  * Pixi owns scenery GLBs and Canvas retains the HUD and fallback effects. */
@@ -174,7 +175,6 @@ export class ThreeShipPresentation implements LiveHullSink {
   }
 
   prepareHull(key:string):Promise<void>{
-    if (isRaid2DMech(key)) return Promise.resolve()
     key=hullKey(key)
     const pending=this.preparations.get(key)
     if(pending)return pending
@@ -241,7 +241,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     // Shader compilation alone does not upload vertex/index buffers or create
     // the vertex-array bindings used by the actual pooled material instances.
     // Do that before admitting this hull to a visible frame.
-    if (!this.inspection && ENEMY_HULL_SPECS[key]?.family !== 'boss' && !this.batches.has(key)) {
+    if (!this.inspection && !isRaidMech(key) && ENEMY_HULL_SPECS[key]?.family !== 'boss' && !this.batches.has(key)) {
       const owner = this.createNode(key)
       const instances = owner ? HullInstances.create(owner.object) : null
       if (instances && owner) this.batches.set(key, { instances, owner, count: 0 })
@@ -542,14 +542,33 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.projectEngines(ctx,node,power,gold)
   }
 
+  // The last displayed release pose already includes the bank, the view
+  // rotation and the user's scale. Recenter it on this simulation tick.
+  mechReleaseOffset(id:string,key:string) {
+    const node=this.hulls.get(id)
+    if(!node?.rig || !node.group.visible || node.key!==key || this.chase)return
+    const center=this.nozzlePoint.setFromMatrixPosition(node.group.matrixWorld).project(this.camera)
+    const cx=center.x,cy=center.y
+    let x=0,y=0
+    const sides=node.rig.sides
+    for(const {side,hand} of sides) {
+      if(key==='spiegel' && side<0)continue
+      const point=this.nozzlePoint.set(0,-11,0).applyMatrix4(hand.matrixWorld).project(this.camera)
+      x+=point.x-cx
+      y+=cy-point.y
+    }
+    const scale=key==='spiegel' ? .5 : .25
+    return {x:x*this.width*scale,y:y*this.height*scale}
+  }
+
   private projectEngines(ctx: CanvasRenderingContext2D, node: HullNode, power: number, gold: boolean) {
     const ports = getHullRegistration(node.key)?.nozzles
     if (!ports?.length) return
     const w=this.width,h=this.height
     for(const [x,y,z,r] of ports) {
-      const p = this.nozzlePoint.set(x,y,z).applyMatrix4(node.object.matrixWorld).project(this.camera)
+      const p = this.nozzlePoint.set(x,y,z).applyMatrix4(node.rig?.engines.matrixWorld ?? node.object.matrixWorld).project(this.camera)
       const cx = (1+p.x)*w*.5, cy = (1-p.y)*h*.5
-      p.set(x,y-r*(this.chase?7:gold?5.6:4.2),z).applyMatrix4(node.object.matrixWorld).project(this.camera)
+      p.set(x,y-r*(this.chase?7:gold?5.6:4.2),z).applyMatrix4(node.rig?.engines.matrixWorld ?? node.object.matrixWorld).project(this.camera)
       const tx = (1+p.x)*w*.5, ty = (1-p.y)*h*.5
       const radius=Math.max(1,node.group.scale.x*r)
       const length=Math.hypot(tx-cx,ty-cy)*power
@@ -582,12 +601,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     const ports = key.startsWith('fighter') && body ? fighterSockets(body,key) : asset.registration.nozzles
-    return { ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
+    return { rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
       materials: prepared.owned, surfaces: prepared.bindings }
   }
 
   submitHull(draw: LiveHullDraw) {
-    if (isRaid2DMech(draw.key)) return false
     if (!this.renderer || this.disposed || this.contextLost) return false
     const key=hullKey(draw.key)
     let node = this.hulls.get(draw.id)
@@ -650,7 +668,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       const warp = draw.warp
       const stretch = warp ? Math.max(1, warp.xx + Math.abs(warp.xy), warp.yy + Math.abs(warp.xy)) : 1
       node.pilotProtection = { ...shield, x: draw.x, y: draw.y, size: draw.size,
-        extent: draw.size * stretch + 24, angle: draw.angle }
+        extent: draw.size * (node.rig ? 1.4 : 1) * stretch + 24, angle: draw.angle }
     } else node.pilotProtection = undefined
     const [sx, sy, ox, oy] = group.userData.registration as number[]
     const angle=draw.angle
@@ -683,17 +701,27 @@ export class ThreeShipPresentation implements LiveHullSink {
       const yaw = rear ? chase.yaw() : inbound ? contact.heading : 0
       group.rotation.set(pitch, yaw, inbound ? 0 : angle, 'YXZ')
     }
-    if(draw.inspection)group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
+    if(draw.inspection) {
+      if (node.rig) group.rotation.set(draw.inspection.pitch,angle,0,'XYZ')
+      else group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
+    }
     if (draw.landscape) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)
     }
+    if (node.rig && draw.strike) {
+      // Attacks approach along the physical screen axis in every view.
+      group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
+      if (draw.strike.move==='spin') group.rotateY((draw.attack??0)*Math.PI*2)
+    } else if (node.rig && draw.landscape && !chase) {
+      group.rotateY(-.69*(1-dock))
+    }
     // Rotate about the local wing axis, so the nozzle attachments and
     // running lights bank with the nose in each camera basis.
     if (draw.ascent) group.rotateX(draw.ascent * (chase ? .41 : draw.landscape ? .46 : -.49))
     // The same world-size body now travels through the pilot plane.
-    const worldSize = draw.size * (contact || (chase && draw.ascent) ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
+    const worldSize = draw.size * (node.rig && draw.escortRange ? (draw.strike ? perspective : 1) : contact || (chase && draw.ascent) ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) {
       node.lampSize = worldSize/perspective
@@ -721,6 +749,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     } else node.bankPose = undefined
     node.object.rotation.y = this.reduced.matches ? 0 :
       chase?.flight.enabled && draw.pilot && chase.deck === undefined ? chase.turn*.61 : bank * 150*Math.PI/180
+    if (node.rig) poseMechHull(node.rig,draw,!!chase,node.object.rotation.y,this.fieldTime)
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0
       // Keep the committed bite/whip lane in the same camera plane while
@@ -846,7 +875,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   present() {
     if (!this.renderer || this.disposed || this.contextLost) return
     const cpuStart = this.measureGpu ? performance.now() : 0
-    // A 2D-only mech frame has no Three work. Clear the previous ship once,
+    // When no actors are visible, clear the previous frame once,
     // then leave the transparent canvas alone until a live hull is submitted.
     // A mask or inspection pass can present the same submitted poses twice.
     // Recount on each pass so a singleton never becomes its own second copy.
@@ -876,7 +905,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
         if (node.thrust && !node.transient)
-          this.exhaust.add(node.object.matrixWorld,node.ports,node.thrust,node.lampOpacity,
+          this.exhaust.add(node.rig?.engines.matrixWorld ?? node.object.matrixWorld,node.ports,node.thrust,node.lampOpacity,
             this.fieldTime,node.key.startsWith('fighter'),node.engineWear,node.exhaustPaint)
         if (node.bossForceField || node.pilotProtection) continue
         const batch = this.batches.get(node.key), surface = node.surfaces[0]

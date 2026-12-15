@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
-  InstancedMesh, MeshStandardMaterial, Object3D, Vector3,
+  InstancedMesh, MeshStandardMaterial, Object3D, OctahedronGeometry, Vector3,
 } from 'three'
 import { BOSS_VOLUME, createProjectileVolumes } from './bossProjectileVolume'
 import type { Shot } from './types'
@@ -91,20 +91,22 @@ export class FlightOrdnance {
   private readonly axis=new Vector3()
   private readonly tint=new Color()
   readonly missiles=missiles()
+  readonly darts=new InstancedMesh(new OctahedronGeometry(1),
+    new MeshStandardMaterial({color:0xd5e4fa,emissive:0x424753,metalness:.54,roughness:.32}),96)
   private readonly selection=this.missiles.geometry.getAttribute('seeker') as InstancedBufferAttribute
   private readonly volumes=createProjectileVolumes()
   readonly orbs=this.volumes.mesh
   constructor() {
     this.orbs.setColorAt(0,this.tint)
     this.orbs.instanceColor!.setUsage(DynamicDrawUsage)
-    for (const batch of [this.missiles,this.orbs]) {
+    for (const batch of [this.missiles,this.orbs,this.darts]) {
       batch.frustumCulled=false
       batch.instanceMatrix.setUsage(DynamicDrawUsage)
       batch.renderOrder=3
     }
   }
   begin(seconds:number) {
-    this.missiles.count=this.orbs.count=0
+    this.darts.count=this.missiles.count=this.orbs.count=0
     this.orbs.material.uniforms.seconds.value=seconds
   }
   organic(shot:Shot,x:number,y:number,z:number,dx:number,dy:number,dz:number,scale:number) {
@@ -127,6 +129,19 @@ export class FlightOrdnance {
     orbs.setMatrixAt(orbs.count,pose.matrix)
     this.volumes.profile.setXYZ(orbs.count,type,shot.id%64,cloud ? Math.sin(life*Math.PI) : 1)
     orbs.setColorAt(orbs.count++,this.tint.setRGB(1,1,1))
+    return true
+  }
+  dart(x:number,y:number,z:number,dx:number,dy:number,dz:number,length:number,id:number) {
+    const {darts,pose,axis}=this
+    if(darts.count>=darts.instanceMatrix.count)return false
+    axis.set(dx,dy,dz)
+    if(axis.lengthSq()<1e-6)axis.copy(forward)
+    pose.position.set(x,y,z)
+    pose.quaternion.setFromUnitVectors(forward,axis.normalize())
+    pose.rotateY(id*2.4)
+    pose.scale.set(length*.18,length*.52,length*.078)
+    pose.updateMatrix()
+    darts.setMatrixAt(darts.count++,pose.matrix)
     return true
   }
   rocket(seeker:boolean,x:number,y:number,z:number,dx:number,dy:number,dz:number,length:number) {
@@ -163,7 +178,7 @@ export class FlightOrdnance {
       profile.addUpdateRange(0,this.orbs.count*profile.itemSize)
       profile.needsUpdate=true
     }
-    for(const batch of [this.missiles,this.orbs]) {
+    for(const batch of [this.missiles,this.orbs,this.darts]) {
       batch.visible=batch.count>0
       if (!batch.visible) continue
       for (const a of [batch.instanceMatrix,batch.instanceColor]) if (a) {
@@ -174,7 +189,7 @@ export class FlightOrdnance {
     }
   }
   dispose() {
-    for (const batch of [this.missiles,this.orbs]) {
+    for (const batch of [this.missiles,this.orbs,this.darts]) {
       batch.dispose()
       batch.material.dispose()
       batch.geometry.dispose()

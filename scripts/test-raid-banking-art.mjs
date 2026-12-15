@@ -10,7 +10,7 @@ const mechs=new Set(['godGundam','godGundamBurning','spiegel'])
 const view=read(root+'raidView.ts').replace(/export /g,'')
 const code=ts.transpileModule(view+'\n'+`
   const getCanvasGravityWarp = () => undefined;
-  const isRaid2DMech=key=>['godGundam','godGundamBurning','spiegel'].includes(key);
+  const isRaidMech=key=>['godGundam','godGundamBurning','spiegel'].includes(key);
   const getHullRegistration=key=>registrations[key==='mesiah'?'mesiahBlack':key]??null;
   const registrations=${JSON.stringify(registrations)};
 `+read(root+'liveHullBridge.ts').replace(/^import .*\n/gm,''),{
@@ -51,16 +51,16 @@ const pilotProtection = { field: 1, shield: .25 }
 bridge.drawLiveHull(ctx,'xwing',30,50,80,.1,.6,true,'pilot',{ pilotProtection })
 assert.deepEqual(draws.at(-1),{id:'pilot',key:'xwing',x:150,y:130,size:80,bank:.1,alpha:.3,landscape:true,angle:-Math.PI/2,warp:undefined,pilotProtection})
 for (const key of mechs) for (const landscape of [false,true]) {
-  assert.equal(bridge.drawLiveHull(ctx,key,0,0,100,0,1,landscape),false)
+  assert.equal(bridge.drawLiveHull(ctx,key,0,0,100,0,1,landscape),true)
   assert.equal(bridge.sampleLiveHullPoints(key,0,landscape),null)
-  assert.equal(bridge.submitLiveHull({key}),false)
+  assert.equal(bridge.submitLiveHull({key}),true)
 }
 bridge.bindLiveHulls(null)
 assert.equal(bridge.drawLiveHull(ctx,'rocket',0,0,100,0,1,false),false)
 const runtime=read(root+'playerRender.ts')
 assert.doesNotMatch(runtime,/drawBankedHull|drawRaidBankingCell/)
-assert.doesNotMatch(read(root+'effectsRender.tsx'),/drawLiveHull/)
+assert.match(read(root+'effectsRender.tsx'),/drawLiveHull/)
 assert.match(read(root+'effectsRender.tsx'),/getGodGundamBarrageCanvasSprite/)
-assert.match(runtime,/!coreLanderCombatModel && drawLiveHull/)
+assert.match(runtime,/const liveHullDrawn = drawLiveHull/)
 assert.doesNotMatch(read(root+'background.ts'),/getRaidShipSpriteUrl/)
-console.log('Live GLB coverage, registered hardpoints, view/DPR transforms, model thumbnails and 2D mech exceptions verified')
+console.log('Live GLB coverage, registered hardpoints, view/DPR transforms, model thumbnails and articulated mech submissions verified')

@@ -1,7 +1,7 @@
 import { updateScoutFlight } from './scoutFlight'
 import { isRaidFighterPhased } from './stageEncounters'
 import { drawRaidExhaustBloom, warmRaidWeaponGlows } from './weaponPresentation'
-import { isRaid2DMech } from './mechArtwork'
+import { isRaidMech } from './mechArtwork'
 import { CARRIER_EXIT_SECONDS } from './carrierLaunch'
 import { chasePilotScale } from './chaseView'
 import { prepareLiveProtection, sampleLiveProtection } from './liveProtection'
@@ -151,8 +151,8 @@ export function drawRaidOptions(
       const y = toY(scout?.y ?? (chase ? chase.yAt(escortY,chase.flight.pilotLift(source)) : escortY)) + (scout && scout.flightPhase !== 'active' ? 0 : Math.sin(time / 900 + (side > 0 ? 0.18 : 0)) * 2.5)
       const rotation = scout?.rotation ?? 0
       const throttle = scout && scout.flightPhase !== 'active' ? 1.1 : .14 + (player.engineBoost ?? 0) * .58
-      if (!spatialEngines || isRaid2DMech(shipKey)) drawSupportEngineTrail(exhaustCtx, x, y, drawSize, time, rotation, isRaid2DMech(shipKey) ? .7 : .9, shipKey, throttle, landscape, banking?.nozzles)
-      if (isRaid2DMech(shipKey)) {
+      if (!spatialEngines && !isRaidMech(shipKey)) drawSupportEngineTrail(exhaustCtx, x, y, drawSize, time, rotation, .9, shipKey, throttle, landscape, banking?.nozzles)
+      if (isRaidMech(shipKey) && !liveHullsEnabled()) {
         const sprite = landscape ? getRaidSideShipCanvasSprite(shipKey) : getShipCanvasSprite(shipKey)
         if (sprite?.loaded) {
           if (landscape) drawCanvasSpriteContain(ctx, sprite, x, y, drawSize, _filter, 1, rotation - Math.PI / 2, 1, color)
@@ -160,7 +160,7 @@ export function drawRaidOptions(
         }
       } else {
         ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.translate(-x,-y)
-        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side, { thrust: spatialEngines ? .4+.61*(throttle) : 0, escortRange: chase && (scout ? 1/chase.scale(scout) : chase.range(escortY)), engineBoost: throttle })
+        drawLiveHull(ctx,shipKey,x,y,drawSize,formationBank,1,landscape,color+':option:'+shipKey+':'+side, { thrust: spatialEngines || isRaidMech(shipKey) ? .4+.61*(throttle) : 0, escortRange: chase && (scout ? 1/chase.scale(scout) : chase.range(escortY)), engineBoost: throttle })
         ctx.restore()
       }
     }
@@ -764,7 +764,7 @@ export function drawRaidPlayer(
   ctx.save()
   try {
   const size = getRaidPlayerHullSize(player.ship.key, viewportWidth, landscape, player.sizeScale) * (presentation?.scale ?? 1) / (1 + ascent*(chaseHeight ? .38 : .16))
-    * (chaseHeight && player.ship.key !== 'coreLander' ? chasePilotScale(viewportWidth, chaseHeight) : 1)
+    * (chaseHeight ? chasePilotScale(viewportWidth, chaseHeight) * (player.ship.key === 'coreLander' ? .81 : 1) : 1)
   const isDown = phase === 'gameover' || player.hp <= 0
   const rotation = isDown ? 28 * DEG : 0
   const scale = isDown ? 0.88 : 1
@@ -774,11 +774,12 @@ export function drawRaidPlayer(
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
     ? visualShipKey === 'spiegel' ? 'spiegel' : 'godGundam'
     : null
+  const rigged = !!coreLanderCombatModel && liveHullsEnabled()
   const sideVisualKey = coreLanderCombatModel ?? visualShipKey
-  const sideSprite = landscape ? getRaidSideShipCanvasSprite(sideVisualKey) : null
+  const sideSprite = landscape && !rigged ? getRaidSideShipCanvasSprite(sideVisualKey) : null
   const renderSize = coreLanderCombatModel ? size * 1.08 : size
   const dockPose=coreLanderCombatModel&&presentation?.carrierAge!==undefined?sampleMechDock(presentation.carrierAge,landscape,reducedMotion):null
-  const dockReady=Boolean(dockPose&&coreLanderCombatModel&&getMechDockAtlas(coreLanderCombatModel).loaded)
+  const dockReady=Boolean(!rigged&&dockPose&&coreLanderCombatModel&&getMechDockAtlas(coreLanderCombatModel).loaded)
   const cosmeticShipKey = coreLanderCombatModel ?? player.ship.key
   const remasteredHull = usesRaidRemasteredHullArt(sideVisualKey)
   const masteryPaintColor = cosmetics.frame && !remasteredHull ? getMasteryPaintColor(cosmeticShipKey, color) : color
@@ -788,25 +789,26 @@ export function drawRaidPlayer(
   const coreLanderBurningRage = player.ship.key === 'coreLander' ? getCoreLanderBurningRage(player) : 0
   const trailColor = cosmetics.trail ? color : undefined
   const sideBurningKey = coreLanderCombatModel === 'godGundam' ? 'godGundamBurning' : null
-  const sideBurningSprite = landscape && player.ship.key === 'coreLander' && sideBurningKey && coreLanderBurningBlend > .01
+  const sideBurningSprite = !rigged && landscape && player.ship.key === 'coreLander' && sideBurningKey && coreLanderBurningBlend > .01
     ? getRaidSideShipCanvasSprite(sideBurningKey) : null
 
   const attackActive = !presentation?.hideCombatFx && !isDown && (phase === 'playing' || phase === 'paused') &&
     (player.godMeleeCloak ?? 0) <= 0
-  const protectionAttackPose = coreLanderCombatModel && sideSprite?.loaded && attackActive
+  const protectionAttackPose = coreLanderCombatModel && (rigged || sideSprite?.loaded) && attackActive
     ? sampleMechAttack(coreLanderCombatModel, player.fireCooldown, getCoreLanderFireInterval(player), reducedMotion) : null
-  const actionAtlas = coreLanderCombatModel && protectionAttackPose
+  const actionAtlas = !rigged && coreLanderCombatModel && protectionAttackPose
     ? getMechActionAtlas(coreLanderCombatModel, coreLanderBurning) : null
-  const bankingKey = sideBurningKey && coreLanderBurningBlend >= .5 ? sideBurningKey : sideVisualKey
+  // Burning is one continuous rig. Never swap bodies halfway through deployment.
+  const bankingKey = sideVisualKey
   const liveBank = reducedMotion || phase !== 'playing' || presentation ? 0 : bank
-  const crouch = coreLanderCombatModel && presentation?.carrierAge !== undefined
+  const crouch = dockPose && presentation?.carrierAge !== undefined
     ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0
-  const attack = coreLanderCombatModel && protectionAttackPose
-    ? Math.sin(Math.PI*clamp(1-player.fireCooldown/Math.max(.001,getCoreLanderFireInterval(player)),0,1)) : 0
+  const attack = coreLanderCombatModel && protectionAttackPose && !reducedMotion
+    ? Math.max(0,Math.cos(2*Math.PI*clamp(player.fireCooldown/Math.max(.001,getCoreLanderFireInterval(player)),0,1))) : 0
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
   const nozzles = livePoints?.nozzles ?? (landscape ? getRaidSideShipNozzles(sideVisualKey) : undefined) ?? getRaidShipNozzles(sideVisualKey)
 
-  const useJets = !!chaseHeight || spatialEngines
+  const useJets = rigged || !!chaseHeight || spatialEngines
   if (!useJets && !isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
     exhaustCtx.save()
     exhaustCtx.globalAlpha *= presentation?.engine ?? 1
@@ -838,7 +840,7 @@ export function drawRaidPlayer(
     ctx.restore()
   }
   if (!isDown && !presentation?.hideCombatFx && cosmetics.aura) {
-    if (chaseHeight && !coreLanderCombatModel) {
+    if (chaseHeight || rigged) {
       // Bloom behind the engines instead of a baked top-down mastery outline.
       const paint = getMasteryVisualStyle(cosmeticShipKey, masteryPaintColor).paint
       ctx.save()
@@ -861,7 +863,7 @@ export function drawRaidPlayer(
       }
     } else drawMasteryAura(ctx, x, y, renderSize, time, cosmeticShipKey, masteryPaintColor, nozzles ? visualShipKey : cosmeticShipKey)
   }
-  if (!isDown && coreLanderBurningBlend > 0.04) {
+  if (!rigged && !isDown && coreLanderBurningBlend > 0.04) {
     if (coreLanderCombatModel === 'spiegel') {
       if ((player.godMeleeCloak ?? 0) <= 0) {
         drawSpiegelBurningMirage(ctx, sideSprite?.loaded ? sideSprite : getShipCanvasSprite('spiegel'), renderSize, coreLanderBurningBlend, player.spiegelAfterimageStrength ?? 0, player.spiegelAfterimages ?? [], toX, toY, landscape && Boolean(sideSprite?.loaded))
@@ -903,14 +905,33 @@ export function drawRaidPlayer(
   const field = protectionVisible ? clamp(player.forceField / capacity, 0, 1) : 0
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
-  const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, ascent, attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
-      exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor) : undefined,
+  const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
+    landscape, color, { pilot: true, ascent, attack, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+      exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
+        : rigged && coreLanderBurning && sideBurningKey ? '#ffae31' : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
       service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
       bay: presentation ? 0 : clamp(Math.min(cycle/.17,(.38-cycle)/.064),0,1),
       pilotProtection: field > 0 || shield > 0 ? { field, shield,
         wave:reducedMotion?0:player.waveTime,dx:player.feedback?.dx,dy:player.feedback?.dy } : undefined })
+  if (rigged && liveHullDrawn) {
+    if (dockPose) ctx.canvas.dataset.mechDockFrame=String(dockPose.frame)
+    if (protectionAttackPose) {
+      ctx.canvas.dataset.mechActionModel=bankingKey
+      ctx.canvas.dataset.mechActionStage=protectionAttackPose.stage
+      ctx.canvas.dataset.mechActionFrame=String(protectionAttackPose.frame)
+    }
+    if (!isDown && bankingKey==='spiegel' && coreLanderBurningBlend>.04 && !reducedMotion) {
+      // Limit the trail to the three newest distinct positions per pilot.
+      const trail=player.spiegelAfterimages??[]
+      for(let i=0;i<Math.min(3,trail.length);i++){
+        const ghost=trail[i], life=clamp(ghost.life,0,1)
+        const opacity=coreLanderBurningBlend*life*(.24-i*.055)
+        if(opacity>.015)drawLiveHull(ctx,bankingKey,toX(ghost.x),toY(ghost.y),renderSize,liveBank,opacity,
+          landscape,'fx:mirage:'+color+':'+i,{attack})
+      }
+    }
+  }
   let conditionHull: ProtectionHull | null = null
   let conditionSize = renderSize, conditionY = y
   if (protectionVisible && (player.feedback || (!liveHullDrawn && (field > 0 || shield > 0)))) {
@@ -929,7 +950,7 @@ export function drawRaidPlayer(
         protectionY += renderSize * GOD_GUNDAM_BURNING_BODY_Y_OFFSET
       }
     }
-    if (liveHullDrawn) {
+    if (liveHullDrawn && !rigged) {
       const contours = sampleLiveProtection(bankingKey,liveBank,landscape,attack,crouch)
       if (contours) {
         protectionHull = { sprite: getShipCanvasSprite(bankingKey),contours }
@@ -940,10 +961,15 @@ export function drawRaidPlayer(
     conditionHull = protectionHull
     conditionSize = protectionSize
     conditionY = protectionY
-    if (!liveHullDrawn) drawShipProtection(ctx, x, protectionY, protectionSize, time,
+    if (!rigged && !liveHullDrawn) drawShipProtection(ctx, x, protectionY, protectionSize, time,
       field, shield, protectionHull, still, capacity)
   }
   if (!presentation?.hideCombatFx && player.shield <= 0 && player.invuln > 0) drawInvulnerabilityShimmer(ctx, x, y, renderSize, time)
+
+  if (rigged) {
+    if (conditionHull) drawPlayerCondition(ctx,player,phase,x,conditionY,conditionSize,time,color,conditionHull,reducedMotion)
+    return
+  }
 
   const normalFilter = remasteredHull ? 'none' : cosmetics.frame
     ? getShipFrameSpriteFilter(cosmeticShipKey)
@@ -959,7 +985,6 @@ export function drawRaidPlayer(
       : 'rgba(251,191,36,0.28)'
     : player.forceField > 0 || player.shield > 0 ? null : player.invuln > 0 ? 'rgba(226,232,240,0.1)' : null
   if (spriteGlow && (!liveHullDrawn || coreLanderBurning)) drawSpriteGlow(ctx, x, y, renderSize, spriteGlow, .68)
-  // Dock exhaust remains the original 2D effect for live and fallback bodies.
   if(dockReady&&dockPose&&coreLanderCombatModel){
     if((presentation?.engine??0)>0){
       const nozzle=getMechDockNozzles(coreLanderCombatModel,dockPose.frame),wake=renderSize*.55
@@ -1412,14 +1437,14 @@ function getSideAuraSprite(sprite: CanvasSpriteEntry) {
 }
 
 export function warmRaidBankingArt(visualShipKey:string,_landscape=false){
-  if (isRaid2DMech(visualShipKey)) {
-    warmRaidSideCosmetics(visualShipKey)
+  if (isRaidMech(visualShipKey)) {
+    void loadHull(visualShipKey).catch(error=>console.warn('Mech preparation:',visualShipKey,error))
     return
   }
   void loadHull(visualShipKey).then(asset=>prepareLiveProtection(visualShipKey,asset)).catch(error=>console.warn('Hull preparation:',visualShipKey,error))
 }
 export function warmRaidSideCosmetics(visualShipKey: string, aura = true) {
-  if (!isRaid2DMech(visualShipKey)) {
+  if (!isRaidMech(visualShipKey)) {
     warmRaidBankingArt(visualShipKey, true)
     return
   }
@@ -1462,7 +1487,7 @@ function drawSideBurningWake(ctx: CanvasRenderingContext2D, x: number, y: number
 export function drawMasteryAura(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number, shipKey: string, color: string, visualShipKey = shipKey, landscape = false,bank=0,attack=0,crouch=0) {
   const style = getMasteryVisualStyle(shipKey, color)
   const pulse = 0.95 + Math.sin(time / 260) * 0.12
-  const contours=!isRaid2DMech(visualShipKey)&&liveHullsEnabled()?sampleLiveProtection(visualShipKey,bank,landscape,attack,crouch):undefined
+  const contours=!isRaidMech(visualShipKey)&&liveHullsEnabled()?sampleLiveProtection(visualShipKey,bank,landscape,attack,crouch):undefined
   if(contours){
     const path=contours.field.points
     ctx.save();ctx.translate(x,y);ctx.scale(size,size);ctx.globalCompositeOperation='lighter'
@@ -1472,7 +1497,7 @@ export function drawMasteryAura(ctx: CanvasRenderingContext2D, x: number, y: num
     ctx.closePath();ctx.globalAlpha*=pulse*.26;ctx.lineWidth=.025;ctx.stroke()
     ctx.shadowBlur=0;ctx.lineWidth=.011;ctx.stroke();ctx.restore();return
   }
-  if(!isRaid2DMech(visualShipKey)&&liveHullsEnabled())return
+  if(!isRaidMech(visualShipKey)&&liveHullsEnabled())return
   if (landscape) {
     const sprite = getRaidSideShipCanvasSprite(visualShipKey)
     const aura = sprite && getSideAuraSprite(sprite)

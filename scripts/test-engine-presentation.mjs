@@ -6,8 +6,8 @@ source=source.replace(/^import[^\r\n]*\r?\n/gm,'').replaceAll('import.meta.env.D
 const artwork=readFileSync(new URL('../src/components/games/raid/shipArtwork.ts',import.meta.url),'utf8')
 const muzzle=readFileSync(new URL('../src/components/games/raid/playerMuzzle.ts',import.meta.url),'utf8').replace(/^import[^\r\n]*\r?\n/gm,'')
 source=`
-const isRaid2DMech=key=>['godGundam','godGundamBurning','spiegel'].includes(key);
-const liveHullsEnabled=()=>true,drawLiveHull=(ctx,key,x,y,size)=>{ctx.hulls.push(size);return true},
+const isRaidMech=key=>['godGundam','godGundamBurning','spiegel'].includes(key);
+const liveHullsEnabled=()=>true,drawLiveHull=(ctx,key,x,y,size,bank,alpha,landscape,id,pose)=>{ctx.hulls.push(size);ctx.pose=pose;return true},
  sampleLiveHullPoints=(key,bank,landscape)=>({nozzles:landscape?[[.10,.22,.05]]:getRaidShipNozzles(key),wing:[]}),loadHull=async()=>{};
 const CARRIER_EXIT_SECONDS=20, FORCE_FIELD_ARMOR=6, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES=3;
 const WIDTH=100, HEIGHT=100, DEG=Math.PI/180, PLAYER_COLOR='#ef233c';
@@ -32,7 +32,7 @@ const hexToRgba=()=>'';
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const {drawRaidPlayer,drawRaidOptions,drawSupportEngineTrail,drawPlayerEngine,getRaidShipNozzles,getRaidPlayerHullSize,getRaidShipBaseVisualKey,warmRaidEngineExhaust}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64')).catch(error=>{console.error(error.message);process.exit(1)})
 function context(){
- const ctx={images:[],hulls:[],glows:[],gradients:0,depth:0,globalAlpha:1,
+ const ctx={canvas:{dataset:{}},images:[],hulls:[],glows:[],gradients:0,depth:0,globalAlpha:1,
  drawImage(...args){this.images.push(args)},fillRect(){},
  save(){this.depth++},restore(){this.depth--},translate(){},rotate(){},
  createLinearGradient(){this.gradients++;return {addColorStop(){}}},
@@ -65,6 +65,12 @@ for(const key of [...hullKeys,...hullKeys.map(key=>key+'Elite'),...combatKeys]) 
   drawRaidPlayer(ctx,{...player,ship:{key:shipKey},engineBoost:boost},'playing',v=>v*10,v=>v*5,viewportWidth,1100+boost,'#ef233c',regularCosmetics,key)
   const nozzles=getRaidShipNozzles(key)
   const size=getRaidPlayerHullSize(shipKey,viewportWidth)*(combatKeys.includes(key)?1.08:1)
+  if(combatKeys.includes(key)){
+    assert.equal(ctx.images.length,0)
+    assert.ok(ctx.pose.thrust>0)
+    assert.deepEqual(ctx.hulls,[size])
+    continue
+  }
   assert.equal(ctx.images.length,nozzles.length,key+' emitted at an unexpected number of outlets')
   for(const [i,nozzle] of nozzles.entries()) assertAtlasMount(ctx.images[i],nozzle,size,350)
  }
@@ -98,18 +104,14 @@ for(const sizeScale of [1,1.2,1.5]) {
  }
 }
 {
- const baseKey='godGundam',burningKey='godGundamBurning'
- const ctx=context()
- const blend=.025
- const baseSize=getRaidPlayerHullSize('coreLander',420)*1.08
- const burnSize=baseSize*1.09
- const burnY=350-baseSize*.064
- drawRaidPlayer(ctx,{...player,ship:{key:'coreLander'},burningBlend:blend},'playing',v=>v*10,v=>v*5,420,1100,'#ef233c',regularCosmetics,baseKey)
- const baseNozzles=getRaidShipNozzles(baseKey)
- const burnNozzles=getRaidShipNozzles(burningKey)
- assert.equal(ctx.images.length,baseNozzles.length+burnNozzles.length)
- for(const [i,nozzle] of baseNozzles.entries()) assertAtlasMount(ctx.images[i],nozzle,baseSize,350)
- for(const [i,nozzle] of burnNozzles.entries()) assertAtlasMount(ctx.images[baseNozzles.length+i],nozzle,burnSize,burnY)
+ for(const blend of [0,.025,.48,.51,.95,1]){
+   const ctx=context()
+   drawRaidPlayer(ctx,{...player,ship:{key:'coreLander'},burningBlend:blend},'playing',v=>v*10,v=>v*5,420,1100,'#ef233c',regularCosmetics,'godGundam')
+   assert.deepEqual(ctx.hulls,[getRaidPlayerHullSize('coreLander',420)*1.08])
+   assert.equal(ctx.pose.burning,blend)
+   assert.ok(ctx.pose.thrust>0)
+   assert.equal(ctx.images.length,0)
+ }
 }
 for(const side of [-1,1]) {
  globalThis.testManeuverJet=side

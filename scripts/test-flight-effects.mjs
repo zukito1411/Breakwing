@@ -101,6 +101,84 @@ assert.equal(mesh.children[0].instanceMatrix.version,version,'paused shadows mus
 rig.computeBoneTexture()
 crew.dispose()
 assert.equal(rig.boneTexture,null)
+// Exercise the same palette used by the flight, mask, hangar and strike passes.
+const {buildMechHull,mechPorts}=load('./mechBody')
+const {rigMechHull,poseMechHull}=load('./mechHullRig')
+for (const ninja of [false,true]) {
+  const source=buildMechHull(ninja)
+  const poseFor=()=>{
+    const model=source.clone(true)
+    const mesh=model.children.find(child=>child.isMesh)
+    mesh.material=mesh.material.clone()
+    const body=rigMechHull(model)
+    const shader={uniforms:{},vertexShader:'#include <beginnormal_vertex>\n#include <begin_vertex>',fragmentShader:'#include <emissivemap_fragment>'}
+    mesh.material.onBeforeCompile(shader)
+    return {model,mesh,body,palette:shader.uniforms.mechJoints.value}
+  }
+  const a=poseFor(),other=poseFor()
+  assert.equal(a.mesh.geometry,other.mesh.geometry)
+  assert.notEqual(a.palette[0],other.palette[0])
+  assert.equal(a.model.children.filter(c=>c.isMesh).length,1)
+  const {position,mechPivot,mechFinish,normal,raidOcclusion}=a.mesh.geometry.attributes
+  assert.ok(position.count>10000)
+  assert.equal(mechPivot.count,position.count)
+  assert.equal(Math.max(...mechPivot.array),a.palette.length-1)
+  assert.ok(normal.array.every(Number.isFinite))
+  assert.ok(position.array.every(Number.isFinite))
+  assert.equal(mechFinish.count,position.count)
+  assert.ok(mechFinish.array.includes(1) && mechFinish.array.includes(0))
+  assert.ok(raidOcclusion.array.every(n=>n>=0 && n<=1))
+  assert.ok(a.mesh.geometry.index.array.every(i=>i<position.count))
+  const base={key:ninja?'spiegel':'godGundam',landscape:false,attack:0,crouch:0}
+  const projected=(bone,p=new Vector3())=>p.applyMatrix4(a.palette[bone.userData.pivot])
+  poseMechHull(a.body,base,false,0,0)
+  assert.equal(Boolean(a.body.hatch),!ninja)
+  if(!ninja)near(a.body.hatch.rotation.x,0)
+  const shoulder=projected(a.body.sides[0].arm)
+  const fist=projected(a.body.sides[0].hand)
+  assert(shoulder.y>fist.y+45)
+  assert(projected(a.body.head).y-projected(a.body.sides[0].boot).y>166)
+  const stowed=a.body.sides[0].upper?.rotation.z
+  for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
+    for (const burning of [0,.25,.5,.75,1]){
+      poseMechHull(a.body,{...base,burning,crouch,attack:.88,landscape},chaseMode,.15,600)
+      a.model.updateMatrixWorld(true)
+      if(!ninja){
+        const panel=projected(a.body.hatch,new Vector3(0,18,0))
+        const hinge=projected(a.body.hatch)
+        near(panel.distanceTo(hinge),18)
+        near(a.body.hatch.rotation.x,-2.53*burning*burning*(3-2*burning))
+        near(other.body.hatch.rotation.x,0)
+      }
+      assert(a.palette.every(m=>m.elements.every(Number.isFinite)))
+      for(const port of mechPorts(ninja)){
+        const point=new Vector3().fromArray(port)
+        near(projected(a.body.engines,point.clone()).distanceTo(point.applyMatrix4(a.body.engines.matrixWorld)),0)
+      }
+      for(const part of a.body.sides){
+        near(projected(part.knee).distanceTo(projected(part.thigh)),48)
+        near(projected(part.hand).distanceTo(projected(part.elbow)),32)
+      }
+    }
+  }
+  if(!ninja) {
+    assert(a.body.sides[0].upper.rotation.z-stowed>1.5)
+    const [l,r]=a.body.sides.map(p=>projected(p.upper,new Vector3(136,-2,0)))
+    assert(l.x<-110 && r.x>110,'opposite wing pivots, full span')
+    assert.equal(other.body.power.value,0)
+  }
+  poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
+  const [left,right]=a.body.sides.map(p=>projected(p.boot))
+  assert(left.x<-33 && right.x>33)
+  near(left.y,right.y)
+  // Leaving the turntable must clear the ankle and elbow offsets.
+  poseMechHull(a.body,base,true,.15,0)
+  for(const side of a.body.sides){
+    near(side.boot.rotation.z,0)
+    near(side.boot.rotation.y,0)
+    near(side.elbow.rotation.z,0)
+  }
+}
 const effects=new FlightEffects()
 const shot=(kind,id=1)=>Object.freeze({id,kind,x:37,y:29,vx:5,vy:-48,radius:2,life:.5,maxLife:1,angle:.61})
 const frame={
@@ -237,6 +315,17 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
     lighting.update(w,h,new Matrix4(),empty,fx.light)
     assert(lighting.colors.value.every(value=>value===0))
   }
+}
+for (const mode of ['vertical','landscape','chase']) {
+  const shots=[shot('coreBlast',20),shot('spiegelKunai',21)]
+  const view=mode==='chase'?chase:undefined
+  if(view){
+    view.update(2000,1,pilot,false,false,false,0,undefined,undefined,844/390)
+    view.list(shots,'bolt')
+  }
+  effects.update(view,view?844:390,view?390:844,{...frame,landscape:mode==='landscape',shots,guestShots:[],enemyShots:[]})
+  assert.equal(effects.tracers.root.children[2].count,1)
+  assert.equal(effects.tracers.root.children[3].count,1)
 }
 const paintTest=['needle','laser','spread','scatter'].map((k,i)=>shot(k,i))
 effects.update(undefined,390,844,{...frame,shots:paintTest,guestShots:[],enemyShots:[]})

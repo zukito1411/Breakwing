@@ -1,0 +1,492 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D } from 'three'
+import { Armor } from './mechArmor'
+
+// Match the rear drawings in art/source-ships and the release and launch
+// poses in public/assets/ships/sideview. Pivot dimensions are in hull units.
+const pearl=0xeff4fc, ice=0xb1c2d7, satin=0xd4deeb, alloy=0x73849e, joint=0x303e52, gap=0x101627
+const black=0x303444, graphite=0x4b5365, vermilion=0xe81435, crimson=0x980e29
+const cobalt=0x1749bf, navy=0x142f77, gold=0xffc02b, amber=0xffdc62, sensor=0x26ffb6
+
+// Build the two halves across the same centerline, including the rake of
+// the plate. Local -Z faces the pilot's line of sight.
+function flank(a:Armor,s:number){
+  return (tint:number,z:number,depth:number,path:[number,number][],rake=0,tilt=0)=>
+    a.plate(tint,z,depth,path.map(([x,y])=>[s*x,y]),.1,s*rake,tilt)
+}
+
+function helmet(ninja:boolean) {
+  const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
+  a.curve(shell,[[.5,17,14,0,3],[4,21,17,0,2],[13,22,21,0,.8],[17,21,20,0,1],
+    [20,18,17,0,1],[22,13,13,0,1],[23.4,7,8,0,1],[23.8,2,3,0,1]],.94,24)
+  a.curve(trim,[[1,ninja?26:21,12,0,6],[4,23,13,0,5],[10,21,12,0,5],[15,19,11,0,4]])
+  a.curve(gap,[[3,12,8,0,-6],[10,18,9,0,-7],[15,19,8,0,-6]])
+  a.hull(shell,[[15,6,16,0,-4],[21,6.5,22,0,-.3],[24,6,18],[25.4,5,12,0,.2]])
+  for(const s of [-1,1]){
+    const panel=flank(a,s)
+    a.tube(joint,[s*9,10,0],[s*11.3,10,0],5.4)
+    a.tube(trim,[s*11.3,10,0],[s*12.3,10,0],4.8,4)
+    a.tube(shell,[s*12.3,10,0],[s*12.7,10,0],3.3)
+    a.hull(ninja?pearl:trim,[[1,3.6,6,s*8,-6],[4,5,8,s*8.5,-6.6],[11,5,10,s*8.3,-6],[14,3,7,s*8,-6]])
+    panel(pearl,-12,2.3,[[5.3,9.6],[8,11],[10.6,9],[10.5,2.5],[6,.2],[5.2,3]],.13)
+    for(let i=0;i<3;i++)panel(joint,-13.65,.65,[[7,2.5+i*2.25],[9.6,3.6+i*2.25],[9.6,4.6+i*2.25],[7,3.6+i*2.25]],.16)
+    panel(gap,-13.35,2,[[0,11.8],[8.3,14],[7,10],[1,9]],.24)
+    panel(sensor,-14.1,1.4,[[1,11.4],[7.3,12.9],[6.2,11],[2,10.2]],.24)
+    panel(shell,-13.5,3,[[0,11.7],[9.8,14.6],[10.4,16],[7.1,19.7],[0,18]],.37)
+    panel(trim,-14.8,1.6,[[0,12.2],[10,15],[8.4,16.1],[0,14.7]],.32)
+    panel(pearl,-15.6,3,[[0,10.9],[5.9,9],[5.4,3],[2,.4],[0,1]],.54)
+    panel(trim,8.5,5,[[2,3],[9,1],[11,9],[6,15],[3,12]],-.17)
+    panel(gap,11.5,1,[[4,4],[8,3],[8,5],[4,6]],-.12)
+    a.spike(gold,[s*2,16,-14],[s*(ninja?23:28),ninja?39:34,-12],5.8,4.8)
+    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*17,37,-6],4,3.2)
+  }
+  a.block(gap,0,22.2,-11.3,5,4,2.6)
+  a.block(sensor,0,22.4,-12.8,3.5,2.3,1)
+  a.block(gap,0,21.5,10.4,5,4,1.4)
+  a.block(ninja?vermilion:sensor,0,21.5,11.2,3.3,1.9,1)
+  if(!ninja)a.spike(gold,[0,18,-14],[0,32,-17],3.1,2)
+  a.plate(ninja?gold:pearl,-15.6,3.7,[[-3.8,20],[3.8,20],[3,15],[0,12.4],[-3,15]])
+  a.plate(ninja?pearl:ice,-17.6,1,[[-2,18],[2,18],[0,14]])
+  for(let i=0;i<2;i++)a.block(gap,0,6.3+i*1.5,-16.95,4.2-i,.56,.75)
+  a.hull(vermilion,[[-1.3,2.5,3,0,-14],[1,4.5,5,0,-15],[4.6,3.6,5,0,-15.5],[5.9,1.8,2,0,-16]])
+  a.recess(0,0,0,15,.49)
+  return a
+}
+
+function torso(ninja:boolean) {
+  const a=new Armor(), shell=ninja?black:cobalt
+  a.curve(joint,[[8,26,21],[24,29,24],[40,38,25],[53,39,23],[62,17,16]])
+  a.tube(gap,[0,58,0],[0,72,0],7.8,6.5)
+  a.tube(alloy,[0,64,0],[0,69,0],6.9,7.1)
+  a.curve(ninja?black:crimson,[[13,34,26],[18,32,28],[25,36,30],[33,42,31]],.55)
+  a.hull(ninja?graphite:vermilion,[[17,30,26],[21,35,29],[30,40,33],[34,39,31]])
+  a.curve(shell,[[29,36,28],[33,46,34],[41,54,37],[52,57,37],[58,51,32],[62,37,25]],.48)
+  for(const s of [-1,1]) {
+    const panel=flank(a,s)
+    a.tube(joint,[s*20,48,0],[s*36,48,0],7)
+    a.hull(ninja?graphite:navy,[[27,8,10,s*18,10],[45,14,17,s*20,10],[59,10,16,s*16,6]])
+    for(let i=0;i<3;i++)a.block(alloy,s*21,35+3*i,18,6,1.3,2)
+    if(ninja){
+      panel(pearl,-20,9,[[0,17],[5,17],[17,36],[23,42],[23,56],[18,60],[0,60]],.23)
+      panel(satin,-24,5,[[0,23],[6,23],[18,46],[18,56],[0,59]],.25)
+      panel(joint,-26.8,2,[[6,35],[12,35],[17,45],[7,46]],.25)
+      for(let i=0;i<2;i++)panel(pearl,-28,1.4,[[7.5,36+i*4.1],[11.8+2*i,36+i*4.1],[13.5+i*2,39+i*4.1],[7.5,40+i*4.1]],.25)
+      for(const [x,y] of [[19,54],[17,41],[11,32]]){
+        const z=-25+.23*x
+        a.tube(ice,[s*x,y,z+3],[s*x,y,z-.6],3.55)
+        a.tube(gold,[s*x,y,z-.6],[s*x,y,z-2.6],3.25,2.67,12)
+      }
+      panel(crimson,-10,8,[[16,30],[23,34],[26,41],[23,29],[17,25]])
+    }else{
+      panel(cobalt,-18,12,[[7,34],[19,32],[26,36],[28,52],[22,59],[9,56]],.22)
+      a.hull(satin,[[52,10,16,s*17,-8],[60,11,26,s*17,-4],[64,9,19,s*17,-2]])
+      a.hull(pearl,[[57,9,14,s*17,-10],[64.7,8,13,s*17,-6]])
+      a.tube(gap,[s*17,57,-14],[s*17,57,-18],2.4)
+      a.tube(gold,[s*17,57,-18],[s*17,57,-19],1.55)
+      panel(gold,-24.5,6,[[9.3,35],[23.7,38.5],[24.9,52.4],[9.5,50.2]],.24)
+      panel(0x8a470c,-27.8,1.4,[[11,37.3],[22.4,40.1],[23,50.5],[11,49]],.24)
+      for(let i=0;i<3;i++)panel(amber,-28.6,2,[[11,37.8+i*3.7],[22.3,40.3+i*3.4],[22.7,42+i*3.4],[11,39.7+i*3.7]],.24)
+      panel(gold,-22.5,6,[[0,52],[8.1,52],[14,56.8],[8,60],[0,60]],.23)
+    }
+  }
+  if(ninja){
+    a.hull(pearl,[[19,9,6,0,-22],[27,12,6,0,-24],[33,12,7,0,-25],[57,18,9,0,-25],[60,15,11,0,-19]])
+    a.plate(satin,-29.1,2,[[-7.6,56],[7.6,56],[4.7,32],[-4.7,32]])
+  }else{
+    a.hull(cobalt,[[19,4,7,0,-17],[29,16,12,0,-19],[36,21,12,0,-20],[50,17,8,0,-17]])
+    a.tube(gold,[0,44,-19],[0,44,-25],8.7,8,16)
+    a.tube(joint,[0,44,-25],[0,44,-26],6.7,6.2,16)
+    a.curve(sensor,[[39,2,3,0,-25],[41,8,7,0,-25],[44,10,8,0,-25],[47,8,7,0,-25],[49,2,3,0,-25]])
+  }
+  a.recess(0,65,0,22)
+  a.recess(0,36,-5,28)
+  for(const s of [-1,1])a.recess(s*28,48,0,21)
+  return a
+}
+
+// Hinges down from the lower chest as the three pairs of binders deploy.
+function breastplate() {
+  const a=new Armor()
+  a.hull(navy,[[-3,5,6,0,3],[4,19.5,9,0,2],[17,20,9,0,2],[20,14,7,0,3]])
+  a.curve(cobalt,[[-3,3,4,0,1],[1,13,5,0,-.6],[6,19,7,0,-1],[14,20,7,0,-1],[18.5,17,6,0,.1],[19.5,14,5,0,.5]],.51)
+  a.recess(0,0,2,9,.27)
+  return a
+}
+
+function hips(ninja:boolean) {
+  const a=new Armor()
+  a.hull(joint,[[-12,29,22],[4,42,30],[15,32,25]])
+  a.curve(ninja?black:crimson,[[6,42,29],[10,45,32],[15,37,28]],.5)
+  for(const s of [-1,1]){
+    const panel=flank(a,s)
+    if(ninja){
+      a.hull(black,[[-29,3,26,s*33,1],[-15,8,33,s*29,0],[9,11,29,s*23,0],[14,8,24,s*22,0]])
+      a.hull(graphite,[[-10,7,20,s*30,1],[9,12,26,s*25,0],[13,8,21,s*24,0]])
+      panel(black,14,12,[[0,13],[21,13],[35,-26],[21,-34],[0,-34]],-.17,-.16)
+      panel(graphite,20.7,3,[[2,10],[18,11],[29,-24],[18,-31],[2,-30]],-.17,-.16)
+      panel(black,22,3.5,[[5,7],[16,8],[22,-13],[12,-19],[6,-14]],-.17,-.16)
+      for(const y of [2,-6])a.tube(gold,[s*13,y,18],[s*13,y,23-.16*y],2.1)
+    }else{
+      a.hull(pearl,[[-24,3,19,s*32,3],[-14,8,26,s*29,2],[6,11,26,s*23],[11,8,20,s*22]])
+      a.tube(alloy,[s*30,-14,-9],[s*24,10,-9],2.6)
+      a.tube(pearl,[s*24,10,-9],[s*23,15,-9],3.1)
+      a.tube(ice,[s*23,15,-9],[s*22.8,16,-9],2.45)
+      a.hull(satin,[[3,10,30,s*17],[11,11,33,s*17],[13,10,26,s*16]])
+      for(let i=0;i<2;i++)a.block(joint,s*17,6+i*3.5,-16.8,6.6,2.1,2)
+      panel(pearl,14,11,[[2,13],[19,12],[24,-16],[4,-8]])
+      panel(navy,19,6,[[5,9],[18,10],[26,-13],[18,-38],[9,-20]],-.09,-.12)
+      panel(cobalt,22,3.6,[[7,6],[16,8],[23,-12],[17,-33],[10,-20]],-.09,-.12)
+      panel(ice,22,5,[[5,10],[18,12],[17,5],[6,3]],-.09)
+    }
+  }
+  if(ninja){
+    a.hull(pearl,[[-22,6,6,0,-23],[-19,10,9,0,-23],[-8,12,12,0,-22],[10,10,10,0,-17],[15,9,7,0,-16]])
+    a.hull(vermilion,[[2,10,5,0,-24],[11,9,5,0,-21],[15,8,4,0,-19]])
+    a.plate(joint,-28.2,1,[[-4,-11],[4,-11],[2.5,-20],[-2.5,-20]])
+    for(let i=0;i<4;i++)a.block(ice,0,-12-i*2,-28.8,6-i*.55,.95,1)
+  }else{
+    a.hull(pearl,[[-33,4,4,0,-26],[-21,10,8,0,-24],[-5,14,10,0,-21],[10,13,10,0,-18],[15,9,7,0,-15]],.45)
+    a.hull(vermilion,[[-7,2,3,0,-26],[3,9,6,0,-24],[10,6,5,0,-22],[11,4,3,0,-21]])
+  }
+  a.hull(ninja?graphite:pearl,[[-8,7,8,0,17],[8,12,11,0,17],[14,8,8,0,15]])
+  a.recess(0,14,0,25)
+  return a
+}
+
+function pauldron(ninja:boolean) {
+  const a=new Armor()
+  if(ninja) {
+    a.plate(black,0,26,[[-12,8],[8,18],[30,16],[30,3],[11,-11],[-10,-13]])
+    a.profile(graphite,29.5,2.5,[[-12,14],[11,14],[9,4],[-9,4]],0,.04)
+    a.profile(black,30.5,2.5,[[-8,13],[8,13],[6,6],[-6,6]],0,.04)
+    for(let j=0;j<3;j++)a.profile(joint,31.9,1,[[-5,7+j*2],[5,7+j*2],[5,8+j*2],[-5,8+j*2]],0,.04)
+    a.plate(crimson,0,22,[[10,-12],[28,2],[28,-1],[15,-12]])
+    for(const z of [-1,1]){
+      const panel=(tint:number,d:number,path:[number,number][])=>a.plate(tint,13*z,d,path,.1,-.06*z)
+      panel(graphite,5,[[-11,7],[8,17],[28,15],[28,4],[10,-9],[-9,-12]])
+      panel(black,6,[[-10,6],[8,16],[26,14],[26,5],[9,-8],[-8,-11]])
+      panel(gold,8,[[-9,3],[2,1],[2,-4],[-8,-8]])
+      panel(graphite,7,[[19,11],[27,14],[27,6],[19,6]])
+    }
+  } else {
+    a.curve(pearl,[[-9,13,15,-2],[-3,21,22],[6,26,25,2],[13,20,22,5],[19,13,17,9],[24,6,10,13]],.88)
+    a.hull(crimson,[[-9,6,16,3],[-2,15,25,6],[8,11,25,11],[18,7,23,14],[25,4,19,14]],.4)
+    a.profile(gap,12,3,[[-12,8],[-5,19],[5,19],[12,8],[10,1],[0,-5],[-10,1]],0,.28)
+    a.profile(vermilion,13.1,3,[[-12,8],[-5,18],[5,18],[12,8],[10,2],[0,-3],[-10,2]],0,.28)
+    a.profile(crimson,14.4,1.8,[[-7,9],[-3,16],[3,16],[7,9],[0,3]],0,.28)
+    for(const s of [-1,1]){
+      const panel=(tint:number,z:number,d:number,path:[number,number][])=>a.plate(tint,z*s,d,path,.105,-.08*s)
+      panel(vermilion,11.9,4,[[-8,-2],[7,4],[17,23],[19,26],[19,15],[12,-5],[0,-10],[-8,-6]])
+      panel(joint,13.4,3,[[-10,5],[4,11],[13,26],[16,25],[16,18],[7,3],[-10,-3]])
+      panel(pearl,13.8,3.5,[[-10,6],[-4,13],[8,23],[14,25],[12,17],[4,7],[-8,3]])
+      panel(vermilion,15.6,3.1,[[-11,4],[2,8],[12.5,21],[13,27],[16,27],[15,19],[5,4],[-10,-1]])
+      panel(crimson,17.1,1.1,[[-8,3],[-5,4],[-5,1],[-8,.3]])
+    }
+    a.hull(satin,[[12,4,18,14],[19,5,24,15.5],[26,3,24,15]])
+    a.profile(pearl,17,2,[[-11,24],[-9,26],[9,26],[11,24],[8,18],[-8,18]],0,-.04)
+    a.profile(ice,18,1,[[-7,24],[7,24],[6,21],[-6,21]],0,-.04)
+  }
+  a.recess(-11,-5,0,22)
+  return a
+}
+
+function upperArm(ninja:boolean) {
+  const a=new Armor()
+  a.tube(joint,[0,3,0],[0,-32,0],6.5)
+  a.curve(pearl,[[-25,12,13,0,1],[-22,15,16],[-13,17,18],[-8,15,16],[-4,12,14]],.69)
+  a.plate(satin,-6,6,[[-7,-11],[-7,-20],[-3,-24],[.5,-21],[5,-24],[7,-15],[4,-11]])
+  if(!ninja)a.block(joint,1,-18,-9,6,2.5,1.5)
+  a.tube(gap,[-7,-32,0],[7,-32,0],6.6)
+  a.tube(graphite,[7,-32,0],[8,-32,0],5,4)
+  a.tube(alloy,[8,-32,0],[8.2,-32,0],2.6)
+  a.hull(joint,[[-34,9,13],[-29,12,16],[-23,10,14]])
+  a.recess(0,-4,0,20,.65)
+  a.recess(0,-30,0,13,.31)
+  return a
+}
+
+function forearm(ninja:boolean) {
+  const a=new Armor()
+  a.tube(joint,[0,-6,0],[0,-34,0],6.3)
+  if(ninja) {
+    a.curve(black,[[-29,14,16],[-21,16,19,1],[-11,18,22,1],[-4,15,18,1],[.5,9,9,2,2]],.82)
+    a.hull(graphite,[[-30,16,17],[-29,17,19],[-24,18,20],[-23,16,18]])
+    a.plate(black,1,14,[[6,-20],[16,-17],[19,6],[13,10],[7,6]])
+    a.profile(graphite,16.8,2,[[-6,-13],[-7,4],[-4,8],[5,8],[8,4],[6,-13],[0,-17]],0,.11)
+    a.profile(black,17.7,1.5,[[-4,-10],[-5,3],[5,3],[4,-10],[0,-13]],0,.11)
+    a.tube(graphite,[8,-6,-6],[8,-6,-10],3.8,3)
+    a.spike(pearl,[14.8,5,1],[36,70,1],12,6.8)
+    a.plate(alloy,-2,1,[[11,9],[15,16],[12,16],[11,13]])
+  } else {
+    a.curve(pearl,[[-31,13,14],[-23,16,19],[-9,16,20],[-5,13,15]],.63)
+    a.hull(navy,[[-35,4,11,7],[-29,9,18,6],[-13,14,23,5],[-5,13,21,5],[1,7,12,6,1]])
+    a.hull(cobalt,[[-34,5,9,8],[-22,11,18,8],[-7,14,24,7],[4,11,15,7,1],[19,5,6,7,3],[23,1,2,6,4]])
+    for(const s of [-1,1]){
+      a.plate(cobalt,s*10.4,3,[[-5,-9],[6,-4],[12,-8],[12,-16],[3,-18],[-4,-15]])
+      a.plate(cobalt,s*10,2.6,[[2,-19],[6,-18],[6,-25],[2,-29],[-1,-25],[-1,-20]])
+      a.plate(gold,s*6,5,[[10,-2],[14,1],[18,-5],[20,-17],[18,-29],[14,-22],[12,-12]])
+      a.spike(amber,[16,-8,s*8],[18,-29,s*8],5,3)
+    }
+    a.profile(navy,14,2.2,[[-4,-19],[-4,-6],[0,1],[4,-6],[4,-19],[0,-25]])
+    a.profile(cobalt,15,2,[[-3,-16],[-3,-6],[0,-2],[3,-6],[3,-16],[0,-20]])
+    a.hull(pearl,[[-31,12,15,-1],[-30,14,17,-1],[-27,15,17,-1]])
+  }
+  a.recess(0,-2,0,17)
+  return a
+}
+
+function hand(){
+  const a=new Armor()
+  a.tube(gap,[0,1,0],[0,-5,0],5.4)
+  a.curve(joint,[[-10,10,12],[-6,12,14],[-2,10,12]],.55,12)
+  a.hull(graphite,[[-9,4,13,4.3],[-5,5,15,4],[-2,3,10,4]])
+  for(let i=0;i<4;i++){
+    const z=i*3.35-5, y=-9+Math.abs(i-1)*.57
+    a.curve(graphite,[[y-4,4,2.55,1,z],[y-3,7,3.1,1,z],[y,8,3,1,z],[y+1,6,2.6,1,z]],.58,8)
+    a.block(joint,-3,y-2,z,4.6,4,2.9)
+    a.block(black,-4,y+1,z,3.5,2.5,2.8)
+  }
+  a.tube(graphite,[-4,-4,-5],[-7,-8,-3],2.5,2.2,8)
+  a.tube(joint,[-7,-8,-3],[-6,-9,1],2.4,2,8)
+  return a
+}
+
+function thigh(ninja:boolean) {
+  const a=new Armor()
+  a.tube(joint,[0,1,0],[0,-49,0],7.7)
+  a.curve(pearl,[[-45,15,17],[-40,20,21],[-31,23,24,0,1],[-21,24,26,0,1],[-12,22,23],[-5,17,17]],.77,20)
+  a.curve(satin,[[-44,14,11,0,2],[-39,18,15,0,4],[-32,19,16,0,5],[-18,16,17,0,5]],.8)
+  a.curve(joint,[[-47,13,16],[-41,17,19],[-39,16,17]],.7)
+  a.tube(joint,[-10,-48,0],[10,-48,0],8.6)
+  a.tube(alloy,[10,-48,0],[11,-48,0],5.6,4.7)
+  a.tube(graphite,[11,-48,0],[11.5,-48,0],3)
+  // Overlapping tassets travel with the corresponding hip during a kick.
+  if(ninja){
+    a.plate(black,-16,8,[[-9,12],[6,12],[15,-12],[3,-29],[-8,-22]],.08,.21,.16)
+    a.plate(graphite,-20,2.3,[[-8,9],[5,10],[13,-12],[3,-25],[-7,-20]],.08,.21,.16)
+    a.plate(black,-21.3,2,[[-9,11],[5,11],[8,2],[-8,-5]],.08,.21,.16)
+    a.plate(graphite,-22.4,1,[[-7,9],[4,9],[5,3],[-7,-2]],.08,.21,.16)
+  }else{
+    a.hull(navy,[[-39,1,4,2,-21],[-27,11,8,2,-20],[-9,18,12,0,-17],[6,16,12,-1,-14],[11,12,10,-2,-13]])
+    a.plate(joint,-21.3,3,[[0,5],[6,-8],[6,-25],[2,-34],[-3,-25],[-5,-6]],.12,.14,.1)
+    a.plate(cobalt,-22.9,4,[[-6,8],[0,6],[3,-8],[3,-24],[1,-32],[-6,-21],[-9,-6]],.09,-.22,.1)
+    a.plate(cobalt,-22.6,3,[[3,5],[10,-9],[8,-24],[2,-36],[6,-23],[6,-8]],.09,.23,.1)
+    a.plate(pearl,-21,4,[[-9,12],[1,10],[-3,2],[-7,-4],[-10,-2]],.12,-.04,.12)
+  }
+  a.recess(0,-15,0,29,.44)
+  a.recess(0,-48,0,19)
+  a.recess(0,6,0,22,.38)
+  return a
+}
+
+function shin(ninja:boolean) {
+  const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
+  a.tube(joint,[0,-53,0],[0,-1,0],7)
+  a.curve(trim,[[-54,19,23,0,1],[-48,18,23],[-38,15,18],[-31,15,19],[-21,18,24,0,1],[-9,20,23,0,2]],.64)
+  a.curve(shell,[[-35,14,17,0,1],[-28,19,24,0,2],[-20,24,30,0,3],[-13,26,34,0,4],[-8,25,32,0,5],[.5,19,21,0,5],[6,16,14,0,3]],.76,20)
+  a.curve(trim,[[-32,5,6,0,9],[-26,12,12,0,11],[-17,16,13,0,14],[-10,17,13,0,15],[-5,15,10,0,14],[1,9,7,0,12]],.74)
+  a.plate(joint,22.8,3,[[-6,-10],[6,-10],[4,-21],[-4,-21]],.1,0,.18)
+  for(let j=0;j<3;j++)a.block(alloy,0,-18+j*3,21.7+j*.55,8+j,1.15,2)
+  a.curve(shell,[[-52,17,16,0,-5],[-45,16,15,0,-4],[-35,14,14,0,-4],[-25,16,16,0,-5],[-19,13,14,0,-6]],.68)
+  a.curve(joint,[[-26,6,6,0,-10],[-19,13,11,0,-9],[-5,19,13,0,-9],[5,16,12,0,-9]],.66)
+  if(ninja){
+    a.hull(black,[[-25,7,7,0,-11],[-15,13,12,0,-11],[1,18,14,0,-11],[11,15,10,0,-10],[13,12,8,0,-9]],.38)
+    a.plate(graphite,-16.5,4,[[-5,12],[5,12],[7,-3],[4,-16],[0,-21],[-4,-16],[-7,-3]],.15,0,-.1)
+    a.plate(black,-18,2,[[-4,10],[4,10],[5,-4],[3,-15],[0,-18],[-3,-15],[-5,-4]],.12,0,-.1)
+  }else{
+    a.curve(pearl,[[-25,4,5,0,-12],[-21,9,9,0,-12],[-9,14,14,0,-12],[1,16,15,0,-11],[8,14,14,0,-10],[12,9,10,0,-10],[14,3,4,0,-9]],.76)
+    a.plate(ice,-17,2,[[-4,8],[0,11],[4,8],[0,3]])
+    a.plate(gold,-18,1.5,[[-3,8],[3,8],[0,4]])
+    for(const s of [-1,1])flank(a,s)(satin,-10.6,5,[[7,-7],[11,3],[12,-11],[5,-25],[3,-26]],.29)
+  }
+  // Split calf shell over the ankle actuator and the rear cooling plenum.
+  a.profile(trim,13,2,[[-6,-11],[-2,-4],[7,-5],[13,-10],[14,-18],[7,-24],[0,-26],[-5,-18]],0,.085)
+  a.profile(shell,14,2.1,[[-5,-12],[-2,-6],[6,-7],[10,-11],[10,-18],[4,-23],[0,-24]],0,.085)
+  a.profile(trim,14.7,1.4,[[1,-12],[8,-12],[7,-16],[4,-19],[1,-19]],0,.085)
+  a.profile(joint,15.3,.9,[[2,-13],[7,-13],[6,-15],[2,-15]],0,.085)
+  a.hull(shell,[[-56,20,21],[-51,21,24],[-43,16,21],[-40,10,18]])
+  a.tube(joint,[-11,-55,0],[11,-55,0],5)
+  a.tube(ice,[10,-55,0],[12,-55,0],4,3)
+  a.recess(0,-4,-9,22,.46)
+  a.recess(0,-36,6,17,.3)
+  a.recess(0,-55,0,15,.4)
+  return a
+}
+
+function foot(ninja:boolean) {
+  const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:ice
+  // Narrow the toe by sweeping the forward section away from the heel.
+  a.hull(crimson,[[-17,18,45,0,-10],[-15,21,47,0,-10],[-11,22,46,0,-10]],.43)
+  a.hull(vermilion,[[-15,22,34,0,-17],[-12,22,35,0,-17],[-9,21,29,0,-14],[-5,20,22,0,-10],[-2,16,16,0,-7]],.47)
+  a.hull(vermilion,[[-15,19,16,0,6],[-13,21,16,0,6],[-6,21,15,0,6],[-4,15,13,0,6]])
+  a.hull(joint,[[-11,13,24,0,-15],[-8,16,25,0,-12],[-1,17,20,0,-8],[4,14,11,0,-5]])
+  a.hull(shell,[[-10,10,8,0,-23],[-7,12,11,0,-19],[1,15,14,0,-12],[5,14,11,0,-6]])
+  a.hull(trim,[[-9,20,14,0,7],[-4,23,14,0,8],[4,19,12,0,9],[8,14,7,0,9]])
+  a.curve(pearl,[[-5,25,21,0,-6],[-3,26,23,0,-6],[3,25,22,0,-5],[6,20,18,0,-4]],.52)
+  if(!ninja)a.curve(graphite,[[-2,26.5,23.4,0,-6],[.5,26.4,23.4,0,-5.7]],.51)
+  a.profile(crimson,9.6,2.2,[[-23,-15],[-18,-11],[-5,-8],[1,-10],[1,-15]],.02)
+  a.profile(vermilion,10.5,2.2,[[-19,-14],[-16,-11],[-5,-9],[-3,-10],[-4,-14]],.02)
+  a.profile(trim,10.5,3.2,[[-4,-5],[-4,4],[6,8],[10,3],[9,-6],[1,-8]])
+  a.tube(joint,[11,0,1],[12.4,0,1],4.2,4.1,12)
+  a.tube(alloy,[12.4,0,1],[12.8,0,1],3.4,3.1,12)
+  a.tube(trim,[12.8,0,1],[13.2,0,1],2.6,2.4,12)
+  a.plate(crimson,-32.4,1.4,[[-3.6,-15],[-2.1,-11],[2.1,-11],[3.6,-15]],.1,0,-.07)
+  a.hull(joint,[[-17.8,14,27,0,-1],[-16,18,31,0,-2]])
+  a.tube(alloy,[0,-17,0],[0,-18.4,0],6.3)
+  a.tube(gap,[0,-18.4,0],[0,-18.8,0],4.8)
+  for(let j=0;j<4;j++)a.block(joint,0,-17,-15-j*4,15-j,1.5,1.9)
+  return a
+}
+
+function backpack(ninja:boolean) {
+  const a=new Armor()
+  a.hull(joint,[[-17,32,15],[-7,44,19],[13,43,18],[17,34,15]])
+  a.hull(ninja?pearl:navy,[[-18,21,10,0,9],[2,37,17,0,9],[17,31,13,0,7],[22,20,9,0,5]])
+  a.hull(ninja?satin:cobalt,[[-9,10,12,0,13],[2,18,16,0,13],[18,15,14,0,11],[24,6,9,0,8]])
+  a.tube(alloy,[0,6,17],[0,6,21],5.2,4.6,16)
+  a.tube(gap,[0,6,21],[0,6,22],3.7,3.3,16)
+  a.tube(ninja?vermilion:sensor,[0,6,22],[0,6,22.3],1.9,1.8)
+  for(const s of [-1,1]) {
+    const panel=flank(a,s)
+    a.hull(ninja?black:cobalt,[[-19,7,12,s*16,8],[-6,16,20,s*17,11],[12,17,21,s*17,10],[20,13,14,s*16,8],[23,8,10,s*16,7]])
+    panel(ninja?vermilion:navy,19,6,[[9,16],[14,20],[24,15],[24,-1],[11,-4]],-.05)
+    panel(gap,22,2,[[11,15],[14,17],[22,14],[22,.3],[12,-1]],-.05)
+    for(let i=0;i<4;i++)a.block(ninja?crimson:alloy,s*16.6,1.6+i*3.5,22.2,9,1.4,2)
+    panel(ninja?pearl:ice,17,4,[[10,-6],[22,-4],[20,-14],[15,-19],[12,-15]])
+    if(!ninja){
+      a.hull(cobalt,[[-33,2,4,s*6,9],[-15,8,9,s*6,12],[12,7,13,s*6,10],[24,4,6,s*6,7]])
+      a.tube(alloy,[s*24,-7,6],[s*24,-7,16],6)
+      a.tube(crimson,[s*24,-7,16],[s*24,-7,19],4)
+    }else{
+      a.hull(pearl,[[7,9,15,s*16,2],[20,13,20,s*16,2],[25,10,16,s*16,1]])
+      a.hull(vermilion,[[19,8,16,s*16,4],[24,8,18,s*16,3],[26,7,11,s*16,2]])
+    }
+  }
+  a.recess(0,-5,1,23)
+  a.recess(0,0,0,23,.31)
+  return a
+}
+
+function binders(red:boolean) {
+  const a=new Armor()
+  if(red){
+    a.plate(crimson,0,7,[[0,5],[14,10],[64,7],[73,4],[103,3],[103,-3],[73,-4],[65,-7],[18,-9],[0,-4]])
+    a.plate(vermilion,0,10,[[7,2],[21,8],[63,6],[72,2],[66,-4],[38,-6],[10,-5]])
+    a.plate(0xff5d45,0,11,[[19,4],[61,3],[54,1],[19,2]])
+    a.plate(vermilion,0,8,[[73,2],[102,2],[102,-1],[74,-2]])
+  }else{
+    a.plate(ice,0,6,[[0,5],[33,10],[103,9],[136,-2],[111,-9],[39,-10],[0,-5]])
+    a.plate(pearl,0,8,[[3,3],[34,9],[99,8],[117,-1],[99,-7],[40,-8],[7,-4]])
+    a.plate(satin,0,8,[[101,8],[136,-2],[119,-1]])
+    a.plate(pearl,0,8,[[119,-2],[135,-2],[111,-8],[102,-7]])
+    a.plate(ice,0,9,[[37,6],[45,7],[37,2],[19,1]])
+    a.plate(satin,0,9,[[44,-4],[92,-2],[102,-5],[54,-6]])
+    a.plate(alloy,0,9,[[28,9],[29,9],[33,-9],[32,-9]])
+    a.plate(alloy,0,8.9,[[43,6],[91,5],[98,1],[91,4],[42,5]])
+    a.plate(ice,0,9,[[103,5],[119,-2],[110,-6],[117,-2]])
+    a.plate(joint,0,10,[[4,4],[23,7],[26,1],[11,-3],[3,-3]])
+    a.plate(navy,0,11,[[5,3],[22,6],[24,2],[11,-2],[4,-2]])
+  }
+  a.tube(alloy,[0,0,-5],[0,0,5],5)
+  a.tube(joint,[0,0,5],[0,0,6],3)
+  return a
+}
+
+
+// The center and diameter of the luminous throat in the tilted engine frame.
+export function mechPorts(ninja:boolean) {
+  return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
+}
+
+export function buildMechHull(ninja:boolean) {
+  const material=new MeshStandardMaterial({vertexColors:true,metalness:.22,roughness:.52})
+  const frame=new Group()
+  frame.name='mech'
+  const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
+  part(hips(ninja),'waist',frame,0,14)
+  const chest=part(torso(ninja),'chest',frame,0,14)
+  if(!ninja)part(breastplate(),'hatch',chest,0,33,-27)
+  part(helmet(ninja),'head',chest,0,68)
+  const pack=part(backpack(ninja),'pack',chest,0,45,21)
+  const jets=new Armor()
+  for(const [x,y,z,d] of mechPorts(ninja)){
+    jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
+    jets.tube(alloy,[x,y+3,z],[x,y-.1,z],d*.69,d*.7,14)
+    jets.tube(gap,[x,y,z],[x,y-.3,z],d*.55)
+    jets.tube(0x51edff,[x,y-.3,z],[x,y-.5,z],d*.43,d*.42,16)
+    jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
+  }
+  part(jets,'engines',pack,0,ninja?-11:-6,ninja?16:21).rotation.x=-.71
+  if(!ninja) {
+    const halo=new Armor()
+    for(let i=0;i<80;i++){
+      const a=i*Math.PI/40, b=(i+1)*Math.PI/40
+      for(const r of [101,105,109])halo.tube(r===105?amber:r===101?vermilion:gold,
+        [r*Math.cos(a),r*Math.sin(a),0],[r*Math.cos(b),r*Math.sin(b),0],r===105?1.45:.8,r===105?1.45:.8,4)
+    }
+    part(halo,'halo',pack,0,-8,-18)
+  }
+  for(const s of [-1,1]){
+    const side=new Group()
+    side.scale.x=s
+    side.name='side'+s
+    chest.add(side)
+    part(pauldron(ninja),'shoulder',side,ninja?37:35,48)
+    const arm=part(upperArm(ninja),'arm',side,ninja?37:35,47)
+    const elbow=part(forearm(ninja),'elbow',arm,0,-32)
+    part(hand(),'hand',elbow,0,-32)
+    const hip=new Group()
+    hip.scale.x=s
+    frame.add(hip)
+    hip.name='hip'+s
+    const leg=part(thigh(ninja),'thigh',hip,14,13)
+    const knee=part(shin(ninja),'knee',leg,0,-48)
+    part(foot(ninja),'boot',knee,0,-55)
+    if(!ninja){
+      const root=new Group()
+      root.name='hinge'+s
+      root.scale.x=s
+      root.position.set(s*24,-7,9)
+      pack.add(root)
+      part(binders(false),'upper',root,0,3,-8)
+      part(binders(true),'middle',root,0,0,-1)
+      part(binders(false),'lower',root,0,-3,6)
+    }
+  }
+  // All panels on one pivot have a single rigid transform. Pack both sides
+  // into one draw while retaining the pivot tree for ports and animation.
+  const panels:BufferGeometry[]=[]
+  frame.updateMatrixWorld(true)
+  frame.traverse(bone=>{
+    const panel=bone.userData.panel as BufferGeometry | undefined
+    if(!panel)return
+    delete bone.userData.panel
+    const index=panel.index!.array
+    if(bone.matrixWorld.determinant()<0){
+      for(let i=0;i<index.length;i+=3){
+        const temp=index[i+1]; index[i+1]=index[i+2]; index[i+2]=temp
+      }
+    }
+    bone.userData.pivot=panels.length
+    panel.setAttribute('mechPivot',new Uint8BufferAttribute(new Uint8Array(panel.attributes.position.count).fill(panels.length),1))
+    const light=new Uint8Array(panel.attributes.position.count)
+    const finish=new Uint8Array(light.length)
+    const paint=panel.attributes.color
+    for(let i=0;i<light.length;i++){
+      const r=paint.getX(i), g=paint.getY(i), b=paint.getZ(i)
+      // Separate bare metal and gilding from the lacquered outer shells.
+      if((r>.7 && b<.12 && g>.25) || (r<.19 && g<.26 && b<.36 && g>r*1.23))finish[i]=1
+      if(bone.name==='halo')light[i]=3
+      else if(bone.name==='hand')light[i]=2
+      else if(paint.getY(i)>.51 && paint.getX(i)<.15)light[i]=1
+    }
+    panel.setAttribute('mechLight',new Uint8BufferAttribute(light,1))
+    panel.setAttribute('mechFinish',new Uint8BufferAttribute(finish,1))
+    panels.push(panel)
+  })
+  const geometry=mergeGeometries(panels)
+  geometry.boundingSphere=new Sphere(new Vector3(),225)
+  const model=new Group()
+  model.add(frame,new Mesh(geometry,material))
+  return model
+}

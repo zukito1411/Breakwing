@@ -631,31 +631,18 @@ async function verifyPilotProtection(page, landscape) {
     }
     refs.remotePlayerRef.current = null
 
-    // The authored 2D mechs draw their hull and armor into one Canvas frame.
-    const canvas = refs.fxCanvasRef.current
-    const fx = refs.fxCanvasContextRef.current
-    const measure = (mode) => {
-      const pixels = fx.getImageData(0, 0, canvas.width, canvas.height).data
-      let count = 0, xTotal = 0
-      for (let index = 0; index < pixels.length; index += 4) {
-        const [r, g, b, alpha] = pixels.subarray(index, index + 4)
-        if (alpha < 65 || (mode === 'field' ? g - r < 44 || b - r < 28 : r - b < 65 || g - b < 24)) continue
-        xTotal += (index / 4) % canvas.width
-        count++
-      }
-      return count ? xTotal / count / canvas.width : -1
-    }
-    for (const key of ['godGundam', 'spiegel']) {
-      Object.assign(pilot, { ship: getShipByKey('coreLander'), visualShipKey: key, burningBlend: 0, fireCooldown: .05 })
-      for (const mode of ['field', 'shield']) {
-        Object.assign(pilot, { forceField: mode === 'field' ? 6 : 0, shield: mode === 'shield' ? 6 : 0 })
-        for (const x of [24, 76]) {
-          move(x, 52)
-          draw(performance.now())
-          if (presentation.protectedPilots.length || Math.abs(measure(mode) - x / 100) > .08) {
-            throw Error(key + ' ' + mode + ' did not follow its 2D pose in the current frame')
-          }
-        }
+    // Articulated suits use the same per-pilot GPU mask and moving transforms.
+    for(const key of ['godGundam','spiegel']) {
+      await presentation.prepareHull(key)
+      Object.assign(pilot,{ship:getShipByKey('coreLander'),visualShipKey:key,fireCooldown:.05})
+      for(const x of [24,76])for(const burn of [0,1]) {
+        move(x,52)
+        Object.assign(pilot,{burningBlend:burn,forceField:burn?0:6,shield:burn?6:0})
+        draw(performance.now())
+        const node=presentation.protectedPilots[0]
+        if(presentation.protectedPilots.length!==1 || node.key!==key || !node.rig ||
+           Math.abs(node.pilotProtection.x/refs.viewportMetricsRef.current.cssWidth-x/100)>.01 ||
+           (node.pilotProtection.shield>0)!==!!burn)throw Error(key+' shield did not follow the rig')
       }
     }
 

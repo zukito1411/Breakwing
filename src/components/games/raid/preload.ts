@@ -1,9 +1,9 @@
 import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
-import { isRaid2DMech, MECH_PORTRAIT_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
-import { MECH_ACTION_PATHS, getMechActionAtlas } from './mechAttack'
-import { MECH_DOCK_PATHS, getMechDockAtlas } from './mechDock'
-import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getGodGundamBarrageCanvasSprite, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
+import { isRaidMech, MECH_PORTRAIT_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
+import { MECH_ACTION_PATHS } from './mechAttack'
+import { MECH_DOCK_PATHS } from './mechDock'
+import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
 import { PLAYER_HULL_KEYS, getRaidPicker3DPreviewUrl } from './bankingArt'
 import { IMMERSION_AUDIO_URLS } from '../presentationAssets'
 import { CELESTIAL_ART_URLS, preloadCelestialArt } from './celestialArt'
@@ -55,11 +55,8 @@ export function warmRaidCanvasAssets() {
     const side = getRaidSideShipCanvasSprite(key)
     if (side) entries.push(side)
   }
-  for (const model of ['godGundam', 'spiegel'] as const) {
-    entries.push(getMechDockAtlas(model), getMechActionAtlas(model))
-    for (const pose of Object.keys(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS[model])) entries.push(getGodGundamBarrageCanvasSprite(model, pose))
-  }
-  entries.push(getMechActionAtlas('godGundam', true))
+  // The animated body, launch and combo poses share geometry. Leave
+  // the fallback sheets encoded until a Canvas-only view requests them.
   entries.push(getSpaceJetForceFieldSprite())
   for (const art of CAMPAIGN_BOSS_ART) {
     const sprite = getGenericBossCanvasSprite(art.kind, art.stage)
@@ -106,7 +103,7 @@ export function getRaidPersistentImageUrls() {
   for (const path of [...Object.values(RAID_OTHER_ASSET_PATHS), ...Object.values(RAID_HAZARD_ASSET_PATHS)]) urls.add(getPublicAssetUrl(path))
   urls.add(getPublicAssetUrl(RAID_DERELICT_WRECK_ASSET_PATH))
   for(const key of PLAYER_HULL_KEYS)for(const landscape of [false,true]){
-    if (isRaid2DMech(key)) continue
+    if (isRaidMech(key)) continue
     const url=getRaidPicker3DPreviewUrl(key,landscape);if(url)urls.add(url)
   }
   return [...urls]
@@ -116,7 +113,7 @@ export function getRaidPersistentModelUrls(){
   const urls=new Set<string>()
   urls.add(getPublicAssetUrl('assets/ships/models/v1/manifest.json'))
   for(const key of PLAYER_HULL_KEYS){
-    if(isInterceptor(key)||isRaid2DMech(key))continue
+    if(isInterceptor(key)||isRaidMech(key))continue
     urls.add(getPublicAssetUrl('assets/ships/models/v1/'+key+'.glb'))
   }
   return [...urls]

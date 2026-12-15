@@ -99,7 +99,7 @@ export function createChaseTracers() {
   mesh.renderOrder=2
   const root=new Group()
   const solids=new FlightOrdnance()
-  root.add(mesh,solids.missiles,solids.orbs)
+  root.add(mesh,solids.missiles,solids.orbs,solids.darts)
   function update(view:ChaseView|undefined,frame:ProjectileFrame,w:number,height:number,submitted:Set<Shot>) {
     const focal=view ? view.focal(height) : raidCameraFocal(height)
     const size=view ? height : Math.min(w,height)
@@ -112,15 +112,16 @@ export function createChaseTracers() {
       if (index>=count*4 || (!b && !isFlightBolt(kind,hostile))) return
       const missile=kind==='homing'||kind==='rocket'
       const pink=hostile && (kind==='blade'||kind==='scatterBoss'||kind==='needle')
-      const orb=hostile && !pink
+      const core=kind==='coreBlast', dart=kind==='spiegelKunai'
+      const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'
       const warm=kind==='spread'||kind==='superShot'||kind==='rocket'
-      const red=purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
-      const green=pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
-      const blue=pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
+      const red=core || dart ? 1 : purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
+      const green=core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
+      const blue=core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
       // A hostile using a shared head retains its red warning corona.
       const cell=hostile ? (kind==='boss' ? 3 : kind==='blade' ? 4 : kind==='scatterBoss' ? 5 : kind==='needle' ? 6 : -1)
-        : missile ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
+        : missile || core || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
       const distance=b?.distance ?? .995, tailDistance=b?.tailDistance ?? 1.002
       const bx=b ? b.worldX/distance : (shot.x*.01-.5)*w/height
       const by=b ? b.worldY/distance : shot.y*.01-.5
@@ -137,18 +138,18 @@ export function createChaseTracers() {
       const dx=len>.00001?vx/len:0,dy=len>.00001?vy/len:-1
       const scale=size/Math.sqrt(distance)
       const radius=Math.max(3,scale*(orb ? (kind==='enemy' ? .038 : .048)
-        : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
+        : dart ? .018 : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
       const x=bx*distance*height,y=-by*distance*height,z=(1-distance)*focal
       let startX=bx,startY=by
-      if (missile || (hostile && kind in BOSS_VOLUME)) {
+      if (missile || dart || (hostile && kind in BOSS_VOLUME)) {
         const dz=b ? (tailDistance-distance)*focal : 0
         const mx=x-(bx-vx)*tailDistance*height, my=y+(by-vy)*tailDistance*height
-        if (!missile) {
+        if (!missile && !dart) {
           if (solids.organic(shot,x,y,z,mx,my,dz,scale*distance)) submitted.add(shot)
           return
         }
-        const length=scale*distance*(kind==='rocket' ? .109 : .098)
-        if (!solids.rocket(kind==='homing',x,y,z,mx,my,dz,length)) return
+        const length=scale*distance*(dart ? .068 : kind==='rocket' ? .109 : .098)
+        if (dart ? !solids.dart(x,y,z,mx,my,dz,length,shot.id) : !solids.rocket(kind==='homing',x,y,z,mx,my,dz,length)) return
         const shift=.45*length/Math.max(.001,Math.hypot(mx,my,dz))
         startX-=vx*shift
         startY-=vy*shift

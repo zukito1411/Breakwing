@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ShipCosmeticEquipState } from '../../../progression'
 import type { LanguageCode } from '../../../i18n'
 import { GameDialog } from '../../ui/GameDialog'
+import { isRaidMech } from './mechArtwork'
 import { isInterceptor } from './flightKeys'
 import { flightText } from './flightText'
 import type { ThreeShipPresentation } from './threeShipPresentation'
@@ -13,6 +14,12 @@ const views = [
   { yaw: -0.87, pitch: -0.52, focus: 0.16, zoom: 1.78 },
   { yaw: 0.26, pitch: -1.18, focus: -0.32, zoom: 1.56 },
   { yaw: -1.48, pitch: -0.28, focus: -0.09, zoom: 1.82 },
+]
+const suitViews = [
+  {yaw:2.77,pitch:.06,focus:0,zoom:.93},
+  {yaw:3.39,pitch:.16,focus:.253,zoom:2.3},
+  {yaw:-.42,pitch:-.19,focus:.16,zoom:1.84},
+  {yaw:.18,pitch:-.1,focus:.04,zoom:.84},
 ]
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max))
 type Controls = {
@@ -56,7 +63,9 @@ export function FlightDeck({
     viewer.current?.resize()
   }, [cosmetics.trail])
   const labels = flightText(language)
-  const enabled = isInterceptor(ship)
+  const suit = isRaidMech(ship)
+  const enabled = isInterceptor(ship) || suit
+  const parts = suit ? [labels.suit,labels.head,labels.parts[2],ship==='spiegel'?labels.action:labels.burning] : labels.parts
   const live = enabled && ready === ship
   useEffect(() => {
     const target = slot.current
@@ -79,7 +88,7 @@ export function FlightDeck({
     const ignitionLayer = document.createElement('canvas')
     ignitionLayer.setAttribute('aria-hidden', 'true')
     const light = ignitionLayer.getContext('2d')
-    const pose = { ...views[0] },
+    const pose = { ...views[0], deployment: 0 },
       goal = { ...pose }
     const pointers = new Map<number, [number, number]>()
     let focus = 0,
@@ -98,7 +107,7 @@ export function FlightDeck({
       const k = reduced ? 1 : 1 - Math.exp(-Math.min(64, now - previous) * 0.014)
       previous = now
       let moving = false
-      for (const axis of ['yaw', 'pitch', 'focus', 'zoom'] as const) {
+      for (const axis of ['yaw', 'pitch', 'focus', 'zoom', 'deployment'] as const) {
         const diff = goal[axis] - pose[axis]
         if (Math.abs(diff) > 0.0005) moving = true
         pose[axis] += diff * k
@@ -118,6 +127,7 @@ export function FlightDeck({
         landscape: false,
         bank: 0,
         engineBoost: power,
+        burning: pose.deployment, attack: key==='spiegel'?pose.deployment:0,
         bay: focus === 3 ? 1 : Math.sin(ignition * Math.PI),
         steer: focus === 2 ? 0.68 : 0,
       })
@@ -131,7 +141,7 @@ export function FlightDeck({
     const reset = (i: number) => {
       focus = i
       select(i)
-      Object.assign(goal, views[i])
+      Object.assign(goal, isRaidMech(key) ? suitViews[i] : views[i], {deployment:i===3 ? 1 : 0})
       pose.yaw -= Math.round((pose.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI
       redraw()
     }
@@ -281,7 +291,7 @@ export function FlightDeck({
               <div className="deck-bay">
                 {viewport}
                 <div className="deck-legend">
-                  <b>{labels.parts[part]}</b>
+                  <b>{parts[part]}</b>
                   <span>{labels.drag}</span>
                 </div>
               </div>
@@ -289,7 +299,7 @@ export function FlightDeck({
                 <div>
                   {views.map((_, i) => (
                     <button key={i} aria-pressed={part === i} onClick={() => choose(i)}>
-                      {labels.parts[i]}
+                      {parts[i]}
                     </button>
                   ))}
                 </div>

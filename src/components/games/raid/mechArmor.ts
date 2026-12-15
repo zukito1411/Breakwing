@@ -1,0 +1,173 @@
+import { BufferGeometry, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D } from 'three'
+
+// One indexed buffer per rigid part. Sections are drawn from bottom to top in
+// the suit's frame (+Y crown, +Z backpack). Widths and depths are full spans.
+type Point = [number, number, number]
+type Section = [number, number, number, number?, number?]
+type Outline = [number, number][]
+const color = new Color(), normal = new Vector3(), edge = new Vector3()
+
+export class Armor {
+  private xyz: number[] = []
+  private normals: number[] = []
+  private paint: number[] = []
+  private indices: number[] = []
+  private light: number[] = []
+  private vertex(v: Vector3, n: Vector3, shade: number) {
+    this.xyz.push(v.x,v.y,v.z)
+    this.normals.push(n.x,n.y,n.z)
+    this.paint.push(color.r*shade,color.g*shade,color.b*shade)
+    this.light.push(.96*Math.sqrt(Math.min(1,shade)), .502+n.x*.49,.502+n.y*.49,.502+n.z*.49)
+  }
+
+  private face(vertices: Vector3[], tint: number, value = 1) {
+    normal.subVectors(vertices[1],vertices[0]).cross(edge.subVectors(vertices[2],vertices[0])).normalize()
+    const offset = this.xyz.length / 3
+    color.setHex(tint)
+    for (const v of vertices) this.vertex(v,normal,value)
+    for (let i=2; i<vertices.length; i++) this.indices.push(offset,offset+i-1,offset+i)
+  }
+
+  private shell(rings: Vector3[][], tint: number) {
+    this.face([...rings[0]].reverse(),tint,.81)
+    for (let j=1; j<rings.length; j++) {
+      const a=rings[j-1], b=rings[j]
+      for (let i=0; i<a.length; i++) {
+        const k=(i+1)%a.length
+        this.face([a[i],a[k],b[k],b[i]],tint, i%2===1 ? .97 : 1)
+      }
+    }
+    this.face(rings[rings.length-1],tint)
+  }
+
+  hull(tint: number, sections: Section[], cut=.26) {
+    const f=1-cut
+    this.shell(sections.map(([y,w,d,x=0,z=0]) =>
+      [[-f,1],[f,1],[1,f],[1,-f],[f,-1],[-f,-1],[-1,-f],[-1,f]]
+        .map(([u,v])=>new Vector3(x+w*.5*u,y,z+d*.5*v))),tint)
+  }
+
+  block(tint: number,x:number,y:number,z:number,w:number,h:number,d:number, bevel=.24) {
+    const lip=Math.min(h*.22,Math.min(w,d)*.11)
+    this.hull(tint,[[y-h/2,w-lip,d-lip,x,z],[y-h/2+lip,w,d,x,z],
+      [y+h/2-lip,w,d,x,z],[y+h/2,w-lip,d-lip,x,z]],bevel)
+  }
+
+  // A continuous crown between hard panel breaks. The cross section varies
+  // from a circle (roundness = 1) to a rounded rectangle, without spherical
+  // end caps. Normals follow the local taper and the offset of each section.
+  curve(tint:number, sections:Section[], roundness=.77, sides=16) {
+    const profile=(v:number)=>Math.sign(v)*Math.pow(Math.abs(v),roundness)
+    const rings=sections.map(([y,w,d,x=0,z=0])=>Array.from({length:sides},(_,i)=>{
+      const t=i*2*Math.PI/sides
+      return new Vector3(x+.5*w*profile(Math.sin(t)),y,z+.5*d*profile(Math.cos(t)))
+    }))
+    this.face([...rings[0]].reverse(),tint,.74)
+    const start=this.xyz.length/3
+    color.setHex(tint)
+    const tangent=new Vector3(), rise=new Vector3(), next=new Vector3()
+    for(let j=0;j<rings.length;j++){
+      const ring=rings[j]
+      for(let i=0;i<sides;i++){
+        tangent.subVectors(ring[(i+1)%sides],ring[(i+sides-1)%sides])
+        rise.subVectors(ring[i],rings[Math.max(0,j-1)][i]).normalize()
+        next.subVectors(rings[Math.min(rings.length-1,j+1)][i],ring[i]).normalize()
+        normal.crossVectors(tangent,rise.add(next)).normalize()
+        this.vertex(ring[i],normal,j===0?.74:j===rings.length-1?.86:1)
+        if(j){
+          const a=start+(j-1)*sides+i, b=start+(j-1)*sides+(i+1)%sides
+          this.indices.push(a,b,b+sides,a,b+sides,a+sides)
+        }
+      }
+    }
+    this.face(rings[rings.length-1],tint)
+  }
+
+  // Use an inset measured perpendicular to the edges, so even a long
+  // tapered part catches a narrow highlight along its entire perimeter.
+  plate(tint:number,z:number,depth:number,path:Outline,rim=.1,slopeX=0,slopeY=0,side=false) {
+    const contour=path.map(([x,y])=>new Vector2(x,y))
+    if(ShapeUtils.isClockWise(contour))contour.reverse()
+    const faces=ShapeUtils.triangulateShape(contour,[])
+    const count=contour.length
+    const inset=contour.map((v,i)=>{
+      const u=v.clone().sub(contour[(i+count-1)%count])
+      const w=contour[(i+1)%count].clone().sub(v)
+      const cut=Math.min(.92,depth*.3,Math.min(u.length(),w.length())*rim)
+      u.normalize();w.normalize()
+      const offset=cut/Math.max(.32,1+u.dot(w))
+      return new Vector2(v.x-(u.y+w.y)*offset,v.y+(u.x+w.x)*offset)
+    })
+    const ring=(loop:Vector2[],dz:number)=>loop.map(v=>{
+      const depth=z+dz+slopeX*v.x+slopeY*v.y
+      return side ? new Vector3(-depth,v.y,v.x) : new Vector3(v.x,v.y,depth)
+    })
+    const bevel=Math.min(.8,.28*depth)
+    const loops=[ring(inset,-depth/2),ring(contour,-depth/2+bevel),ring(contour,depth/2-bevel),ring(inset,depth/2)]
+    for(const [i,j,k] of faces){
+      this.face([loops[0][k],loops[0][j],loops[0][i]],tint)
+      this.face([loops[3][i],loops[3][j],loops[3][k]],tint)
+    }
+    for(let j=1;j<4;j++){
+      const a=loops[j-1],b=loops[j]
+      for(let i=0;i<count;i++){
+        const k=(i+1)%count
+        this.face([a[i],a[k],b[k],b[i]],tint,j===2?.77:1)
+      }
+    }
+  }
+
+  // Outer flank in (back, up) coordinates, rotated onto the mirrored limb.
+  profile(tint:number,x:number,depth:number,path:Outline,rake=0,lean=0){
+    this.plate(tint,-x,depth,path,.1,-rake,-lean,true)
+  }
+
+  // Bake a soft contact shadow around an adjacent socket once, in local
+  // space. The existing ship shader carries its occlusion through the pose.
+  recess(x:number,y:number,z:number,radius:number,amount=.38){
+    const inv=1/(radius*radius)
+    for(let i=0,j=0;i<this.xyz.length;i+=3,j+=4){
+      const dx=this.xyz[i]-x,dy=this.xyz[i+1]-y,dz=this.xyz[i+2]-z
+      const weight=1-(dx*dx+dy*dy+dz*dz)*inv
+      if(weight>0)this.light[j]*=1-amount*weight*weight
+    }
+  }
+
+  // Four ridges meet at the tip. Use these narrow, solid facets on crests
+  // instead of extruding a flat triangle through the entire helmet.
+  spike(tint:number,root:Point,tip:Point,width:number,depth:number){
+    const a=new Vector3(...root), b=new Vector3(...tip)
+    const across=new Vector3(b.y-a.y,a.x-b.x,0).normalize().multiplyScalar(width*.5)
+    const lip=new Vector3(0,0,depth*.5)
+    const ring=[a.clone().add(across),a.clone().sub(lip),a.clone().sub(across),a.clone().add(lip)]
+    for(let i=0;i<4;i++)this.face([ring[i],ring[(i+1)%4],b],tint,i===0?1.18:.92)
+    this.face(ring.reverse(),tint)
+  }
+
+  tube(tint:number,from:Point,to:Point,r:number,end=r,sides=10) {
+    const a=new Vector3(...from), b=new Vector3(...to), axis=b.clone().sub(a).normalize()
+    const u=new Vector3(0,1,0)
+    if(Math.abs(axis.y)>.87)u.set(1,0,0)
+    u.cross(axis).normalize()
+    const v=axis.clone().cross(u)
+    this.shell([a,b].map((p,i)=>Array.from({length:sides},(_,k)=>{
+      const t=k*2*Math.PI/sides, radius=i?end:r
+      return p.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t))
+    })),tint)
+  }
+
+  mount(parent:Object3D,name:string,x=0,y=0,z=0) {
+    const geometry=new BufferGeometry()
+    geometry.setAttribute('position',new Float32BufferAttribute(this.xyz,3))
+    geometry.setAttribute('normal',new Float32BufferAttribute(this.normals,3))
+    geometry.setAttribute('color',new Float32BufferAttribute(this.paint,3))
+    geometry.setAttribute('raidOcclusion',new Float32BufferAttribute(this.light,4))
+    geometry.setIndex(this.indices)
+    const mesh=new Group()
+    mesh.userData.panel=geometry
+    mesh.name=name
+    mesh.position.set(x,y,z)
+    parent.add(mesh)
+    return mesh
+  }
+}

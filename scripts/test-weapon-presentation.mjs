@@ -10,12 +10,19 @@ const js = ts.transpileModule(`
   const flight = new ChaseFlight()
   const WIDTH=100, HEIGHT=100, viewport={cssWidth:844,cssHeight:390}, muzzleTime=100
   export const player={x:50,y:80,ship:{key:'rocket'}}, muzzleFlashesRef={current:[]}, shots=[]
+  let coreLanderCombatModel, pilotColor='pilot'
+  const shipsRef={current:{mechReleaseOffset:(id,key)=>id===pilotColor
+    ? {x:key==='spiegel'?42.2:0,y:-39} : undefined}}
+  export const useModel=(key,chase=false)=>{
+    coreLanderCombatModel=key
+    flight.begin(player,1,chase)
+  }
   const pushShot=shot=>shots.push(shot)
   ${read('weaponPresentation.ts').replace(/^import .*\n/gm,'')}
   ${push}
   export { pushMainShot }
 `, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
-const {getWeaponIgnition, pushMainShot, player, muzzleFlashesRef, shots, sampleRaidMuzzleFlash} =
+const {getWeaponIgnition, useModel, pushMainShot, player, muzzleFlashesRef, shots, sampleRaidMuzzleFlash} =
   await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 const kinds = ['pulse','laser','spread','scatter','rocket','homing','coreBlast','spiegelKunai']
 const styles = kinds.map(getWeaponIgnition)
@@ -43,4 +50,14 @@ assert.equal(flashes.length,2,'separate hardpoints keep separate flashes')
 for (let i=0;i<12;i++) fire('homing',10+3*i)
 assert.equal(flashes.length,6,'the flash pool must stay bounded')
 assert.equal(shots.length,16,'flash merging must never discard projectiles')
+for(const [model,kind,offset] of [['godGundam','coreBlast',0],['spiegel','spiegelKunai',5]]){
+  useModel(model)
+  fire(kind,51)
+  assert.equal(shots.at(-1).x,player.x+offset,'hand offset in the flight plane')
+  assert.equal(shots.at(-1).y,player.y-10)
+  useModel(model,true)
+  fire(kind,51)
+  assert.equal(shots.at(-1).x,player.x+(model==='spiegel'?1.2:0),'chase uses the flight origin')
+  assert.equal(shots.at(-1).y,player.y-2.35)
+}
 console.log('Weapon presentation passed for attached origins, light lifetimes, priority and volley budget')

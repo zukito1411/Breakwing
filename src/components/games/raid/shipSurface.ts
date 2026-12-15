@@ -10,7 +10,7 @@ import { prepareOrganicRig } from './specialBossGeometry'
 import { prepareMobHullSurface } from './mobHullDetail'
 import { ENEMY_HULL_SPECS } from './enemyHulls'
 
-export const isMechHull = (key: string) => key === 'godGundam' || key === 'godGundamBurning' || key === 'spiegel'
+import { isRaidMech } from './mechArtwork'
 export type HullSurfaceBinding = { wear?: SurfaceWear; local: Vector4; material: MeshStandardMaterial; opacity: number; emissiveIntensity: number; sunVisibility: { value: number }; damageBlink?: { value: boolean } }
 
 /** Own material instances, sharing the original mesh buffers and paint. */
@@ -21,7 +21,9 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     if (!(child instanceof Mesh)) return
     const copies = (Array.isArray(child.material) ? child.material : [child.material]).map(material => {
       const copy = material.clone()
-      copy.alphaHash = true
+      // Translucent melee trails need continuous coverage, including at phone resolution.
+      copy.alphaHash = !isRaidMech(key)
+      if (isRaidMech(key)) copy.transparent = true
       copy.userData.flightFittings = child.geometry.hasAttribute('raidFinish')
       copy.userData.flightJoints = child.geometry.hasAttribute('raidJoint')
       copy.userData.mounts = child.geometry.hasAttribute('raidMount')
@@ -33,7 +35,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     child.material = Array.isArray(child.material) ? copies : copies[0]
   })
   // Install the pose callback before wrapping it with the lighting callback.
-  if (isMechHull(key)) rigMechHull(object)
+  const rig = isRaidMech(key) ? rigMechHull(object) : undefined
   // The mantle/hood and its limbs share one skin texture for their reverse faces.
   const skin = owned.find((m): m is MeshStandardMaterial =>
     m instanceof MeshStandardMaterial && m.userData.bossOrganicLimb && !m.userData.bossHullStage)?.map
@@ -47,8 +49,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     material.envMapIntensity = .8
     // A low paint floor preserves the authored details on the night side.
     // Direct light and reflections still describe the hull's shape.
-    if (material.map && material.emissiveMap === material.map) material.emissiveIntensity = isMechHull(key) ? .035
-      : material.userData.bossHullStage ? .065 : material.userData.bossOrganicLimb ? .025 : .035
+    if (material.map && material.emissiveMap === material.map) material.emissiveIntensity = material.userData.bossHullStage ? .065 : material.userData.bossOrganicLimb ? .025 : .035
     prepareVolumeSurface(material)
     const bossArmor = prepareBossArmor(material, skin)
     for (const texture of [material.map, material.emissiveMap, ...(bossArmor??[])]) {
@@ -105,6 +106,7 @@ varying vec3 raidCondition;
         // Rotate it with the actual ship or batch instance, including banks.
         ${spill ? 'raidLeak = raidSpill;' : ''}
         vec3 skyAxis = raidOcclusion.yzw - vec3(128./255.);
+        ${rig ? 'skyAxis = mat3(rigid) * skyAxis;' : ''}
         #ifdef USE_INSTANCING
           skyAxis = mat3(instanceMatrix)*skyAxis;
         #endif
@@ -396,5 +398,5 @@ varying vec3 raidCondition;
     if (combatLights) bindCombatLighting(material,combatLights,true)
     bindings.push({ wear, local, material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }
-  return { owned, bindings }
+  return { owned, bindings, rig }
 }

@@ -71,14 +71,23 @@ try {
     return {maps:sheets.size,width:[...sheets][0].image.width}
   },fighters)
   assert.deepEqual(shared,{maps:1,width:2048})
-  // Mechs deliberately remain authored 2D artwork in both flight views.
-  // A successful Three submission here would regress that rendering contract.
   for(const key of ['godGundam','godGundamBurning','spiegel']) for(const landscape of [false,true]) {
     const label=key+' ('+(landscape?'landscape':'portrait')+')'
-    const stats=await page.evaluate(({key,landscape})=>window.shipFixture.draw(key,.02,landscape),{key,landscape})
-    assert.equal(stats.drawn,false,label+' must stay on the 2D renderer')
-    assert.equal(stats.protected,false,label+' must not use 3D hull protection')
-    assert.equal(stats.hulls,0,label+' left a visible 3D hull')
+    const stats=await page.evaluate(async({key,landscape})=>{
+      const {scene}=window.shipFixture
+      await scene.prepareHull(key)
+      scene.render({width:innerWidth,height:innerHeight,dpr:1})
+      const drawn=scene.submitHull({id:'subject',key,bank:.02,x:450,y:325,landscape,alpha:1,size:320,angle:0,
+        pilot:true,thrust:.75,pilotProtection:{field:1,shield:.25}})
+      scene.present()
+      const node=scene.hulls.get('subject')
+      return {drawn,protected:scene.protectedPilots.includes(node),power:node.rig.power.value,
+        ports:scene.exhaust.mesh.count,...scene.getShipStats()}
+    },{key,landscape})
+    assert.ok(stats.drawn&&stats.protected&&stats.hulls===1,label)
+    assert.ok(stats.triangles>10000,label+' must submit articulated geometry')
+    assert.equal(stats.ports,2)
+    assert.equal(stats.power,key==='godGundamBurning'?1:0)
   }
   const hash=buffer=>createHash('sha256').update(buffer).digest('hex')
   await page.evaluate(()=>window.shipFixture.draw('rocket',.001,false))
@@ -121,7 +130,7 @@ try {
     assert.deepEqual(gameErrors,[])
     await gameplay.close()
   }
-  console.log('20 structural interceptors, four GLB landers, 2D-only Gundam variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
+  console.log('20 structural interceptors, four GLB landers, articulated Gundam variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
 } finally {
   await browser?.close()
   server.kill()

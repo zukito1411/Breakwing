@@ -16,7 +16,6 @@ import { EnemyTactics } from './enemyTactics'
 import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
 import { HOSTILE_PROJECTILE_COLOR } from './hostileProjectileArt'
-import { isRaid2DMech } from './mechArtwork'
 import { enemyHullKey } from './enemyHulls'
 import { ThreeShipPresentation } from './threeShipPresentation'
 import { drawLiveHull, sampleLiveHullDock } from './liveHullBridge'
@@ -458,7 +457,6 @@ export function GradiusRaid({
   useEffect(() => {
     const visualKey = getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
     const keys=new Set([visualKey])
-    if(visualKey==='godGundam')keys.add('godGundamBurning')
     if(selectedShipKey==='mesiah')keys.add(getRaidShipBaseVisualKey(visualKey)==='mesiahWhite'?'mesiahRaptorWhite':'mesiahRaptorBlack')
     if(selectedShipKey==='dreadnought'){keys.add('rocket');keys.add('spaceEt')}
     for(const key of keys)warmRaidBankingArt(key,landscape)
@@ -1933,7 +1931,12 @@ export function GradiusRaid({
       const launch = (initialLaunchRef.current || briefing) && !underway ? (carrierAge - CARRIER_DEPARTURE_START) /
         (CARRIER_LAUNCH_SECONDS - CARRIER_DEPARTURE_START) : undefined
       const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
-      chase.update(time, sceneryRunTokenRef.current, ownShipRef ?? playerRef.current, phaseRef.current === 'paused',
+      const cameraPilot=ownShipRef ?? playerRef.current
+      const combo=godBarrageRef.current
+      // During a barrage the simulation parks the pilot offscreen. Keep
+      // the lens on the launch plane through the dash and the return.
+      const follow=combo && cameraPilot.ship.key==='coreLander' ? {x:cameraPilot.x,y:combo.startY} : cameraPilot
+      chase.update(time, sceneryRunTokenRef.current, follow, phaseRef.current === 'paused',
         reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
         (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START), pitch)
     } else chaseCamera.reset()
@@ -2993,10 +2996,10 @@ export function GradiusRaid({
     costs.bossMs = measured ? performance.now() - bossCanvasStart : 0
 
     if (godMeleeStrikesRef.current.length > 0) {
-      drawGodGundamPassiveStrikes(ctx, godMeleeStrikesRef.current, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current)
+      drawGodGundamPassiveStrikes(ctx, godMeleeStrikesRef.current, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current, chase)
     }
     if (godBarrageRef.current) {
-      drawGodGundamBarrage(ctx, godBarrageRef.current, visibleEnemies, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current)
+      drawGodGundamBarrage(ctx, godBarrageRef.current, visibleEnemies, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current, chase)
     }
 
     let homingLockId: number | undefined
@@ -3696,9 +3699,11 @@ export function GradiusRaid({
       else await preloadRaidAssetsForMenu(true)
       if (rendererPreparationRef.current && !await rendererPreparationRef.current) return
       const visual = getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
-      if (!isRaid2DMech(visual)) {
-        await loadHull(visual)
-        await shipsRef.current?.prepareHull(visual)
+      await loadHull(visual)
+      await shipsRef.current?.prepareHull(visual)
+      if (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
+          session?.players.some(p=>p.shipKey === 'coreLander')) {
+        await Promise.all(['godGundam','spiegel'].map(key=>shipsRef.current?.prepareHull(key)))
       }
       if (selectedShipRef.current.key === 'dreadnought') {
         await Promise.all([shipsRef.current?.prepareHull('rocket'),shipsRef.current?.prepareHull('spaceEt')])
@@ -4092,6 +4097,13 @@ export function GradiusRaid({
     const muzzleTime = canFireMain ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
+      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
+        const hand=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
+        if (hand) {
+          shot.x=player.x+hand.x*WIDTH/viewport.cssWidth
+          shot.y=player.y+hand.y*HEIGHT/viewport.cssHeight
+        }
+      }
       flight.launch(shot,player)
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
@@ -7330,6 +7342,8 @@ export function GradiusRaid({
         sourceX,
         sourceY,
         model,
+        lift: flight.effectLift(target.x,target.y,enemiesRef.current,asteroidsRef.current),
+        sourceLift: flight.effectLift(sourceX,sourceY,enemiesRef.current,asteroidsRef.current),
         pose: getGodGundamPassivePose(visualIndex, model),
         side,
         age: 0,

@@ -458,12 +458,13 @@ assert(peak(4).scale>distant.scale && peak(4).y>distant.y)
 assert(peak(4,.2).y<peak(4).y)
 view.distance+=camera.PLANET_FLIGHT_PERIOD/1.42
 close(peak(4).scale,view.focal(390)/(4-1.42))
-const views=await run([src('mechArtwork'),src('flightView').replace(/^import .*$/gm,'')].join('\n'))
+const views=await run([src('flightKeys'),src('mechArtwork'),src('flightView').replace(/^import .*$/gm,'')].join('\n'))
 for(const key of ['coreLander','coreLanderBurning','godGundam','godGundamBurning','spiegel']) {
-  assert.equal(views.supportsChase(key),false)
+  assert.equal(views.supportsChase(key),true)
   for(const mode of ['vertical','landscape','chase'])
-    assert.equal(views.resolveFlightView(mode,views.supportsChase(key)),mode==='chase'?'landscape':mode)
+    assert.equal(views.resolveFlightView(mode,views.supportsChase(key)),mode)
 }
+assert.equal(views.resolveFlightView('chase',views.supportsChase('spriteOnly')),'landscape')
 for(const key of ['fast','rocket','mesiah'])
   assert.equal(views.resolveFlightView('chase',views.supportsChase(key)),'chase')
-console.log('Verified independent lock, smooth reversals, rift pull, 3D terrain projection and mech camera restrictions.')
+console.log('Verified independent lock, smooth reversals, rift pull, 3D terrain projection and articulated mech cameras.')

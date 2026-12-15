@@ -24,7 +24,7 @@ const source = [
   const getRaidPlayerFlightBank = () => .04
   const getRaidBankingFrame = () => null
   const PLAYER_COLOR = '#fff'`,
-  declarations('mechArtwork', ['isRaid2DMech']),
+  declarations('mechArtwork', ['isRaidMech']),
   declarations('blackHoleDistortion', ['canvasWarps', 'getCanvasGravityWarp']),
   declarations('liveHullBridge', ['activeSink', 'bindLiveHulls', 'drawLiveHull']),
   declarations('constants', ['WEAPON_KEYS', 'SPACE_ET_FORCE_FIELD_REGEN_SECONDS', 'SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES',

@@ -29,6 +29,7 @@ const en = {
   left: 'Turn left',
   right: 'Turn right',
   pass: 'Close pass',
+  suit: 'Full suit', head: 'Head', action: 'Strike', burning: 'Burning',
   parts: ['Airframe', 'Cockpit', 'Engines', 'Bays'],
 }
 export type FlightCopy = typeof en
@@ -63,6 +64,7 @@ const copy: Record<LanguageCode, FlightCopy> = {
     left: '左转',
     right: '右转',
     pass: '精准闪避',
+    suit: '全身', head: '头部', action: '攻击', burning: '燃烧形态',
     parts: ['机身', '驾驶舱', '引擎', '舱门'],
   },
   ja: {
@@ -94,6 +96,7 @@ const copy: Record<LanguageCode, FlightCopy> = {
     left: '左回転',
     right: '右回転',
     pass: '回避',
+    suit: '全身', head: '頭部', action: '攻撃', burning: 'バーニング',
     parts: ['機体', '操縦席', 'エンジン', 'ハッチ'],
   },
   ko: {
@@ -125,6 +128,7 @@ const copy: Record<LanguageCode, FlightCopy> = {
     left: '왼쪽 회전',
     right: '오른쪽 회전',
     pass: '정밀 회피',
+    suit: '전신', head: '머리', action: '공격', burning: '버닝',
     parts: ['기체', '조종석', '엔진', '격납고'],
   },
 }

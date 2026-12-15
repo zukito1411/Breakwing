@@ -18,7 +18,7 @@ export function isFlightBolt(kind:Shot['kind'],hostile:boolean) {
     ? kind==='enemy'||kind==='blade'||kind==='needle'||kind==='scatterBoss'||
       kind==='boss'||kind==='plasma'||kind==='orbShot'||kind==='voidShot'||kind==='superShot'||
       kind==='squidBubble'||kind==='squidInk'||kind==='squidSpine'||kind==='snakeFang'||kind==='venomSpit'||kind==='poisonCloud'
-    : kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
+    : kind==='coreBlast'||kind==='spiegelKunai'||kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
       kind==='rocket'||kind==='homing'
 }
 export type FlightBolt = Projected & Shot & {
@@ -304,6 +304,8 @@ export class ChaseView {
   pilot(player:Player) {
     if (this.deckView) return player
     const p=this.project(player,this.flight.pilotLift(player))
+    if(player.spiegelAfterimages?.length) p.spiegelAfterimages=player.spiegelAfterimages.map(ghost=>
+      this.project(ghost,this.flight.pilotLift(player)))
     p.mesiahDrones=this.list(player.mesiahDrones,'escort')
     p.mesiahScoutDrones=this.list(player.mesiahScoutDrones,'escort')
     return p

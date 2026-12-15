@@ -2,7 +2,7 @@ import { getCanvasGravityWarp, type GravityWarp } from './blackHoleDistortion'
 import type { DestructionStyle } from './destructionProfile'
 import type { EnemyBankMotion } from './enemyBanking'
 import { hullViewYaw } from './raidView'
-import { isRaid2DMech } from './mechArtwork'
+import { isRaidMech } from './mechArtwork'
 import { projectHullDocking } from './hullDocking'
 import { getHullDocking, getHullRegistration } from './liveHullAssets'
 import type { StructuralWear } from './types'
@@ -12,6 +12,7 @@ type LiveHullPose = {
   pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
+  burning?: number; strike?: { side: number; move: string }
   attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
 }
@@ -31,13 +32,13 @@ let activeSink: LiveHullSink | null = null
 export function bindLiveHulls(sink: LiveHullSink | null) { activeSink = sink }
 export function unbindLiveHulls(sink: LiveHullSink) { if (activeSink === sink) activeSink = null }
 /** GPU actor coordinates already use logical CSS pixels, without a Canvas transform. */
-export function submitLiveHull(draw: LiveHullDraw) { return !isRaid2DMech(draw.key) && (activeSink?.submitHull(draw) ?? false) }
+export function submitLiveHull(draw: LiveHullDraw) { return activeSink?.submitHull(draw) ?? false }
 export function submitHullDestruction(draw: LiveHullDestruction) { return activeSink?.submitDestruction?.(draw) ?? false }
 export function liveHullsEnabled() { return activeSink !== null }
 export function drawLiveHull(ctx: CanvasRenderingContext2D, key: string, x: number, y: number,
   size: number, bank: number, alpha: number, landscape: boolean, identity = key,
   pose: LiveHullPose = {}) {
-  if (!activeSink || isRaid2DMech(key)) return false
+  if (!activeSink) return false
   const transform = ctx.getTransform()
   // Remove the outer tidal transform so the original heading and size survive.
   const warp = getCanvasGravityWarp(ctx)
@@ -57,7 +58,7 @@ export function drawLiveHull(ctx: CanvasRenderingContext2D, key: string, x: numb
 
 
 export function sampleLiveHullPoints(key: string, bank: number, landscape: boolean, dock = 0) {
-  if (isRaid2DMech(key)) return null
+  if (isRaidMech(key)) return null
   const data = getHullRegistration(key)
   if (!data) return null
   const angle = bank * 150 * Math.PI / 180
@@ -76,7 +77,7 @@ export function sampleLiveHullPoints(key: string, bank: number, landscape: boole
 
 /** Deck coordinates are physical screen pixels; the model remains in logical flight space. */
 export function sampleLiveHullDock(key: string, x: number, y: number, size: number, width: number, height: number, landscape: boolean, canopyOpen=0, dock=0) {
-  if (!activeSink || isRaid2DMech(key)) return undefined
+  if (!activeSink || isRaidMech(key)) return undefined
   const registration = getHullRegistration(key), docking = getHullDocking(key)
   return registration && docking ? projectHullDocking(registration,docking,x,y,size,width,height,landscape,canopyOpen,dock) : undefined
 }

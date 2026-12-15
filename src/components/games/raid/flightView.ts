@@ -1,4 +1,5 @@
-import { isRaid2DMech } from './mechArtwork'
+import { isInterceptor } from './flightKeys'
+import { isRaidMech } from './mechArtwork'
 import { useSyncExternalStore } from 'react'
 import { requestDisplayOrientation } from '../../../native/displayOrientation'
 
@@ -39,9 +40,11 @@ function setView(view: FlightView) {
   void requestDisplayOrientation(view !== 'vertical')
 }
 
-// Keep the saved camera preference for the next model-backed ship.
+// Legacy loadout IDs resolve to the same articulated models as the picker.
 export function supportsChase(key?: string) {
-  return !key || (key !== 'coreLander' && key !== 'coreLanderBurning' && !isRaid2DMech(key))
+  if (!key) return true
+  if (key==='coreLander' || key==='coreLanderBurning') return isRaidMech('godGundam') && isRaidMech('spiegel')
+  return isRaidMech(key) || isInterceptor(key)
 }
 
 export function resolveFlightView(view:FlightView, chaseAllowed:boolean): FlightView {

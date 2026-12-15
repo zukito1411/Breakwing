@@ -4,7 +4,8 @@ import { addBossVentralDetail } from './bossVentralDetail'
 import { isInterceptor } from './flightKeys'
 import { flightPaint, isFlightPaint } from './flightPanelAtlas'
 import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
-import { isRaid2DMech } from './mechArtwork'
+import { buildMechHull, mechPorts } from './mechBody'
+import { isRaidMech } from './mechArtwork'
 import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { getPublicAssetUrl } from '../sound'
@@ -50,7 +51,6 @@ export function hullKey(key: string) { return key === 'mesiah' ? 'mesiahBlack' :
 
 export function loadHull(key: string): Promise<HullAsset> {
   key = hullKey(key)
-  if (isRaid2DMech(key)) return Promise.reject(new Error(key + ' uses authored 2D artwork'))
   const existing = assets.get(key)
   if (existing) { existing.lastUse = performance.now(); return Promise.resolve(existing) }
   const request = pending.get(key)
@@ -60,7 +60,11 @@ export function loadHull(key: string): Promise<HullAsset> {
     const object = new Group()
     let registration: HullRegistration
     const enemy = ENEMY_HULL_SPECS[key]
-    if (enemy) {
+    if (isRaidMech(key)) {
+      const ninja=key==='spiegel'
+      object.add(buildMechHull(ninja))
+      registration={registration:[448/288,448/288,0,0],nozzles:mechPorts(ninja),wing:[]}
+    } else if (enemy) {
       const image = new Image()
       image.src = getPublicAssetUrl(enemy.assetPath)
       await image.decode()
@@ -128,12 +132,12 @@ export function loadHull(key: string): Promise<HullAsset> {
     }
     // Grace and Rocky use their authored v153 geometry, normals and UVs.
     // A keyed bake also reshapes the hull and attaches lander fittings.
-    await prepareHullOcclusion(object, enemy || cruise ? undefined : key)
-    if (!cruise) {
+    if (!isRaidMech(key)) await prepareHullOcclusion(object, enemy || cruise ? undefined : key)
+    if (!cruise && !isRaidMech(key)) {
       prepareHullLampAnchors(object,key)
       if (registration.nozzles.length || enemy?.family === 'boss') prepareLocalBounce(object,registration.nozzles)
     }
-    const docking = enemy || cruise ? undefined : prepareHullDocking(object,key,registration)
+    const docking = enemy || cruise || isRaidMech(key) ? undefined : prepareHullDocking(object,key,registration)
     const asset = { object, registration, docking, references: 0, lastUse: performance.now() }
     assets.set(key, asset)
     return asset

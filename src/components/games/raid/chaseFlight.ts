@@ -147,7 +147,8 @@ export class ChaseFlight {
 
   launch(shot: Omit<Shot,'id'>, pilot: Player) {
     if (!this.enabled || this.pilot!==pilot) return
-    let port = clampFlight(-2,2,shot.x-pilot.x)
+    // God releases between both palms. Spiegel throws from the right hand.
+    let port = shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
     if (shot.kind==='pulse' || shot.kind==='needle' || shot.kind==='laser') {
       const side = Math.abs(port)>.02 ? Math.sign(port) : this.barrel
       this.barrel = -side

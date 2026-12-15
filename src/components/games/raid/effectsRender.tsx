@@ -1,3 +1,4 @@
+import { drawLiveHull, liveHullsEnabled } from './liveHullBridge'
 import { sampleChaseStrike } from './chaseStrikePath'
 import { bossChargeKind, bossChargeProgress } from './bossWarnings'
 import { BOSS_FX, drawBossFx, drawBossFxLane, COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame, getRaidExplosionFrame } from './combatArt'
@@ -223,6 +224,7 @@ export function drawGodGundamBarrage(
   time: number,
   landscape = false,
   sizeScale = 1,
+  chase?: import('./chaseView').ChaseView,
 ) {
   const durationFade = Math.min(1, barrage.age / 0.32, (barrage.duration - barrage.age) / 0.42)
   if (durationFade <= 0) return
@@ -243,16 +245,19 @@ export function drawGodGundamBarrage(
   const visibleTargetCount = visibleTargets.length
   if (visibleTargetCount === 0) return
 
-  const spriteSize = getGodGundamGameplayRenderSize(viewportWidth, landscape, sizeScale)
+  const baseSize = getGodGundamGameplayRenderSize(viewportWidth, landscape, sizeScale)
   const dashDuration = 0.46
   const dashProgress = clamp(barrage.age / dashDuration, 0, 1)
   if (dashProgress < 1) {
     const invDash = 1 - dashProgress
     const easedDash = 1 - invDash * invDash * invDash
-    const startX = toX(barrage.startX)
-    const startY = toY(barrage.startY)
-    const endX = toX(barrage.targetX)
-    const endY = toY(barrage.targetY)
+    const target=chase?.contacts.get('enemy:'+barrage.targetId)
+    const startX=toX(chase ? chase.xAt(barrage.startX,barrage.startY) : barrage.startX)
+    const startY=toY(chase ? chase.yAt(barrage.startY,chase.flight.lift) : barrage.startY)
+    const endX=toX(target?.x ?? chase?.xAt(barrage.targetX,barrage.targetY) ?? barrage.targetX)
+    const endY=toY(target?.y ?? chase?.yAt(barrage.targetY) ?? barrage.targetY)
+    const distance=1+((target?.distance??1)-1)*easedDash
+    const spriteSize=baseSize/distance
     const x = startX + (endX - startX) * easedDash
     const y = startY + (endY - startY) * easedDash
     const angle = Math.atan2(endY - startY, endX - startX)
@@ -277,9 +282,16 @@ export function drawGodGundamBarrage(
       ctx.stroke()
     }
     ctx.translate(x, y)
+    if(liveHullsEnabled()){
+      if(!chase)ctx.rotate(angle+Math.PI/2)
+      drawLiveHull(ctx,model,0,0,baseSize*.82,0,.86*dashAlpha,landscape,'fx:dash:'+model,
+        {burning:burning?1:0,attack:.8,escortRange:chase?distance:undefined})
+      ctx.restore()
+    } else {
     ctx.rotate(sideDashSprite?.loaded ? angle : angle + Math.PI / 2)
     drawCanvasSpriteContain(ctx, dashSprite, 0, 0, spriteSize * 0.82, sideDashSprite?.loaded ? 'none' : barrageFilter, 0.86 * dashAlpha, 0, 1, energyColor)
     ctx.restore()
+    }
   }
 
   const comboAge = Math.max(0, barrage.age - dashDuration * 0.45)
@@ -297,8 +309,11 @@ export function drawGodGundamBarrage(
     const target = visibleTargets[targetIndex]
     const targetX = toX(target.x)
     const targetY = toY(target.y)
-    const targetRadiusX = Math.max(28, viewportWidth * (target.radius / WIDTH) * 0.72)
-    const layers = target.isBoss ? 4 : target.isMiniBoss ? 3 : 2
+    const depth=chase?.depthOf(target)
+    const scale=chase?.effectScale(target)??1
+    const spriteSize=baseSize*scale
+    const targetRadiusX = Math.max(28, viewportWidth * (target.radius / WIDTH) * 0.72)*scale
+    const layers = liveHullsEnabled() ? (target.isBoss ? 2 : 1) : target.isBoss ? 4 : target.isMiniBoss ? 3 : 2
     for (let layer = layers - 1; layer >= 0; layer -= 1) {
       const localAge = comboAge - drawIndex * 0.055 - layer * 0.105 + seedOffset
       if (localAge < 0) continue
@@ -314,8 +329,8 @@ export function drawGodGundamBarrage(
       const attackSide = side === 0 ? ((frame + drawIndex) % 2 === 0 ? -1 : 1) : side
       let startX = targetX + attackSide * (targetRadiusX + spriteSize * (target.isBoss ? 0.5 : 0.38))
       let hitX = targetX + attackSide * targetRadiusX * 0.22
-      let startY = toY(target.y + pose.offsetY) + Math.sin(time / 95 + frame * 1.7 + target.id) * spriteSize * 0.018
-      let hitY = toY(target.y + pose.impactY)
+      let startY = toY(target.y + pose.offsetY*scale) + Math.sin(time / 95 + frame * 1.7 + target.id) * spriteSize * 0.018
+      let hitY = toY(target.y + pose.impactY*scale)
       if (landscape) {
         // Rotate only the presentation offsets: attacks approach the target
         // along the upright pose's facing direction, with unchanged hit timing.
@@ -345,8 +360,14 @@ export function drawGodGundamBarrage(
         ctx.restore()
       }
 
-      const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
       const poseScale = getCoreLanderBarragePoseScale(model, pose.pose)
+      if(liveHullsEnabled()){
+        drawLiveHull(ctx,model,x,y,spriteSize*(target.isBoss?1:.86)*poseScale,0,alpha,landscape,
+          'fx:combo:'+target.id+':'+layer,{attack:approach,burning:burning?1:0,
+            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose}})
+        continue
+      }
+      const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
       ctx.save()
       ctx.translate(x, y)
       if (landscape) ctx.rotate(-Math.PI / 2)
@@ -369,6 +390,7 @@ export function drawGodGundamPassiveStrikes(
   viewportWidth: number,
   landscape = false,
   sizeScale = 1,
+  chase?: import('./chaseView').ChaseView,
 ) {
   for (const clonePass of [true, false]) {
   for (const strike of strikes) {
@@ -383,18 +405,20 @@ export function drawGodGundamPassiveStrikes(
     const impactStops = clone && model === 'spiegel' ? RAID_SPIEGEL_SHADOW_CLONE_IMPACT_STOPS : getCoreLanderBarrageImpactStops(model, burning)
     const energyColor = clone && model === 'spiegel' ? '#020617' : getCoreLanderBarrageEnergyColor(model, burning)
     const shadowColor = clone && model === 'spiegel' ? 'rgba(0,0,0,0.72)' : getCoreLanderBarrageShadowColor(model, burning)
-    const spriteSize = getGodGundamGameplayRenderSize(viewportWidth, landscape, sizeScale) * Math.max(1, strike.size) * (clone ? 0.94 : 1)
-    const targetRadius = Math.max(12, viewportWidth * (strike.targetRadius / WIDTH) * 0.78)
+    const depth=chase?.range(strike.y)
+    const scale=depth?Math.min(1.3,1.35/depth):1
+    const spriteSize = getGodGundamGameplayRenderSize(viewportWidth, landscape, sizeScale) * scale * Math.max(1, strike.size) * (clone ? 0.94 : 1)
+    const targetRadius = Math.max(12, viewportWidth * (strike.targetRadius / WIDTH) * 0.78)*scale
     const progress = clamp(strike.age / strike.duration, 0, 1)
     const fade = Math.sin(progress * Math.PI)
     if (fade <= 0.02) continue
 
-    const startX = toX(strike.sourceX)
-    const startY = toY(strike.sourceY)
-    const hitX = toX(strike.x)
-    const hitY = toY(strike.y)
+    const startX=toX(chase ? chase.xAt(strike.sourceX,strike.sourceY) : strike.sourceX)
+    const startY=toY(chase ? chase.yAt(strike.sourceY,strike.sourceLift) : strike.sourceY)
+    const hitX=toX(chase ? chase.xAt(strike.x,strike.y) : strike.x)
+    const hitY=toY(chase ? chase.yAt(strike.y,strike.lift) : strike.y)
     const baseSide = strike.side
-    const layers = 3
+    const layers = liveHullsEnabled() ? 1 : 3
 
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
@@ -430,10 +454,10 @@ export function drawGodGundamPassiveStrikes(
         ? 1 - prep * prep * prep
         : 1 - (localProgress - 0.72) / 0.28 * 0.14
       let startAttackX = hitX + attackSide * (targetRadius + spriteSize * (0.36 + layer * 0.08))
-      const forcedSourceOffsetY = forcedAttackSide && model === 'spiegel' ? clamp(toY(strike.sourceY) - hitY, -spriteSize * 0.42, spriteSize * 0.42) : 0
-      let startAttackY = hitY + pose.offsetY * (viewportWidth / WIDTH) + forcedSourceOffsetY - spriteSize * 0.08 * layer
+      const forcedSourceOffsetY = forcedAttackSide && model === 'spiegel' ? clamp(startY - hitY, -spriteSize * 0.42, spriteSize * 0.42) : 0
+      let startAttackY = hitY + pose.offsetY * scale * (viewportWidth / WIDTH) + forcedSourceOffsetY - spriteSize * 0.08 * layer
       let impactX = hitX + attackSide * targetRadius * 0.2
-      let impactY = hitY + pose.impactY * (viewportWidth / WIDTH)
+      let impactY = hitY + pose.impactY * scale * (viewportWidth / WIDTH)
       if (landscape) {
         const startOffsetX = startAttackX - hitX
         const impactOffsetX = impactX - hitX
@@ -461,8 +485,14 @@ export function drawGodGundamPassiveStrikes(
         ctx.restore()
       }
 
-      const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
       const poseScale = getCoreLanderBarragePoseScale(model, pose.pose)
+      if(liveHullsEnabled()){
+        drawLiveHull(ctx,model,x,y,spriteSize*(1+layer*.06)*poseScale,0,alpha*cloneFade,landscape,
+          'fx:melee:'+strike.id+':'+layer,{attack:approach,burning:burning?1:0,
+            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose}})
+        continue
+      }
+      const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
       ctx.save()
       ctx.translate(x, y)
       if (landscape) ctx.rotate(-Math.PI / 2)

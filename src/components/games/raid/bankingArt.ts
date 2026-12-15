@@ -1,5 +1,5 @@
 import { isInterceptor } from './flightKeys'
-import { isRaid2DMech } from './mechArtwork'
+import { isRaidMech } from './mechArtwork'
 import { liveHullsEnabled, sampleLiveHullPoints } from './liveHullBridge'
 import { getPublicAssetUrl } from '../sound'
 import anchors from './bankingAnchors.json'
@@ -15,7 +15,7 @@ export function raidBankingPreviewNozzle(x:number,y:number,landscape:boolean){re
 /** UI-only renders of the actual models; never a gameplay-body fallback. */
 export function getRaidPicker3DPreviewPath(shipKey:string,landscape:boolean){
   const key=keyFor(shipKey)
-  if(isRaid2DMech(key)||!registrations[key])return null
+  if(isRaidMech(key)||!registrations[key])return null
   const version=isInterceptor(key)?15:landscape?7:5
   return `assets/ships/previews/${key}-${landscape?'landscape':'portrait'}-v${version}.webp`
 }

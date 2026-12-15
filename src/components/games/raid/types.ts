@@ -352,6 +352,7 @@ export type GodGundamBarrage = {
 }
 
 export type GodGundamPassiveStrike = Vec & {
+  lift?: number; sourceLift?: number
   id: number
   sourceX: number
   sourceY: number
