@@ -39,6 +39,25 @@ export function samplePlanetWater(u: number, v: number) {
     + waterNoise(u, v + bend, 48, 96, 363) * .28
     + waterNoise(u, v + bend, 96, 192, 364) * .14
 }
+// One seamless turbulence tile for all cloud volumes. Red stores density,
+// green and blue the local gradients used for sunlit edges.
+export function bakeCloudDensity(size=256) {
+  const out=new Uint8ClampedArray(size*size*4)
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++) {
+    const u=x/size,v=y/size,i=4*(y*size+x)
+    const a=waterNoise(u,v,8,8,421)*.46+waterNoise(u,v,16,16,422)*.26+
+      waterNoise(u,v,32,32,423)*.16+waterNoise(u,v,64,64,424)*.08+waterNoise(u,v,128,128,425)*.04
+    out[i]=128+390*(a-.5)
+    out[i+3]=255
+  }
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++) {
+    const i=4*(y*size+x)
+    out[i+1]=128+2*(out[4*(y*size+(x+size-1)%size)]-out[4*(y*size+(x+1)%size)])
+    out[i+2]=128+2*(out[4*(((y+size-1)%size)*size+x)]-out[4*(((y+1)%size)*size+x)])
+  }
+  return out
+}
+
 export function bakePlanetWater(width = 1024, height = 512) {
   const data = new Uint8ClampedArray(width * height * 4)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {

@@ -1,11 +1,12 @@
+import { cloudLens, PlanetCloudVolume } from './planetCloudVolume'
 import { planetCloudX } from './planetCloudMotion'
 import { PlanetFlightSurface } from './planetFlightSurface'
 import { PlanetFlightTerrain } from './planetFlightTerrain'
-import { PLANET_FLIGHT_VIEW, planetFlightTravel, projectChasePeak, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
+import { groundHeight, PLANET_FLIGHT_VIEW, planetFlightTravel, projectChasePeak, projectPlanetFlightPoint, type PlanetFlightPoint } from './planetFlightCamera'
 import { samplePlanetMountain } from './planetTerrainGeometry'
 import type { ShipLightingFrame } from './shipLighting'
 import { Container, Graphics, Sprite, Texture, type Renderer } from 'pixi.js'
-import { atmosphereNoise, bakeAtmosphereCloud, bakePlanetTerrain, bakePlanetWater, sampleLandscapeAtmosphere } from './planetAtmosphereArt'
+import { bakeCloudDensity, atmosphereNoise, bakeAtmosphereCloud, bakePlanetTerrain, bakePlanetWater, sampleLandscapeAtmosphere } from './planetAtmosphereArt'
 import type { LandscapeAtmosphereFrame, PlanetAtmosphereKind } from './planetAtmosphereArt'
 import { getPlanetWeatherArt, getSurfaceTerrain } from './surfaceArt'
 import { samplePlanetFlightParticle } from './planetFlightParticles'
@@ -85,8 +86,7 @@ export class LandscapePlanetAtmosphere {
   private readonly water = new Sprite(Texture.WHITE)
   private readonly terrain = new Map<PlanetAtmosphereKind, PlanetFlightTerrain>()
   private readonly attachment: PlanetFlightPoint = { x: 0, y: 0, scale: 1 }
-  private readonly clouds = cloudBanks.map(() => new Sprite(Texture.WHITE))
-  private readonly silverLinings = cloudBanks.map(() => new Sprite(Texture.WHITE))
+  private volume?: PlanetCloudVolume
   private readonly shadows = cloudBanks.map(() => new Sprite(Texture.WHITE))
   private readonly ventHeights: number[] = []
   private readonly mist = [new Sprite(Texture.WHITE), new Sprite(Texture.WHITE)]
@@ -110,9 +110,8 @@ export class LandscapePlanetAtmosphere {
   private readonly frame: LandscapeAtmosphereFrame = { width: 1, height: 1, horizon: 1, seconds: 0, cloudCount: 0, moteCount: 0 }
   constructor() {
     this.root.visible = false
-    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.shadows, ...this.vents, ...this.plumes, ...this.mist, ...this.spray, ...this.silverLinings, ...this.clouds, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
-    for (const rim of this.silverLinings) { rim.anchor.set(.5); rim.blendMode = 'add' }
-    for (const sprite of [...this.shadows, ...this.clouds, ...this.mist, ...this.vents, ...this.plumes, ...this.motes, ...this.speedLines, ...this.spray]) sprite.anchor.set(.5)
+    this.root.addChild(this.sky, this.celestialSky.root, this.water, ...this.shadows, ...this.vents, ...this.plumes, ...this.mist, ...this.spray, this.lightning, this.ashLayer, this.emberLayer, ...this.speedLines)
+    for (const sprite of [...this.shadows, ...this.mist, ...this.vents, ...this.plumes, ...this.motes, ...this.speedLines, ...this.spray]) sprite.anchor.set(.5)
     for (const sprite of [...this.vents, ...this.motes]) sprite.blendMode = 'add'
     this.root.eventMode = 'none'
   }
@@ -132,6 +131,11 @@ export class LandscapePlanetAtmosphere {
     const flake = canvas(24,24), ash = flake.getContext('2d')!
     ash.fillStyle = '#d7c6b0'; ash.beginPath(); ash.moveTo(5,7); ash.lineTo(16,5); ash.lineTo(20,13); ash.lineTo(10,18); ash.lineTo(4,13); ash.closePath(); ash.fill()
     ash.fillStyle = '#fff6e6'; ash.fillRect(6,8,8,2); this.flakeTexture = texture(flake)
+    const density=pixels(bakeCloudDensity(),256,256)
+    density.source.style.addressMode='repeat'
+    density.source.autoGarbageCollect=false
+    this.volume=new PlanetCloudVolume(density)
+    this.root.addChildAt(this.volume.mesh,this.root.getChildIndex(this.lightning))
     const water = makeWater()
     this.surface = new PlanetFlightSurface(water)
     this.root.addChildAt(this.surface.mesh, this.root.getChildIndex(this.water) + 1)
@@ -142,17 +146,19 @@ export class LandscapePlanetAtmosphere {
       this.terrain.set(kind,terrain)
       this.root.addChildAt(terrain.mesh,this.root.getChildIndex(this.surface.mesh)+1)
     }
-    for (const sprite of [...this.clouds, ...this.mist, ...this.plumes, ...this.spray]) sprite.texture = this.cloud
+    for (const sprite of [...this.mist, ...this.plumes, ...this.spray]) sprite.texture = this.cloud
     for (const sprite of [...this.vents, ...this.motes]) sprite.texture = this.glow
     for (const sprite of this.speedLines) sprite.texture = this.streakTexture
   }
   async prepare(renderer: Renderer) {
     await this.surface?.prepare(renderer)
+    await this.volume?.prepare(renderer)
     for (const terrain of this.terrain.values()) await terrain.prepare(renderer)
   }
   update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false) {
     const art = this.art.get(kind)
-    if (!art) return
+    const volume = this.volume
+    if (!art || !volume) return
     if (this.lastTime === null) this.motionTime = time
     else if (!paused) this.motionTime += Math.max(0, Math.min(1000, time - this.lastTime))
     this.lastTime = time
@@ -163,10 +169,6 @@ export class LandscapePlanetAtmosphere {
       this.current = kind; this.sky.texture = art.sky; this.water.texture = art.water
       const haze = getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
       for (const sprite of this.mist) sprite.texture = haze
-      for (let i=0;i<this.clouds.length;i++) {
-        const frame = getPlanetWeatherArt(4+(cloudBanks[i].art+(wet ? 0 : 1))%4) ?? haze
-        this.clouds[i].texture = this.shadows[i].texture = frame
-      }
       for (const sprite of this.spray) sprite.texture = getPlanetWeatherArt(2) ?? this.cloud!
       for (const sprite of this.plumes) sprite.texture = getPlanetWeatherArt(3) ?? this.cloud!
       // Keep every mote, but submit each blend mode contiguously. Interleaving
@@ -195,43 +197,68 @@ export class LandscapePlanetAtmosphere {
     const [c,s] = PLANET_FLIGHT_VIEW
     const elevation = Math.max(.18,c*(lighting?.sun[2] ?? .62) - s*sunY)
     const field = lighting?.field, opacity = 1-(lighting?.spaceWeight ?? 0)
-    const scatter = wet ? 0xffecd1 : 0xffb174
-    for (let i = 0; i < this.clouds.length; i++) {
-      const sprite = this.clouds[i], shadow = this.shadows[i]
-      sprite.visible = shadow.visible = this.silverLinings[i].visible = i < frame.cloudCount
-      if (!sprite.visible) continue
+    const lens = cloudLens(w,h)
+    for (let i = 0; i < cloudBanks.length; i++) {
+      const shadow = this.shadows[i], layer = volume.layers[i]
+      shadow.visible = i < frame.cloudCount
+      if (!shadow.visible) {
+        layer.opacity = 0
+        continue
+      }
+      if (chase) {
+        layer.approach(chase,t)
+        // Project the bank's ground footprint away from the light along
+        // the same ray basis as the water, basalt, islands and vents.
+        const height=groundHeight(chase)-layer.y
+        const offset=height/Math.max(.42,sunY)
+        const depth=layer.z+offset*(lighting?.sun[2] ?? .62)
+        shadow.visible=depth>1 && layer.opacity>.001
+        if(!shadow.visible)continue
+        const scale=chase.focal(h)/depth
+        shadow.texture=this.glow!
+        shadow.position.set(chase.eyeX(w)+(layer.x-offset*sunX)*scale,
+          chase.eyeY(h)+groundHeight(chase)*scale)
+        shadow.width=layer.width*scale*1.5
+        shadow.height=scale*layer.height*Math.min(.76,2.8/depth)
+        shadow.rotation=0
+        shadow.tint=wet ? 0x071527 : 0x160c1c
+        shadow.alpha=layer.opacity*.53
+        field?.add(shadow.x,shadow.y,shadow.width*.4,shadow.height*.78,-opacity*shadow.alpha)
+        continue
+      }
+      // Reconstruct the classic wind lanes at distinct altitudes. Keep the
+      // shadow and hull-lighting field locked to the same moving bank.
       const bank = cloudBanks[i], span = bank.span * w
-      const x = planetCloudX(i,t,w,span) - (chase?.pan ?? 0)*w*.072
-      const y = (chase ? chase.eyeY(h)*.88 : h)*(bank.y+Math.sin(t*.035+i)*.021)
-      sprite.position.set(x,y)
+      const x = planetCloudX(i,t,w,span)
+      const y = h*(bank.y+Math.sin(t*.035+i)*.021)
       const billow = 1 + Math.sin(t * (.034 + i * .003) + i * 1.7) * .025
-      sprite.width = span*billow; sprite.height = Math.min(span*.43,h*.42)/billow
-      sprite.tint = wet ? i%2 ? 0xcedcf7 : 0xabbfe4 : i%2 ? 0xe8b196 : 0xb195a3
+      const width = span*billow, height = Math.min(span*.43,h*.42)/billow
       const edge = Math.abs(bank.y-.5)*2
-      sprite.alpha = (.22+.28*edge)*(.94+Math.sin(t*.059+i*1.3)*.06)
-      sprite.rotation = (i%2 ? -.11 : .08)+Math.sin(t*.021+i)*.025
-      // Project down to the surface, away from the source in the rotated
-      // viewport. Higher banks cast a wider, less dense footprint.
+      const alpha = (.22+.28*edge)*(.94+Math.sin(t*.059+i*1.3)*.06)
+      layer.z = 2.8+i*.17
+      const factor = layer.z/lens
+      layer.x = (x-w*.5)*factor
+      layer.y = (y-h*.5)*factor
+      layer.width = width*factor
+      layer.height = height*factor*.88
+      layer.opacity = alpha*.73
+
       const altitude = .054+.083*bank.span, shift = h*altitude/elevation
-      shadow.position.set(x-shift*sunX,chase ? chase.eyeY(h)+h*(.15+bank.y*.48) : y+h*altitude*s-shift*sunY)
-      // At flight altitude the penumbra sits between the bank and its
-      // ground projection. Undo the clockwise display rotation for ships.
-      if (chase) field?.add(shadow.x, shadow.y, sprite.width*.52, sprite.height*.42,-opacity*sprite.alpha)
-      else field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
-        sprite.height*.54,sprite.width*.52,-opacity*sprite.alpha*1.2)
-      const rim = this.silverLinings[i]
-      rim.texture = sprite.texture
-      rim.position.set(x+sunX*sprite.width*.032,y+sunY*sprite.height*.065)
-      rim.width=sprite.width; rim.height=sprite.height; rim.rotation=sprite.rotation
-      rim.tint=scatter
-      rim.alpha=sprite.alpha*(.12+.27*Math.max(0,1-elevation))
-      shadow.width = span*billow*(.89+altitude); shadow.height = sprite.height*(.68+altitude)
-      shadow.rotation = sprite.rotation; shadow.tint = wet ? 0x030921 : 0x160917
+      shadow.texture = getPlanetWeatherArt(4+(bank.art+(wet ? 0 : 1))%4) ?? getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
+      shadow.position.set(x-shift*sunX,y+h*altitude*s-shift*sunY)
+      field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
+        height*.54,width*.52,-opacity*alpha*1.2)
+      shadow.width = width*(.89+altitude); shadow.height = height*(.68+altitude)
+      shadow.rotation = (i%2 ? -.11 : .08)+Math.sin(t*.021+i)*.025
+      shadow.tint = wet ? 0x030921 : 0x160917
       shadow.alpha = (.26+.13*edge-altitude)*(.5+.5*elevation)
     }
+    volume.update(w,h,t,wet,lighting,chase)
     for (let i = 0; i < 2; i++) {
       const fog = this.mist[i]
-      fog.position.set(planetCloudX(i,t,w,w*1.2,true), chase ? chase.eyeY(h)+h*(i ? .07 : -.04) : h * (.22 + i * .51))
+      fog.visible=!chase
+      if(!fog.visible)continue
+      fog.position.set(planetCloudX(i,t,w,w*1.2,true), h * (.22 + i * .51))
       fog.width = w * 1.2; fog.height = h * (i ? .39 : .46)
       fog.tint = wet ? 0xb4cdea : 0xd39278; fog.alpha = wet ? .23 : .2
     }
@@ -305,11 +332,12 @@ export class LandscapePlanetAtmosphere {
       line.tint = wet ? 0xb3d3eb : 0xd5ac97
     }
   }
-  get ready() { return !!this.surface && this.terrain.size===2 }
+  get ready() { return !!this.volume && !!this.surface && this.terrain.size===2 }
   get seconds() { return this.frame.seconds }
   hide() { this.root.visible = false; this.lastTime = null }
   destroy() {
     this.celestialSky.destroy()
+    this.volume?.destroy(); this.volume=undefined
     this.surface?.destroy(); this.surface = null
     for (const terrain of this.terrain.values()) terrain.destroy()
     this.terrain.clear()

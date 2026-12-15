@@ -282,6 +282,48 @@ assert.equal(wreckScene.sceneryBloomSprites[1].visible,false,'old bloom silhouet
 wreckScene.updateJourneyScenery(390,844,true,false)
 assert.equal(wreckScene.scenicSprites.filter(s=>s.visible).length,1,'low quality fleet grew')
 assert.equal(background.sprites,wreckSpriteCount,'wreck pass allocated sprites')
+// The two scheduled visitors share the combat lens and retain one
+// physical span as they approach, cross the pilot plane and leave.
+{
+  const w=844,h=390
+  const view={eyeX:width=>width*.48,eyeY:height=>height*.34,cameraX:0,cameraY:.407}
+  const actors=scene.cruiseFlybys
+  for(const [i,start,duration] of [[0,38,9.2],[1,42.2,9.7]]) {
+    const side=i===0?-1:1
+    let lastRange=Infinity,lastWidth=0
+    let physicalSpan
+    const actor=actors[i],pose=scene.cruiseViews[i]
+    for(let j=0;j<120;j++) {
+      scene.updateCruiseFlybys(start+duration*j/120,w,h,view)
+      assert(actor.visible)
+      assert(pose.distanceKm<lastRange && pose.size>lastWidth)
+      assert(side*(actor.x-view.eyeX(w))>0)
+      assert(Math.abs(pose.pitch-Math.PI*.5)<.1,'visitor is flat against the screen')
+      physicalSpan??=pose.size*pose.distanceKm
+      assert(Math.abs(physicalSpan-pose.size*pose.distanceKm)<1e-6)
+      if(j===0)assert(Math.abs(actor.y-view.eyeY(h))<h*.04 && actor.alpha===0)
+      if(j===100)assert(Math.abs(actor.x-view.eyeX(w))>w*.28 && actor.alpha>.99)
+      lastRange=pose.distanceKm;lastWidth=pose.size
+    }
+    assert(actor.x<0||actor.x>w)
+    assert(lastRange<18)
+    scene.updateCruiseFlybys(start+duration+.001,w,h,view)
+    assert(!actor.visible)
+    scene.updateCruiseFlybys(start+duration*.5,w,h)
+    assert.equal(pose.pitch,0)
+    assert.equal(pose.distanceKm,180)
+    assert.equal(actor.alpha,1)
+    assert(Math.abs(actor.y-h*.5)<.001 && actor.x<w*.25)
+  }
+  scene.updateCruiseFlybys(44.7,w,h,view)
+  assert(actors.every(actor=>actor.visible))
+  const second=actors[1].x,first=actors[0].x
+  view.cameraX=.9
+  scene.updateCruiseFlybys(44.7,w,h,view)
+  assert(first-actors[0].x>second-actors[1].x && actors[1].x<second,'closer vessel must show more parallax')
+  scene.updateCruiseFlybys(-1,w,h,view)
+  assert(actors.every(actor=>!actor.visible),'stale visitor at boss entry')
+}
 // Full render orchestration: region clocks remain continuous between neighboring stages.
 scene.app={renderer:{resize(){}},canvas:{style:{}}};scene.travel.update=()=>{}
 for(const method of ['updateBaseGraphics','updateNebula','updateBossTint','updateAmbientGlows','updateSurface','updateFinalBattleBackdrop','updateFinalBattleLayer','updateAmbientExplosions','updateStarfield','updateSpeedLines','updateWrecks','updateRareCometFlyby','updateWateryWorldAssetSprites','updateVolcanicWorldAssetSprites']) scene[method]=()=>{}

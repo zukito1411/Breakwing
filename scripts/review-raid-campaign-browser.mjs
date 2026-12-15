@@ -357,11 +357,11 @@ try {
             const {mesh,params}=parts[0]
             const u=params.uniforms
             return {depth:u.uDistanceKm,scale:anchor.width/Math.min(cssWidth,cssHeight),lane:anchor.x/cssWidth,
-              heading:u.uRoll[1],shadow:u.uSunVisibility,
+              heading:u.uRoll[1],pitch:u.uPitch[1],shadow:u.uSunVisibility,
               aheadOfShots:!beforeGpuWeapons||pixiZ>=effectsZ||mesh.parent!==background.solidScenery
                 ||ships.hulls.has('fx:'+key),
               sharedSun:u.uSun.every((v,i)=>v===lighting.sun[i]),
-              exposure:u.uLightGain[0]/lighting.sunIntensity}
+              exposure:u.uLightGain[0]/(lighting.sunIntensity*lighting.exposure)}
           }),draws:ships.getShipStats().drawCalls,astrophage:field.visible,
             redBounce:lighting.fillColor[0]*lighting.fillIntensity,
             particles:field.visible?field.children.filter(sprite=>sprite.visible).length:0,
@@ -373,6 +373,13 @@ try {
         const before=drawing(1)
         const earlyCruise=drawing(12)
         const leading=drawing(rocky+3.5)
+        // Other landmarks enter the foreground as the sector advances.
+        // Compare identical times with only the visitors toggled.
+        const updatePass=background.updateCruiseFlybys
+        let control
+        background.updateCruiseFlybys=(_,w,h,view)=>updatePass.call(background,-1,w,h,view)
+        try {control=drawing(grace+2.6)}
+        finally {background.updateCruiseFlybys=updatePass}
         const paired=drawing(grace+2.6)
         const eclipse=background.getEclipseAt
         background.getEclipseAt=()=>.8
@@ -392,7 +399,7 @@ try {
         r.enemiesRef.current=[]
         drawing(grace+2.6)
         actions.sync()
-        return {before,earlyCruise,leading,paired,shadowed,following,after,field,laterField,pastField,bossRush,boss}
+        return {before,earlyCruise,leading,control,paired,shadowed,following,after,field,laterField,pastField,bossRush,boss}
       })
       assert.deepEqual(flyby.before.keys,[])
       assert.deepEqual(flyby.earlyCruise.keys,[])
@@ -407,18 +414,27 @@ try {
       }
       assert.deepEqual(flyby.bossRush.keys,[])
       assert.deepEqual(flyby.boss.keys,[])
+      if(chase) {
+        const [rocky,grace]=flyby.paired.hulls
+        assert.ok(rocky.lane<.5&&grace.lane>.5,'Flybys should pass on opposite sides')
+        for(const [far,near] of [[flyby.leading.hulls[0],rocky],[grace,flyby.following.hulls[0]]]) {
+          assert.ok(near.depth<far.depth&&near.scale>far.scale&&near.exposure>far.exposure)
+          assert.ok(near.pitch>.99&&Math.abs(near.scale*near.depth-far.scale*far.depth)<.001)
+        }
+      }
       for(const hull of flyby.paired.hulls) {
-        assert.ok(hull.depth>=150&&hull.scale>.39&&hull.scale<.49&&hull.lane<.25,'Cruise hull escaped the distant lane')
+        if(!chase)assert.ok(hull.depth>=150&&hull.scale>.39&&hull.scale<.49&&hull.lane<.25,'Cruise hull escaped the distant lane')
         assert.ok(Math.abs(hull.heading)<.001,'Cruise hull must face along the pilot course')
         assert.equal(hull.aheadOfShots,false,'Cruise hull covered a projectile layer')
-        assert.ok(hull.sharedSun&&hull.exposure<.6,'Cruise hull missed the scene light or distance shading')
+        assert.ok(hull.sharedSun&&(chase ? hull.exposure>=.7 : hull.exposure<.6),'Cruise hull missed the scene light or distance shading')
       }
       assert.ok(flyby.shadowed.hulls.every(hull=>hull.shadow<.3),'Cruise hull missed orbital shadows')
       assert.ok(flyby.field.particles>=250,'Astrophage missed its Max-quality particle budget')
       assert.notDeepEqual(flyby.field.sparkle,flyby.laterField.sparkle,'Astrophage should twinkle')
       assert.ok(flyby.field.redBounce>flyby.before.redBounce+.8,'Astrophage did not illuminate the ship lighting')
       assert.ok(Math.abs(flyby.pastField.redBounce-flyby.before.redBounce)<.1,'Astrophage lighting outlasted the field')
-      assert.equal(flyby.paired.draws,flyby.before.draws,'Flybys must not submit foreground hull draws')
+      assert.deepEqual(flyby.control.keys,[])
+      assert.equal(flyby.paired.draws,flyby.control.draws,'Flybys must not submit foreground hull draws')
       await page.screenshot({path:output+'/stage-01-cruise-flyby-'+view+'.png'})
       await page.evaluate(async()=>{
         const {r,actions}=window.campaignReview
@@ -474,7 +490,7 @@ try {
     }
     if(verifyCloudsCrosswing) {
       const {checkCloudsCrosswing}=await import('./check-clouds-crosswing.mjs')
-      await checkCloudsCrosswing(page,output,landscape)
+      await checkCloudsCrosswing(page,output,landscape,chase)
     }
     if(verifySpecial)for(const stage of [5,10,15])for(const phase of stage===10?['idle','attack','bite','retract']:['idle','attack']) {
       const attacking=phase!=='idle'

@@ -3062,7 +3062,7 @@ export function GradiusRaid({
         visualScale*(chase ? .62 : 1), progress, projectileGlow, reducedMotion)
     }
 
-    if (gfxProfile.drawDecorativeOverlays && !(landscapeRef.current && (isWateryWorldTheme(backgroundStageTheme) || isVolcanicWorldTheme(backgroundStageTheme)))) {
+    if (gfxProfile.drawDecorativeOverlays && !chase && !landscapeRef.current && !pixiBackground?.hasPlanetAtmosphere) {
       if (isWateryWorldTheme(backgroundStageTheme)) {
         drawWateryWorldForegroundClouds(ctx, cssWidth, cssHeight, time, gfxQuality)
       } else if (isVolcanicWorldTheme(backgroundStageTheme)) {

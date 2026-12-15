@@ -144,10 +144,28 @@ class Container {
 }
 class Sprite extends Container { anchor = new Point(); tileScale = new Point(); tilePosition = new Point(); constructor(texture) { super(); this.texture = texture } }
 class Graphics extends Container { clear() { return this } moveTo() { return this } lineTo() { return this } stroke() { return this } }
+// Run the pooled volume path with the production bank and lens calculations.
+const vapour={}
+const admittedBuffers=new Map()
+class Geometry {
+  constructor({attributes,indexBuffer}){
+    assert.equal(indexBuffer.length,8*10*6)
+    for(const key in attributes)admittedBuffers.set(key,{data:attributes[key].buffer,update(){this.dirty=true}})
+  }
+  getBuffer(key){return admittedBuffers.get(key)}
+  destroy(){this.destroyed=true}
+}
+class UniformGroup {
+  constructor(spec){this.uniforms=Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.value]))}
+}
+class Mesh extends Container {constructor(data){super(); Object.assign(this,data)}}
+class Shader {destroy(){this.destroyed=true}}
+vm.runInNewContext(compile('planetCloudVolume.ts'),{exports:vapour,require:name=>
+  name==='./planetFlightCamera'?camera:{Geometry,UniformGroup,Mesh,Shader,GlProgram:{from:()=>({})}}})
 const renderer = {}
 vm.runInNewContext(compile('landscapeAtmosphere.ts'), { exports: renderer, Math, Set,
   document: { createElement() { throw new Error('rendering allocated a new canvas') } },
-  require: name => name === './planetCloudMotion' ? cloudMotion : name === './planetFlightCamera' ? camera : name === './planetTerrainGeometry' ? terrain : name === './planetAtmosphereArt' ? art : name === './planetFlightParticles' ? particles : name === './celestialScenery' ? { CelestialScenery: class {root=new Container();update(){}destroy(){}} } : name === './surfaceArt' ? { getSurfaceTerrain: () => null, getPlanetWeatherArt: () => null }
+  require: name => name === './planetCloudVolume' ? vapour : name === './planetCloudMotion' ? cloudMotion : name === './planetFlightCamera' ? camera : name === './planetTerrainGeometry' ? terrain : name === './planetAtmosphereArt' ? art : name === './planetFlightParticles' ? particles : name === './celestialScenery' ? { CelestialScenery: class {root=new Container();update(){}destroy(){}} } : name === './surfaceArt' ? { getSurfaceTerrain: () => null, getPlanetWeatherArt: () => null }
     : { Container, Sprite, Graphics, TilingSprite: Sprite, Texture: { WHITE: {} } },
 })
 const scene = new renderer.LandscapePlanetAtmosphere()
@@ -160,6 +178,7 @@ scene.streakTexture = makeTexture(); scene.flakeTexture = makeTexture()
 for (const kind of ['pelagic','cinder']) scene.terrain.set(kind, {
   peaks: terrain.createPlanetTerrainPeaks(kind), mesh: new Container(), update() {}, destroy() { this.destroyed = true },
 })
+const atmosphere=scene.volume=new vapour.PlanetCloudVolume(makeTexture())
 const admittedTerrain = [...scene.terrain.values()]
 const initialAllocations = allocations
 scene.update(850,1600,35000,'cinder','high',false)
@@ -169,13 +188,16 @@ assert.equal(scene.ashLayer.children.length,54)
 assert.equal(scene.emberLayer.children.length,18)
 assert.ok(scene.ashLayer.children.every(sprite=>sprite.blendMode==='normal'))
 assert.ok(scene.emberLayer.children.every(sprite=>sprite.blendMode==='add'))
-const positions = () => scene.clouds.map(sprite => [sprite.position.x,sprite.position.y])
+const positions = () => {
+  const {width:w,height:h}=scene.frame, lens=vapour.cloudLens(w,h)
+  return atmosphere.layers.map(bank=>[w*.5+bank.x*lens/bank.z,h*.5+bank.y*lens/bank.z])
+}
 const beforePause = positions()
 for (const side of [1,-1]) {
   scene.update(850,1600,35000,'cinder','high',false,true,0,{sun:[-.4,side*.6,.7]})
   assert.deepEqual(positions(),beforePause,'light moved the cloud layer')
   assert.ok(scene.shadows.every((shadow,i)=>!shadow.visible ||
-    (shadow.position.x-scene.clouds[i].position.x)*side>0),'cloud shadows did not follow the rotated sun')
+    (shadow.position.x-positions()[i][0])*side>0),'cloud shadows did not follow the rotated sun')
 }
 scene.update(850,1600,45000,'cinder','high',false,true)
 assert.deepEqual(positions(),beforePause,'pause advanced the atmospheric layers')
@@ -183,10 +205,10 @@ scene.update(850,1600,45016,'cinder','high',false)
 assert.notDeepEqual(positions(),beforePause,'resuming did not advance the atmospheric layers')
 for (let i=0;i<240;i++) scene.update(390,844,45032+i*16,i%2?'pelagic':'cinder','low',false)
 assert.equal(allocations,initialAllocations,'flight allocated more display objects')
-assert.equal(scene.clouds.filter(sprite=>sprite.visible).length,4)
+assert.equal(atmosphere.layers.filter(bank=>bank.opacity>0).length,4)
 assert.equal(scene.shadows.filter(sprite=>sprite.visible).length,4)
-assert.ok(scene.clouds.some(sprite=>sprite.visible&&sprite.position.y>195),'empty lower sky')
-assert.ok(scene.shadows.every((sprite,i)=>!sprite.visible||sprite.position.y>scene.clouds[i].position.y),
+assert.ok(positions().some((xy,i)=>atmosphere.layers[i].opacity>0&&xy[1]>195),'empty lower sky')
+assert.ok(scene.shadows.every((sprite,i)=>!sprite.visible||sprite.position.y>positions()[i][1]),
   'cloud shadow detached from wind layer')
 assert.equal(scene.motes.filter(sprite=>sprite.visible).length,18)
 assert.equal(scene.speedLines.filter(sprite=>sprite.visible).length,5)
@@ -199,9 +221,45 @@ assert.deepEqual(positions(),reduced,'reduced motion animated cloud travel')
 assert.equal(scene.motes.filter(sprite=>sprite.visible).length,0)
 assert.equal(scene.speedLines.filter(sprite=>sprite.visible).length,0)
 assert.ok(scene.vents.every(sprite=>!sprite.visible),'Pelagic retained Cinder eruption glows')
+const pilot={distance:0,cameraX:0,cameraY:.4,eyeX:w=>w*.5,eyeY:h=>h*.34,focal:h=>h*1.1}
+const moving=atmosphere.layers[1]
+moving.approach(pilot,10)
+const initialDepth=moving.z, lane=moving.x, altitude=moving.y
+pilot.distance=2;pilot.cameraX=1;pilot.cameraY=.9
+moving.approach(pilot,10)
+assert(Math.abs(initialDepth-moving.z-2*1.42)<1e-6)
+assert(Math.abs(moving.x-lane+.49)<1e-6)
+assert(Math.abs(moving.y-altitude-.18)<1e-6)
+const initial=allocations
+const points=admittedBuffers.get('aCenter'),sizes=admittedBuffers.get('aExtent')
+for(let i=0;i<360;i++){
+  pilot.distance=i*.1
+  scene.update(844,390,60000+i*17,i%2?'cinder':'pelagic','high',false,false,0,undefined,pilot)
+  assert(atmosphere.mesh.visible)
+  assert(!scene.mist.some(s=>s.visible))
+  assert(points.data.every(Number.isFinite)&&sizes.data.every(Number.isFinite))
+  assert(points.dirty && sizes.dirty)
+  for(let j=0;j<points.data.length;j+=16)if(sizes.data[j+3]>0)
+    assert(points.data[j+2]>sizes.data[j+2],'cloud cell crossed the near plane')
+  for(const layer of atmosphere.layers)if(layer.z<1.9 || layer.z>31.99)
+    assert(layer.opacity<.001,'cloud visible during a wrap')
+}
+assert.equal(allocations,initial)
+const frozenCloud=points.data.slice()
+scene.update(844,390,99000,'cinder','high',false,true,0,undefined,pilot)
+assert.deepEqual(points.data,frozenCloud)
+scene.update(390,844,99100,'pelagic','low',false)
+assert(atmosphere.layers.slice(4).every(bank=>bank.opacity===0))
+assert(scene.mist.every(s=>s.visible))
+assert.equal(atmosphere.mesh.geometry.getBuffer('aCenter'),points)
+const detail=art.bakeCloudDensity(64)
+assert.equal(detail.length,64*64*4)
+assert(detail.every((v,i)=>i%4!==3||v===255))
+assert(new Set(detail).size>140)
 scene.hide();assert.equal(scene.root.visible,false)
-scene.destroy();assert.ok(admittedTerrain.every(terrain=>terrain.destroyed),'3D terrain leaked on teardown');assert.ok(owned.every(texture=>texture.destroyed),'planet material teardown leaked textures')
-console.log('Planet atmosphere: periodic terrain, distinct materials, upright horizon, pooled sprites, pause/resume, low quality, reduced motion, planet switching and texture teardown passed')
+scene.destroy();assert(atmosphere.mesh.geometry.destroyed && atmosphere.mesh.shader.destroyed && atmosphere.mesh.destroyed)
+assert.ok(admittedTerrain.every(terrain=>terrain.destroyed),'3D terrain leaked on teardown');assert.ok(owned.every(texture=>texture.destroyed),'planet material teardown leaked textures')
+console.log('Planet atmosphere: periodic terrain, distinct materials, upright horizon, pooled cloud volumes and sprites, pause/resume, low quality, reduced motion, planet switching and texture teardown passed')
 
 // Verify that the overhead terrain, sampling plane and vent anchors share
 // the exact same lens, including after changing to or from a pursuit camera.

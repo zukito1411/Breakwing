@@ -110,7 +110,7 @@ type HullBuffers = { geometry: Geometry; texture: Texture; paint: Float32Array }
 type HullPaint = HTMLImageElement | ImageBitmap | HTMLCanvasElement
 type HullModel = { object: Object3D; registration: number[]; parts: HullBuffers[] }
 type HullPart = { mesh: Mesh<Geometry, Shader>; params: ReturnType<typeof createHullUniforms> }
-type DistantHullView = { distanceKm: number; yaw: number; exposure: number }
+type DistantHullView = import('./cruiseTiming').CruisePass
 type HullSlot = { anchor: Sprite; key: string; parts: HullPart[]; dynamic: boolean; distantView?: DistantHullView }
 
 /** Shared live ship/hostile hulls and original paint, inside the existing scenery pass. */
@@ -243,7 +243,7 @@ export class SceneryHulls {
   }
 
   update(width: number, height: number, focal: number, landscape: boolean,
-    distanceFor: (anchor: Sprite) => number, keyFor: (anchor: Sprite) => string | undefined, lighting?: ShipLightingFrame, eclipseAt?: (x: number, y: number) => number, chase = false) {
+    distanceFor: (anchor: Sprite) => number, keyFor: (anchor: Sprite) => string | undefined, lighting?: ShipLightingFrame, eclipseAt?: (x: number, y: number) => number, chase?: import('./chaseView').ChaseView) {
     const defaultYaw = landscape ? LANDSCAPE_VIEW_YAW : chase ? -.29 : 0, c = Math.cos(defaultYaw), s = Math.sin(defaultYaw)
     for (const slot of this.slots) {
       const sprite = slot.anchor, active = hullKey(keyFor(sprite) ?? (slot.dynamic ? '' : slot.key)) === slot.key
@@ -253,19 +253,22 @@ export class SceneryHulls {
         if (slot.parts.length > 0) this.hiddenAnchors.add(sprite)
       }
       const roll = sprite.rotation, rc = Math.cos(roll), rs = Math.sin(roll)
-      const slopeX = (sprite.x - width * .5) / focal, slopeY = (sprite.y - height * .5) / focal
       if (!visible) {
         for (const { mesh } of slot.parts) mesh.visible = false
         continue
       }
       const view = slot.distantView
+      const pass = view && chase
+      const lens = pass ? chase.focal(height) : focal
+      const slopeX = (sprite.x - (pass ? chase.eyeX(width) : width*.5)) / lens
+      const slopeY = (sprite.y - (pass ? chase.eyeY(height) : height*.5)) / lens
       const distance = view?.distanceKm ?? Math.max(.1, distanceFor(sprite))
       const size = Math.max(sprite.width,sprite.height)*(chase && !view ? .75 : 1)
       const exposure = (view?.exposure ?? 1)*(lighting?.exposure ?? 1)
       // Keep scripted background traffic clear of the fighter's exhaust
       // and sight. Fade continuously near the flight path during crossings.
       const lane = Math.hypot((sprite.x-width*.5)/width,Math.max(0,.45-sprite.y/height))
-      const clearance = chase ? Math.min(1,Math.max(0,(lane-.065-size*.16/width)*8)) : 1
+      const clearance = chase && !view ? Math.min(1,Math.max(0,(lane-.065-size*.16/width)*8)) : 1
       const yawCos = view ? Math.cos(view.yaw) : c, yawSin = view ? Math.sin(view.yaw) : s
       for (const part of slot.parts) {
         const mesh = part.mesh
@@ -279,11 +282,11 @@ export class SceneryHulls {
           u.uLightGain[2] = lighting.ambientIntensity * exposure; u.uLightGain[3] = lighting.reflectionIntensity * exposure
         }
         u.uSunVisibility = 1 - .92 * Math.max(0, Math.min(1, eclipseAt?.(sprite.x, sprite.y) ?? 0))
-        u.uPitch[0] = chase && !view ? .39 : 1
-        u.uPitch[1] = chase && !view ? -.921 : 0
+        u.uPitch[0] = view ? Math.cos(view.pitch) : chase ? .39 : 1
+        u.uPitch[1] = view ? Math.sin(view.pitch) : chase ? -.921 : 0
         u.uYaw[0] = yawCos; u.uYaw[1] = yawSin; u.uRoll[0] = rc; u.uRoll[1] = rs
         u.uSlope[0] = slopeX; u.uSlope[1] = slopeY
-        u.uSpanRatio = size / focal; u.uDistanceKm = distance; u.uWidthKm = size * distance / focal
+        u.uSpanRatio = size / lens; u.uDistanceKm = distance; u.uWidthKm = size * distance / lens
         mesh.position.copyFrom(sprite.position); mesh.scale.set(size)
         mesh.rotation = 0; mesh.alpha = sprite.alpha*clearance*clearance*(3-2*clearance); mesh.tint = sprite.tint; mesh.zIndex = sprite.zIndex
       }

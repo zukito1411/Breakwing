@@ -6,7 +6,7 @@ import { OrbitalMoons } from './orbitalMoons'
 import { createPaintedStarMap } from './paintedStars'
 import { AsteroidBelt } from './asteroidBelt'
 import { AstrophageField } from './astrophage'
-import { CRUISE_FLYBY_START, GRACE_FLYBY_START, GRACE_FLYBY_LENGTH } from './cruiseTiming'
+import { CruisePass, CRUISE_FLYBY_START, GRACE_FLYBY_START, GRACE_FLYBY_LENGTH } from './cruiseTiming'
 import { AT5_PASS_START, AT5_PASS_DURATION, AT5_RADIUS_KM, at5DistanceKm, at5PassProgress, isAt5Campaign } from './stage13At5'
 import { CRUISE_HULL_KEYS } from './liveHullAssets'
 import { adaptExposure, createShipLightingFrame, sampleShipLighting } from './shipLighting'
@@ -261,7 +261,6 @@ export const RAID_BOSS_BACKGROUND_THEME_SNAKE = 9102
 export const RAID_BOSS_BACKGROUND_THEME_FINAL = 9103
 
 const ADRIAN_PLANET_SLOT = 2
-const CRUISE_SCENERY_DISTANCE_KM = 180
 const CRUISE_FLYBYS = [
   { key: CRUISE_HULL_KEYS[0], start: CRUISE_FLYBY_START, length: 9.2, lane: .205, size: .42, yaw: -.54 },
   { key: CRUISE_HULL_KEYS[1], start: GRACE_FLYBY_START, length: GRACE_FLYBY_LENGTH, lane: .225, size: .46, yaw: -1.08 },
@@ -857,6 +856,7 @@ export class PixiRaidBackground {
   private orbitalBodiesReady = false
   private orbitalSkyReady = false
   private readonly sceneryHulls = new SceneryHulls()
+  private readonly cruiseViews = CRUISE_FLYBYS.map((_,i) => new CruisePass(i===0 ? -1 : 1))
   private readonly cruiseFlybys = CRUISE_FLYBYS.map(() => new Sprite(Texture.WHITE))
   private readonly shipLighting = createShipLightingFrame()
   private readonly sceneryShipKeys = new Map<Sprite, string>()
@@ -1044,10 +1044,10 @@ export class PixiRaidBackground {
         const sprite = this.cruiseFlybys[index]
         sprite.visible = false
         sprite.renderable = false
-        sprite.zIndex = -CRUISE_SCENERY_DISTANCE_KM
+        sprite.zIndex = -this.cruiseViews[index].distanceKm
         sprite.tint = 0x9fb2c5
         this.solidScenery.addChild(sprite)
-        this.sceneryHulls.add(sprite, flyby.key, false, { distanceKm: CRUISE_SCENERY_DISTANCE_KM, yaw: flyby.yaw, exposure: .52 })
+        this.sceneryHulls.add(sprite, flyby.key, false, this.cruiseViews[index])
       }
       this.prepareSolarCorona()
       this.sceneryBloomSprites.forEach((sprite) => { sprite.blendMode = 'add'; sprite.visible = false; this.solidScenery.addChild(sprite) })
@@ -1422,7 +1422,7 @@ export class PixiRaidBackground {
         }
       }
       const cruiseAge = frame.cruiseAge ?? -1
-      this.updateCruiseFlybys(cruiseAge, width, height)
+      this.updateCruiseFlybys(cruiseAge, width, height, chase)
       this.astrophage.update(cruiseAge, width, height, isLow, this.reducedMotion)
       const sectorLight = frame.raidMode === 'campaign' ? getRaidSectorLight(frame.stageNumber ?? 0) : undefined
       if (this.orbitalCamera) {
@@ -1504,7 +1504,7 @@ export class PixiRaidBackground {
         for (const dust of this.dustFlybys) this.projectScenery(dust, width, height)
       }
       if (this.orbitalCamera) this.sceneryHulls.update(width, height, this.orbitalCamera.focal,
-        Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse, !!frame.chase)
+        Boolean(frame.landscape), this.sceneryShipDistance, this.sceneryShipKey, this.shipLighting, this.sceneryEclipse, frame.chase)
       // Present with the foreground once per rAF, not twice. Geometry,
       // scenery and textures are updated here on their existing cadence.
       return true
@@ -2603,18 +2603,23 @@ export class PixiRaidBackground {
     }
   }
 
-  private updateCruiseFlybys(age: number, width: number, height: number) {
-    const span = Math.min(width, height)
+  private updateCruiseFlybys(age: number, width: number, height: number, chase?: import('./chaseView').ChaseView) {
     for (let i = 0; i < CRUISE_FLYBYS.length; i++) {
       const flyby = CRUISE_FLYBYS[i], sprite = this.cruiseFlybys[i]
       const progress = (age - flyby.start) / flyby.length
       sprite.visible = progress >= 0 && progress < 1
       if (!sprite.visible) continue
-      const size = span * flyby.size, margin = size * .7
-      sprite.position.set(width * flyby.lane, -margin + (height + margin * 2) * progress)
-      sprite.scale.set(size)
+      const pose=this.cruiseViews[i]
+      pose.sample(progress,width,height,flyby.lane,flyby.size,flyby.yaw,chase)
+      sprite.position.set(pose.x,pose.y)
+      sprite.scale.set(pose.size)
+      sprite.zIndex=-pose.distanceKm
+      sprite.alpha=pose.alpha
+      sprite.tint=chase ? 0xf2f7ff : 0x9fb2c5
     }
   }
+
+  get hasPlanetAtmosphere() { return this.landscapeAtmosphere.ready }
 
   getEclipseAt(x: number, y: number) {
     const eclipse = Math.max(orbitalShadowCoverage(this.orbitalShadow, x, y), orbitalShadowCoverage(this.wreckShadow, x, y))
