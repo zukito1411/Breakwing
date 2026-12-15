@@ -658,7 +658,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     const family = ENEMY_HULL_SPECS[key]?.family
     const eye = this.camera.position
     const focal = eye.z
-    const range=contact?.distance ?? draw.escortRange
+    const range=contact?.distance ?? draw.escortRange ?? (draw.ascent && chase ? 1+.38*draw.ascent : undefined)
     const depth = range!==undefined ? focal*(range-1) : Math.max(0,draw.depth ?? 0)
     const perspective = 1+depth/focal
     if (contact) {
@@ -689,8 +689,11 @@ export class ThreeShipPresentation implements LiveHullSink {
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)
     }
+    // Rotate about the local wing axis, so the nozzle attachments and
+    // running lights bank with the nose in each camera basis.
+    if (draw.ascent) group.rotateX(draw.ascent * (chase ? .41 : draw.landscape ? .46 : -.49))
     // The same world-size body now travels through the pilot plane.
-    const worldSize = draw.size * (contact ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
+    const worldSize = draw.size * (contact || (chase && draw.ascent) ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) {
       node.lampSize = worldSize/perspective

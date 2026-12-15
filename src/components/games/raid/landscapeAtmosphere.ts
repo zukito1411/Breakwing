@@ -155,7 +155,7 @@ export class LandscapePlanetAtmosphere {
     await this.volume?.prepare(renderer)
     for (const terrain of this.terrain.values()) await terrain.prepare(renderer)
   }
-  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false) {
+  update(logicalWidth: number, logicalHeight: number, time: number, kind: PlanetAtmosphereKind, quality: string, reduced: boolean, paused = false, speed = 0, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false, climb=0) {
     const art = this.art.get(kind)
     const volume = this.volume
     if (!art || !volume) return
@@ -184,20 +184,26 @@ export class LandscapePlanetAtmosphere {
     // layers are completely covered by the opaque ground; skip their submission.
     this.sky.visible = !!chase; this.celestialSky.root.visible = false
     this.sky.width = w; this.sky.height = chase ? chase.eyeY(h)*1.65 : h
-    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase,overhead)
+    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase,overhead,climb)
     this.water.visible = false; this.water.position.set(-w * .015 + Math.sin(t * .13) * w * .006, frame.horizon)
     this.water.width = w * 1.03; this.water.height = h - frame.horizon
     this.water.alpha = .96 + Math.sin(t * .33) * .025
+    // Fade small relief into the haze before the orbital surface takes
+    // over. Keep the lights and plumes on precisely the same fade.
+    const clarity = 1 - climb*climb
     for (const [terrainKind, terrain] of this.terrain) {
+      terrain.mesh.alpha = clarity
       terrain.mesh.visible = terrainKind === kind
-      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced,chase,overhead)
+      if (terrain.mesh.visible) terrain.update(w,h,t,lighting,reduced,chase,overhead,climb)
     }
     const sunX = chase ? lighting?.sun[0] ?? .49 : -(lighting?.sun[1] ?? -.49)
     const sunY = chase ? -(lighting?.sun[1] ?? .61) : lighting?.sun[0] ?? -.61
     const [c,s] = PLANET_FLIGHT_VIEW
     const elevation = Math.max(.18,c*(lighting?.sun[2] ?? .62) - s*sunY)
-    const field = lighting?.field, opacity = 1-(lighting?.spaceWeight ?? 0)
+    const field = lighting?.field, opacity = (1-(lighting?.spaceWeight ?? 0))*clarity
     const lens = cloudLens(w,h)
+    const skyScale = 1 / (1 + climb*1.9)
+    const cameraHeight = chase ? groundHeight(chase,climb) : 0
     for (let i = 0; i < cloudBanks.length; i++) {
       const shadow = this.shadows[i], layer = volume.layers[i]
       shadow.visible = i < frame.cloudCount
@@ -206,10 +212,10 @@ export class LandscapePlanetAtmosphere {
         continue
       }
       if (chase) {
-        layer.approach(chase,t)
+        layer.approach(chase,t,climb)
         // Project the bank's ground footprint away from the light along
         // the same ray basis as the water, basalt, islands and vents.
-        const height=groundHeight(chase)-layer.y
+        const height=cameraHeight-layer.y
         const offset=height/Math.max(.42,sunY)
         const depth=layer.z+offset*(lighting?.sun[2] ?? .62)
         shadow.visible=depth>1 && layer.opacity>.001
@@ -217,22 +223,22 @@ export class LandscapePlanetAtmosphere {
         const scale=chase.focal(h)/depth
         shadow.texture=this.glow!
         shadow.position.set(chase.eyeX(w)+(layer.x-offset*sunX)*scale,
-          chase.eyeY(h)+groundHeight(chase)*scale)
+          chase.eyeY(h)+cameraHeight*scale)
         shadow.width=layer.width*scale*1.5
         shadow.height=scale*layer.height*Math.min(.76,2.8/depth)
         shadow.rotation=0
         shadow.tint=wet ? 0x071527 : 0x160c1c
-        shadow.alpha=layer.opacity*.53
-        field?.add(shadow.x,shadow.y,shadow.width*.4,shadow.height*.78,-opacity*shadow.alpha)
+        shadow.alpha=layer.opacity*.53*clarity
+        field?.add(shadow.x,shadow.y,shadow.width*.4,shadow.height*.78,-opacity*layer.opacity*.53)
         continue
       }
       // Reconstruct the classic wind lanes at distinct altitudes. Keep the
       // shadow and hull-lighting field locked to the same moving bank.
       const bank = cloudBanks[i], span = bank.span * w
-      const x = planetCloudX(i,t,w,span)
-      const y = h*(bank.y+Math.sin(t*.035+i)*.021)
+      const x = w*.5+(planetCloudX(i,t,w,span)-w*.5)*skyScale
+      const y = h*(.5+(bank.y-.5+Math.sin(t*.035+i)*.021)*skyScale)
       const billow = 1 + Math.sin(t * (.034 + i * .003) + i * 1.7) * .025
-      const width = span*billow, height = Math.min(span*.43,h*.42)/billow
+      const width = span*billow*skyScale, height = Math.min(span*.43,h*.42)*skyScale/billow
       const edge = Math.abs(bank.y-.5)*2
       const alpha = (.22+.28*edge)*(.94+Math.sin(t*.059+i*1.3)*.06)
       layer.z = 2.8+i*.17
@@ -243,7 +249,7 @@ export class LandscapePlanetAtmosphere {
       layer.height = height*factor*.88
       layer.opacity = alpha*.73
 
-      const altitude = .054+.083*bank.span, shift = h*altitude/elevation
+      const altitude = (.054+.083*bank.span)*skyScale, shift = h*altitude/elevation
       shadow.texture = getPlanetWeatherArt(4+(bank.art+(wet ? 0 : 1))%4) ?? getPlanetWeatherArt(wet ? 0 : 1) ?? this.cloud!
       shadow.position.set(x-shift*sunX,y+h*altitude*s-shift*sunY)
       field?.add(y*.55+shadow.y*.45,logicalHeight-(x*.55+shadow.x*.45),
@@ -251,7 +257,7 @@ export class LandscapePlanetAtmosphere {
       shadow.width = width*(.89+altitude); shadow.height = height*(.68+altitude)
       shadow.rotation = (i%2 ? -.11 : .08)+Math.sin(t*.021+i)*.025
       shadow.tint = wet ? 0x030921 : 0x160917
-      shadow.alpha = (.26+.13*edge-altitude)*(.5+.5*elevation)
+      shadow.alpha = (.26+.13*edge-altitude)*(.5+.5*elevation)*clarity
     }
     volume.update(w,h,t,wet,lighting,chase)
     for (let i = 0; i < 2; i++) {
@@ -271,14 +277,14 @@ export class LandscapePlanetAtmosphere {
         vent.visible = this.plumes[i*2].visible = this.plumes[i*2+1].visible = false
         continue
       }
-      const point = chase ? projectChasePeak(peak.x,this.ventHeights[i],peak.distance,w,h,chase,this.attachment)
-        : projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment,overhead)
+      const point = chase ? projectChasePeak(peak.x,this.ventHeights[i],peak.distance,w,h,chase,this.attachment,climb)
+        : projectPlanetFlightPoint(peak.x,this.ventHeights[i],peak.distance,w,h,travel,this.attachment,overhead,climb)
       const visible = point.x > -w*.2 && point.x < w*1.2 && point.y > -h*.4 && point.y < h*1.3
       vent.visible = visible
       vent.position.set(point.x,point.y); vent.width = point.scale*.11; vent.height = point.scale*(overhead ? .11 : .035)
       if (visible && chase) field?.add(point.x,point.y,point.scale*.52,point.scale*.44,opacity)
       else if (visible) field?.add(point.y,logicalHeight-point.x,point.scale*.44,point.scale*.52,opacity)
-      vent.tint = 0xff632b; vent.alpha = .32 + Math.sin(t*.7+i*2)*.055
+      vent.tint = 0xff632b; vent.alpha = (.32 + Math.sin(t*.7+i*2)*.055)*clarity
       for (let p = 0; p < 2; p++) {
         const smoke = this.plumes[i*2+p]; smoke.visible = visible
         if (!visible) continue
@@ -288,7 +294,7 @@ export class LandscapePlanetAtmosphere {
         const heat = Math.max(0,1-age*3)
         smoke.rotation = -.22+age*.21
         smoke.tint = p ? 0x9c8696 + ((heat*96)<<16) : 0xdca590 + ((heat*35)<<16) - Math.floor(heat*68)
-        smoke.alpha = Math.sin(age*Math.PI)*(p ? .22 : .3)
+        smoke.alpha = Math.sin(age*Math.PI)*(p ? .22 : .3)*clarity
       }
     }
     // A restrained local storm flicker, never a full-screen flash.

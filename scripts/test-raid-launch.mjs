@@ -20,7 +20,9 @@ assert.doesNotMatch(component,/RaidShipSprite|<img|setTimeout/,'launch must neve
 const runtime=read('src/components/games/raid/GradiusRaidRuntime.tsx')
 assert.match(runtime,/stageEntryRef.current = underway \? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS/)
 assert.match(runtime,/const easedEntry = sampleLaunchFlight/)
-assert.match(runtime,/stageEntryRef.current <= 0 && gfxProfile.drawOptionShips/)
+assert.match(runtime,/const showEscorts = stageEntryRef.current <= 0 \|\| \(orbitEntryRef.current && !carrierActive\)/,
+  'only an uninterrupted departure into orbit can show escorts during entry')
+assert.match(runtime,/showEscorts && gfxProfile.drawOptionShips/)
 const css=read('src/landscape-ui.css')
 assert.match(css,/\.raid__launch-sequence\s*\{[^}]*pointer-events:\s*none/s)
 console.log('Launch: one simulation ship, frame-rate independent flight, reduced motion and no duplicate overlay ship passed')

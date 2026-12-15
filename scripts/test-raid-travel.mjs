@@ -65,7 +65,7 @@ const clearStart = mechanics.indexOf('export function animateStageClearPlayer(')
 const clearSource = 'const clamp = (value, min, max) => Math.max(min, Math.min(max, value));\n' +
   mechanics.slice(clearStart, mechanics.indexOf('export function movePlayerWithInput(', clearStart))
 const clearCode = ts.transpileModule(clearSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
-const { animateStageClearPlayer } = await import('data:text/javascript;base64,' + Buffer.from(clearCode).toString('base64'))
+const { animateStageClearPlayer, orbitStation } = await import('data:text/javascript;base64,' + Buffer.from(clearCode).toString('base64'))
 const idle = { x: 50, y: 80, invuln: 0 }
 const steering = { ...idle }
 animateStageClearPlayer(idle, .1, 50)
@@ -74,6 +74,26 @@ assert.ok(steering.x > idle.x && steering.x < 61)
 assert.equal(steering.y, idle.y, 'lateral steering should preserve departure timing')
 animateStageClearPlayer(steering, .1, 50, null, new Set(['arrowleft']))
 assert.ok(steering.x < 50)
+for (const hz of [30,60,90,120]) for (const wing of [false,true]) {
+  for (const start of [13,82,93]) {
+    const lane=wing ? 58 : 50
+    const p={x:wing?96:4,y:start,invuln:0}
+    for(let i=0;i<3.15*hz;i++) {
+      animateStageClearPlayer(p,1/hz,lane,{x:96,y:0},undefined,i/(3.15*hz))
+      assert.ok(p.y>=13&&p.y<=93&&p.x>=4&&p.x<=96,'planet clear left the playfield')
+      assert.ok(p.invuln>0&&p.engineBoost>=.9&&p.engineBoost<=1.35)
+    }
+    assert.ok(Math.abs(p.x-lane)<.02,'steering left a jump at orbit insertion')
+    assert.ok(Math.abs(p.y-orbitStation(wing))<.001)
+    let last=p.y
+    for(let i=0;i<=hz;i++) {
+      const y=orbitStation(wing,i/hz)
+      assert.ok(y>=last-.001&&y-last<1.1,'orbital formation jumped')
+      last=y
+    }
+    assert.equal(last,wing?84:82)
+  }
+}
 console.log('Departure: keyboard and pointer steering preserve forward flight')
 
 const ambushSource = read('events.ts').replace(/^import .*\n/gm, '')

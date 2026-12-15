@@ -15,11 +15,17 @@ export const planetFlightTravel = (seconds: number) => seconds * PLANET_FLIGHT_S
 export const planetFlightX = (x: number, travel: number) =>
   ((x - travel + PLANET_FLIGHT_PERIOD / 2) % PLANET_FLIGHT_PERIOD + PLANET_FLIGHT_PERIOD) % PLANET_FLIGHT_PERIOD - PLANET_FLIGHT_PERIOD / 2
 
+// The ground mesh, horizon, vent lights and cloud footprints use this
+// same altitude. No screen-space scaling of the completed scene.
+function surveyHeight(overhead: boolean, climb: number) {
+  return (overhead ? NADIR_HEIGHT : PLANET_FLIGHT_ALTITUDE) * (1 + climb*1.65)
+}
+
 export type PlanetFlightPoint = { x: number; y: number; scale: number }
 export function projectPlanetFlightPoint(x: number, altitude: number, distance: number,
-  width: number, height: number, travel: number, out: PlanetFlightPoint, overhead=false) {
+  width: number, height: number, travel: number, out: PlanetFlightPoint, overhead=false, climb=0) {
   const [c, s] = overhead ? NADIR_VIEW : PLANET_FLIGHT_VIEW
-  const down = (overhead ? NADIR_HEIGHT : PLANET_FLIGHT_ALTITUDE) - altitude
+  const down = surveyHeight(overhead,climb) - altitude
   if (overhead) distance-=NADIR_CENTER
   const depth = s * distance + c * down, focal = raidCameraFocal(width)
   out.scale = focal / Math.max(.025, depth)
@@ -31,17 +37,17 @@ export function projectPlanetFlightPoint(x: number, altitude: number, distance: 
 // A single forward frame for the moving surface, mesh and vent attachments.
 type Chase = import('./chaseView').ChaseView
 export const groundTravel = (view: Chase) => view.distance * 1.42 % PLANET_FLIGHT_PERIOD
-export const groundHeight = (view: Chase) => .64 + .36 * view.cameraY
+export const groundHeight = (view: Chase, climb=0) => .64 + .36 * view.cameraY + 3.25*climb
 export const peakDepth = (x: number, travel: number) =>
   (x - travel + 2*PLANET_FLIGHT_PERIOD + .75) % PLANET_FLIGHT_PERIOD - .75
 
 export function projectChasePeak(x: number, altitude: number, distance: number,
-  width: number, height: number, view: Chase, out: PlanetFlightPoint) {
+  width: number, height: number, view: Chase, out: PlanetFlightPoint, climb=0) {
   const depth = peakDepth(x, groundTravel(view))
   const lane = (distance-2.39)*2.55 + .58*Math.sin(x*2.4+distance*3.1)
   out.scale = view.focal(height) / Math.max(.08,depth)
   out.x = view.eyeX(width) + (lane-view.cameraX*.49)*out.scale
-  out.y = view.eyeY(height) + (groundHeight(view)-altitude)*out.scale
+  out.y = view.eyeY(height) + (groundHeight(view,climb)-altitude)*out.scale
   return out
 }
 
@@ -50,12 +56,12 @@ export function projectChasePeak(x: number, altitude: number, distance: number,
 export function setPlanetCamera(u: {
   uViewport:Float32Array; uView:Float32Array; uChase:Float32Array
   uAltitude:number; uTravel:number; uFocal:number
-}, width:number, height:number, seconds:number, chase?:Chase, overhead=false) {
+}, width:number, height:number, seconds:number, chase?:Chase, overhead=false, climb=0) {
   u.uViewport[0]=width; u.uViewport[1]=height
   u.uChase[3]=chase ? 1 : 0
   if (chase) {
     u.uFocal=chase.focal(height)
-    u.uAltitude=groundHeight(chase)
+    u.uAltitude=groundHeight(chase,climb)
     u.uView[0]=0; u.uView[1]=1
     u.uChase[0]=chase.eyeX(width)/width
     u.uChase[1]=chase.eyeY(height)/height
@@ -65,7 +71,7 @@ export function setPlanetCamera(u: {
     u.uFocal=raidCameraFocal(width)
     u.uTravel=planetFlightTravel(seconds)
     u.uView.set(overhead ? NADIR_VIEW : PLANET_FLIGHT_VIEW)
-    u.uAltitude=overhead ? NADIR_HEIGHT : PLANET_FLIGHT_ALTITUDE
+    u.uAltitude=surveyHeight(overhead,climb)
     u.uChase[2]=overhead ? NADIR_CENTER : 0
   }
 }

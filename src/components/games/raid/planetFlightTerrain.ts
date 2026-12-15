@@ -49,7 +49,7 @@ uniform float uExposure;
 uniform float uMotion;
 uniform vec3 uSun, uKey, uSky, uBounce;
 uniform float uWet, uTravel, uPeriod;
-uniform vec4 uWorldColorAlpha;
+uniform vec4 uWorldColorAlpha, uColor;
 in vec3 normal, scatterRay;
 in vec2 paint, local;
 in float coast, up, distanceToCamera, geology, sunlit, exposure;
@@ -116,7 +116,7 @@ void main() {
   vec3 fog = uSky*.22+uBounce*.13 + uKey*(.018+.21*pow(towardLight,4.));
   float air = max(0.,distanceToCamera-1.9);
   lit = mix(lit,fog,1.-exp(-.012*distanceToCamera-air*air*.046));
-  alpha *= uWorldColorAlpha.a;
+  alpha *= uColor.a*uWorldColorAlpha.a;
   finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
 
@@ -175,10 +175,10 @@ export class PlanetFlightTerrain {
       renderer.render({ container: scene, target, clear: true })
     } finally { mesh.visible = visible; parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame, reduced = false, chase?: import('./chaseView').ChaseView, overhead=false) {
+  update(width: number, height: number, seconds: number, lighting?: ShipLightingFrame, reduced = false, chase?: import('./chaseView').ChaseView, overhead=false, climb=0) {
     const u = this.parameters.uniforms
     u.uMotion = reduced ? 0 : 1
-    setPlanetCamera(u,width,height,seconds,chase,overhead)
+    setPlanetCamera(u,width,height,seconds,chase,overhead,climb)
     // Painter order only changes when a whole island passes the camera.
     // Reuse the triangle rows and the same GPU buffer, including on view changes.
     if (chase) {

@@ -17,11 +17,11 @@ export class OrbitalMoons {
     })
   }
   update(texture: Texture | undefined, style: GlobeStyle, camera: OrbitalCamera | null,
-    distanceKm: number, seconds: number, enabled: boolean) {
+    distanceKm: number, seconds: number, enabled: boolean, visibility = 1) {
     const anchor = this.globe.anchor
     this.globe.setOccluders()
     for (const moon of this.moons) { moon.surface.mesh.visible = false; moon.body.fill(0) }
-    if (!enabled || !texture || !camera || distanceKm <= 0) return
+    if (!enabled || !texture || !camera || distanceKm <= 0 || visibility <= 0) return
     const radiusKm = style.radiusKm
     // Inclined orbital planes allow genuine front/back passes and solar eclipses.
     // The displayed orbital clock is compressed; no physics objects are spawned.
@@ -41,7 +41,7 @@ export class OrbitalMoons {
       body[0] = orbit*(cn*ca-sn*Math.sin(tilt)*sa)
       body[1] = orbit*(sn*ca+cn*Math.sin(tilt)*sa)
       body[2] = orbit*Math.cos(tilt)*sa
-      body[3] = relativeRadius
+      body[3] = relativeRadius * visibility
       const distance = distanceKm-body[2]*radiusKm
       if (distance <= radius*1.025) continue
       const x = camera.width*.5+((anchor.x-camera.width*.5)*distanceKm/camera.focal+body[0]*radiusKm)*camera.focal/distance
@@ -58,7 +58,7 @@ export class OrbitalMoons {
       const diameter = radius*camera.focal/distance/.40
       mesh.scale.set(diameter,diameter)
       mesh.rotation = 0
-      mesh.alpha = anchor.alpha
+      mesh.alpha = anchor.alpha * visibility
       mesh.tint = anchor.tint
       // Same distance sort as the planet; foreground moons cross its disc,
       // rear moons disappear behind it instead of drawing over the surface.

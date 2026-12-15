@@ -26,6 +26,7 @@ const verifyEnemyBanking=process.env.RAID_REVIEW_ENEMY_BANK_CHECK==='1'
 const verifyCloudsCrosswing=process.env.RAID_REVIEW_CLOUD_WING_CHECK==='1'
 const verifyMobs=process.argv.includes('--verify-mobs')
 const verifyAtmosphere=process.argv.includes('--verify-space-atmosphere')
+const verifyAscent=process.argv.includes('--verify-planet-ascent')
 // Fast coverage of every scenario on software WebGL. Keep these short checks
 // identifiable and separate from longer diagnostic profiles.
 const warmup=smoke?2:8
@@ -70,7 +71,7 @@ try {
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
     args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
   const specialChecks=[],mobChecks=[],bankingCaptures=[]
-  for(const landscape of (chase || capturesOnly&&!verifySpecial&&!verifyMobs&&!verifyTerrain&&!verifyPlanetDetail&&!verifyKeels&&!verifyCloudsCrosswing&&!verifyEnemyBanking&&!verifyHullLamps&&!verifyAtmosphere ? [true] : [true,false])) {
+  for(const landscape of (chase || capturesOnly&&!verifySpecial&&!verifyMobs&&!verifyTerrain&&!verifyPlanetDetail&&!verifyKeels&&!verifyCloudsCrosswing&&!verifyEnemyBanking&&!verifyHullLamps&&!verifyAtmosphere&&!verifyAscent ? [true] : [true,false])) {
     const view=chase?'chase':landscape?'landscape':'portrait'
     const page=await browser.newPage({viewport:landscape?(desktop?{width:1920,height:1080}:{width:844,height:390}):{width:393,height:852},
       deviceScaleFactor:1,hasTouch:!desktop,reducedMotion:'no-preference'})
@@ -171,7 +172,7 @@ try {
           for(const name of resetRefs.arrays)r[name].current=[]
           for(const name of resetRefs.numbers)r[name].current=0
           for(const name of resetRefs.nullable)r[name].current=null
-          r.initialLaunchRef.current=false;r.phaseRef.current='playing';r.raidModeRef.current=stage===16?'endless':'campaign'
+          r.orbitEntryRef.current=false;r.initialLaunchRef.current=false;r.phaseRef.current='playing';r.raidModeRef.current=stage===16?'endless':'campaign'
           r.stageRef.current=stage;r.waveRef.current=stage;r.journeyStageAgeRef.current=35
           r.sceneryRunTokenRef.current=stage*1009+17
           r.formationTimerRef.current=999;r.spawnTimerRef.current=999;r.bossTimerRef.current=999
@@ -250,6 +251,10 @@ try {
     },{names:refNames,resetRefs,damage})
     await page.evaluate(async()=>{await new Promise(window.reviewRAF);await new Promise(window.reviewRAF)})
     assert.equal(await page.evaluate(()=>typeof window.reviewLoop),'function')
+    if(verifyAscent) {
+      const {checkPlanetAscent}=await import('./check-planet-ascent.mjs')
+      await checkPlanetAscent(page,output,view)
+    }
     if(verifyAtmosphere) {
       const {checkSpaceAtmosphere}=await import('./check-space-atmosphere.mjs')
       await checkSpaceAtmosphere(page,output,view)

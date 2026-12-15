@@ -75,7 +75,7 @@ export class ChaseView {
   reset() { this.time = -1; this.returning=false; this.contacts.clear(); this.bolts.length=0; this.beams.length=0 }
 
   update(time: number, run: number, pilot: Vec, paused: boolean, reduced: boolean,
-    shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1) {
+    shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1, ascent = 0) {
     this.contacts.clear()
     this.bolts.length=0
     this.beams.length=0
@@ -147,6 +147,12 @@ export class ChaseView {
       const displacement = this.horizon + this.altitude - lift*.043 - .737
       const room = displacement > 0 ? .081 : .166
       this.altitude += room*Math.tanh(displacement/room)-displacement
+    }
+    // Rotate toward open sky while allowing the fighter to rise in the
+    // frame. Apply the same camera displacement to escorts and pickups.
+    if (ascent && !deck && !reduced) {
+      this.horizon += ascent*.21
+      this.altitude -= ascent*.33
     }
     const dz = 82
     this.sight.x = this.xAt(x+dz*.125*this.turn,this.station-dz)

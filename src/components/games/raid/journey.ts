@@ -5,6 +5,16 @@ export const JOURNEY_CLEAR_SECONDS = 3.15
 export function getRaidStageEntrySeconds(stage: number, mode: string) {
   return mode !== 'endless' && (stage === 5 || stage === 10) ? 2.4 : 1.18
 }
+// Endless visits planets by encounter, independent of the wave number.
+export function isPlanetDeparture(stage: number, mode: string, boss?: string | null) {
+  return mode === 'endless' ? boss === 'squid' || boss === 'snake' : stage === 5 || stage === 10
+}
+
+// Nose up under thrust, then level out as the horizon drops behind the fighter.
+export function ascentPitch(progress: number) {
+  return ease((progress-.035)/.38) * (1-ease((progress-.49)/.51))
+}
+
 export type RaidJourneyInput = {
   stageTheme: number; stageNumber?: number; raidMode?: string; stageAge?: number
   clearRemaining?: number; entryRemaining?: number; dockDeparture?: boolean; arenaAge?: number; departureArena?: number
@@ -13,18 +23,18 @@ export type RaidJourneyView = {
   enabled: boolean; phase: 'cruise'|'approach'|'descent'|'surface'|'ascent'|'fleet'
   destination: number; planet: number; size: number; x: number; y: number
   departing: number; departureSize: number; departureX: number; departureY: number
-  worldTheme: number; worldAlpha: number; worldZoom: number; skyTheme: number
+  climb: number; worldTheme: number; worldAlpha: number; worldZoom: number; skyTheme: number
   approach: number; fleetSize: number
 }
 export function createRaidJourneyView(): RaidJourneyView {
   return { enabled:false,phase:'cruise',destination:0,planet:-1,size:0,x:0.7,y:0.2,
-    departing:-1,departureSize:0,departureX:0.82,departureY:0.38,worldTheme:0,
+    departing:-1,departureSize:0,departureX:0.82,departureY:0.81,climb:0,worldTheme:0,
     worldAlpha:0,worldZoom:1,skyTheme:1,approach:0,fleetSize:0 }
 }
 export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView, previousStage = 0) {
   out.enabled = input.stageNumber !== undefined
   out.phase = 'cruise'; out.planet = -1; out.departing = -1; out.worldTheme = 0
-  out.worldAlpha = 0; out.worldZoom = 1; out.size = 0; out.fleetSize = 0; out.approach = 0
+  out.climb = 0; out.worldAlpha = 0; out.worldZoom = 1; out.size = 0; out.fleetSize = 0; out.approach = 0
   out.destination = 0; out.skyTheme = input.stageTheme
   if (!out.enabled) return out
   const stage = Math.max(1, Math.floor(input.stageNumber!))
@@ -42,12 +52,18 @@ export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView,
     out.skyTheme = mode === 'endless' ? stage : planet === 0 ? 4 : 9
     if (clear) {
       out.phase = 'ascent'
-      out.skyTheme = mode === 'endless' ? stage + 1 : planet === 0 ? 6 : 11
-      out.worldAlpha = 1 - ease(clearProgress / 0.66)
-      out.worldZoom = 1 - clearProgress * 0.22
+      out.skyTheme = mode === 'endless' ? stage + 1
+        : mode === 'bossRush' ? (planet === 0 ? 9 : 9103) : (planet === 0 ? 6 : 11)
+      // Gain height while the surface is still opaque, cross the cloud
+      // deck and only then resolve the planet into the orbital globe.
+      out.climb = ease((clearProgress-.035)/.62)
+      out.worldAlpha = 1 - ease((clearProgress-.26)/.38)
+      out.worldZoom = 1 - out.climb * .22
       out.departing = planet
-      out.departureSize = 5.4 * Math.pow(0.38 / 5.4, ease(clearProgress))
-      out.departureX = 0.5 + 0.32 * ease(clearProgress); out.departureY = 0.5 - 0.12 * ease(clearProgress)
+      const orbit = ease((clearProgress-.29)/.71)
+      out.departureSize = 1.8 * Math.pow(.38/1.8,orbit)
+      out.departureX = .5 + .32 * orbit
+      out.departureY = .5 + .31 * orbit
       out.destination = mode === 'endless' ? 0 : planet === 0 ? 10 : 15
       out.planet = mode !== 'endless' && planet === 0 ? 1 : -1
       out.size = out.planet >= 0 ? 0.12 * ease((clearProgress - 0.35) / 0.65) : 0
@@ -71,7 +87,7 @@ export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView,
         out.departing = 0
         const retreat = ease(entryProgress)
         out.departureSize = 0.38 - retreat * 0.28
-        out.departureX = 0.82 + retreat * 0.5; out.departureY = 0.38 - retreat * 0.5
+        out.departureX = 0.82 + retreat * 0.5; out.departureY = .81 + retreat * .5
       }
     }
     return out
@@ -83,7 +99,7 @@ export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView,
       const retreat = ease(age / 14)
       out.departing = input.departureArena === 9101 ? 0 : 1
       out.departureSize = 0.38 - retreat * 0.28
-      out.departureX = 0.82 + retreat * 0.5; out.departureY = 0.38 - retreat * 0.5
+      out.departureX = 0.82 + retreat * 0.5; out.departureY = .81 + retreat * .5
     }
     return out
   }
@@ -123,7 +139,7 @@ export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView,
         out.departing = 1
         const retreat = ease(entryProgress)
         out.departureSize = 0.38 - retreat * 0.28
-        out.departureX = 0.82 + retreat * 0.5; out.departureY = 0.38 - retreat * 0.5
+        out.departureX = 0.82 + retreat * 0.5; out.departureY = .81 + retreat * .5
       }
     }
   }
@@ -132,7 +148,7 @@ export function sampleRaidJourney(input: RaidJourneyInput, out: RaidJourneyView,
     const retreat = ease(age / 14)
     out.departing = stage === 6 ? 0 : 1
     out.departureSize = 0.38 - retreat * 0.28
-    out.departureX = 0.82 + retreat * 0.5; out.departureY = 0.38 - retreat * 0.5
+    out.departureX = 0.82 + retreat * 0.5; out.departureY = .81 + retreat * .5
     if (retreat >= 1) out.departing = -1
   }
   return out

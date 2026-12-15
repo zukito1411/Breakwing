@@ -16,7 +16,7 @@ const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D uGround;
 uniform float uExposure;
-uniform vec4 uChase;
+uniform vec4 uChase, uColor, uWorldColorAlpha;
 uniform vec2 uViewport, uView, uTexel;
 uniform vec3 uSun, uKey, uSky, uBounce;
 uniform float uFocal, uTravel, uWet, uAltitude;
@@ -79,6 +79,7 @@ void main() {
   float air = max(0.,depth-1.9);
   lit = mix(lit,fog,1.-exp(-.012*depth-air*air*.046));
   float alpha = uChase.w > .5 ? smoothstep(0.,.056,down) : 1.;
+  alpha *= uColor.a*uWorldColorAlpha.a;
   finalColor = vec4(pow(max(lit*uExposure,vec3(0.)),vec3(1./2.2))*alpha,alpha);
 }`
 
@@ -113,9 +114,9 @@ export class PlanetFlightSurface {
       renderer.render({ container: scene, target, clear: true })
     } finally { parent.addChildAt(mesh,index); scene.destroy(); target.destroy(true) }
   }
-  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false) {
+  update(width: number, height: number, seconds: number, wet: boolean, paint: Texture, lighting?: ShipLightingFrame, chase?: import('./chaseView').ChaseView, overhead=false, climb=0) {
     const u = this.parameters.uniforms
-    setPlanetCamera(u,width,height,seconds,chase,overhead)
+    setPlanetCamera(u,width,height,seconds,chase,overhead,climb)
     u.uWet = wet ? 1 : 0
     u.uTexel[0] = 1/paint.width; u.uTexel[1] = 1/paint.height
     if (this.mesh.texture !== paint) { this.mesh.texture = paint; this.mesh.shader!.resources.uGround = paint.source }

@@ -267,13 +267,21 @@ console.log('Planet atmosphere: periodic terrain, distinct materials, upright ho
   const u={uChase:new Float32Array(4),uView:new Float32Array(2),uViewport:new Float32Array(2)}
   const chase={distance:2,cameraX:.7,cameraY:.42,eyeX:w=>w*.49,eyeY:h=>h*.36,focal:h=>h}
   camera.setPlanetCamera(u,852,393,9,chase)
-  for (const top of [true,false,true]) {
-    camera.setPlanetCamera(u,852,393,9,undefined,top)
+  for (const climb of [0,.17,.47,.89,1]) {
+    camera.setPlanetCamera(u,852,393,9,chase,false,climb)
+    const point=camera.projectChasePeak(6,.3,2.39,852,393,chase,{},climb)
+    assert(Math.abs(point.y-(chase.eyeY(393)+(u.uAltitude-.3)*point.scale))<.001)
+    assert(Math.abs(u.uAltitude-camera.groundHeight(chase)-3.25*climb)<.001)
+    moving.approach(chase,9,climb)
+    assert(Math.abs(u.uAltitude-moving.y-2.47)<.001,'cloud changed altitude relative to terrain')
+  }
+  for (const top of [true,false,true]) for(const climb of [0,.25,.5,.75,1]) {
+    camera.setPlanetCamera(u,852,393,9,undefined,top,climb)
     assert.equal(u.uChase[3],0)
     const [c,s]=u.uView
     for (const peak of terrain.createPlanetTerrainPeaks('cinder')) {
       const {x,distance,height}=peak
-      const point=camera.projectPlanetFlightPoint(x,height,distance,852,393,u.uTravel,{},top)
+      const point=camera.projectPlanetFlightPoint(x,height,distance,852,393,u.uTravel,{},top,climb)
       const cross=distance-u.uChase[2], down=u.uAltitude-height
       const scale=u.uFocal/(s*cross+c*down)
       assert(Math.abs(point.x-(426+camera.planetFlightX(x,u.uTravel)*scale))<.001)

@@ -258,11 +258,13 @@ export class ChaseDebris {
     if (view && fleet>0) {
       const d=12.6/(.65+fleet)
       const sway=view.cameraX, rise=view.cameraY-.407
+      // The fleet emerges above Cinder as a distant silhouette.
+      const approach=Math.min(1,fleet/.2)
       flagship.position.set(w*d*.364-sway*h,(.08*d+rise+.2*Math.sin(t*.06))*h,(1-d)*f)
-      flagship.scale.setScalar(h*(2.05+fleet*2.43)/82)
+      flagship.scale.setScalar(approach*h*(2.05+fleet*2.43)/82)
       flagship.rotation.set(.43+.035*Math.cos(t*.081),-.93,.38+.03*Math.sin(t*.061),'ZXY')
       ring.position.set(-w*d*.56-sway*h,(.095*d+rise)*h,(1-d*1.6)*f)
-      ring.scale.setScalar(h*4.7/95)
+      ring.scale.setScalar(approach*h*4.7/95)
       ring.rotation.set(-.55,.69,.27+t*.015)
     }
     const sector=getRaidSectorLight(stage)

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 const source=readFileSync(new URL('../src/components/games/raid/journey.ts',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText
-const {createRaidJourneyView,sampleRaidJourney,getRaidStageEntrySeconds,JOURNEY_CLEAR_SECONDS}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const {ascentPitch,isPlanetDeparture,createRaidJourneyView,sampleRaidJourney,getRaidStageEntrySeconds,JOURNEY_CLEAR_SECONDS}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
 const timingSource=readFileSync(new URL('../src/components/games/raid/constants.ts',import.meta.url),'utf8')
 assert.equal(JOURNEY_CLEAR_SECONDS,Number(timingSource.match(/STAGE_CLEAR_SECONDS = ([\d.]+)/)[1]),'journey clear timing diverged from game timing')
 assert.equal(getRaidStageEntrySeconds(1,'campaign'),Number(timingSource.match(/STAGE_ENTRY_SECONDS = ([\d.]+)/)[1]),'ordinary entry timing diverged')
@@ -42,6 +42,33 @@ for(const target of [5,10]) {
  assert.equal(direct.phase,'descent');assert.equal(direct.worldAlpha,0);assert.equal(direct.size,1.05)
  assert.equal(sample(base(target+1,14)).departing,-1,'departure planet remained forever')
 }
+for (const mode of ['campaign','bossRush','endless']) for (const planet of [5,10]) {
+ const stage=mode==='endless'?3:planet, boss=planet===5?'squid':'snake'
+ const input={...base(stage,50),raidMode:mode,stageTheme:mode==='endless'?stage:9100+planet/5,departureArena:9100+planet/5}
+ assert.ok(isPlanetDeparture(stage,mode,boss))
+ let previous
+ for(let i=0;i<=180;i++) {
+  const progress=i/180
+  const v=sample({...input,clearRemaining:Math.max(1e-8,JOURNEY_CLEAR_SECONDS*(1-progress))})
+  assert.equal(v.phase,'ascent')
+  assert.ok(v.climb>=0&&v.climb<=1&&v.worldAlpha>=0&&v.worldAlpha<=1)
+  if(previous) {
+   assert.ok(v.climb>=previous.climb && v.worldAlpha<=previous.worldAlpha)
+   assert.ok(v.departureSize<=previous.departureSize && v.departureY>=previous.departureY)
+   assert.ok(Math.abs(v.worldAlpha-previous.worldAlpha)<.025)
+  }
+  if(i===36)assert.ok(v.climb>.12&&v.worldAlpha===1,'ground should recede before orbital reveal')
+  if(i===90)assert.ok(v.worldAlpha>0&&v.worldAlpha<1&&ascentPitch(progress)>.95)
+  previous=v
+ }
+ assert.equal(previous.worldAlpha,0)
+ assert.equal(previous.climb,1)
+ assert.ok(previous.departureY>.75)
+ assert.equal(ascentPitch(0),0)
+ assert.equal(ascentPitch(1),0)
+}
+for(const stage of [5,10])assert.equal(isPlanetDeparture(stage,'endless','gate'),false)
+for(const stage of [4,6,9,11,15])assert.equal(isPlanetDeparture(stage,'campaign'),false)
 const a=sample({...base(14,45),clearRemaining:1e-8}),b=sample({...base(15),stageTheme:9103,entryRemaining:1.18},14)
 assert.ok(Math.abs(a.fleetSize-b.fleetSize)<1e-6,'final sector arrival jumped in scale')
 assert.ok(Math.abs(a.approach-b.approach)<1e-6)

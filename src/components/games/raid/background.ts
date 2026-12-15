@@ -1424,7 +1424,13 @@ export class PixiRaidBackground {
       const cruiseAge = frame.cruiseAge ?? -1
       this.updateCruiseFlybys(cruiseAge, width, height, chase)
       this.astrophage.update(cruiseAge, width, height, isLow, this.reducedMotion)
-      const sectorLight = frame.raidMode === 'campaign' ? getRaidSectorLight(frame.stageNumber ?? 0) : undefined
+      // Reveal the light of the next sector as soon as the sky opens.
+      // Keeping the old bearing here makes the sun jump on the stage tick.
+      const leaving = this.journey.phase === 'ascent'
+      const lightStage = leaving && space
+        ? (frame.raidMode === 'bossRush' ? this.journey.destination : this.journey.skyTheme)
+        : frame.stageNumber ?? 1
+      const sectorLight = frame.raidMode === 'campaign' ? getRaidSectorLight(lightStage) : undefined
       if (this.orbitalCamera) {
         // Light uses the same projected sun position as the rest of the scenery.
         let sun: Sprite | undefined
@@ -1447,7 +1453,7 @@ export class PixiRaidBackground {
           // Replace the painted plate only in forward flight. The selected
           // sector bearing now drives both the camera flare and the hulls.
           const key=sectorLight?.sun
-          sunBearing(this.bearing,chase,width,height,frame.stageNumber ?? 1,key?.[0] ?? -.61,key?.[1] ?? -.49)
+          sunBearing(this.bearing,chase,width,height,lightStage,key?.[0] ?? -.61,key?.[1] ?? -.49)
           const {x,y}=this.bearing
           this.orbitalCamera.setSunDirection((x-chase.eyeX(width))/chase.focal(height),
             (y-chase.eyeY(height))/chase.focal(height),-1)
@@ -1483,13 +1489,17 @@ export class PixiRaidBackground {
         sprite.renderable = (!frame.hideSunDisc && !chase) || sprite.texture !== sunTexture
       }
       this.updateSceneryBloom(stageTheme, isLow, isMedium)
+      // A near-surface observer is still below the orbit of the moons.
+      // Resolve the departing planet's satellites through the upper haze.
+      const reveal = leaving ? Math.min(1, Math.max(0, (1.2-this.journey.departureSize)/.68)) : 1
       for (let i=0;i<this.moonSystems.length;i++) {
         const sprite = this.planetSprites[i]
         const style = this.globeStyle(sprite.texture)
         const pose = this.projected.get(sprite)
         this.moonSystems[i].update(this.assetTextures.get('asteroid'),style,this.orbitalCamera,
           pose?.world.distanceKm ?? 0,celestialSeconds,
-          this.orbitalBodiesReady && space && this.journey.worldAlpha < .99 && Boolean(pose?.active) && style !== globeStyles.adrian && style !== globeStyles.at5)
+          this.orbitalBodiesReady && space && this.journey.worldAlpha < .99 && Boolean(pose?.active) && style !== globeStyles.adrian && style !== globeStyles.at5,
+          i === 1 ? reveal*reveal*(3-2*reveal) : 1)
       }
       for (const globe of this.globes) globe.update(celestialSeconds, this.globeStyle, this.orbitalBodiesReady,
         this.projected.get(globe.anchor)?.world.distanceKm ?? 0, this.orbitalCamera ?? undefined, this.assetTextures.get('clouds'), dpr)
@@ -1903,8 +1913,8 @@ export class PixiRaidBackground {
     this.skyScene.visible = alpha < 0.999
     this.solidScenery.visible = alpha < 0.999
     const atmospheric = this.landscapeAtmosphere.ready && world
-    if (atmospheric) this.landscapeAtmosphere.update(width, height, seconds * 1000,
-      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting, chase, !landscape && !chase)
+    if (atmospheric && alpha > 0) this.landscapeAtmosphere.update(width, height, seconds * 1000,
+      isWateryWorldTheme(groundTheme) ? 'pelagic' : 'cinder', quality, this.reducedMotion, paused, this.travel.rush, this.shipLighting, chase, !landscape && !chase, this.reducedMotion ? 0 : this.journey.climb)
     else this.landscapeAtmosphere.hide()
     const zoom = this.reducedMotion || atmospheric ? 1 : this.journey.worldZoom
     this.worldScene.pivot.set(width * 0.5, height * 0.5)
@@ -2539,12 +2549,19 @@ export class PixiRaidBackground {
         const visible = Boolean(texture && key >= 0 && (this.journey.worldAlpha < 0.999))
         sprite.visible = visible
         if (visible && texture) {
-          const size = Math.max(width, height) * (departing ? this.journey.departureSize : this.journey.size)
+          const span = Math.max(width,height)
+          const size = span * Math.min(this.reducedMotion ? 1 : Infinity,
+            departing ? this.journey.departureSize : this.journey.size)
           const x = departing ? this.journey.departureX : this.journey.x
-          const y = departing ? this.journey.departureY : this.journey.y
-          setPixiSpriteContain(sprite, texture, width * x,
-            height * y, this.reducedMotion ? Math.min(size, Math.max(width,height)) : size,
-            this.reducedMotion ? Math.min(size, Math.max(width,height)) : size, 1, 0)
+          let y = height * (departing ? this.journey.departureY : this.journey.y)
+          if (departing && this.orbitalCamera?.forward) {
+            // Keep the upper limb tangent to the receding horizon. The
+            // forward camera applies its attitude after this projection.
+            const radius = size * this.globeStyle(texture).radius
+            const slope = .17 * height / this.orbitalCamera.focal
+            y = Math.max(y, .33*height + radius*Math.sqrt(1+slope*slope))
+          }
+          setPixiSpriteContain(sprite, texture, width*x, y, size, size, 1, 0)
           sprite.tint = sceneryTint(0xffffff, departing ? 0.92 - Math.min(1, (this.journeyInput.stageAge ?? 0) / 14) * (this.journey.phase === 'ascent' ? 0 : 0.2) : 0.92)
           sprite.zIndex = departing ? 30 : this.journey.departing >= 0 ? 20 : 30
         }

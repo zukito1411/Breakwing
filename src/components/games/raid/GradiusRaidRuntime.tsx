@@ -54,7 +54,7 @@ import { commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPat
 import { advanceCommandBoss, sampleCommandBossCloak, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
 import { pickGameplayWreckVariant } from './wreckVariety'
-import { getRaidStageEntrySeconds } from './journey'
+import { ascentPitch, getRaidStageEntrySeconds, isPlanetDeparture } from './journey'
 import { COSMIC_REGIONS, cosmicRegionIndex } from './cosmos'
 import { raidRevealGain } from './sectorAtmosphere'
 import { CosmosPresentation } from './CosmosPresentation'
@@ -112,10 +112,10 @@ import { applyRaidBossArtwork, isRaidBossArtSolid, COMBAT_TILE, drawRaidCombatTe
 import { clearRaidSpatialHash, createRaidSpatialHash, insertRaidSpatialHash, queryRaidSpatialHash } from './spatialHash'
 import type { RaidViewportMetrics } from './graphics'
 import { clearPickupLoadout, extendLoadoutForSuperBoss, getPowerScore, resetStageLoadout } from './loadout'
-import { acquireHomingTarget, animateStageClearPlayer, applyStartingStageLevel, fullyBuffRaidPlayer, getCoreLanderFireInterval, getGodGundamBarrageBossDamage, getGodGundamBarrageDamageMultiplier, getGodGundamMeleeDamagePerSecond, getGodGundamMeleeRange, getGodGundamPassivePose, getGodGundamStageAttackBonus, getNukeBossDamage, getNukeCooldownSeconds, getPlayerBaseAttack, getSpiegelShadowCloneDamageMultiplier, hasSpiegelShadowClones, isCoreLanderBurning, levelUpPlayer, movePlayerWithInput, revivePlayerForBossClear, updatePlayerTimers } from './mechanics'
+import { acquireHomingTarget, animateStageClearPlayer, orbitStation, applyStartingStageLevel, fullyBuffRaidPlayer, getCoreLanderFireInterval, getGodGundamBarrageBossDamage, getGodGundamBarrageDamageMultiplier, getGodGundamMeleeDamagePerSecond, getGodGundamMeleeRange, getGodGundamPassivePose, getGodGundamStageAttackBonus, getNukeBossDamage, getNukeCooldownSeconds, getPlayerBaseAttack, getSpiegelShadowCloneDamageMultiplier, hasSpiegelShadowClones, isCoreLanderBurning, levelUpPlayer, movePlayerWithInput, revivePlayerForBossClear, updatePlayerTimers } from './mechanics'
 import { clampNetworkVelocity, cloneAsteroid, cloneDerelictWreck, cloneEnemy, cloneIonStrike, cloneMeteor, cloneRaidRandomEvent, cloneVec, compactPlayer, compactVec, getBufferedAsteroidVisuals, getBufferedEnemyVisuals, getBufferedPlayerVisual, getConnectionLabel, getGuestShotTtlMs, getOwnCorrectionBlend, getPlayerPickupAudioKind, hasClearedRaidInProgress, isNetworkVisible, keepNetworkVisibleInPlace, reconcilePlayerVisual, updateDerelictWreckMotion } from './network'
 import { getRaidBankingFrame } from './bankingArt'
-import { drawRaidOptions, drawRaidPlayer, getCoreBlastSprite, getMesiahEscortAim, getRaidPlayerFlightBank, warmRaidBankingArt } from './playerRender'
+import { drawRaidOptions, drawRaidPlayer, getCoreBlastSprite, getMesiahEscortAim, getRaidPlayerFlightBank, updateMesiahDrones, updateMesiahScoutDrones, warmRaidBankingArt } from './playerRender'
 import { getRaidAssetPreloadInitialState, preloadGradiusRaidAssets, warmRaidGeneratedEffectSprites } from './preload'
 import { activateScoutSupportPickup, clonePlayer, getCheckpointStage, getDefaultPlayerVisualShipKey, getGodGundamGameplayRenderSize, getHighScore, getInitialPlayer, getOptionSupportStacks, getPlayerCoreLanderCombatModel, getRaidGundamName, getRaidPlayerVisualShipKey, getShipByKey, getUnlockedStage, isCoreLanderAoeShot, isGodGundamBarragePilot, normalizeMesiahDrones, normalizeMesiahScoutDrones, powerColor, sanitizePlayerVisualShipKey, saveCheckpointStage, saveHighScore, saveUnlockedStage } from './state'
 import type { AsteroidHazard, BossKind, BossMessage, CameraShakeState, CoreLanderCombatModel, DerelictWreck, Enemy, EnemySpawnProfile, GamePhase, GodGundamBarrage, GodGundamPassiveStrike, IonStrike, MeteorHazard, MiniBossKind, MirageBossKind, MultiplayerAsteroidSnapshot, MultiplayerConnectionQuality, MultiplayerEnemySnapshot, MultiplayerHostState, MultiplayerInput, MultiplayerPlayerSnapshot, NukeImpact, NukeStrike, Player, PowerKind, PowerUp, RaidAssetPreloadState, RaidBgmMode, RaidDifficulty, RaidMode, RaidMultiplayerSession, RaidRandomEvent, RaidRandomEventKind, RelayGameMessage, Ripple, ShipOption, Shot, Snapshot, Spark, Vec, WeaponKey } from './types'
@@ -154,6 +154,20 @@ const DEVIL_ASSIST_KEYS = new Set<string>()
 const GAMEPAD_POINTER_LEAD = 48 / 10.5
 // Cut back to the crew as the recovery clamps engage.
 const CHASE_APPROACH_SECONDS = 4.9
+
+// The normal timer loop is suspended during clears and entries. Keep
+// formation motion running without firing or depleting the loadout.
+function followPlanetExit(pilot: Player, enemies: Enemy[], dt: number, small: boolean, landscape: boolean, chase: boolean) {
+  if (pilot.ship.key === 'mesiah') updateMesiahDrones(pilot,enemies,dt,small,chase)
+  if (pilot.optionStacks || pilot.mesiahScoutDrones?.some(scout => scout.active))
+    updateMesiahScoutDrones(pilot,enemies,dt,small,landscape,chase)
+}
+
+function planetClearProgress(remaining: number, stage: number, mode: RaidMode, enemies: Enemy[]) {
+  if (remaining <= 0) return undefined
+  const boss = mode === 'endless' ? enemies.find(e => e.isBoss)?.bossKind : undefined
+  return isPlanetDeparture(stage,mode,boss) ? clamp(1 - remaining / STAGE_CLEAR_SECONDS,0,1) : undefined
+}
 
 function getRaidEnemyScoreValue(enemy: Enemy, wave: number) {
   if (enemy.bossKind === 'devil') return 150000
@@ -385,6 +399,7 @@ export function GradiusRaid({
   const bossEntranceSlamRef = useRef(0)
   const stageClearRef = useRef(0)
   const stageEntryRef = useRef(0)
+  const orbitEntryRef = useRef(false)
   const initialLaunchRef = useRef(false)
   const carrierStopRef = useRef<CarrierStop | null>(null)
   const hostileContactSeenRef = useRef(false)
@@ -898,6 +913,7 @@ export function GradiusRaid({
     }
     stageClearRef.current = state.stageClear
     if (state.stageClear > 0) {
+      orbitEntryRef.current = planetClearProgress(state.stageClear, state.stageTheme, raidModeRef.current, enemiesRef.current) !== undefined
       stageEntryRef.current = 0
     } else if (!session?.isHost && prevPhase === 'playing' && state.phase === 'playing' && prevStageTheme !== state.stageTheme) {
       stageEntryRef.current = getRaidStageEntrySeconds(state.stageTheme, raidModeRef.current)
@@ -1083,7 +1099,8 @@ export function GradiusRaid({
     }
     // Move own ship locally � never wait for the network
     if (stageClearRef.current > 0) {
-      animateStageClearPlayer(guestPlayer, dt, 58, pointerTargetRef.current, keysRef.current)
+      animateStageClearPlayer(guestPlayer, dt, 58, pointerTargetRef.current, keysRef.current,
+        planetClearProgress(stageClearRef.current, stageRef.current, raidModeRef.current, enemiesRef.current))
       if (guestRecoveryPendingRef.current) guestPlayer.y = Math.max(64, guestPlayer.y)
       return
     }
@@ -1151,7 +1168,16 @@ export function GradiusRaid({
       return
     }
     journeyStageAgeRef.current += dt
+    // Keep the camera moving between network snapshots. Only the host
+    // can end the clear and advance the campaign.
+    if (orbitEntryRef.current && stageClearRef.current > 0)
+      stageClearRef.current = Math.max(.001,stageClearRef.current - dt)
+    const enteringOrbit = orbitEntryRef.current && stageEntryRef.current > 0 && !initialLaunchRef.current
     stageEntryRef.current = Math.max(0, stageEntryRef.current - dt)
+    if (enteringOrbit && remotePlayerRef.current) {
+      const progress = 1 - stageEntryRef.current / getRaidStageEntrySeconds(stageRef.current, raidModeRef.current)
+      remotePlayerRef.current.y = orbitStation(true,progress)
+    }
     if (stageEntryRef.current <= 0) initialLaunchRef.current = false
 
     const hostPlayer = playerRef.current
@@ -1877,6 +1903,8 @@ export function GradiusRaid({
     const recoveryPending = isGuestView ? guestRecoveryPendingRef.current : pendingNextStageRef.current !== null
       && shouldRecoverAfterStage(raidModeRef.current, stageRef.current, pendingNextStageRef.current)
     const carrierActive = briefing || approaching || initialLaunchRef.current
+    const ascent = carrierActive ? undefined : planetClearProgress(stageClearRef.current, stageRef.current, raidModeRef.current, enemiesRef.current)
+    const pitch = ascent === undefined || reducedMotion ? 0 : ascentPitch(ascent)
     const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
     const launchDuration = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS
     const carrierAge = briefing ? 0 : launchDuration - stageEntryRef.current
@@ -1907,7 +1935,7 @@ export function GradiusRaid({
       const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
       chase.update(time, sceneryRunTokenRef.current, ownShipRef ?? playerRef.current, phaseRef.current === 'paused',
         reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
-        (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START))
+        (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START), pitch)
     } else chaseCamera.reset()
     const hole = event && getBlackHole(event)
     const horizon = chase && hole ? {...hole,x:chase.xAt(hole.x,hole.y),y:chase.yAt(hole.y),
@@ -1981,7 +2009,7 @@ export function GradiusRaid({
     // throttle caused stars, clouds and islands to jump in visibly delayed steps.
     // PixiRaidBackground.render keeps expensive vector tessellation cached.
     if (pixiBackground) {
-      const stageRush = stageClearRef.current > 0 ? clamp(stageClearRef.current / STAGE_CLEAR_SECONDS, 0, 1) : 0
+      const stageRush = ascent !== undefined ? pitch : stageClearRef.current > 0 ? clamp(stageClearRef.current / STAGE_CLEAR_SECONDS, 0, 1) : 0
       const thrust = carrier ? (briefing && stop ? 0 : carrier.engine) : ownShipRef?.engineBoost ?? 0
       const thrustRush = playing && (ownShipRef?.hp ?? 0) > 0 ? clamp((thrust - .35) * .46, 0, .46) : 0
       const bossIntensity = activeBoss ? 1 : bossAlertRef.current > 0 ? clamp(bossAlertRef.current / 2.4, 0, 1) : 0
@@ -3003,12 +3031,17 @@ export function GradiusRaid({
     const allyShipRef = isGuestView ? playerRef.current : remotePlayerRef.current
     const devilAssistShipRef = devilAssistPlayerRef.current
     const stageClearActive = stageClearRef.current > 0
+    // Keep the escorts, hull, shields and engine attachments in the same
+    // frame when the classic cameras track a climbing formation.
+    const pilotX = pitch && landscapeRef.current ? (x: number) => toX(x-12*pitch) : toX
+    const pilotY = pitch && !landscapeRef.current && !chase ? (y: number) => toY(y-12*pitch) : toY
+    const showEscorts = stageEntryRef.current <= 0 || (orbitEntryRef.current && !carrierActive)
     const hideOwnShipForBarrage = Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
     const hideAllyShipForBarrage = Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
     const hideDevilAssistForBarrage = Boolean(devilAssistShipRef && !stageClearActive && isGodGundamBarragePilot(devilAssistShipRef, progressRef.current) && (devilAssistShipRef.godMeleeCloak ?? 0) > 0)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, toX, toY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, ownShipRef)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, toX, toY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, allyShipRef)
-    if (stageEntryRef.current <= 0 && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(devilAssistShipRef) : devilAssistShipRef, toX, toY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, devilAssistShipRef)
+    if (showEscorts && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, pilotX, pilotY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, ownShipRef)
+    if (showEscorts && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, pilotX, pilotY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, allyShipRef)
+    if (showEscorts && gfxProfile.drawOptionShips && devilAssistShipRef && !hideDevilAssistForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(devilAssistShipRef) : devilAssistShipRef, pilotX, pilotY, cssWidth, time, '#facc15', getRaidPlayerVisualShipKey(devilAssistShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, devilAssistShipRef)
     const journeyRim = COSMIC_REGIONS[
       backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SQUID || stageRef.current === 4 ? 3
         : backgroundStageTheme === RAID_BOSS_BACKGROUND_THEME_SNAKE || stageRef.current === 9 ? 1
@@ -3023,11 +3056,12 @@ export function GradiusRaid({
     if(!gpuForegroundDrawn)drawDestructionEffects(ctx,destructionEffects,cssWidth,cssHeight)
     const drawPilot = (source: Player, color: string, captured = false) => {
       const pilot = chase && !captured ? chase.pilot(source) : source
-      drawRaidPlayer(ctx, pilot, captured ? 'playing' : phaseRef.current, toX, toY, cssWidth, time, color,
+      drawRaidPlayer(ctx, pilot, captured ? 'playing' : phaseRef.current, pilotX, pilotY, cssWidth, time, color,
         getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
         sameScreenIdentityAura && !captured && color !== '#facc15' ? color : null, journeyRim,
-        pixiBackground?.getEclipseAt(toX(pilot.x), toY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
-        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx, chase ? cssHeight : 0, spatialHazards)
+        pixiBackground?.getEclipseAt(pilotX(pilot.x), pilotY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
+        captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
+        chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
       if (chase && pilot.hp > 0 && !captured) {
         if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
           drawFlightSight(ctx, chase, source, cssWidth, cssHeight, source === ownShipRef ? '#84f4fe' : '#ffd480')
@@ -3836,6 +3870,7 @@ export function GradiusRaid({
     bossMessageRef.current = null
     bossEntranceSlamRef.current = 0
     stageClearRef.current = 0
+    orbitEntryRef.current = false
     const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
     const launchOffset = guidedOpening && launchDirectly && !underway ? CARRIER_IGNITION_START : 0
     stageEntryRef.current = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS - launchOffset
@@ -5392,14 +5427,20 @@ export function GradiusRaid({
       const nextStage = pendingNextStageRef.current
       const returningAfterVictory = victoryPendingRef.current && raidModeRef.current === 'campaign'
       const recovering = nextStage !== null && shouldRecoverAfterStage(raidModeRef.current, stageRef.current, nextStage)
-      animateStageClearPlayer(player, dt, 50, pointerTargetRef.current, keysRef.current)
+      const ascent = planetClearProgress(before, stageRef.current, raidModeRef.current, enemiesRef.current)
+      animateStageClearPlayer(player, dt, 50, pointerTargetRef.current, keysRef.current, ascent)
       if (recovering || returningAfterVictory) player.y = Math.max(62, player.y)
       if (remotePlayer) {
-        animateStageClearPlayer(remotePlayer, dt, 58, remotePointerTargetRef.current, remoteKeysRef.current)
+        animateStageClearPlayer(remotePlayer, dt, 58, remotePointerTargetRef.current, remoteKeysRef.current, ascent)
         if (recovering || returningAfterVictory) remotePlayer.y = Math.max(64, remotePlayer.y)
       }
       if (devilAssistPlayer) {
         animateStageClearPlayer(devilAssistPlayer, dt, devilAssistPlayer.x < 50 ? 38 : 62)
+      }
+      if (ascent !== undefined) {
+        const small = (viewportMetricsRef.current?.cssWidth ?? 800) < 640
+        followPlanetExit(player, enemiesRef.current, dt, small, landscapeRef.current, chaseCombat)
+        if (remotePlayer) followPlanetExit(remotePlayer, enemiesRef.current, dt, small, landscapeRef.current, chaseCombat)
       }
       // The normal pickup loop is below this early-return branch. Keep boss
       // level rewards moving and collectible while the pilots fly to the bay.
@@ -5459,8 +5500,9 @@ export function GradiusRaid({
           devilAssistEntryRef.current = 0
           startRaidBgm(stageRef.current, 'cruise')
         }
+        orbitEntryRef.current = ascent !== undefined
         player.x = 50
-        player.y = HEIGHT + 12
+        player.y = orbitEntryRef.current ? orbitStation(false) : HEIGHT + 12
         player.invuln = Math.max(player.invuln, getRaidStageEntrySeconds(stageRef.current, raidModeRef.current) + 0.35)
         enemiesRef.current = []
         asteroidsRef.current = []
@@ -5482,7 +5524,7 @@ export function GradiusRaid({
         pointerVisualRef.current = null
         if (remotePlayer) {
           remotePlayer.x = 58
-          remotePlayer.y = HEIGHT + 14
+          remotePlayer.y = orbitEntryRef.current ? orbitStation(true) : HEIGHT + 14
           remotePlayer.invuln = Math.max(remotePlayer.invuln, getRaidStageEntrySeconds(stageRef.current, raidModeRef.current) + 0.35)
         }
         const nextDevilAssistPlayer = devilAssistPlayerRef.current
@@ -5499,6 +5541,7 @@ export function GradiusRaid({
     if (stageEntryRef.current > 0) {
       stageEntryRef.current = Math.max(0, stageEntryRef.current - dt)
       const entryProgress = 1 - stageEntryRef.current / getRaidStageEntrySeconds(stageRef.current, raidModeRef.current)
+      const orbital = orbitEntryRef.current && !initialLaunchRef.current
       const easedEntry = sampleLaunchFlight(entryProgress, prefersRaidReducedMotion())
       if (initialLaunchRef.current) {
         const underway = player.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
@@ -5531,14 +5574,14 @@ export function GradiusRaid({
       }
       player.engineBoost = Math.max(player.engineBoost ?? 0, .9)
       player.x += (50 - player.x) * Math.min(1, dt * 6.4)
-      const entryStartY = initialLaunchRef.current ? 94 : HEIGHT + 12
-      player.y = entryStartY + (82 - entryStartY) * easedEntry
+      const entryStartY = HEIGHT + 12
+      player.y = orbital ? orbitStation(false,entryProgress) : entryStartY + (82 - entryStartY) * easedEntry
       player.invuln = Math.max(player.invuln, 0.4)
       const remotePlayer = remotePlayerRef.current
       if (remotePlayer) {
         remotePlayer.x += (58 - remotePlayer.x) * Math.min(1, dt * 6.4)
-        const allyEntryStartY = initialLaunchRef.current ? 96 : HEIGHT + 14
-        remotePlayer.y = allyEntryStartY + (84 - allyEntryStartY) * easedEntry
+        const allyEntryStartY = HEIGHT + 14
+        remotePlayer.y = orbital ? orbitStation(true,entryProgress) : allyEntryStartY + (84 - allyEntryStartY) * easedEntry
         remotePlayer.invuln = Math.max(remotePlayer.invuln, 0.4)
       }
       const devilAssistPlayer = devilAssistPlayerRef.current
@@ -5549,7 +5592,12 @@ export function GradiusRaid({
         devilAssistPlayer.invuln = Math.max(devilAssistPlayer.invuln, 0.4)
         devilAssistPlayer.engineBoost = Math.max(devilAssistPlayer.engineBoost ?? 0, 1.1)
       }
-      if (stageEntryRef.current <= 0) initialLaunchRef.current = false
+      if (orbital) {
+        const small = (viewportMetricsRef.current?.cssWidth ?? 800) < 640
+        followPlanetExit(player, enemiesRef.current, dt, small, landscapeRef.current, chaseCombat)
+        if (remotePlayer) followPlanetExit(remotePlayer, enemiesRef.current, dt, small, landscapeRef.current, chaseCombat)
+      }
+      if (stageEntryRef.current <= 0) orbitEntryRef.current = false
       pointerTargetRef.current = null
       pointerVisualRef.current = null
       remotePointerTargetRef.current = null
@@ -8588,7 +8636,8 @@ export function GradiusRaid({
   const weaponEntries = WEAPON_KEYS.filter((key) => player.weapons[key] > 0)
   const stageClearProgress = snapshot.stageClear > 0 ? 1 - snapshot.stageClear / STAGE_CLEAR_SECONDS : 0
   const stageFlashOpacity =
-    stageClearProgress > 0.66 && stageClearProgress < 0.9
+    stageClearProgress > 0.66 && stageClearProgress < 0.9 &&
+    planetClearProgress(snapshot.stageClear,snapshot.stageTheme,snapshot.raidMode,enemiesRef.current) === undefined
       ? Math.sin(((stageClearProgress - 0.66) / 0.24) * Math.PI)
       : 0
   const completedCampaign = hasProgressionUnlockOverride() || snapshot.unlockedStage >= MAX_RAID_STAGE || hasClearedRaidInProgress(progressRef.current)

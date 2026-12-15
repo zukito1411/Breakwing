@@ -9,7 +9,7 @@ import type { StructuralWear } from './types'
 import type { OrganicBossPose } from './specialBossGeometry'
 export type PilotHullProtection = { field:number; shield:number; wave?:number; dx?:number; dy?:number }
 type LiveHullPose = {
-  pilot?: boolean; thrust?: number; exhaustPaint?: string; escortRange?: number
+  pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
   attack?: number; crouch?: number; hit?: number; bossPose?: OrganicBossPose

@@ -188,15 +188,32 @@ export function applyStartingStageLevel(player: Player, stage: number) {
 }
 
 export function animateStageClearPlayer(player: Player, dt: number, laneX: number,
-  pointer?: Vec | null, keys?: ReadonlySet<string>) {
+  pointer?: Vec | null, keys?: ReadonlySet<string>, ascent?: number) {
   const left = keys?.has('arrowleft') || keys?.has('a')
   const right = keys?.has('arrowright') || keys?.has('d')
   const targetX = pointer ? clamp(pointer.x, laneX - 11, laneX + 11)
     : laneX + 11 * (Number(Boolean(right)) - Number(Boolean(left)))
-  player.x += (targetX - player.x) * Math.min(1, dt * 4.8)
-  player.y = Math.max(-26, player.y - dt * 38)
-  player.engineBoost = Math.max(player.engineBoost ?? 0, 1.18)
+  if (ascent !== undefined) {
+    // Rendezvous in the camera frame. Keep steering during initial climb,
+    // then centre smoothly in the incoming sector's formation.
+    const settle = clamp((ascent-.42)/.45,0,1)
+    const align = settle*settle*(3-2*settle)
+    const follow = 1 - Math.exp(-dt*(4.8+align*12))
+    player.x += (targetX+(laneX-targetX)*align-player.x)*follow
+    player.y += (orbitStation(laneX === 58)-player.y)*follow
+    player.engineBoost = .9 + .44*Math.sin(Math.PI*ascent)
+  } else {
+    player.x += (targetX - player.x) * Math.min(1, dt * 4.8)
+    player.y = Math.max(-26, player.y - dt * 38)
+    player.engineBoost = Math.max(player.engineBoost ?? 0, 1.18)
+  }
   player.invuln = Math.max(player.invuln, 0.45)
+}
+
+// Both ends of the handoff share this path, including guest prediction.
+export function orbitStation(wing: boolean, entryProgress = 0) {
+  const t = clamp(entryProgress,0,1)
+  return (wing ? 64 : 62) + 20*t*t*(3-2*t)
 }
 
 export function movePlayerWithInput(player: Player, dt: number, pointerTarget: Vec | null, keys: Set<string>, coreLanderModel: CoreLanderCombatModel | null = null) {

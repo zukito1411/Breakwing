@@ -34,7 +34,7 @@ in vec3 ray;
 flat in vec3 origin,invRadius;
 flat in vec2 cloud;
 uniform sampler2D uWeather;
-uniform vec4 uWorldColorAlpha;
+uniform vec4 uWorldColorAlpha, uColor;
 uniform vec3 uLight,uShade,uBright;
 uniform vec2 uWind;
 out vec4 finalColor;
@@ -53,7 +53,7 @@ void main(){
   float light=clamp(.38+.48*dot(normal,uLight)-.27*front.y+.33*noise,0.,1.);
   float rim=(1.-smoothstep(.06,.66,thickness))*light*light;
   vec3 tint=mix(uShade,uBright,light)+uBright*rim*.38;
-  alpha*=uWorldColorAlpha.a;
+  alpha*=uColor.a*uWorldColorAlpha.a;
   finalColor=vec4(tint*alpha,alpha);
 }`
 
@@ -81,13 +81,13 @@ const smooth=(x:number)=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u)}
 export class CloudBank {
   x=0; y=0; z=1; width=0; height=0; opacity=0
   constructor(readonly id:number) {}
-  approach(view:ChaseView,t:number) {
+  approach(view:ChaseView,t:number,climb=0) {
     const i=this.id
     this.z=wrap(6+(i%4)*8+(i>=4 ? 4 : 0)-view.distance*1.42)
     const wind=t*(.057+.014*(i%3))
     const lane=wrap(i*11.3+12.8-wind)-period*.5
     this.x=lane-view.cameraX*.49
-    this.y=groundHeight(view)-(2.12+.35*(i%3))
+    this.y=groundHeight(view,climb)-(2.12+.35*(i%3))
     this.width=9+(i*7%6)
     this.height=1.5+.29*(i%4)
     const edge=1-smooth((Math.abs(lane)-12)/4)

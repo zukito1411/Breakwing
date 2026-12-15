@@ -750,6 +750,7 @@ export function drawRaidPlayer(
   exhaustCtx = ctx,
   chaseHeight = 0,
   spatialEngines = false,
+  ascent = 0,
 ) {
   const x = toX(player.x)
   const y = toY(player.y)
@@ -762,7 +763,7 @@ export function drawRaidPlayer(
   const bank = updateFlightPose(pose, time, player.x)
   ctx.save()
   try {
-  const size = getRaidPlayerHullSize(player.ship.key, viewportWidth, landscape, player.sizeScale) * (presentation?.scale ?? 1)
+  const size = getRaidPlayerHullSize(player.ship.key, viewportWidth, landscape, player.sizeScale) * (presentation?.scale ?? 1) / (1 + ascent*(chaseHeight ? .38 : .16))
     * (chaseHeight && player.ship.key !== 'coreLander' ? chasePilotScale(viewportWidth, chaseHeight) : 1)
   const isDown = phase === 'gameover' || player.hp <= 0
   const rotation = isDown ? 28 * DEG : 0
@@ -903,7 +904,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = !coreLanderCombatModel && drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
+    landscape, color, { pilot: true, ascent, attack, crouch, damageBlink, engineBoost, dock: presentation?.dock, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor) : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
       service: reducedMotion ? 0 : presentation?.service, steer: clamp(liveBank*7,-1,1),
