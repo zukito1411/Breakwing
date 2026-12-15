@@ -63,12 +63,44 @@ assert.equal(jets.mesh.visible,false)
 jets.dispose();geometry.dispose()
 
 const crew=load('./chaseCrew').createDeckCrew()
+const {mesh}=crew
+assert(mesh.isSkinnedMesh && mesh.material.vertexColors)
+assert(mesh.geometry.index.count/3<24000)
+const rig=mesh.skeleton
+const people=rig.bones.filter(bone=>bone.name==='base')
+assert.equal(people.length,10)
+assert(people.every(bone=>!bone.parent),'combat must not traverse idle rigs')
+const weights=mesh.geometry.attributes.skinWeight
+assert(weights.array.some(x=>x>0 && x<1),'joint loops need blended weights')
+for(let i=0;i<weights.count;i++)near(weights.getX(i)+weights.getY(i),1)
+const skin=()=>{rig.update();return rig.boneMatrices.slice()}
 crew.update(1)
-const poseAtRest=crew.mesh.instanceMatrix.array.slice()
-assert.ok(crew.mesh.count>=200 && crew.mesh.count<=crew.mesh.instanceMatrix.count)
-crew.update(1.4)
-assert.notDeepEqual(crew.mesh.instanceMatrix.array,poseAtRest)
+const poseAtRest=skin()
+assert(poseAtRest.every(Number.isFinite))
+const upper=rig.bones.filter(b=>b.name==='neck')
+const feet=rig.bones.filter(b=>b.name==='ankle')
+const sole=new Vector3(),crown=new Vector3()
+for(const bone of upper) {
+  const height=crown.set(0,25,0).applyMatrix4(bone.matrixWorld).y
+  assert(height>4.6 && height<5.6,'crew should fit the deck scale')
+}
+for(let i=0;i<120;i++){
+  crew.update(i*.21)
+  for(let j=0;j<feet.length;j+=2) {
+    const contact=foot=>sole.set(0,-9,0).applyMatrix4(foot.matrixWorld).y
+    const low=Math.min(contact(feet[j]),contact(feet[j+1]))
+    assert(low>=0 && low<.18,'at least one planted boot through every stride')
+  }
+}
+assert.notDeepEqual(skin(),poseAtRest)
+crew.update(1)
+assert.deepEqual(skin(),poseAtRest,'poses follow the deck clock')
+const version=mesh.children[0].instanceMatrix.version
+crew.update(1)
+assert.equal(mesh.children[0].instanceMatrix.version,version,'paused shadows must not upload')
+rig.computeBoneTexture()
 crew.dispose()
+assert.equal(rig.boneTexture,null)
 const effects=new FlightEffects()
 const shot=(kind,id=1)=>Object.freeze({id,kind,x:37,y:29,vx:5,vy:-48,radius:2,life:.5,maxLife:1,angle:.61})
 const frame={
@@ -158,8 +190,53 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
   assert(fx.rocket.visible && !fx.core.visible && !fx.wave.visible && !fx.wake.visible)
   fx.update(chase,844,390,{})
   assert(!fx.root.visible && fx.light.energy===0)
-  fx.update(undefined,390,844,{strike})
-  assert(!fx.root.visible)
+  const {raidCameraFocal}=load('./raidView')
+  const {CombatLightField}=load('./combatLighting')
+  const lighting=new CombatLightField()
+  const empty={time:1,paused:false,shots:[],muzzles:[],ripples:[]}
+  const crowded={...empty,
+    muzzles:[20,80].map(x=>({owner:{x,y:82,hp:1},at:0,x:1,y:1,kind:'laser'})),
+    destructionEffects:[{x:14,y:30,kind:'explosion',width:55,progress:.1}],
+    ripples:[{x:39,y:18,life:1,maxLife:1,size:10,color:'#ff9d30'}],
+  }
+  for(const [w,h,landscape] of [[390,844,false],[390,844,true],[768,1024,false],[900,700,true]]) {
+    const s={...strike,targetLift:0,bank:-6}
+    const {sampleChaseStrike}=load('./chaseStrikePath')
+    const focal=raidCameraFocal(h)
+    let apex=0
+    for(let i=0;i<=60;i++){
+      s.age=s.duration*i/60
+      fx.update(undefined,w,h,{strike:s,landscape})
+      assert(fx.root.visible && fx.rocket.visible && !fx.core.visible)
+      const p=sampleChaseStrike(s,i/60,{})
+      const {x,y,z}=fx.rocket.position
+      const d=1-z/focal
+      near(x/d+fx.root.position.x,p.x*w/100)
+      near(h-fx.root.position.y-y/d,p.y*h/100)
+      assert(z>0 && d>.5)
+      apex=Math.max(z,apex)
+      assert.equal(fx.wake.geometry.attributes.position,wake)
+      assert(wake.array.every(Number.isFinite))
+    }
+    assert(apex>fx.rocket.position.z+.2*Math.min(w,h))
+    const hit=fx.rocket.position.clone()
+    fx.update(undefined,w,h,{impact:{...impact,lift:0},flash:.94,reduced:true,landscape})
+    near(hit.distanceTo(fx.core.position),0)
+    assert(!fx.rocket.visible && !fx.ejecta.visible && fx.wave.visible && fx.light.energy>0)
+    lighting.update(w,h,new Matrix4(),crowded,fx.light)
+    assert.equal(lighting.count,4)
+    near(lighting.worldPositions[0],fx.light.point.x)
+    near(lighting.worldPositions[1],fx.light.point.y)
+    near(lighting.worldPositions[2],fx.light.point.z)
+    near(lighting.colors.value[3],fx.light.energy)
+    fx.update(undefined,w,h,{field:{age:1.15,scaleX:w/100,scaleY:h/100,
+      hole:{x:55,y:42,direction:1},captures:[{kind:'nuke',at:1,contact:{x:51,y:42}}]}})
+    assert(fx.rocket.visible && !fx.core.visible && !fx.wave.visible && !fx.wake.visible)
+    fx.update(undefined,w,h,{})
+    assert(!fx.root.visible && fx.light.energy===0)
+    lighting.update(w,h,new Matrix4(),empty,fx.light)
+    assert(lighting.colors.value.every(value=>value===0))
+  }
 }
 const paintTest=['needle','laser','spread','scatter'].map((k,i)=>shot(k,i))
 effects.update(undefined,390,844,{...frame,shots:paintTest,guestShots:[],enemyShots:[]})

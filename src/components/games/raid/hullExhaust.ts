@@ -63,24 +63,36 @@ export class HullExhaust {
   private readonly color=new Color()
   readonly mesh=new InstancedMesh(exhaustShape(),new ShaderMaterial({
     side:DoubleSide, transparent:true, depthWrite:false, blending:AdditiveBlending,
+    uniforms:{clock:{value:0}},
     vertexShader:`
+      uniform float clock;
       attribute vec3 profile;
       varying vec3 jet,radiance;
       void main() {
         jet=profile;
         radiance=instanceColor;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        // Keep the nozzle fixed. The cooler outer shell ripples further
+        // downstream, out of phase across engines on the same hull.
+        vec3 p=position;
+        float pulse=sin(clock-16.*jet.x+float(gl_InstanceID)*2.4);
+        p.xz*=1.+pulse*jet.x*(.16-.11*jet.y);
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying vec3 jet,radiance;
       void main() {
         float t=jet.x;
-        float hot=(1.-smoothstep(0.,.56,t))*jet.y;
-        float shock=.86+.14*cos(t*40.);
-        float throat=(1.-smoothstep(0.,.09,t))*(1.-smoothstep(.35,.9,jet.z));
-        float flow=shock*pow(max(0.,1.-t),1.7);
-        vec3 light=mix(radiance,vec3(max(radiance.r,max(radiance.g,radiance.b))),.66*hot+.27*throat);
-        gl_FragColor=vec4(light,.31*flow+.54*hot+.65*throat);
+        float hot=(1.-smoothstep(.07,.61,t))*jet.y;
+        float throat=(1.-smoothstep(0.,.11,t))*(1.-smoothstep(.35,.9,jet.z));
+        // Fade compression bands when their projected spacing drops
+        // below two pixels. This keeps distant formations steady.
+        float contrast=1.-smoothstep(.04,.14,fwidth(t));
+        float shock=.85+.15*cos(t*36.)*contrast;
+        float flow=shock*(1.-t)*(1.-t);
+        float peak=max(radiance.r,max(radiance.g,radiance.b));
+        vec3 light=mix(radiance,vec3(peak),.73*hot+.26*throat);
+        light*=mix(vec3(1.),vec3(.68,.85,1.),t);
+        gl_FragColor=vec4(light,.35*flow+.53*hot+.62*throat);
       }`,
   }),128)
   constructor() {
@@ -95,6 +107,7 @@ export class HullExhaust {
   begin() { this.mesh.visible=false; this.mesh.count=0 }
   add(matrix:Matrix4,ports:number[][],power:number,opacity:number,time:number,hostile:boolean,wear?:StructuralWear,paint?:string) {
     const {mesh,pose,color}=this
+    if (!mesh.count) mesh.material.uniforms.clock.value=(time*.017)%(2*Math.PI)
     for(const [x,y,z,diameter] of ports) {
       if (mesh.count>=mesh.instanceMatrix.count) return
       const radius=diameter*.5

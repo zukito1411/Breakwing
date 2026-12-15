@@ -7,10 +7,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { sampleBlackHoleCapture, type GravityField } from './blackHoleDistortion'
 import { NUKE_FLASH_SECONDS } from './constants'
 import { sampleChaseStrike } from './chaseStrikePath'
+import { raidCameraFocal } from './raidView'
 import type { ChaseView } from './chaseView'
 import type { NukeStrike, NukeImpact } from './types'
 
-export type StrikeFrame = { strike?:NukeStrike|null; impact?:NukeImpact; flash?:number; field?:GravityField|null }
+export type StrikeFrame = { landscape?:boolean; reduced?:boolean; strike?:NukeStrike|null; impact?:NukeImpact; flash?:number; field?:GravityField|null }
 
 // One lit mesh for the special. Pearlescent panels, dark collars, swept
 // vanes and the orange nose share a vertex-colour material.
@@ -171,6 +172,10 @@ export class ChaseStrike {
   private readonly ejecta=buildEjecta()
   private readonly halo=buildHalo()
   readonly light={point:new Vector3(),radius:0,energy:0}
+  private width=0
+  private short=0
+  private focal=0
+  private reduced=false
   private readonly point={x:0,y:0,lift:0}
   private readonly axis=new Vector3(0,1,0)
   private readonly direction=new Vector3()
@@ -181,36 +186,41 @@ export class ChaseStrike {
   private readonly tangent=new Vector3()
   constructor() {
     this.root.add(this.rocket,this.wake,this.halo,this.core,this.wave,this.ejecta)
-    this.wave.rotation.x=-.88
     this.wave.rotation.z=.14
     this.root.visible=false
   }
 
-  private place(out:Vector3,view:ChaseView,h:number,x:number,y:number,lift:number) {
+  private place(out:Vector3,view:ChaseView|undefined,h:number,x:number,y:number,lift:number) {
+    if(!view) {
+      // Unproject at the current altitude so the engine, contact and
+      // event-horizon intersection stay aligned with the simulation.
+      const z=this.short*(.05+lift*.029), d=1-z/this.focal
+      return out.set((x*.01-.5)*this.width*d,(.5-y*.01)*h*d,z)
+    }
     return out.set((x-view.center)*view.laneWidth*h,(lift*.043-view.cameraY)*h,
-      (1-view.range(y))*view.focal(h))
+      (1-view.range(y))*this.focal)
   }
 
-  private sample(out:Vector3,view:ChaseView,h:number,s:NukeStrike,t:number) {
+  private sample(out:Vector3,view:ChaseView|undefined,h:number,s:NukeStrike,t:number) {
     const p=sampleChaseStrike(s,t,this.point)
     return this.place(out,view,h,p.x,p.y,p.lift)
   }
 
-  private launch(view:ChaseView,h:number,s:NukeStrike) {
+  private launch(view:ChaseView|undefined,h:number,s:NukeStrike) {
     const t=Math.min(1,Math.max(0,s.age/s.duration))
     const pos=this.sample(this.rocket.position,view,h,s,t)
     const before=this.sample(this.previous,view,h,s,Math.max(0,t-.002))
     this.sample(this.direction,view,h,s,Math.min(1,t+.002)).sub(before).normalize()
     this.rocket.quaternion.setFromUnitVectors(this.axis,this.direction)
-    const distance=1-pos.z/view.focal(h)
-    const length=h*.174*Math.min(1.42,Math.sqrt(distance))
+    const distance=1-pos.z/this.focal
+    const length=view ? h*.174*Math.min(1.42,Math.sqrt(distance)) : this.short*.155
     this.rocket.scale.setScalar(length)
     const tail=this.halo.position.copy(pos).addScaledVector(this.direction,-.49*length)
     this.halo.scale.setScalar(length*.48)
-    this.halo.material.uniforms.energy.value=view.reduced ? .88 : 1.28+.11*Math.sin(t*87)
+    this.halo.material.uniforms.energy.value=this.reduced ? .88 : 1.28+.11*Math.sin(t*87)
     this.light.point.copy(tail)
     this.light.energy=1.8
-    this.light.radius=h*.38
+    this.light.radius=(view ? h : this.short)*.38
 
     this.wake.visible=t>.08
     if(!this.wake.visible)return
@@ -220,7 +230,7 @@ export class ChaseStrike {
     for(let i=0;i<=sections;i++) {
       const a=i/sections
       this.sample(this.cursor,view,h,s,t-span*a).addScaledVector(this.direction,-length*.49*(1-a))
-      this.sight.set(-this.cursor.x,-this.cursor.y,view.focal(h)-this.cursor.z)
+      this.sight.set(-this.cursor.x,-this.cursor.y,this.focal-this.cursor.z)
       if(i===0)this.tangent.copy(this.direction)
       else this.tangent.subVectors(this.previous,this.cursor)
       this.side.crossVectors(this.tangent,this.sight).normalize()
@@ -233,38 +243,42 @@ export class ChaseStrike {
     points.needsUpdate=true
   }
 
-  private explode(view:ChaseView,h:number,point:NukeImpact,flash:number) {
+  private explode(view:ChaseView|undefined,h:number,point:NukeImpact,flash:number) {
     const t=1-Math.min(1,flash/NUKE_FLASH_SECONDS)
     const origin=this.place(this.core.position,view,h,point.x,point.y,point.lift ?? 0)
-    const distance=view.range(point.y)
+    const distance=view?.range(point.y) ?? 1
     // A close strike cannot expand back through the lens.
-    const radius=h*Math.min(.72*distance,.6+.12*distance)
+    const radius=view ? h*Math.min(.72*distance,.6+.12*distance) : this.short*.31
     this.core.scale.setScalar(radius*(.16+.84*(1-(1-t)**5)))
     this.core.material.uniforms.age.value=t
     this.wave.position.copy(origin)
     this.wave.scale.setScalar(radius*(.24+1.95*(1-(1-t)**3)))
     this.wave.material.uniforms.energy.value=(1-t)**2
-    this.ejecta.visible=!view.reduced && t<.76
+    this.ejecta.visible=!this.reduced && t<.76
     this.ejecta.position.copy(origin)
     this.ejecta.scale.setScalar(radius*(.14+1.3*(1-(1-t)**3)))
     this.ejecta.material.opacity=(1-t)**2
     this.halo.position.copy(origin)
     this.halo.scale.setScalar(radius*(1.44+.86*t))
-    this.halo.material.uniforms.energy.value=(view.reduced ? .72 : 1.42)*(1-t)**3
+    this.halo.material.uniforms.energy.value=(this.reduced ? .72 : 1.42)*(1-t)**3
     this.light.point.copy(origin)
     this.light.point.z+=radius*.32
     this.light.radius=radius*2.4
-    this.light.energy=(view.reduced ? 1.85 : 3.24)*(1-t)**3
+    this.light.energy=(this.reduced ? 1.85 : 3.24)*(1-t)**3
   }
 
   update(view:ChaseView|undefined,w:number,h:number,frame:StrikeFrame) {
     this.light.energy=0
     const {strike,impact,flash,field}=frame
     this.root.visible=false
-    if(!view)return
     const burst=!!impact && !!flash && flash>0
     if(!strike && !burst && !field?.captures?.length)return
-    this.root.position.set(view.eyeX(w),h-view.eyeY(h),0)
+    this.width=w
+    this.short=Math.min(w,h)
+    this.focal=view?.focal(h) ?? raidCameraFocal(h)
+    this.reduced=view?.reduced ?? !!frame.reduced
+    this.root.position.set(view?.eyeX(w) ?? w*.5,h-(view?.eyeY(h) ?? h*.5),0)
+    this.wave.rotation.x=view ? -.88 : frame.landscape ? -.78 : -.42
     this.wake.visible=false
     this.core.visible=this.wave.visible=this.ejecta.visible=false
     this.rocket.visible=!!strike
@@ -283,9 +297,9 @@ export class ChaseStrike {
         const d=field.depth ?? 1
         const dx=field.hole.x*field.scaleX-sample.x,dy=sample.y-field.hole.y*field.scaleY
         this.root.visible=this.rocket.visible=true
-        this.rocket.position.set((sample.x-view.eyeX(w))*d,(view.eyeY(h)-sample.y)*d,(1-d)*view.focal(h))
+        this.rocket.position.set((sample.x-this.root.position.x)*d,(h-this.root.position.y-sample.y)*d,(1-d)*this.focal)
         this.rocket.rotation.set(0,0,Math.atan2(-dx,dy))
-        const size=h*.19*Math.sqrt(sample.alpha)
+        const size=(view ? h*.19 : this.short*.115)*Math.sqrt(sample.alpha)
         this.rocket.scale.set(size*.7,size*1.35,size*.7)
         this.halo.position.copy(this.rocket.position)
         this.halo.scale.setScalar(size*.5)

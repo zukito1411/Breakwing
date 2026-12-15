@@ -320,7 +320,8 @@ export type Ripple = Vec & {
 
 export type NukeImpact = Vec & { lift?: number }
 export type NukeStrike = {
-  // Optional for classic cameras and earlier co-op snapshots.
+  // Optional for earlier co-op snapshots.
+  bank?: number
   startLift?: number
   targetLift?: number
   focusId?: number

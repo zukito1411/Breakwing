@@ -27,7 +27,7 @@ export class CombatLightField {
     if (!input) return
     const chase=input.chase
     const cx=chase?.eyeX(width) ?? 0, cy=chase?.eyeY(height) ?? 0, f=chase?.focal(height) ?? 0
-    if(chase && special && special.energy>0) {
+    if(special && special.energy>0) {
       const {point,radius,energy}=special
       this.add(point.x,point.y,point.z,radius,1,.42,.11,energy)
     }

@@ -313,6 +313,29 @@ for (const [w,h] of [[844,390],[1024,768],[1920,1080]]) {
   const shared={targetX:44,targetY:43}
   beginChaseStrike(shared,f,ship,[target],[],[])
   close(shared.targetLift,0)
+  assert.equal(shared.bank,undefined)
+  // Classic pilots can move past a contact. Keep tracking a live target
+  // behind them, then freeze its last visible position at the boundary.
+  f.begin(ship,3,false)
+  const flat={targetX:41,targetY:28}
+  const hidden={...target,y:-9}
+  beginChaseStrike(flat,f,ship,[hidden,passed],[],[])
+  assert.equal(flat.focusId,passed.id)
+  const mount=sampleChaseStrike(flat,0,{})
+  assert(flat.bank>0 && Math.abs(mount.x-ship.x)<2)
+  ship.x=82
+  passed.x=58
+  trackChaseStrike(flat,f,[passed],[],[])
+  assert.deepEqual(sampleChaseStrike(flat,0,{}),mount)
+  assert.deepEqual(sampleChaseStrike(flat,1,{}),{x:58,y:85,lift:0})
+  passed.y=101
+  trackChaseStrike(flat,f,[passed],[],[])
+  assert.equal(flat.focusId,undefined)
+  close(flat.targetY,85)
+  const empty={targetX:44,targetY:30}
+  beginChaseStrike(empty,f,ship,[hidden],[],[])
+  assert(empty.bank<0)
+  close(empty.targetY,30)
 }
 // Twin ports split about the commander's clamped aim, including at the walls.
 for (const [bossAimX,center] of [[8,26],[50,50],[92,74]]) {

@@ -3,6 +3,10 @@ import type { AsteroidHazard, Enemy, NukeStrike, Player, Shot } from './types'
 
 export type StrikePoint = { x:number; y:number; lift:number }
 
+function onScreen(body:{x:number;y:number}) {
+  return body.x>=0 && body.x<=100 && body.y>=0 && body.y<=100
+}
+
 // Keep the launch point in world space. Movement of the pilot after
 // release affects the camera only, including during a climb or a rift.
 export function beginChaseStrike(strike:NukeStrike, flight:ChaseFlight, pilot:Player,
@@ -12,13 +16,16 @@ export function beginChaseStrike(strike:NukeStrike, flight:ChaseFlight, pilot:Pl
   strike.startY=pilot.y-.84
   strike.startLift=flight.pilotLift(pilot)+.48
   strike.targetLift=0
+  // Bank inward over the playfield. Both classic views use the same
+  // logical axes, including when the whole viewport is rotated.
+  if(!flight.chase)strike.bank=side*6
 
   // Choose an actual hull near the formation centre. A passed fighter
   // must not pull the camera's destination back through the cockpit.
   let best=Infinity
   for(const e of enemies) {
     const gap=pilot.y-e.y
-    if(gap<10 || e.hp<=0) continue
+    if(e.hp<=0 || (flight.chase ? gap<10 : !onScreen(e))) continue
     const score=(e.isBoss ? -400 : e.isMiniBoss ? -200 : 0)
       +Math.abs(e.x-strike.targetX)+.45*Math.abs(e.y-strike.targetY)+Math.max(0,35-gap)*2
     if(score>=best) continue
@@ -28,7 +35,7 @@ export function beginChaseStrike(strike:NukeStrike, flight:ChaseFlight, pilot:Pl
   }
   if(!strike.focusKind) {
     for(const rock of rocks) {
-      if(rock.y>pilot.y-10 || rock.hp<=0) continue
+      if(rock.hp<=0 || (flight.chase ? rock.y>pilot.y-10 : !onScreen(rock))) continue
       const score=Math.abs(rock.x-pilot.x)+Math.abs(rock.y-strike.targetY)
       if(score>=best) continue
       best=score
@@ -37,12 +44,12 @@ export function beginChaseStrike(strike:NukeStrike, flight:ChaseFlight, pilot:Pl
     }
   }
   if(!strike.focusKind) for(const shot of bubbles) {
-    if(shot.y>pilot.y-10)continue
+    if(flight.chase ? shot.y>pilot.y-10 : !onScreen(shot))continue
     strike.focusKind='bubble'
     strike.focusId=shot.id
     break
   }
-  if(!strike.focusKind) {
+  if(!strike.focusKind && flight.chase) {
     strike.targetX=pilot.x+(50-pilot.x)*.32
     strike.targetY=Math.max(0,pilot.y-42)
   }
@@ -57,7 +64,7 @@ export function trackChaseStrike(strike:NukeStrike, flight:ChaseFlight, enemies:
   const contacts=strike.focusKind==='enemy' ? enemies : strike.focusKind==='rock' ? rocks : shots
   for(const body of contacts) {
     if(body.id!==strike.focusId)continue
-    if((body.hp ?? 1)<=0 || body.y>strike.startY-8 || body.y< -18)break
+    if((body.hp ?? 1)<=0 || (flight.chase ? body.y>strike.startY-8 || body.y< -18 : !onScreen(body)))break
     strike.targetX=body.x
     strike.targetY=body.y
     strike.targetLift=strike.focusKind==='enemy' ? flight.enemyLift(body as Enemy)
@@ -81,7 +88,7 @@ export function sampleChaseStrike(s:NukeStrike,t:number,out:StrikePoint) {
   // the rocket with subsequent camera motion.
   const arch=Math.max(3,10+Math.min(5,Math.abs(s.startY-s.targetY)*.08)
     +Math.max(0,start-end)*.25-Math.max(0,end-start-3)*.5)
-  out.x=s.startX+(s.targetX-s.startX)*turn
+  out.x=s.startX+(s.targetX-s.startX)*turn+(s.bank ?? 0)*4*t*(1-t)
   out.y=s.startY+(s.targetY-s.startY)*forward
   out.lift=start+(end-start)*turn+4*t*(1-t)*arch
   return out

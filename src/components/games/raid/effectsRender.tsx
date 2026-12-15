@@ -1,3 +1,4 @@
+import { sampleChaseStrike } from './chaseStrikePath'
 import { bossChargeKind, bossChargeProgress } from './bossWarnings'
 import { BOSS_FX, drawBossFx, drawBossFxLane, COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame, getRaidExplosionFrame } from './combatArt'
 import { impactAlpha, impactFrameProgress } from './combatFeel'
@@ -72,6 +73,9 @@ export function getHomingMissileSprite(visualScale: number) {
 }
 
 export function getNukePathPoint(strike: NukeStrike, progress: number) {
+  // A lost WebGL context must not move a banked missile away from its
+  // actual rift crossing. Legacy snapshots only have the two endpoints.
+  if(strike.bank!==undefined)return sampleChaseStrike(strike,progress,{x:0,y:0,lift:0})
   const lift = 22 + Math.abs(strike.targetX - strike.startX) * 0.16
   const side = strike.targetX >= strike.startX ? 1 : -1
   const controlX = (strike.startX + strike.targetX) / 2 + side * 6
@@ -84,6 +88,11 @@ export function getNukePathPoint(strike: NukeStrike, progress: number) {
 }
 
 export function getNukePathDerivative(strike: NukeStrike, progress: number) {
+  if(strike.bank!==undefined) {
+    const start=Math.max(0,progress-.002), end=Math.min(1,progress+.002)
+    const a=getNukePathPoint(strike,start), b=getNukePathPoint(strike,end)
+    return {x:(b.x-a.x)/(end-start),y:(b.y-a.y)/(end-start)}
+  }
   const lift = 22 + Math.abs(strike.targetX - strike.startX) * 0.16
   const side = strike.targetX >= strike.startX ? 1 : -1
   const controlX = (strike.startX + strike.targetX) / 2 + side * 6
@@ -112,7 +121,8 @@ export function drawHomingTargetLock(ctx: CanvasRenderingContext2D, x: number, y
 }
 
 function getNukeFlightProgress(strike: NukeStrike) {
-  return 1 - Math.pow(1 - clamp(strike.age / strike.duration, 0, 1), 2.2)
+  const t=clamp(strike.age / strike.duration, 0, 1)
+  return strike.bank!==undefined ? t : 1 - Math.pow(1 - t, 2.2)
 }
 
 export function getNukeMissilePoint(strike: NukeStrike) {

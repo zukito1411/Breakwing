@@ -3110,7 +3110,10 @@ export function GradiusRaid({
       drawIonStrike(ctx, chase ? chase.ion(strike) : strike, cssWidth, cssHeight, reducedMotion)
     }
 
-    if (nukeStrikeRef.current && !(chase && spatialHazards)) {
+    if (nukeStrikeRef.current && spatialHazards && !chase) {
+      drawNukeTarget(ctx,nukeStrikeRef.current,toX,toY,time)
+    }
+    if (nukeStrikeRef.current && !spatialHazards) {
       const strike = chase ? chase.nuke(nukeStrikeRef.current) : nukeStrikeRef.current
       const warped = gravityField ? startWarp(getNukeMissilePoint(strike)) : false
       drawNukeMissile(ctx, strike, toX, toY, cssWidth, time, false, warped)
@@ -3118,7 +3121,7 @@ export function GradiusRaid({
       if (warped) drawNukeTarget(ctx, strike, toX, toY, time)
     }
 
-    if (nukeFlashRef.current > 0 && !(chase && spatialHazards)) {
+    if (nukeFlashRef.current > 0 && !spatialHazards) {
       const origin = chase ? chase.impact(nukeBlastOriginRef.current) : nukeBlastOriginRef.current
       drawNukeBlast(
         ctx,
@@ -3215,7 +3218,7 @@ export function GradiusRaid({
 
     if (gravityField && capturedBodies && event) {
       for (const capture of capturedBodies) {
-        if (chase && spatialHazards && capture.kind==='nuke') continue
+        if (spatialHazards && capture.kind==='nuke') continue
         const sample = sampleBlackHoleCapture(capture, event.age, gravityField)
         if (!sample) continue
         const position = capture.kind === 'nuke' ? getNukeMissilePoint(capture.body) : capture.body
@@ -3639,13 +3642,8 @@ export function GradiusRaid({
       duration: NUKE_MISSILE_SECONDS,
     }
     const strike=nukeStrikeRef.current
-    if (flight.chase) {
-      beginChaseStrike(strike,flight,player,visibleEnemies,visibleAsteroids,visibleBubbles)
-      spawnSparks(strike.startX,strike.startY,'#ffb15c',10,4,undefined,strike.startLift)
-    } else {
-      addRipple(player.x, player.y, '#fef3c7', 13)
-      spawnSparks(player.x, player.y, '#fb923c', 26, 6)
-    }
+    beginChaseStrike(strike,flight,player,visibleEnemies,visibleAsteroids,visibleBubbles)
+    spawnSparks(strike.startX,strike.startY,'#ffb15c',10,4,undefined,strike.startLift)
     playGameSound('rocket')
     nukesUsedRef.current += 1
     syncSnapshot()
@@ -6293,7 +6291,6 @@ export function GradiusRaid({
           chargeCooldown = 1.15
           beamVolleyLeft = 0
           rapidCharge = false
-          if (!flight.chase) nukeFlashRef.current = Math.max(nukeFlashRef.current, 0.72)
           spawnSparks(enemy.x, enemy.y, '#38bdf8', 82, 11)
           addRipple(enemy.x, enemy.y, '#38bdf8', 38)
           playGameSound('countdown')
@@ -6315,7 +6312,6 @@ export function GradiusRaid({
         chargeCooldown = 0.45
         beamVolleyLeft = 0
         rapidCharge = false
-        if (!flight.chase) nukeFlashRef.current = Math.max(nukeFlashRef.current, 0.78)
         spawnSparks(enemy.x, enemy.y, mirageKind === 'squid' ? '#f472b6' : '#22d3ee', 96, 12)
         addRipple(enemy.x, enemy.y, mirageKind === 'squid' ? '#f472b6' : '#22d3ee', 42)
         playGameSound('countdown')

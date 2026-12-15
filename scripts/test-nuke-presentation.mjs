@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 const input=readFileSync(new URL('../src/components/games/raid/effectsRender.tsx',import.meta.url),'utf8')
+const path=readFileSync(new URL('../src/components/games/raid/chaseStrikePath.ts',import.meta.url),'utf8')
 const ast=ts.createSourceFile('effects.ts',input,ts.ScriptTarget.Latest,true)
-const functions=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&['getNukePathPoint','getNukePathDerivative','getNukeFlightProgress','drawNukeTarget','drawNukeMissile','drawNukeBlast'].includes(n.name?.text)).map(n=>n.getText(ast)).join('\n')
+const functions=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&['getNukeMissilePoint','getNukePathPoint','getNukePathDerivative','getNukeFlightProgress','drawNukeTarget','drawNukeMissile','drawNukeBlast'].includes(n.name?.text)).map(n=>n.getText(ast)).join('\n')
 const stubs=`
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const NUKE_FLASH_SECONDS=1.15;
@@ -16,8 +17,15 @@ const impactFrameProgress=p=>p;
 const impactAlpha=p=>1-p;
 const drawRaidCombatTexture=(ctx,...args)=>{ctx.textures.push(args);return true};
 `
-const code=ts.transpileModule(stubs+functions,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+const code=ts.transpileModule(path+'\n'+stubs+functions,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const art=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const banked={startX:40,startY:82,startLift:.48,targetX:66,targetY:23,targetLift:0,bank:6,age:0,duration:.82}
+for(let i=0;i<=24;i++) {
+  banked.age=i/24*banked.duration
+  assert.deepEqual(art.getNukeMissilePoint(banked),art.sampleChaseStrike(banked,banked.age/banked.duration,{}))
+  const tangent=art.getNukePathDerivative(banked,i/24)
+  assert(Number.isFinite(tangent.x) && tangent.y<0)
+}
 const ctx={images:[],textures:[],strokes:0,depth:0,
  save(){this.depth++},restore(){this.depth--},beginPath(){},moveTo(){},lineTo(){},arc(){},setLineDash(){},translate(){},rotate(){},fillRect(){},
  stroke(){this.strokes++},drawImage(...args){this.images.push(args)}}
@@ -35,4 +43,4 @@ art.drawNukeBlast(ctx,1000,500,0.8,400,400,200)
 assert.equal(ctx.textures.length,1,'nuke blast should use one textured fireball')
 assert.equal(ctx.strokes,1,'nuke blast should have one shock ring')
 assert.equal(ctx.depth,0)
-console.log('Nuke: one missile bitmap, two guidance strokes, one fireball, one shock ring, no live gradients passed')
+console.log('Nuke canvas fallback passed flight alignment, capture, target, fireball and shock ring checks')
