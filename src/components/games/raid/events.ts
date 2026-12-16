@@ -151,6 +151,8 @@ function bendBlackHoleShot(shot: Shot, hole: BlackHole, dt: number) {
 }
 
 export function advanceRaidEventShot(shot: Shot, dt: number, hole: BlackHole | null) {
+  // Host, replicated and predicted shots all advance through here.
+  if (shot.kind==='epyonSlash') shot.epyonAge=(shot.epyonAge ?? 0)+dt
   const x = shot.x
   const y = shot.y
   if (hole) bendBlackHoleShot(shot, hole, dt)

@@ -1,5 +1,7 @@
-import { excaliburContact, lashContact } from './epyonMotion'
+import { excaliburContact, excaliburGrowth, lashContact } from './epyonMotion'
 import type { Shot } from './types'
+import { sampleWave, waveSegments, waveShape } from './epyonWave'
+import type { ChaseView } from './chaseView'
 
 // One continuous cutting edge, with energy peeling away behind it.
 // Local -Y points downrange in both orientations. The simulated age
@@ -7,24 +9,20 @@ import type { Shot } from './types'
 export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: number, y: number, span: number, reduced: boolean, sideView: boolean) {
   const finisher = shot.angle === 0
   const age = shot.epyonAge ?? 0
-  const ramp = reduced ? 1 : 1 - Math.max(0, 1 - age / .135) ** 2
+  const shape = waveShape(shot,span,reduced,sideView)
   const drift = reduced ? 0 : age * 2.4
-  const size = span * (.46 + .54 * ramp)
   ctx.save()
   // Launch on the tangent of the wrist arc. Both tips trail the hot
   // edge as it straightens into the lane, even in the rotated side view.
-  const lean = reduced ? 0 : Math.max(0, 1 - age / .26)
-  ctx.translate(x, y - span*(sideView?.71:.46)*(1-ramp))
-  ctx.rotate((shot.angle ?? 0) * (.18 + .82 * lean*lean))
-  ctx.scale(size, size * (finisher ? .88 : 1))
+  ctx.translate(x, y - shape.offset)
+  ctx.rotate(shape.angle)
+  ctx.scale(shape.size, shape.height)
   ctx.globalCompositeOperation = 'lighter'
 
   // Reveal the advancing end of the crescent last, in swing order.
   if (age<.078 && !reduced) {
-    const across = age/.078
-    const start = sideView && (shot.angle ?? 0)<=0 ? -1.3 : .45-1.75*across
     ctx.beginPath()
-    ctx.rect(start,-1,.85+1.75*across,2.6)
+    ctx.rect(shape.from,-1,shape.to-shape.from,2.6)
     ctx.clip()
   }
   // Draw the soft penumbra first. The narrow hot ridge leads the much
@@ -80,6 +78,36 @@ const colors = [
   'rgba(8,250,54,.32)', 'rgba(36,255,25,.55)', 'rgba(116,255,55,.78)', '#eaffcf',
 ]
 
+const ridge=new Float32Array((waveSegments+1)*3)
+
+// Looking down the firing lane exposes only the edge. Let the camera
+// foreshorten the curved front and shrink its glow toward the horizon.
+export function drawChaseWave(ctx:CanvasRenderingContext2D,view:ChaseView,shot:Shot,
+  width:number,height:number,reduced:boolean) {
+  const source=view.waveSources.get(shot)
+  if(!source)return
+  sampleWave(ridge,source,width,height,false,reduced,view.flight)
+  ctx.save()
+  ctx.globalCompositeOperation='lighter'
+  ctx.lineCap='round'
+  ctx.lineJoin='round'
+  ctx.beginPath()
+  for(let i=0;i<ridge.length;i+=3){
+    const station=ridge[i+1]
+    const x=view.xAt(ridge[i],station)*width*.01
+    const y=view.yAt(station,ridge[i+2])*height*.01
+    if(i===0)ctx.moveTo(x,y)
+    else ctx.lineTo(x,y)
+  }
+  const thickness=Math.max(.8,Math.min(width,height)*(shot.angle===0?.006:.0045)/view.range(source.y))
+  for(let i=0;i<widths.length;i++){
+    ctx.strokeStyle=colors[i]
+    ctx.lineWidth=thickness*(.53+5.8*widths[i])
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 // Software fallback for devices without the live Three rig.
 export function drawEpyonLash(ctx:CanvasRenderingContext2D,s:{phase:number;move:number;fold:number},x:number,y:number,tx:number,ty:number,size:number){
   const reach=Math.min(1,(s.phase-.17)/(lashContact-.17),(.98-s.phase)/.39)
@@ -102,6 +130,34 @@ export function drawEpyonLash(ctx:CanvasRenderingContext2D,s:{phase:number;move:
     ctx.stroke()
     px=nx
     py=ny
+  }
+  ctx.restore()
+}
+
+// Extend the illuminated edge from the baked wrist when live hulls
+// are disabled. The side and rear images have different grip positions.
+export function drawEpyonCharge(ctx:CanvasRenderingContext2D,state:import('./epyon').EpyonState,
+  x:number,y:number,size:number,side:boolean) {
+  const growth=excaliburGrowth(state.excaliburCharge,state.excaliburAge)
+  if(!growth || state.fold>=.5)return
+  ctx.save()
+  ctx.translate(x,y)
+  if(side)ctx.rotate(-Math.PI/2)
+  ctx.scale(size,size)
+  ctx.translate(side?.15:.13,side?.085:0)
+  ctx.rotate(side?.82:.36)
+  ctx.globalCompositeOperation='lighter'
+  ctx.globalAlpha=Math.min(1,growth*6)
+  const length=(side?.46:.22)*(1+3.3*growth)
+  for(let i=0;i<widths.length;i++){
+    const r=widths[i]*(.052+.098*growth)
+    ctx.fillStyle=colors[i]
+    ctx.beginPath()
+    ctx.moveTo(0,0)
+    ctx.lineTo(.11*length,-r)
+    ctx.lineTo(length,0)
+    ctx.lineTo(.11*length,r)
+    ctx.fill()
   }
   ctx.restore()
 }

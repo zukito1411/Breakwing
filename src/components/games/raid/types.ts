@@ -470,6 +470,7 @@ export type MultiplayerInput = {
   keys: string[]
   nuke: number
   excalibur?: boolean
+  excaliburCharge?: number
   shipSizeScale?: number
   at: number
 }

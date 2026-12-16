@@ -47,6 +47,7 @@ export class ChaseView {
   private readonly copies = new WeakMap<object,Projected>()
   private readonly lists = new WeakMap<object,Vec[]>()
   readonly sources = new WeakMap<Enemy,Enemy>()
+  readonly waveSources = new WeakMap<Shot,Shot>()
   readonly contacts = new Map<string, Contact>()
   readonly bolts: FlightBolt[] = []
   readonly beams: FlightBolt[] = []
@@ -336,6 +337,7 @@ export class ChaseView {
       sample.body=p
     } else {
       const body=this.project(sample.body,lift)
+      if(sample.kind==='shot' && sample.body.kind==='epyonSlash')this.waveSources.set(body as Shot,sample.body)
       if (sample.kind==='asteroid') body.sizeFactor*=1.58
       sample.body=body
     }
@@ -373,6 +375,7 @@ export class ChaseView {
       } else if (kind==='bolt'||kind==='incoming') {
         const shot=raw as Vec as Shot
         const s=p as unknown as FlightBolt
+        if(shot.kind==='epyonSlash')this.waveSources.set(s,shot)
         if (beam && shot.life!==undefined) {
           this.projectBeam(s,shot)
           out[n++]=p

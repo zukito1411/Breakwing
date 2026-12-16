@@ -1,4 +1,4 @@
-import { drawEpyonLash } from './epyonFx'
+import { drawEpyonCharge, drawEpyonLash } from './epyonFx'
 import { updateScoutFlight } from './scoutFlight'
 import { isRaidFighterPhased } from './stageEncounters'
 import { drawRaidExhaustBloom, warmRaidWeaponGlows } from './weaponPresentation'
@@ -994,8 +994,9 @@ export function drawRaidPlayer(
     : 'brightness(1.12) contrast(1.14) saturate(1.26)'
   const eclipseFilter = eclipse > .65 ? 'brightness(.76)' : eclipse > .29 ? 'brightness(.88)' : eclipse > .10 ? 'brightness(.95)' : ''
   const normalSpriteFilter = damageBlink ? CRITICAL_HULL_FILTER : eclipseFilter ? (normalFilter === 'none' ? eclipseFilter : `${normalFilter} ${eclipseFilter}`) : normalFilter
-  if (!rigged && player.epyon && player.epyon.move>=3 && !isDown && !presentation?.hideCombatFx) {
-    drawEpyonLash(ctx,player.epyon,x,y,toX(player.epyon.x),toY(player.epyon.y),renderSize)
+  if (player.epyon && !isDown && !presentation?.hideCombatFx) {
+    drawEpyonCharge(ctx,player.epyon,x,y,renderSize,Boolean(sideSprite?.loaded))
+    if (player.epyon.move>=3) drawEpyonLash(ctx,player.epyon,x,y,toX(player.epyon.x),toY(player.epyon.y),renderSize)
   }
   const sprite = getShipCanvasSprite(sideVisualKey)
   const spriteGlow = presentation?.hideCombatFx ? null : coreLanderBurning

@@ -1,6 +1,7 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
 import { SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
-import { drawEpyonWave, drawExcalibur } from './epyonFx'
+import { drawChaseWave, drawEpyonWave, drawExcalibur } from './epyonFx'
+import { epyonWave, waveSpan } from './epyonWave'
 import { advanceWingBeam, startWingBeam, wingFiring, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
 import { drawWingBeam } from './wingBeamRender'
 import { bubbleHitDamage, nextCoreRound, startCoreVolley } from './coreVolley'
@@ -316,6 +317,7 @@ export function GradiusRaid({
   const [specialPress] = useState(() => [new SpecialPress(),new SpecialPress()])
   const localExcaliburRef = useRef(false)
   const remoteExcaliburRef = useRef(false)
+  const remoteChargeRef = useRef(0)
   const multiplayerLocalNukeRef = useRef(0)
   const multiplayerRemoteNukeRef = useRef(0)
   const multiplayerHandledRemoteNukeRef = useRef(0)
@@ -1083,11 +1085,12 @@ export function GradiusRaid({
         keys: [...keysRef.current],
         nuke: multiplayerLocalNukeRef.current,
         excalibur: localExcaliburRef.current || undefined,
+        excaliburCharge: specialPress[0].fraction(time) || undefined,
         shipSizeScale: shipSizeRef.current,
         at: time,
       },
     })
-  }, [sendGamePayload])
+  }, [sendGamePayload,specialPress])
 
   const sendMultiplayerState = useCallback((time: number) => {
     const session = multiplayerSessionRef.current
@@ -1389,6 +1392,7 @@ export function GradiusRaid({
         if (guestInputAge > MULTIPLAYER_GUEST_STALE_MS) {
           if(quality==='good')quality='poor'
           remotePointerTargetRef.current=null;remoteKeysRef.current.clear()
+          remoteChargeRef.current=0
         }
       }
     }
@@ -1494,6 +1498,7 @@ export function GradiusRaid({
         for (const key of input.keys as string[]) remoteKeysRef.current.add(key.toLowerCase())
         multiplayerRemoteNukeRef.current = input.nuke
         remoteExcaliburRef.current = input.excalibur === true
+        remoteChargeRef.current = input.excaliburCharge ?? 0
         const remotePlayer = remotePlayerRef.current
         if (remotePlayer) remotePlayer.sizeScale = clampRaidShipSize(input.shipSizeScale)
         if (remotePlayer && remotePlayer.hp > 0 && input.position) {
@@ -1521,6 +1526,7 @@ export function GradiusRaid({
       multiplayerSessionRef.current = null
       pendingCoopStateRef.current=null
       remotePointerTargetRef.current=null;remotePointerVisualRef.current=null;remoteKeysRef.current.clear()
+      remoteChargeRef.current=0
       multiplayerConnectionQualityRef.current = 'offline'
       setMultiplayerConnection({ quality: 'offline', label: 'Disconnected', rtt: multiplayerRttRef.current })
       if(session.isHost){remotePlayerRef.current=null;syncSnapshot()}
@@ -2893,9 +2899,8 @@ export function GradiusRaid({
     const drawPlayerShot = (shot: Shot) => {
       if (shot.kind === 'epyonLash') return
       if (shot.kind === 'epyonSlash') {
-        const span = Math.min(cssWidth,cssHeight) * (shot.angle===0 ? .223 : .18)
-        const depth = chase ? Math.min(1,2/chase.depthOf(shot)) : 1
-        drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),span*depth,reducedMotion,landscapeRef.current && !chase)
+        if (chase) drawChaseWave(ctx,chase,shot,cssWidth,cssHeight,reducedMotion)
+        else drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),waveSpan(shot,cssWidth,cssHeight),reducedMotion,landscapeRef.current)
         return
       }
       if (shot.kind === 'epyonRay') {
@@ -4078,6 +4083,7 @@ export function GradiusRaid({
     multiplayerHeartbeatSentAtRef.current = 0
     multiplayerLastConnectionCheckRef.current = 0
     multiplayerRttRef.current = null
+    remoteChargeRef.current=0
     multiplayerLastGuestInputAtRef.current = 0
     multiplayerConnectionQualityRef.current = 'good'
     setMultiplayerConnection({ quality: 'good', label: 'Link good', rtt: null })
@@ -4258,10 +4264,13 @@ export function GradiusRaid({
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
     if (coreLanderCombatModel === 'epyon') {
+      const held=ownPilot ? specialPress[0].fraction(performance.now())
+        : player!==remotePlayerRef.current ? 0
+        : sameScreenCoopRef.current ? specialPress[1].fraction(performance.now()) : remoteChargeRef.current
       const cue = fireEpyon(player,enemiesRef.current,flight,baseDamage,shot=>{
         if (shot.kind==='epyonLash') pushShot(shot)
         else pushMainShot(shot)
-      })
+      },held)
       if (cue==='whip') playRaidCue('heavy',raidStereoPan(player.x,player.y,landscapeRef.current))
       else if (cue) playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
@@ -4827,7 +4836,7 @@ export function GradiusRaid({
       : Math.max(minFireCooldown, (tunedBaseInterval - Math.min(0.045, totalStacks * 0.006)) / player.ship.fireRate)
     playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
     if (shipKey === 'dreadnought') playRaidCue('heavy', raidStereoPan(player.x, player.y, landscapeRef.current))
-  }, [pushShot])
+  }, [pushShot,specialPress])
   // Keep the stable ref current so predictGuestPlayer can call firePlayer without a forward-reference issue
   firePlayerRef.current = firePlayer
 
@@ -6213,7 +6222,6 @@ export function GradiusRaid({
     const shots = shotsRef.current
     let liveShotCount = 0
     for (const shot of shots) {
-      if (shot.kind==='epyonSlash') shot.epyonAge=(shot.epyonAge ?? 0)+dt
       if (shot.kind==='epyonLash') {
         if (shot.life!==1) continue
         shot.life=0
@@ -7995,37 +8003,47 @@ export function GradiusRaid({
     const largeEnemyCollision = largeEnemyCollisionRef.current
     const shotCollisionCandidates = shotCollisionCandidatesRef.current
     buildEnemyCollisionBuckets(enemiesRef.current, enemyCollisionBuckets, largeEnemyCollision)
+    const viewport = viewportMetricsRef.current
     for (const shot of shotsRef.current) {
-      const collisionCandidates = collectShotCollisionCandidates(shot, enemyCollisionBuckets, largeEnemyCollision, shotCollisionCandidates)
+      if (shot.y <= -50) continue
+      const wave = shot.kind==='epyonSlash'
+        ? epyonWave(shot).update(shot,viewport?.cssWidth ?? WIDTH,viewport?.cssHeight ?? HEIGHT,
+            landscapeRef.current, prefersRaidReducedMotion(), chaseCombat ? flight : undefined)
+        : undefined
+      const collisionCandidates = wave ? enemiesRef.current
+        : collectShotCollisionCandidates(shot, enemyCollisionBuckets, largeEnemyCollision, shotCollisionCandidates)
       for (const enemy of collisionCandidates) {
         if (enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
         const hitRange = shot.radius + enemy.radius
-        if (
+        if (wave ? wave.hit(enemy,flight.enabled ? flight.enemyLift(enemy) : 0) : (
           Math.abs(shot.x - enemy.x) <= hitRange &&
           Math.abs(shot.y - enemy.y) <= hitRange &&
           (flight.enabled ? flight.separation(shot, enemy, flight.shotLift(shot), flight.enemyLift(enemy)) : distSq(shot, enemy)) <= hitRange * hitRange
-        ) {
+        )) {
+          // Each contact has its own armor section and sparks. Keep the
+          // traveling wave's origin untouched for the next target.
+          const contact = wave ? {...shot,x:wave.hitX,y:wave.hitY} : shot
           const bossShielded = isRaidBossShielded(enemy)
           const fighterShielded = (enemy.fighterShield ?? 0) > 0
           const damage = bossShielded ? 0 : absorbRaidFighterShield(enemy, shot.damage)
           // Place feedback on the struck body. Shot Y is the leading edge of a
           // collision sphere and can be dozens of units in front of a boss.
           const lift = flight.enabled ? flight.enemyLift(enemy) : 0
-          const offset = flight.enabled ? clamp(flight.shotLift(shot)-lift,-enemy.radius*.36,enemy.radius*.36) : 0
+          const offset = flight.enabled ? clamp((wave?.hitLift ?? flight.shotLift(shot))-lift,-enemy.radius*.36,enemy.radius*.36) : 0
           const hitLift = chaseCombat ? lift+offset : undefined
-          const hitY = chaseCombat ? enemy.y : shot.y
-          const hitX = chaseCombat ? enemy.x+clamp(shot.x-enemy.x,-enemy.radius*.54,enemy.radius*.54) : shot.x
+          const hitY = chaseCombat ? enemy.y : contact.y
+          const hitX = chaseCombat ? enemy.x+clamp(contact.x-enemy.x,-enemy.radius*.54,enemy.radius*.54) : contact.x
           // A burst has one heavy impact. The intervening rounds leave
           // small sparks without restarting the boss flash or impact audio.
           const tracer = Boolean(shot.coreRound)
-          const impact = tracer ? undefined : recordBossImpact(enemy, shot, bossShielded, flight.enabled ? offset : undefined)
-          if (impact && impact !== 'armor') playRaidCue(impact, raidStereoPan(shot.x, shot.y, landscapeRef.current))
+          const impact = tracer ? undefined : recordBossImpact(enemy, contact, bossShielded, flight.enabled ? offset : undefined)
+          if (impact && impact !== 'armor') playRaidCue(impact, raidStereoPan(contact.x, contact.y, landscapeRef.current))
           if (impact === 'armor' || (damage > 0 && !enemy.isBoss && !enemy.isMiniBoss && (enemy.hitFlash ?? 0) <= .035)) {
-            scenePresentation.enemyHullHit(shot)
+            scenePresentation.enemyHullHit(contact)
           }
           if (damage > 0) {
-            recordMark(enemy,shot)
-            enemy.hp -= directHit(enemy,shot.x,damage,damageSource(shot.kind))
+            recordMark(enemy,contact)
+            enemy.hp -= directHit(enemy,contact.x,damage,damageSource(shot.kind))
             playBossCriticalStinger(enemy)
             enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, tracer ? .045 : enemy.isBoss ? 0.24 : enemy.isMiniBoss ? 0.18 : 0.12)
           }
@@ -8034,25 +8052,27 @@ export function GradiusRaid({
             : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind.startsWith('epyon') ? '#70ff87' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
           spawnSparks(hitX, hitY, hitColor, tracer ? 2 : enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
-            bossShielded ? undefined : getHullImpactDirection(shot.x - enemy.x, shot.y - enemy.y, shot.vx, shot.vy), hitLift)
+            bossShielded ? undefined : getHullImpactDirection(contact.x - enemy.x, contact.y - enemy.y, shot.vx, shot.vy), hitLift)
           if (!tracer && !bossShielded && (enemy.isBoss || enemy.isMiniBoss)) {
             addRipple(hitX, hitY, enemy.isBoss ? '#fca5a5' : '#c084fc', enemy.isBoss ? 7 : 5, hitLift)
           }
-          if (isCoreLanderAoeShot(shot) && !bossShielded) {
-            detonateCoreLanderBlast(shot, enemy.id)
-            shot.y = -999
-          } else if (shot.pierce && shot.pierce > 0) {
-            shot.pierce -= 1
-          } else {
-            // rocket explosion
-            if (shot.kind === 'rocket') {
-              spawnSparks(hitX, hitY, '#f97316', 28, 6, undefined, hitLift)
-              addRipple(hitX, hitY, '#fb923c', 10, hitLift)
-              playGameSound('explosion',raidAudioPosition(shot.x,shot.y,landscapeRef.current,playerRef.current))
+          if (!wave) {
+            if (isCoreLanderAoeShot(shot) && !bossShielded) {
+              detonateCoreLanderBlast(shot, enemy.id)
+              shot.y = -999
+            } else if (shot.pierce && shot.pierce > 0) {
+              shot.pierce -= 1
+            } else {
+              // rocket explosion
+              if (shot.kind === 'rocket') {
+                spawnSparks(hitX, hitY, '#f97316', 28, 6, undefined, hitLift)
+                addRipple(hitX, hitY, '#fb923c', 10, hitLift)
+                playGameSound('explosion',raidAudioPosition(shot.x,shot.y,landscapeRef.current,playerRef.current))
+              }
+              shot.y = -999
             }
-            shot.y = -999
+            if (bossShielded) break
           }
-          if (bossShielded) break
           if (shot.kind === 'rocket') {
             addRipple(enemy.x, enemy.y, '#fb923c', 8)
           }
@@ -8132,7 +8152,7 @@ export function GradiusRaid({
             }
 
           }
-          break
+          if (!wave) break
         }
       }
     }

@@ -5,12 +5,16 @@ import {Vector3} from 'three'
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyon'
   export * from './src/components/games/raid/epyonMotion'
+  export * from './src/components/games/raid/epyonWave'
+  export * from './src/components/games/raid/epyonFx'
+  export * from './src/components/games/raid/chaseFlight'
+  export * from './src/components/games/raid/chaseView'
   export * from './src/components/games/raid/mechStance'
   export * from './src/components/games/raid/mechBody'
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {epyonWave,ChaseView,ChaseFlight,drawChaseWave,SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
 const target=new Vector3(-542,18,23)
@@ -71,7 +75,59 @@ for(const [side,chase] of [[true,false],[false,false],[false,true]]){
   pose(1600,0)
   assert(rig.dragon.edge.scale.z<1.2)
 }
+// Both ends, the center, a later wave and an off-axis miss. No target
+// can take another hit just because it stayed inside this slash.
+for(const [side,chase] of [[true,false],[false,false],[false,true]]){
+  const shot={kind:'epyonSlash',x:50,y:60,angle:0,radius:5.4,epyonAge:.3,vx:0,vy:-113}
+  const lane=chase ? new ChaseFlight() : undefined
+  const advance=()=>epyonWave(shot).update(shot,390,844,side,false,lane)
+  const arc=advance()
+  const row=[28,50,72].map((x,id)=>({id,x,y:chase?60:x===50?58.5:64.5,radius:1.5}))
+  assert(row.every(e=>arc.hit(e)),'center and both tips must hit')
+  assert(row.every(e=>!arc.hit(e)),'no repeated damage')
+  assert(!arc.hit({id:4,x:81,y:60,radius:2}))
+  if(chase){
+    assert(!arc.hit({id:5,x:50,y:60,radius:2},12),'respect altitude')
+    const lens=new ChaseView(lane), pilot={x:50,y:82}
+    lane.begin(pilot,1,true)
+    lens.update(10,1,pilot,false,false,false,0,undefined,undefined,844/390)
+    const extent=()=>{
+      const xs=[],ys=[]
+      const ctx={save(){},restore(){},beginPath(){},stroke(){},
+        moveTo(x,y){xs.push(x);ys.push(y)},lineTo(x,y){xs.push(x);ys.push(y)}}
+      drawChaseWave(ctx,lens,lens.list([shot],'bolt')[0],844,390,false)
+      const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys)
+      assert(w>0 && h<w*.09,'the projected slash should appear edge-on')
+      return w
+    }
+    const near=extent()
+    shot.y=25
+    assert(extent()<near*.7,'the blade must recede with distance')
+  }
+  shot.y=25
+  assert(advance().hit({id:6,x:50,y:24,radius:2}),'next row must also be hit')
+}
+
 const enemy={x:55,y:12,hp:400,radius:3,id:14}
+for(const dragon of [false,true]){
+  const p={hp:6,invuln:0,fireCooldown:0,specialCooldown:0,x:50,y:82}
+  const shots=[],emit=shot=>shots.push(shot.kind)
+  if(dragon){switchEpyon(p);p.specialCooldown=0;p.epyon.fold=1}
+  else fireEpyon(p,[],{enabled:false},5,emit) // interrupt a pending sword cut
+  let length=0
+  for(let frame=1;frame<180;frame++){
+    p.fireCooldown=Math.max(0,p.fireCooldown-1/60)
+    fireEpyon(p,[enemy],{enabled:false},5,emit,frame/180)
+    poseMechHull(rig,{key:'epyon',epyon:p.epyon},true,0,frame*1000/60)
+    const next=rig.dragon.edge.scale.z
+    assert(next>=length,'blade shrank during a whip')
+    length=next
+  }
+  assert(shots.length>=4 && shots.every(k=>k==='epyonLash'),'only whips during charge')
+  assert(length>4 && startExcalibur(p,35))
+  poseMechHull(rig,{key:'epyon',epyon:p.epyon},true,0,3000)
+  assert(rig.dragon.edge.scale.z>=length,'full blade must carry into release')
+}
 const flight={enabled:true,lift:1,aimUp:.02,aimX:.09,enemyLift:()=>3}
 for(const hz of [30,60,120]){
   const p={hp:6,fireCooldown:0,specialCooldown:0,x:50,y:82}

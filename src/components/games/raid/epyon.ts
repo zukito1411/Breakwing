@@ -11,7 +11,7 @@ const sequence = [0,1,2,3,4,5, 0,3,1,4,2,5] as const
 export type EpyonState = {
   dragon:boolean; fold:number; move:number; phase:number; fired:boolean; volley:number
   nextMove:number; target:number; x:number; y:number; lift:number
-  excaliburAge?:number; excaliburCooldown?:number
+  excaliburAge?:number; excaliburCooldown?:number; excaliburCharge?:number
 }
 const ready = ():EpyonState => ({dragon:false,fold:0,move:-1,nextMove:0,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
 type Emit=(s:Omit<Shot,'id'>)=>void
@@ -25,6 +25,7 @@ export function epyonCooldown(remaining:number,dt:number) {
 export function switchEpyon(p:Player) {
   if(p.hp<=0 || p.specialCooldown>0)return false
   const s=p.epyon??=ready()
+  s.excaliburCharge=undefined
   s.dragon=!s.dragon
   // Keep the current strike while the arms retract. Its pose fades into the
   // folding rig and cannot emit another hit during the transition.
@@ -68,14 +69,18 @@ function aim(s:EpyonState,p:Player,enemies:readonly Enemy[],flight:ChaseFlight,l
 
 // Reuse the pilot's simulation countdown, including co-op prediction.
 // The same move index and phase drive the wrist, whip and hit timestamps.
-export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,attack:number,emit:Emit) {
+export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,attack:number,emit:Emit,held=0) {
   const s=p.epyon??=ready()
   if(s.excaliburAge!==undefined)return
   const progress=Math.max(0,Math.min(1,(EPYON_SWITCH_SECONDS-p.specialCooldown)/EPYON_FOLD_SECONDS))
-  s.fold=s.dragon?progress:1-progress
-  if(progress<1-1e-7)return
+  const charge=held>0 && !p.specialCooldown && !s.excaliburCooldown ? Math.min(1,held) : 0
+  s.excaliburCharge=charge || undefined
+  // A dragon has to free both arms before it can lash. Keep the form
+  // flag until release so a short tap still means "switch to suit".
+  s.fold=s.dragon ? progress*Math.max(0,1-charge*EXCALIBUR_HOLD_MS/390) : Math.min(s.fold,1-progress)
+  if(progress<1-1e-7 || (charge && s.fold>0))return
   const power=attack+9
-  if(s.dragon){
+  if(s.dragon && !charge){
     s.move=-1
     s.phase=0
     if(p.fireCooldown>0)return
@@ -89,8 +94,11 @@ export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,a
     s.volley=(s.volley+1)%8
     return 'laser'
   }
-  if(p.fireCooldown<=0){
-    const index=s.nextMove ?? 0
+  // Interrupt an unreleased cut immediately. Keep a whip already in
+  // progress and advance through the whip entries of the normal combo.
+  if(p.fireCooldown<=0 || (charge && s.move<3)){
+    let index=s.nextMove ?? 0
+    if(charge)while(sequence[index]<3)index=(index+1)%sequence.length
     s.move=sequence[index]
     s.nextMove=(index+1)%sequence.length
     p.fireCooldown=swings[s.move]
@@ -142,6 +150,7 @@ export class SpecialPress {
 export function startExcalibur(p:Player,cooldown:number) {
   if(p.hp<=0 || p.specialCooldown>0 || (p.epyon?.excaliburCooldown??0)>0)return false
   const s=p.epyon??=ready()
+  s.excaliburCharge=undefined
   s.excaliburAge=0
   s.excaliburCooldown=cooldown
   s.dragon=false

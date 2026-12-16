@@ -14,6 +14,7 @@ const code = ts.transpileModule([
   `
   const WIDTH = 100, HEIGHT = 100
   const useCallback = callback => callback
+  const specialPress = [{fraction:()=>0},{fraction:()=>0}]
   const window = { matchMedia: () => ({ matches: false }) };
   const getRaidBankingFrame = () => null;
   const muzzleFlashesRef = { current: [] }, recordRaidMuzzleFlash = () => {}

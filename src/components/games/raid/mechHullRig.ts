@@ -1,6 +1,6 @@
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
-import { excaliburContact, excaliburDuration, cutRelease, cutAngles, dragonBlend, lashContact } from './epyonMotion'
+import { excaliburContact, excaliburDuration, excaliburGrowth, cutRelease, cutAngles, dragonBlend, lashContact } from './epyonMotion'
 import { plantedHalfSpan, plantedReach, stance, tallFrame } from './mechStance'
 
 // Match the existing carrier foot marks with rigid, longer legs. Resolve
@@ -420,7 +420,9 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const ultimate=age!==undefined && !draw.inspection
   const action=ultimate ? 0 : state?.move??-1
   const phase=ultimate ? age/excaliburDuration : state?.phase??0
-  const growth=ultimate ? ease(.23,.63,age)*(1-ease(1.01,excaliburDuration,age)) : 0
+  const charge=draw.inspection ? 0 : state?.excaliburCharge ?? 0
+  const growth=draw.inspection ? 0 : excaliburGrowth(charge,age)
+  const raised=ultimate ? 1-ease(.04,.42,age) : ease(0,.19,charge)
   // The primary spars lead the downstroke, with the trailing vanes lagging
   // behind. On a dive they stream aft instead of repeating the climb beat.
   const beat=(t:number)=>.46*ease(0,130,t)-.92*ease(130,302,t)+.46*ease(302,635,t)
@@ -472,8 +474,9 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   d.pack.position.set(0,31-10*arch,21-37*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
   d.saber.scale.setScalar(Math.max(.0001,1-tuck))
-  d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.96+.085*swing+.012*wave)))
-  if(ultimate) {
+  const blade=growth>0 ? .96 : .96+.085*swing+.012*wave
+  d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*blade))
+  if(growth>0) {
     d.edge.scale.x*=1+1.9*growth
     d.edge.scale.y*=1+1.9*growth
     d.edge.scale.z*=1+3.3*growth
@@ -526,6 +529,13 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
       roll+=.14*ready+.29*drive
       yaw-=.21*drive
     }
+    // Brace the sword independently of the left arm's whip cycle.
+    if(right && raised){
+      arm=mix(arm,.74,raised)
+      yaw=mix(yaw,-.24,raised)
+      roll=mix(roll,.57,raised)
+      elbow=mix(elbow,.93,raised)
+    }
     // Fold the upper arms with the rotating torso. A second hinge
     // brings the wrists forward underneath the wings, clear of the tail.
     const shoulderPitch=mix(arm,1.13,tuck)-chest.rotation.x*arch-.24*perch
@@ -573,6 +583,13 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
           const low=chase?-.67:-.42
           next.set(mix(.82+.24*drive,x,strength),mix(low-.33*drive,y,strength),mix(-.48,-1.13+.84*through*through,strength))
           if(chase)next.set(next.x,-next.z,next.y)
+        }
+        // Counter the whip's torso twist in flight space. Carry the same
+        // direction across the charge/release boundary into the sweep.
+        if(raised){
+          next.x=mix(next.x,side?.12:.55,raised)
+          next.y=mix(next.y,side?.79:.86,raised)
+          next.z=mix(next.z,side?-.61:chase?.21:-.21,raised)
         }
         guide.setFromUnitVectors(forward,next.normalize()).premultiply(wrist.invert())
         d.saber.quaternion.slerp(guide,(1-deck)*(1-tuck))
