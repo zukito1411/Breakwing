@@ -126,10 +126,16 @@ assert(normal.array.every(Number.isFinite))
 const joint=name=>palette[model.getObjectByName(name).userData.index]
 const sample=(name,time)=>pose('enemy:16',{pose:name,time,phase:0,defeat:0,rage:.9,paused:false},true)
 sample('idle',0)
-// Both faces must keep their eye lights on their own joint when the torso turns.
+// The upper body and all six heads keep their own glowing eyes as they turn.
 const litParts=new Set()
 for(let i=0;i<devilPart.count;i++) if(devilPart.getY(i)===1) litParts.add(devilPart.getX(i))
-for(const name of ['waist','crown']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
+for(const name of ['rider','crown','shoulder-1']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
+for(const side of [-1,1]) for(let i=0;i<3;i++){
+  const head=model.getObjectByName('serpent'+side+'-'+i)
+  assert.equal(head.parent.name,'neck'+side+'-'+i)
+  assert(litParts.has(head.userData.index),'each serpent needs glowing eyes')
+}
+const foldedWing=joint('wing1').clone()
 const wrist=joint('hand-1').elements[14]
 sample('attack',100)
 assert(joint('hand-1').elements[14]>wrist+45,'the reaching arm must advance in depth')
@@ -137,9 +143,22 @@ sample('attack2',200)
 assert(joint('hand1').elements[12]<0 && joint('hand-1').elements[12]>0,'the guard must cross at the chest')
 sample('rage',300)
 for(const side of [-1,1]) {
-  const outerAxisY=joint('shoulder'+side).elements[1]*side
-  assert(outerAxisY>0,'rage must raise the outboard shoulder ports on both sides')
+  assert(joint('wing'+side).elements[1]*side>0,'rage must lift both wings')
 }
+assert(!foldedWing.equals(joint('wing1')))
 assert(shader.uniforms.devilHeat.value>0,'rage must light the armor')
 assert(palette.every(m=>m.elements.every(Number.isFinite)))
-console.log('Devil boss 3D rig, shield transforms, reach, crossed guard and rage passed')
+const idle=(time,paused=false,reduced=false)=>pose('enemy:17',{pose:'idle',time,phase:0,defeat:0,rage:0,paused},reduced)
+const moving=['neck1-0','serpent-1-1','cables1','wing-1']
+idle(0)
+const start=moving.map(name=>joint(name).clone())
+idle(680)
+const end=moving.map(name=>joint(name).clone())
+assert(start.every((m,i)=>!m.equals(end[i])),'idle must animate wings, heads and trailing cables')
+idle(880,true)
+assert(moving.every((name,i)=>joint(name).equals(end[i])),'pause must freeze the entire rig')
+idle(1020,false,true)
+const still=moving.map(name=>joint(name).clone())
+idle(1690,false,true)
+assert(moving.every((name,i)=>joint(name).equals(still[i])),'reduced motion must suppress idle sway')
+console.log('Devil boss wings, serpent heads, cables, shield transforms, reach, guard and rage passed')

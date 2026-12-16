@@ -4,16 +4,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Armor } from './mechArmor'
 import type { DevilBossPose } from './types'
 
-const black=0x151925, steel=0x626e81, gunmetal=0x343c50, graphite=0x293042
-const red=0xc21a29, wine=0x721124, scarlet=0xf0382e, brass=0xbb6020, gold=0xffaa19
-const cobalt=0x16318c, blue=0x235dc1, amber=0xffda54
-const ivory=0xfff9ea, pearl=0xbfc7d3, eye=0x45ff61, plasma=0xff4818
+const black=0x141621, graphite=0x303440, gunmetal=0x474c57, steel=0x78808e, silver=0xb5bdca
+const red=0xbb162b, wine=0x65162d, scarlet=0xe53332, gold=0xffaa13, amber=0xffdf46
+const cobalt=0x272269, blue=0x4f4dc4, mist=0x94a7cb, pine=0x224438, jade=0x48735a
+const ivory=0xfff9ea, pearl=0xcdd7e5, eye=0x45ff61, plasma=0xff4818
 type Point=[number,number,number]
 type Section=[number,number,number,number?,number?]
 type Joint={bone:Group, pivot:Point}
 
-// Keep the existing idle paint as a surface detail map. Work in its pixel
-// units with +Z toward the viewer, mirroring panels about the bind axis.
+// Bind coordinates use +Y down and +Z toward the player. Mirror the
+// mechanical frame only. The shoulder assemblies are deliberately different.
 class Panels {
   constructor(readonly side = 1, readonly a = new Armor()) {}
   point([x,y,z]:Point):Point { return [this.side*x,-y,z] }
@@ -26,163 +26,202 @@ class Panels {
     this.a.plate(tint,z,d,path.map(([x,y])=>[x*this.side,-y]),.14,slope*this.side,-tilt)
   }
   pipe(tint:number,start:Point,end:Point,r:number,r2=r) {
-    this.a.tube(tint,this.point(start),this.point(end),r,r2)
+    this.a.tube(tint,this.point(start),this.point(end),r,r2,r<4?6:10)
+  }
+  hose(tint:number,r:number,end:number,path:Point[],ribbed=false) {
+    this.a.hose(tint,path.map(v=>this.point(v)),r,end,ribbed)
   }
   spike(tint:number,start:Point,end:Point,w:number,d:number) {
     this.a.spike(tint,this.point(start),this.point(end),w,d)
   }
+  hub(x:number,y:number,z:number,r:number,lamp=false) {
+    this.pipe(black,[x,y,z-8],[x,y,z],r)
+    this.pipe(steel,[x,y,z],[x,y,z+3],r*.84,r*.75)
+    this.pipe(graphite,[x,y,z+3],[x,y,z+5],r*.58)
+    this.pipe(lamp?plasma:silver,[x,y,z+5],[x,y,z+7],r*.32)
+  }
 }
 
-// The small torso turns independently of the heavy lower head. The lower
-// brow, face plate and chin must remain aligned with the hip sockets.
 function chest() {
   const body=new Panels()
-  body.shell(black,[[86,55,48],[114,112,73],[149,92,75],[173,59,51],[206,61,48]],.72)
-  body.shell(red,[[95,78,55],[116,142,83],[144,121,89],[162,88,76],[174,65,63]])
-  body.shell(cobalt,[[134,94,28,0,33],[143,109,36,0,36],[162,91,33,0,36],[172,67,25,0,32]],.68)
-  body.shell(brass,[[166,58,50],[179,58,54],[215,60,54],[231,75,64]],.66)
-  for(let j=0;j<4;j++){
-    const y=173+10*j
-    body.shell(j%2?gold:amber,[[y,61,60],[y+3,68,68],[y+8,63,65]])
+  body.shell(black,[[171,98,84],[193,174,118],[235,185,140],[272,124,114],[317,104,92]],.64)
+  body.shell(graphite,[[201,86,46,0,48],[215,114,50,0,52],[259,86,40,0,63],[282,48,37,0,61]])
+  body.shell(gunmetal,[[193,22,26,0,63],[204,46,28,0,69],[245,21,31,0,83],[263,8,24,0,81]])
+  body.plate(black,97,6,[[-16,207],[16,207],[9,237],[0,250],[-9,237]])
+  body.hub(0,293,55,24)
+  body.pipe(wine,[0,294,60],[0,294,68],14,10)
+  body.pipe(plasma,[0,294,68],[0,294,69],7,5)
+  for(const s of [-1,1]){
+    const p=new Panels(s,body.a)
+    p.pipe(gunmetal,[54,202,0],[152,204,0],37,31)
+    p.pipe(black,[83,202,0],[99,203,0],42)
+    p.pipe(steel,[93,202,0],[97,202,0],42)
+    p.plate(gunmetal,67,18,[[18,194],[48,179],[91,200],[80,237],[52,229],[26,218]],-.21)
+    p.plate(steel,77,6,[[28,191],[48,183],[83,199],[76,203],[45,191]],-.21)
+    p.plate(graphite,78,13,[[10,256],[31,207],[58,222],[73,255],[43,262],[25,279],[0,281]],-.12)
+    p.plate(steel,85,5,[[7,263],[32,219],[40,222],[16,261],[0,274]],-.10)
+    p.plate(black,91,8,[[26,248],[42,226],[56,244],[52,254]],-.13)
+    p.pipe(silver,[6,210,102],[3,233,103],1.9,1)
+    p.hose(steel,4,2,[[11,206,93],[14,220,98],[9,244,96],[2,255,92]])
+    p.hose(pine,6,4,[[40,189,22],[96,168,37],[113,219,58],[80,258,31]])
+    p.hose(wine,3,2,[[109,200,31],[101,218,60],[94,252,51],[71,265,43]])
+    p.hose(black,5,4,[[69,182,23],[87,191,53],[78,242,76],[50,249,77]])
+    for(let i=0;i<5;i++)p.pipe(i%2?silver:steel,[53,207+i*7,68],[79,219+i*7,59],3,3.5)
+    for(let i=0;i<3;i++){
+      const x=17+13*i
+      p.pipe(gunmetal,[6+i*8,269,63],[x,311-i*6,91],5,3.6)
+      p.pipe(silver,[x,311-i*6,91],[x+2,317-i*6,94],4,3.5)
+    }
+    p.pipe(steel,[47,185,-16],[68,103,-33],5,3)
+    p.pipe(black,[69,195,-16],[76,158,-21],10,8)
+    p.pipe(steel,[76,158,-21],[77,154,-22],9)
+    p.pipe(graphite,[21,192,-54],[45,273,-48],29,21)
+    for(let j=0;j<5;j++)p.pipe(gunmetal,[7,202+j*13,-74],[42,210+j*12,-70],4)
   }
-  body.shell(red,[[74,49,38,0,-7],[81,74,60,0,-9],[108,88,68,0,-9],[131,89,63,0,-6]],.7)
-  body.pipe(steel,[0,106,34],[0,129,34],14)
-  body.pipe(black,[0,149,46],[0,149,57],15,13)
-  body.pipe(gold,[0,149,57],[0,149,60],12,10)
-  body.pipe(eye,[0,149,60],[0,149,63],8,6.5)
-  for(const side of [-1,1]){
-    const p=new Panels(side,body.a)
-    p.plate(scarlet,41,14,[[11,120],[34,96],[66,98],[61,131],[40,141],[16,135]],-.13)
-    p.plate(wine,50,4,[[23,124],[35,108],[52,106],[48,125],[33,131]],-.13)
-    p.plate(cobalt,51,10,[[12,142],[59,132],[57,149],[21,164]],-.14)
-    p.plate(blue,57,4,[[24,145],[54,137],[51,143],[25,151]],-.12)
-    for(let j=0;j<3;j++)p.pipe(steel,[33+j*5,117,50],[31+j*5,124,50],1.3)
-    p.pipe(black,[30,119,-10],[106,126,-7],22,21)
-    p.pipe(steel,[49,120,-8],[58,121,-8],24)
-    p.pipe(wine,[18,111,-34],[29,170,-33],17)
-    p.plate(red,-40,16,[[4,107],[32,107],[42,132],[36,170],[5,165]])
-    for(let j=0;j<4;j++)p.pipe(gunmetal,[9,123+9*j,-51],[29,123+9*j,-51],2.7)
-  }
+  // A second, smaller mask is embedded under the exposed turbine.
+  body.shell(mist,[[232,24,25,72,47],[244,47,43,75,51],[265,36,40,77,52],[277,21,29,77,52]],.66)
+  body.plate(black,73,5,[[59,244],[84,249],[89,261],[67,257]])
+  body.plate(eye,76,2,[[64,247],[81,251],[79,255],[70,253]])
+  body.plate(steel,74,7,[[67,257],[84,258],[88,271],[75,275]])
+  body.spike(gold,[83,249,76],[43,222,81],10,9)
+  body.spike(amber,[84,249,76],[97,217,66],10,10)
+  body.pipe(red,[82,267,73],[83,275,73],5,4)
   return body
 }
 
 function crown() {
   const head=new Panels()
-  head.shell(ivory,[[74,15,24,0,32],[80,38,40,0,32],[96,44,46,0,32],[117,48,42,0,33],[123,32,37,0,32]],.78)
-  head.shell(black,[[91,32,14,0,49],[102,38,14,0,51],[117,26,14,0,49]])
-  head.shell(ivory,[[103,16,8,0,56],[110,22,11,0,55],[118,13,10,0,54]])
-  head.shell(pearl,[[70,9,27,0,33],[77,14,37,0,34],[92,12,34,0,42]])
-  head.plate(black,55,4,[[-5,79],[5,79],[5,86],[-5,86]])
-  head.plate(eye,58,2,[[-3,80],[3,80],[3,84],[-3,84]])
+  head.shell(cobalt,[[126,38,34,0,26],[138,83,60,0,28],[171,87,68,0,32],[188,60,63,0,34]],.73)
+  head.shell(black,[[143,54,20,0,59],[162,56,23,0,61],[184,38,21,0,61]])
+  head.shell(ivory,[[157,12,16,0,71],[164,34,22,0,70],[181,31,23,0,70],[187,17,18,0,68]])
   for(const s of [-1,1]){
     const p=new Panels(s,head.a)
-    p.pipe(steel,[16,102,32],[24,102,32],8)
-    p.pipe(pearl,[24,102,32],[26,102,32],6,5)
-    p.plate(pearl,50,9,[[11,100],[20,93],[25,120],[18,122],[12,113]],-.15)
-    p.plate(black,55,2,[[15,104],[19,101],[20,113],[16,112]],-.15)
-    p.plate(eye,59,2,[[2,100],[15,96],[12,101],[5,103]])
-    p.plate(ivory,60,4,[[0,93],[18,88],[17,95],[3,99]],-.19)
-    p.spike(gold,[2,94,62],[39,68,42],8,5)
-    p.spike(amber,[4,96,61],[33,84,46],5,4)
-    for(let i=0;i<2;i++)p.pipe(black,[1,107+i*4,61],[7,109+i*4,61],.85)
+    p.plate(blue,57,15,[[21,136],[36,135],[45,153],[39,182],[24,180]],-.16)
+    p.plate(cobalt,65,8,[[26,140],[33,140],[38,157],[35,177],[27,176]],-.14)
+    p.hub(24,170,66,5)
+    p.plate(eye,74,3,[[2,156],[23,150],[18,157],[7,160]])
+    p.plate(graphite,76,6,[[1,146],[26,142],[24,150],[2,156]])
+    p.spike(gold,[0,147,80],[87,91,50],16,12)
+    p.spike(amber,[1,145,85],[70,97,56],8,6)
+    p.spike(gold,[3,146,77],[55,83,54],9,9)
+    p.spike(amber,[5,141,77],[23,100,75],7,5)
+    p.spike(gold,[21,161,64],[64,145,47],6,5)
+    p.spike(gold,[12,177,77],[34,196,74],6,4)
+    for(let i=0;i<3;i++)p.pipe(graphite,[2,165+i*4,82],[10,167+i*4,82],.9)
   }
-  head.plate(red,62,5,[[-5,88],[5,88],[4,97],[0,101],[-4,97]])
-  head.plate(red,61,6,[[-4,112],[4,112],[5,120],[0,124],[-5,120]])
+  head.plate(red,79,9,[[-9,122],[0,113],[9,122],[6,138],[0,143],[-6,138]])
+  head.plate(amber,85,7,[[-10,135],[0,138],[10,135],[7,147],[0,153],[-7,147]])
+  head.plate(red,83,9,[[-6,177],[6,177],[9,188],[0,194],[-9,188]])
   return head
 }
 
-function waist() {
-  const belt=new Panels()
-  belt.shell(black,[[199,93,82],[216,151,129],[248,192,153],[289,189,155],
-    [316,152,135],[335,90,108]],.68)
-  belt.shell(cobalt,[[191,69,53,0,9],[197,106,87,0,11],[220,161,122,0,11],
-    [238,174,130,0,11],[253,119,106,0,10]],.78)
-  belt.shell(gunmetal,[[229,133,39,0,57],[247,149,45,0,60],[279,145,48,0,63],[310,105,43,0,64]])
-  belt.shell(ivory,[[257,48,22,0,80],[267,86,33,0,83],[299,69,35,0,84],
-    [315,46,30,0,83],[323,30,27,0,82]])
-  // Build up the mask from the recessed eye band toward the projecting chin.
-  for(const s of [-1,1]){
-    const p=new Panels(s,belt.a)
-    p.plate(steel,73,25,[[49,245],[88,235],[107,260],[90,304],[58,311]],-.34)
-    p.plate(black,88,15,[[0,241],[76,226],[64,260],[25,269],[0,258]],-.23)
-    p.plate(eye,98,4,[[7,252],[62,237],[45,253],[18,259]],-.23)
-    p.plate(pearl,100,5,[[3,260],[17,257],[53,249],[42,256],[13,264],[5,266]],-.18)
-    p.plate(cobalt,90,15,[[0,218],[56,211],[90,220],[80,235],[14,252],[0,252]],-.18)
-    p.plate(blue,97,4,[[21,232],[77,217],[82,223],[20,241]],-.18)
-    p.plate(ivory,93,14,[[11,263],[57,249],[73,252],[66,266],[55,275],[51,312],[33,324],[19,309]],-.27)
-    p.plate(pearl,88,9,[[55,272],[67,266],[63,300],[53,312]],-.24)
-    p.plate(gunmetal,100,5,[[37,275],[49,271],[47,293],[37,301]],-.20)
-    p.plate(pearl,103,3,[[40,278],[45,276],[44,292],[40,295]],-.20)
-    for(let i=0;i<3;i++){
-      const y=270+i*11
-      p.plate(black,102,3,[[3,y],[21,y+2],[19,y+8],[3,y+6]],-.06)
-      p.plate(pearl,103,2,[[5,y+6],[18,y+8],[18,y+9],[5,y+8]],-.06)
-    }
-    // Sweep the old chest vanes behind the arms so the guard remains clear.
-    p.spike(brass,[18,221,63],[194,135,-72],34,22)
-    p.spike(gold,[17,214,69],[194,135,-72],25,19)
-    p.spike(amber,[18,209,70],[194,135,-72],8,8)
-    p.pipe(gunmetal,[62,235,-44],[93,239,-44],31)
-    p.pipe(brass,[89,237,-44],[123,241,-44],25,22)
-    p.pipe(gold,[97,238,-44],[123,241,-44],26,22)
-    p.pipe(black,[123,241,-44],[125,241,-44],15)
-    p.pipe(steel,[125,241,-44],[127,241,-44],10)
-    p.plate(gunmetal,-71,15,[[0,228],[61,219],[77,264],[57,323],[8,321]])
-    for(let j=0;j<5;j++)p.pipe(steel,[13,249+j*11,-81],[48,244+j*11,-81],3)
+// The red upper body rises on an exposed vertebral column above the mask.
+function rider() {
+  const top=new Panels()
+  top.pipe(black,[0,146,12],[0,73,28],12,9)
+  for(let i=0;i<4;i++)top.pipe(steel,[0,126-i*8,16+i*2],[0,123-i*8,17+i*2],12,11)
+  top.shell(wine,[[68,28,27,0,21],[78,66,36,0,22],[88,41,33,0,23],[108,21,26,0,21]],.7)
+  top.shell(ivory,[[51,9,13,0,30],[58,22,24,0,31],[70,21,22,0,32],[75,13,14,0,32]],.84)
+  top.plate(black,43,3,[[-10,59],[0,62],[10,59],[7,66],[-7,66]])
+  top.pipe(red,[0,69,43],[0,74,43],3)
+  for(const side of [-1,1]){
+    const p=new Panels(side,top.a)
+    p.spike(cobalt,[25,73,10],[63,4,-13],18,17)
+    p.spike(blue,[29,66,16],[61,6,-8],10,9)
+    p.spike(gold,[31,62,21],[58,15,3],5,4)
+    p.spike(blue,[19,69,13],[31,28,6],10,8)
+    p.spike(ivory,[4,62,42],[20,48,38],4,4)
+    p.plate(eye,45,2,[[1,63],[8,61],[6,64],[2,65]])
+    p.plate(red,32,19,[[9,72],[34,56],[49,59],[39,75],[31,83],[12,88]],-.22)
+    p.plate(scarlet,42,6,[[4,78],[23,69],[47,65],[30,79],[11,86]],-.18)
+    p.plate(pearl,42,4,[[7,64],[10,62],[11,70],[7,72]])
+    p.pipe(graphite,[1,67,44],[5,68,44],.65)
+    p.pipe(silver,[26,80,19],[27,95,24],5,4)
+    p.pipe(graphite,[27,94,24],[27,107,32],4)
+    p.pipe(pearl,[27,99,27],[29,111,35],5,4)
+    p.pipe(black,[29,111,35],[30,118,39],4,3)
   }
-  belt.shell(red,[[198,34,21,0,76],[209,51,27,0,81],[238,43,25,0,89],[251,12,15,0,91]])
-  belt.plate(scarlet,103,4,[[-15,211],[15,211],[13,233],[0,245],[-13,233]])
-  belt.shell(red,[[297,21,18,0,100],[306,38,32,0,102],[341,34,30,0,99],[353,21,21,0,94]])
-  belt.plate(scarlet,118,4,[[-12,308],[12,308],[11,338],[0,345],[-11,338]])
-  return belt
+  return top
 }
 
-// Each red shoulder housing carries three radial ports and pivots independently of the arm.
-function mantle(side:number) {
+function shoulder(side:number) {
   const p=new Panels(side)
-  p.shell(wine,[[55,76,73,118,-11],[76,115,100,118,-8],[125,123,110,118,-8],[150,95,89,111,-7]],.72)
-  p.shell(red,[[48,59,63,115,-5],[58,105,91,116,-5],[85,131,110,119,-3],
-    [114,139,120,120,-3],[139,119,104,116,-2],[157,73,76,107,1]],.78)
-  p.plate(scarlet,54,20,[[55,94],[72,66],[137,58],[172,80],[165,120],[137,141],[82,148],[59,132]],-.075)
-  p.plate(wine,65,10,[[66,86],[86,69],[141,67],[157,80],[150,113],[77,116]],-.08)
-  p.plate(red,70,8,[[72,87],[87,74],[138,72],[151,82],[145,107],[81,110]],-.08)
-  p.plate(brass,75,5,[[85,84],[138,81],[136,98],[88,101]],-.08)
-  p.plate(amber,78,3,[[92,87],[133,85],[131,95],[92,97]],-.08)
-  p.plate(red,66,7,[[77,119],[159,114],[135,134],[94,141]],-.075)
-  p.plate(scarlet,-59,10,[[64,90],[146,72],[175,92],[162,130],[88,148]])
-  for(let i=0;i<3;i++)p.pipe(wine,[86,92+i*9,-66],[140,88+i*9,-66],2.6)
-  p.pipe(steel,[91,121,-4],[91,154,-4],25)
-  for(const [x,y,z,dx,dy,dz] of [[115,58,-6,-2,-35,-7],[158,74,-19,30,-32,-12],[179,104,-6,42,-2,-4]]){
-    const at=(t:number):Point=>[x+dx*t,y+dy*t,z+dz*t]
-    p.pipe(wine,at(-.25),at(.21),23,22)
-    p.pipe(brass,at(.10),at(.97),19,15)
-    p.pipe(gold,at(.22),at(.96),18,15.5)
-    p.pipe(amber,at(.88),at(1),16,15)
-    p.pipe(gunmetal,at(1),at(1.02),10)
-    p.pipe(black,at(1.02),at(1.04),7.2)
+  p.pipe(graphite,[102,200,0],[182,196,0],39,34)
+  p.pipe(steel,[121,200,0],[127,199,0],40)
+  p.hose(pine,5,4,[[109,184,-4],[107,222,34],[144,232,38],[163,215,4]])
+  if(side<0){
+    // Oversized, outward-facing blue helmet with a stepped brow and cheek.
+    p.shell(mist,[[145,51,51,149,1],[156,81,80,147,3],[181,98,92,148,6],
+      [215,90,84,146,7],[232,59,60,146,3]],.64)
+    p.plate(gunmetal,40,16,[[104,167],[118,141],[155,134],[181,142],[194,161],[173,157],[127,155]])
+    p.plate(silver,48,6,[[121,143],[151,137],[178,145],[183,151],[153,145],[119,151]])
+    p.plate(black,53,13,[[133,179],[194,170],[196,197],[177,210],[145,202]])
+    p.plate(eye,61,3,[[157,186],[182,179],[177,187],[164,191]])
+    p.plate(mist,58,13,[[107,183],[143,159],[163,171],[153,198],[149,220],[129,231],[112,217]])
+    p.plate(pearl,63,8,[[127,182],[147,165],[157,175],[144,185],[134,207]])
+    p.plate(mist,63,11,[[177,194],[196,190],[199,212],[181,222],[169,210]])
+    p.plate(mist,63,9,[[149,172],[179,156],[203,167],[193,176],[151,184]])
+    p.plate(red,68,9,[[191,207],[202,205],[201,222],[192,224]])
+    p.spike(gold,[185,173,73],[126,122,66],17,14)
+    p.spike(amber,[184,174,77],[126,154,84],11,12)
+    p.spike(gold,[187,173,66],[207,133,31],13,11)
+    p.hub(117,202,46,11)
+  } else {
+    // Exposed rotary drive. Run the bracing rails behind its circular face.
+    p.pipe(black,[131,190,6],[208,178,4],30,29)
+    for(const x of [165,187,201])p.pipe(steel,[x,184,4],[x+7,183,4],32,31)
+    p.pipe(gunmetal,[208,178,4],[215,178,4],25,22)
+    p.pipe(black,[215,178,4],[218,178,4],15)
+    p.plate(graphite,42,25,[[89,195],[106,161],[143,151],[189,164],[199,191],[174,215],[132,222]])
+    p.plate(steel,56,9,[[105,182],[118,161],[146,154],[179,164],[155,167],[135,165]])
+    for(const offset of [-10,10]){
+      p.pipe(black,[126,192+offset,53],[186,184+offset,45],8)
+      p.pipe(silver,[131,192+offset,59],[184,184+offset,51],3.5)
+    }
+    p.hub(124,193,60,32)
+    p.hub(124,193,68,14)
+    for(let j=0;j<8;j++){
+      const t=j*Math.PI/4
+      p.pipe(graphite,[124+17*Math.cos(t),193+17*Math.sin(t),64],[124+29*Math.cos(t),193+29*Math.sin(t),64],2)
+    }
+    p.hose(wine,3,2,[[190,194,25],[166,229,30],[149,226,34],[134,216,42]])
+    p.spike(gunmetal,[107,168,3],[161,98,-31],23,17)
   }
   return p
 }
 
 function arm(side:number) {
   const p=new Panels(side)
-  p.pipe(black,[57,128,0],[85,148,0],26,24)
-  p.shell(pearl,[[136,33,37,73],[148,44,49,77],[166,40,43,84,4],[178,26,32,88,6]],.74)
-  p.plate(ivory,24,6,[[65,150],[84,145],[94,165],[80,170]])
-  p.pipe(gunmetal,[74,180,8],[106,173,8],13)
-  p.pipe(steel,[102,174,8],[107,173,8],9,8)
+  p.pipe(black,[72,131,0],[89,177,8],29,24)
+  p.pipe(graphite,[61,129,0],[89,132,0],29)
+  p.hose(black,5,4,[[72,132,11],[106,141,16],[112,161,28],[101,189,28]])
+  p.pipe(steel,[61,142,13],[71,175,19],6,5)
+  p.pipe(gunmetal,[81,138,-1],[98,169,3],7,5)
+  p.plate(graphite,26,15,[[56,134],[84,129],[101,158],[85,179],[69,163]])
+  p.plate(gunmetal,34,8,[[68,141],[80,137],[94,158],[86,167]])
+  p.hose(pine,4,4,[[58,129,9],[58,158,26],[82,174,28],[91,182,13]])
+  p.pipe(graphite,[65,178,8],[115,177,8],18)
+  p.pipe(silver,[108,177,8],[115,177,8],15,13)
+  p.hub(90,176,22,12)
   return p
 }
+
 function gauntlet(side:number) {
   const p=new Panels(side)
-  p.shell(pearl,[[173,32,35,88,9],[184,53,54,91,12],[204,56,60,97,18],[222,50,54,104,24],[234,39,41,105,29]],.78)
-  p.plate(ivory,44,9,[[78,189],[90,180],[102,204],[98,222],[88,216]],0,.011)
-  p.plate(ivory,45,7,[[96,181],[108,185],[119,213],[109,223],[103,206]])
-  p.pipe(black,[100,215,23],[106,239,31],24,21)
-  p.pipe(ivory,[102,219,25],[105,232,29],25,23)
-  p.pipe(steel,[102,223,26],[103,225,27],25.5)
+  p.shell(black,[[169,38,48,89,7],[181,59,61,92,12],[206,60,71,98,19],[227,48,53,104,24],[239,32,36,105,29]],.56)
+  p.plate(gunmetal,44,15,[[66,187],[97,172],[117,182],[129,213],[111,229],[85,223]])
+  p.plate(graphite,52,10,[[74,189],[96,178],[111,187],[121,214],[90,220]])
+  p.plate(steel,59,5,[[79,193],[104,185],[109,189],[85,198]])
+  p.plate(black,59,6,[[87,202],[112,194],[117,209],[95,215]])
+  for(let i=0;i<3;i++)p.pipe(steel,[90+i*3,202+i*5,63],[108+i*2,197+i*5,63],1.5)
+  p.pipe(graphite,[114,177,14],[135,218,24],8,10)
+  p.pipe(silver,[125,195,24],[134,216,32],3)
+  p.pipe(steel,[101,220,24],[102,226,27],26,25)
+  p.pipe(graphite,[102,226,27],[106,239,31],25,19)
+  p.hub(110,219,48,6)
   return p
 }
+
 function hand(side:number) {
   const p=new Panels(side)
   p.shell(gunmetal,[[232,19,23,106,30],[243,33,27,108,33],[257,29,24,109,37]],.75)
@@ -192,6 +231,7 @@ function hand(side:number) {
   p.pipe(plasma,[108,245,49],[108,245,50],4)
   return p
 }
+
 function fingers(side:number) {
   const p=new Panels(side)
   for(let i=0;i<4;i++){
@@ -203,78 +243,143 @@ function fingers(side:number) {
   }
   return p
 }
-function thigh(side:number) {
-  const p=new Panels(side)
-  p.pipe(black,[56,279,-8],[104,277,-8],43)
-  p.shell(black,[[243,52,69,86,-8],[255,85,103,92,-6],[287,97,126,95,-6],
-    [343,89,131,104,-4],[372,81,110,107,-4]],.58)
-  p.shell(gunmetal,[[250,43,54,94,20],[266,79,59,97,24],[306,78,51,101,34],[346,65,45,109,40]])
-  p.plate(black,62,18,[[59,278],[82,249],[119,251],[140,279],[147,326],[137,362],[73,355]],.02)
-  p.plate(steel,72,8,[[78,274],[111,265],[128,283],[129,307],[89,312]],.01)
-  p.plate(black,77,5,[[87,277],[110,271],[123,285],[122,302],[90,304]])
-  p.plate(pearl,74,15,[[84,305],[123,302],[130,352],[123,384],[101,387],[91,360]])
-  p.plate(ivory,83,6,[[90,308],[120,306],[124,351],[119,375],[102,377],[96,359]])
-  p.plate(steel,72,5,[[132,311],[139,320],[146,350],[134,364]])
-  p.pipe(steel,[116,284,-12],[144,285,-12],29,25)
-  p.pipe(black,[144,285,-12],[147,285,-12],20)
-  p.pipe(brass,[147,285,-12],[149,285,-12],9)
-  p.pipe(steel,[67,361,-6],[148,361,-6],36)
-  p.pipe(black,[142,361,-6],[152,361,-6],28)
-  p.pipe(gunmetal,[150,361,-6],[154,361,-6],21)
-  return p
-}
 
-function shin(side:number) {
+// Detached ribs and gaps between the vanes give the trailing edges their
+// torn outline from either side. The leading beam carries the wing load.
+function wing(side:number) {
   const p=new Panels(side)
-  // Broad greaves flare into armored skirts over the recessed ankle joint.
-  p.shell(black,[[343,70,104,108,-8],[369,97,133,110,-6],[398,110,149,115,-8],
-    [474,136,175,126,-12],[502,146,181,129,-10],[516,133,166,129,-8]],.51)
-  p.shell(gunmetal,[[358,71,65,111,29],[378,93,73,112,37],[467,115,87,122,37],
-    [500,128,87,128,38],[510,114,73,129,41]])
-  p.plate(black,76,19,[[71,383],[143,373],[179,459],[181,490],[161,503],[75,502],[61,488],[64,428]])
-  p.plate(gunmetal,86,6,[[73,388],[139,381],[158,433],[70,438]])
-  p.plate(graphite,85,9,[[68,443],[158,438],[172,486],[147,496],[73,493]])
-  p.plate(steel,91,4,[[95,402],[127,399],[133,416],[95,420]])
-  p.plate(black,94,3,[[100,405],[124,403],[128,413],[100,416]])
-  for(let i=0;i<3;i++){
-    const y=452+9*i
-    p.plate(black,91,5,[[93,y],[145,y-2],[148,y+4],[92,y+6]])
-    p.plate(gunmetal,94,3,[[94,y+4],[147,y+2],[148,y+5],[93,y+7]])
-  }
-  p.plate(steel,90,5,[[78,447],[84,446],[83,482],[151,483],[156,490],[76,489]])
-  p.plate(black,72,21,[[144,374],[159,381],[196,488],[177,516],[167,461]])
-  p.plate(graphite,83,8,[[151,381],[159,385],[192,483],[179,499],[173,463]],-.03)
-  p.plate(black,80,10,[[64,398],[74,388],[68,486],[55,507]])
-  p.pipe(steel,[93,495,3],[93,525,3],18)
-  p.pipe(black,[116,480,-11],[125,533,-11],38)
-  p.plate(gunmetal,-86,15,[[62,405],[156,376],[187,497],[63,511]])
-  for(let j=0;j<4;j++)p.pipe(black,[86,418+j*15,-96],[135,413+j*15,-96],4)
-  // Outboard canisters are mounted in pairs, set behind the leg profile.
-  for(const y of [393,469]){
-    const x=y<420?147:170
-    p.pipe(gunmetal,[x-13,y+1,-12],[x+4,y,-48],31,33)
-    p.pipe(brass,[x-2,y,-37],[x+30,y-8,-115],28,25)
-    p.pipe(gold,[x+3,y,-45],[x+27,y-8,-110],28,26)
-    p.pipe(amber,[x+25,y-7,-105],[x+30,y-8,-116],27,25)
-    p.pipe(black,[x+30,y-8,-116],[x+31,y-8,-119],18)
-    p.pipe(steel,[x+31,y-8,-119],[x+32,y-8,-122],12)
+  p.pipe(black,[41,203,-46],[142,83,-90],29,19)
+  p.pipe(steel,[47,176,-28],[140,81,-68],6,4)
+  p.plate(graphite,-51,25,[[39,176],[89,110],[125,92],[202,31],[256,18],[306,53],
+    [335,102],[282,81],[205,77],[131,142],[72,212]],-.18)
+  p.plate(steel,-38,10,[[65,144],[126,89],[185,39],[250,15],[281,30],[242,24],
+    [191,46],[132,98],[112,129]],-.18)
+  p.plate(gunmetal,-33,16,[[87,143],[131,99],[190,48],[246,25],[280,42],[209,64],
+    [151,116],[110,157]],-.17)
+  p.plate(graphite,-24,9,[[117,126],[138,100],[193,55],[228,40],[206,60],[159,105],[144,109]],-.17)
+  p.plate(steel,-21,4,[[246,40],[270,45],[292,57],[269,50]],-.17)
+  p.hose(wine,3,1,[[81,148,-34],[137,97,-40],[212,43,-66],[269,34,-89]])
+  p.hose(black,4,2,[[47,156,-53],[105,94,-82],[157,55,-101],[217,41,-115]])
+  // Stepped leading edges and inset seams catch the light as the wings bank.
+  p.plate(gunmetal,-34,9,[[188,61],[242,30],[278,41],[314,70],[292,66],[263,51],[232,54],[204,73]],-.17)
+  p.plate(steel,-27,7,[[208,49],[242,32],[277,42],[248,40]],-.17)
+  p.plate(graphite,-39,8,[[227,59],[258,51],[293,68],[316,87],[283,76],[260,63]],-.18)
+  p.pipe(wine,[196,62,-60],[215,71,-66],3)
+  p.pipe(red,[215,71,-66],[263,52,-70],2.2)
+  p.pipe(steel,[107,135,-41],[164,87,-54],3,2)
+  p.hub(81,158,-29,24)
+  p.hub(166,76,-48,13)
+  // Increasing rear sweep keeps the tips behind the shoulders as they open.
+  const vanes:[number,number,number,number,number][]=[
+    [253,54,343,151,53],[216,55,314,205+16*side,65],[182,80,270,200-13*side,59],
+    [148,111,223,207,51],[112,137,177,237,48],[86,164,129,233,41],
+  ]
+  for(const [i,[x,y,u,v,w]] of vanes.entries()){
+    const z=-102+i*10, h=v-y, dx=u-x
+    const at=(t:number,d:number):[number,number]=>[x+dx*t+w*d,y+t*h]
+    const notch=(i+side+1)%3===0?.52:.68
+    p.pipe(black,[x,y,z-3],[x,y,-45-.18*x],11)
+    p.plate(i%2?graphite:gunmetal,z,14,[at(0,-.39),at(-.06,.19),at(.23,.46),at(.52,.43),
+      at(.49,.27),at(.85,.25),at(.76,.13),at(1,0),at(notch,-.12),at(.58,-.27),
+      at(.81,-.38),at(.52,-.48),at(.20,-.44)])
+    p.plate(i%2?gunmetal:steel,z+8,6,[at(0,-.24),at(.14,.12),at(.45,.24),at(.84,.05),at(.43,.04)])
+    p.plate(black,z+10,5,[at(.26,-.39),at(.13,-.23),at(.29,-.12),at(.56,-.19),at(.42,-.31)])
+    p.pipe(wine,[...at(.27,-.36),z+14],[...at(.4,-.21),z+14],2.8,1.7)
+    p.pipe(red,[...at(.4,-.21),z+14],[...at(.53,-.23),z+14],1.7,1)
+    p.spike(graphite,[...at(.25,-.45),z],[...at(.89,-.59),z-18],11,9)
   }
   return p
 }
 
-function boot(side:number) {
-  const p=new Panels(side)
-  p.shell(black,[[490,72,87,123,-8],[516,116,136,126,1],[546,125,143,130,2],[553,115,132,130,4]])
-  p.shell(brass,[[503,88,78,124,15],[518,124,124,128,22],[538,131,133,130,23],[549,123,129,130,23]])
-  for(const lane of [-1,1]){
-    const x=127+lane*30
-    p.shell(gold,[[505,41,42,x,57],[518,51,73,x,67],[543,57,92,x+lane*3,78],[551,53,90,x+lane*4,80]])
-    p.shell(red,[[533,43,34,x+lane*2,108],[543,53,49,x+lane*3,114],[553,49,48,x+lane*4,116]])
-    p.plate(scarlet,138,5,[[x-21,543],[x+21,543],[x+23,552],[x-23,552]])
-    p.pipe(amber,[x-17,525,110],[x+17,525,110],2.7)
+function trunk(){
+  const core=new Panels()
+  core.shell(black,[[272,82,73],[308,111,104],[340,179,126],[379,240,156],
+    [417,232,136],[449,166,113],[467,78,71]],.75)
+  core.shell(graphite,[[305,56,48,0,27],[337,111,73,0,32],[388,148,84,0,42],
+    [418,127,72,0,45],[457,57,61,0,31]],.62)
+  for(const side of [-1,1]){
+    const p=new Panels(side,core.a)
+    p.hose(pine,19,13,[[40,308,7],[80,341,9],[140,393,1],[173,414,-21],[194,396,-58]])
+    p.hose(black,11,8,[[50,313,31],[104,357,45],[140,389,59],[164,421,-16]])
+    p.hose(steel,4,3,[[45,317,45],[95,349,53],[119,379,64],[164,420,-12]])
+    for(let i=0;i<5;i++){
+      const y=317+i*25, x=52+Math.sin(i*.81)*38
+      p.plate(i%2?graphite:gunmetal,81-i,13,[[5,y+6],[x-9,y-4],[x+27,y+16],[x+13,y+30],[x-8,y+15],[9,y+27]],-.25)
+      p.pipe(steel,[11,y+11,87],[x-7,y+2,86-x*.24],2.2)
+      p.pipe(black,[x,y+6,60],[x+27,y+26,53],7,6)
+    }
+    p.hose(graphite,10,6,[[53,305,24],[23,335,85],[42,397,100],[71,443,59],[68,458,13]])
+    p.hose(steel,2.6,2,[[51,309,34],[20,337,94],[37,398,108],[67,446,65],[67,458,13]])
+    p.hose(wine,5,3,[[63,318,30],[45,338,71],[62,394,83],[92,419,67]])
+    p.hose(black,7,6,[[45,286,24],[101,343,23],[136,373,46],[110,420,51],[57,438,20]])
+    p.hose(graphite,5,4,[[26,312,17],[54,344,88],[101,388,82],[74,424,77],[53,435,32]])
+    p.hose(silver,2,2,[[26,315,17],[56,341,94],[106,389,82],[79,428,77],[59,438,32]])
+    p.hub(50,356,83,13)
+    p.hub(89,402,63,22)
+    p.hub(108,375,44,9)
+    p.hub(126,402,18,13)
+    for(let i=0;i<3;i++){
+      const x=8+10*i
+      p.pipe(black,[x,421,68],[x+10,449,55],9)
+      p.pipe(steel,[x+8,437,61],[x+11,442,58],10)
+    }
   }
-  p.shell(gold,[[511,42,48,172,-12],[523,52,67,178,-16],[548,64,86,186,-19]])
-  p.shell(red,[[529,15,28,205,-19],[547,27,41,210,-19],[553,21,38,211,-19]])
+  for(let i=0;i<6;i++)core.pipe(gunmetal,[0,332+17*i,85],[0,343+17*i,88],12,9)
+  return core
+}
+
+// Vary the end offsets, lengths and depth of each trailing bundle. The
+// anchors stay hidden inside the lower shell even at maximum deflection.
+function cables(side:number) {
+  const p=new Panels(side)
+  for(let i=0;i<8;i++){
+    const x=10+i*12, y=443-i*6, z=58-i*11
+    const spread=i*14+22*Math.sin(i*3.1+side*1.7), fall=582-i*12+side*(i%3)*13
+    const tint=[steel,black,gunmetal,wine,graphite,pine,graphite,silver][i]
+    p.hose(tint,i%3===0?6:10,.65,[[x,y-23,z],[x+4,y+9,z+10],
+      [x+spread*.35,y+53,z+17],[x+spread*.92+side*17,fall-34,z-8],
+      [x+spread*.72+side*36,fall,z-60]])
+  }
+  p.hose(steel,4,1,[[20,405,46],[13,446,86],[25,521,61],[103+side*41,569,46],[166+side*52,613,8]])
+  p.hose(graphite,6,.6,[[33,414,47],[21,461,63],[39,530,38],[96+side*36,571,21],[160+side*57,618,16]])
+  p.hose(pine,14,3,[[80,386,-21],[143,424,-30],[200,428,-23],[228,462,-15],[190,505,27]])
+  p.hose(graphite,11,1,[[29,433,24],[77,482,38],[61,535,46],[24,553,51],[27,573,57]])
+  p.hose(silver,3,1,[[28,433,34],[72,481,48],[57,531,56],[20,550,58],[26,577,58]])
+  return p
+}
+
+// The six independently posed serpents emerge at different depths.
+const neckIds=[0,1,2] as const
+function neckPaths(s:number):[Point[],Point[],Point[]] {
+  return [
+    [[99,395,-36],[177,409,-43],[227,351,-20],[261,290-s*6,10],[308,265-s*13,47]],
+    [[88,375,-38],[156,394,-30],[199,342,4],[203,280-s*7,33],[225+s*6,254+s*9,68]],
+    [[88,415,2],[158,435,13],[222,414,35],[251+s*11,385,60],[253+s*12,341-s*12,81]],
+  ]
+}
+function neck(side:number, path:Point[], index:number) {
+  const p=new Panels(side)
+  p.hose(index===1?pine:jade,index===0?20:15,index===0?13:10,path,true)
+  const [x,y,z]=path[path.length-1]
+  p.pipe(black,[x,y+9,z-12],[x,y,z],index===0?14:11)
+  return p
+}
+
+function serpent(side:number,path:Point[],index:number) {
+  const p=new Panels(side)
+  const [x,y,z]=path[path.length-1], k=index===0?1:.78
+  const at=(a:number,b:number,c:number):Point=>[x+a*k,y+b*k,z+c*k]
+  p.pipe(pine,at(0,2,-12),at(0,-1,9),20*k,17*k)
+  p.pipe(gold,at(0,-2,5),at(0,-2,10),18*k,15*k)
+  p.pipe(black,at(0,-2,10),at(0,-1,16),16*k,14*k)
+  p.pipe(steel,at(0,5,14),at(0,16,17),9*k,6*k)
+  p.pipe(red,at(0,11,21),at(0,19,22),5*k,3*k)
+  for(const s of [-1,1]){
+    p.spike(eye,at(s*3,2,18),at(s*13,-2,17),5*k,5*k)
+    p.spike(ivory,at(0,-4,19),at(s*27,-21,6),7*k,8*k)
+    p.spike(pearl,at(10*s,6,14),at(6*s,20,17),5*k,5*k)
+  }
+  p.pipe(scarlet,at(0,-7,19),at(0,-1,20),4*k)
   return p
 }
 
@@ -294,7 +399,7 @@ export function buildDevilHull(paint:Texture) {
     const {position,uv,color}=geo.attributes
     const flags=new Float32Array(position.count*2)
     for(let i=0;i<position.count;i++){
-      uv.setXY(i,(198+position.getX(i))/408,-position.getY(i)/612)
+      uv.setXY(i,.5+position.getX(i)/712,-position.getY(i)/612)
       flags[2*i]=panels.length
       flags[2*i+1]=color.getY(i)>.42 && color.getX(i)<.1 ? 1 :
         color.getX(i)>.5 && color.getY(i)<.08 && color.getZ(i)<.013 ? 2 : 0
@@ -305,27 +410,33 @@ export function buildDevilHull(paint:Texture) {
     panels.push(geo)
     return {bone,pivot}
   }
-  const pelvis=mount(root,'waist',waist(),[0,249,0])
-  const core=mount(pelvis,'chest',chest(),[0,218,0])
-  mount(core,'crown',crown(),[0,119,34])
+  const rootBody=mount(root,'trunk',trunk(),[0,305,0])
+  const core=mount(rootBody,'chest',chest(),[0,293,0])
+  const head=mount(core,'crown',crown(),[0,180,35])
+  mount(head,'rider',rider(),[0,139,16])
   for(const side of [-1,1]){
-    mount(core,'shoulder'+side,mantle(side),[75,116,-15])
+    mount(core,'wing'+side,wing(side),[48,193,-44])
+    mount(core,'shoulder'+side,shoulder(side),[113,202,0])
     const upper=mount(core,'arm'+side,arm(side),[70,134,0])
     const elbow=mount(upper,'elbow'+side,gauntlet(side),[89,177,8])
     const palm=mount(elbow,'hand'+side,hand(side),[105,234,30])
     mount(palm,'claws'+side,fingers(side),[108,253,37])
-    const leg=mount(pelvis,'thigh'+side,thigh(side),[86,272,-6])
-    leg.bone.position.x=side*80
-    const knee=mount(leg,'knee'+side,shin(side),[108,361,-6])
-    mount(knee,'foot'+side,boot(side),[123,502,4])
+    mount(rootBody,'cables'+side,cables(side),[61,403,0])
+    const paths=neckPaths(side)
+    for(const i of neckIds){
+      const path=paths[i]
+      const name=side+'-'+i
+      const stem=mount(rootBody,'neck'+name,neck(side,path,i),path[0])
+      mount(stem,'serpent'+name,serpent(side,path,i),path[path.length-1])
+    }
   }
   const geometry=mergeGeometries(panels)
   for(const panel of panels)panel.dispose()
-  geometry.boundingSphere=new Sphere(new Vector3(),445)
+  geometry.boundingSphere=new Sphere(new Vector3(),530)
   const mesh=new Mesh(geometry,new MeshStandardMaterial({
-    map:paint,vertexColors:true,metalness:.31,roughness:.51,emissive:0xffffff,emissiveIntensity:0,
+    map:paint,vertexColors:true,metalness:.32,roughness:.48,emissive:0xffffff,emissiveIntensity:0,
   }))
-  mesh.scale.setScalar(288/588)
+  mesh.scale.setScalar(288/743)
   mesh.name='devil-shell'
   model.add(mesh)
   return model
@@ -354,7 +465,7 @@ export function bindDevilHull(object:Object3D) {
   }
   bind(frame,new Matrix4())
   const power={value:0}
-  mesh.material.customProgramCacheKey=()=>'devil-armor-v2-'+palette.length
+  mesh.material.customProgramCacheKey=()=>'devil-colony-v1-'+palette.length
   mesh.material.onBeforeCompile=shader=>{
     shader.uniforms.devilBones={value:palette}
     shader.uniforms.devilHeat=power
@@ -379,7 +490,10 @@ export function bindDevilHull(object:Object3D) {
         vec4 paint=texture2D(map,vMapUv);
         diffuseColor.rgb*=mix(vec3(1.),.73+min(vec3(.52),paint.rgb*1.8),paint.a);
       #endif
-      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.20,.011,.002)*devilHeat;
+      // This hook runs before Three multiplies the surface by its vertex color.
+      // Heat follows red conduits, leaving the dark steel legible in rage.
+      float conduit=smoothstep(.035,.23,vColor.r-max(vColor.g,vColor.b));
+      totalEmissiveRadiance+=(vec3(.038,.002,.001)+vec3(.75,.034,.005)*conduit)*devilHeat;
       if(devilLight>.5) {
         vec3 lightColor=devilLight<1.5?vec3(.16,1.,.09):vec3(1.,.075,.006);
         totalEmissiveRadiance+=lightColor*(1.65+2.4*devilHeat);
@@ -387,15 +501,17 @@ export function bindDevilHull(object:Object3D) {
     `)
   }
   const part=(name:string)=>frame.getObjectByName(name)!
-  const core=part('chest'), head=part('crown'), pelvis=part('waist')
+  const core=part('chest'), head=part('crown'), rider=part('rider'), body=part('trunk')
   // Solve the crossed guard in the chest frame. Offset the wrists in
   // height and depth so one forearm clears the other during the fold.
   const sides=[-1,1].map(s=>{
     const upper=new Quaternion().setFromEuler(new Euler(-1.1,0,-1.45*s,'ZXY'))
     const crossed=new Quaternion().setFromEuler(new Euler(-.14+s*.20,0,-s*(1.66+s*.22),'ZXY'))
     return {s,guardElbow:upper.invert().multiply(crossed),
+      wing:part('wing'+s),cables:part('cables'+s),
+      serpents:neckIds.map(i=>({i,stem:part('neck'+s+'-'+i),mask:part('serpent'+s+'-'+i)})),
       shoulder:part('shoulder'+s),arm:part('arm'+s),elbow:part('elbow'+s),
-      hand:part('hand'+s),claws:part('claws'+s),thigh:part('thigh'+s),knee:part('knee'+s),foot:part('foot'+s)}
+      hand:part('hand'+s),claws:part('claws'+s)}
   })
   let last=-1, prior='', reach=0, guard=0, roar=0, idle=0
   function pose(id:string, state:DevilMotion, reduced:boolean) {
@@ -412,15 +528,17 @@ export function bindDevilHull(object:Object3D) {
     idle+=(Number(state.pose==='idle2')-idle)*blend
     const breathe=reduced?0:Math.sin(time*.002+phase)
     power.value=state.rage*roar+.08*reach+defeat
-    pelvis.position.y=-249+3*breathe-18*defeat
-    pelvis.rotation.set(.04*idle+.35*defeat,.17*reach,.035*breathe-.14*defeat)
+    body.position.y=-305+3*breathe-18*defeat
+    body.rotation.set(.04*idle+.21*defeat,.11*reach,.02*breathe-.07*defeat)
     core.rotation.set(.025*breathe+.2*reach-.19*roar,.14*reach-.08*idle,-.085*reach)
-    head.position.y=99+3*roar
-    head.rotation.set(.03*breathe+.12*guard-.34*roar,-.22*reach,0)
+    rider.rotation.set(.07*breathe+.16*roar,.15*idle-.13*reach,-.05*breathe)
+    head.rotation.set(.03*breathe+.08*guard-.13*roar,-.15*reach,0)
     for(const p of sides){
       const {s}=p, lead=s<0?reach:0, trail=s>0?reach:0
-      p.shoulder.rotation.set(.035*breathe+.12*lead+.14*roar,s*(.09*idle-.12*roar),s*(.27*roar+.14*lead+.025*breathe))
-      p.arm.position.set(s*(99-54*guard),84+8*guard,18+23*guard)
+      p.wing.rotation.set(.06*breathe+.12*lead,-s*(.04*idle+.15*guard-.09*roar),
+        s*(.037*breathe+.09*roar-.1*guard-.22*defeat))
+      p.shoulder.rotation.set(.035*breathe+.13*lead,s*(.06*idle-.09*roar),s*(.14*roar+.1*lead+.025*breathe))
+      p.arm.position.set(s*(131-86*guard),75+4*guard,12+58*guard)
       p.arm.rotation.set(-.09-.04*idle-.95*lead-.16*trail-.62*roar-1.01*guard,
         s*.22*roar,s*(.035*breathe+.14*idle+.33*roar+.17*lead-1.45*guard),'ZXY')
       p.elbow.rotation.set(-.15-.11*idle-.30*lead-.67*trail-.66*roar,
@@ -428,9 +546,15 @@ export function bindDevilHull(object:Object3D) {
       p.elbow.quaternion.slerp(p.guardElbow,guard)
       p.hand.rotation.set(1.36*lead+.58*roar-.08*guard,s*(.35*roar+.15*lead),s*.21*guard)
       p.claws.rotation.x=-1.50+1.73*lead+1.22*roar
-      p.thigh.rotation.set(-.15*lead-.33*trail-.035*idle,-s*.06*roar,s*(.025*idle+.065*roar+.055*reach-.028))
-      p.knee.rotation.x=.06*idle+.63*trail+.08*lead+.07*roar
-      p.foot.rotation.set(-.04*lead-.17*trail,s*(.09+.04*idle),-s*.055*roar)
+      const drift=reduced?0:Math.sin(time*.0017+phase+s*.7)
+      p.cables.rotation.set(.045*drift+.14*reach,-s*.08*idle,.08*drift+s*(.125*roar-.06*guard))
+      for(const {i,stem,mask} of p.serpents){
+        const sway=reduced?0:Math.sin(time*.0019+phase+i*2.1+s*.86)
+        const rise=(i===0?.13:i===1?.07:-.08)*roar
+        stem.rotation.set(.06*sway-.16*lead,-s*(.065*drift-.09*reach),
+          s*(.07*sway+rise+.045*idle-.1*defeat))
+        mask.rotation.set(.1*sway-.16*roar,s*(.17*drift+(i===0?.17:i===1?-.26:-.63)+.17*reach),s*(.29*sway-.08*guard))
+      }
     }
     for(const {bone,parent,local} of transforms){
       bone.updateMatrix()

@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D } from 'three'
 
 // One indexed buffer per rigid part. Sections are drawn from bottom to top in
 // the suit's frame (+Y crown, +Z backpack). Widths and depths are full spans.
@@ -264,6 +264,33 @@ export class Armor {
       const t=k*2*Math.PI/sides, radius=i?end:r
       return p.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t))
     })),tint)
+  }
+
+  // One continuous wall for a tapered cable. Ends sit inside sockets or
+  // taper to a point. Shared rings avoid caps and seams at every bend.
+  hose(tint:number,points:Point[],start:number,end:number,ribbed=false) {
+    const path=new CatmullRomCurve3(points.map(p=>new Vector3(...p)))
+    const count=ribbed ? 44 : points.length*3
+    const sides=ribbed ? 10 : 6
+    const frames=path.computeFrenetFrames(count,false)
+    const first=this.xyz.length/3
+    const center=new Vector3(),v=new Vector3()
+    color.setHex(tint)
+    for(let i=0;i<=count;i++){
+      const t=i/count,groove=ribbed && i%2===1
+      const radius=(start+(end-start)*t)*(groove ? .87 : 1)
+      path.getPointAt(t,center)
+      for(let j=0;j<sides;j++){
+        const theta=2*Math.PI*j/sides
+        normal.copy(frames.normals[i]).multiplyScalar(Math.cos(theta))
+          .addScaledVector(frames.binormals[i],Math.sin(theta))
+        this.vertex(v.copy(center).addScaledVector(normal,radius),normal,groove ? .46 : 1)
+        this.uv.push(3/SUIT_ATLAS_SIZE,3/SUIT_ATLAS_SIZE)
+        if(i===count)continue
+        const a=first+i*sides+j,b=first+i*sides+(j+1)%sides
+        this.indices.push(a,b,b+sides,a,b+sides,a+sides)
+      }
+    }
   }
 
   mount(parent:Object3D,name:string,x=0,y=0,z=0) {
