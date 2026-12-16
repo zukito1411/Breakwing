@@ -170,8 +170,9 @@ export function drawRaidEnemy(
         const rail=chase?.flight.enabled ? chase.rail : source.chargeTargetY ?? source.y
         const dx=toX(chase ? chase.xAt(source.chargeLane,rail) : source.chargeLane)-x
         const dy=toY(chase ? chase.yAt(rail,chase.flight.attackLift(source)) : rail)-y
-        // Express offsets in screen axes after counter-rotating landscape.
-        bite=devilBitePose(source,sideways ? -dy : dx,(sideways ? dx : dy)-bodyY)
+        // Three casts its ray in playfield coordinates, before the landscape
+        // display turn. Only the offset of the upright body changes axes.
+        bite=devilBitePose(source,dx-(sideways ? bodyY : 0),dy-(sideways ? 0 : bodyY))
       }
       // Keep damage feedback at the point of contact. A hull hit value
       // adds white emission to every panel of this single articulated mesh.
@@ -189,7 +190,7 @@ export function drawRaidEnemy(
           time, skipGpuStageBossBody, landscape)
         if (bite) {
           ctx.translate(0,bodyY-shift)
-          drawDevilBiteFallback(ctx,bite,bodySize,time)
+          drawDevilBiteFallback(ctx,bite,bodySize,time,sideways)
         }
       }
       ctx.restore()

@@ -50,12 +50,14 @@ export function devilBitePose(enemy:Enemy,dx:number,dy:number):DevilBite | undef
 }
 
 // A connected neck keeps the bite visible while the live hull is loading
-// and on Canvas/Pixi fallback devices. Coordinates are upright local pixels.
-export function drawDevilBiteFallback(ctx:CanvasRenderingContext2D,bite:DevilBite,size:number,time:number) {
+// and on Canvas/Pixi fallback devices. Only this local drawing context has
+// already been counter-rotated, so convert playfield offsets here.
+export function drawDevilBiteFallback(ctx:CanvasRenderingContext2D,bite:DevilBite,size:number,time:number,sideways=false) {
   const side=bite.slot%2 ? 1 : -1
   const wave=prefersRaidReducedMotion()?0:Math.sin(time*.008+bite.slot)*size*.06
   const x=side*size*.18, y=size*.31
-  const endX=x+(bite.dx-x)*bite.reach, endY=y+(bite.dy-y)*bite.reach
+  const dx=sideways ? -bite.dy : bite.dx, dy=sideways ? bite.dx : bite.dy
+  const endX=x+(dx-x)*bite.reach, endY=y+(dy-y)*bite.reach
   const r=Math.max(7,size*(.033+.02*bite.reach))
   ctx.save()
   ctx.lineCap='round'

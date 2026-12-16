@@ -55,9 +55,16 @@ for (const landscape of [false,true]) {
   assert.equal(mesh[3],'enemy:1')
   assert.equal(mesh[4].bossForceField,.76)
   assert.equal(mesh[4].hit??0,0,'hits must not whiten the entire articulated hull')
+  // Three casts the ray in the logical playfield. Compare the endpoint
+  // and the reticle after the screen's clockwise landscape turn.
   const {dx,dy}=mesh[4].devilPose.bite
-  assert(Math.abs(dx-(landscape ? -211 : 39))<1e-6)
-  assert(Math.abs(mesh[6]+dy-(landscape ? 39 : 211))<1e-6,'body offset moved the marked bite')
+  const jawX=195-Math.sin(mesh[1])*mesh[6]+dx
+  const jawY=422+Math.cos(mesh[1])*mesh[6]+dy
+  const screen=(x,y)=>landscape ? [844-y,x] : [x,y]
+  const [left,top]=screen(jawX,jawY)
+  const [targetX,targetY]=screen(attacking.chargeLane*3.9,attacking.chargeTargetY*8.44)
+  assert(Math.hypot(left-targetX,top-targetY)<1e-6,
+    'jaw at '+[left,top]+' missed the warning at '+[targetX,targetY])
   assert.equal(mesh[4].devilPose.pose,'idle')
   assert(!enemyModule.calls.some(x=>x[0]==='body'),'old sprite duplicated the mesh')
   if(landscape){
@@ -102,6 +109,12 @@ const getDevilBossCanvasSprite=pose=>pose
 const drawCanvasSpriteContain=(ctx,sprite,x,y,size,filter,alpha,rotation,pulse)=>painted.push({sprite,x,y,size:size*pulse})
 const drawShipProtection=(ctx,x,y,size,time,force,shield,{sprite})=>painted.push({sprite,x:x+ctx.x,y:y+ctx.y,size})
 ` + stripImports(read('devilBossRender.ts')))
+for (const sideways of [false,true]) {
+  let jaw
+  const ctx=new Proxy({translate(x,y){jaw=[x,y]}},{get:(obj,key)=>obj[key]??(()=>{})})
+  devil.drawDevilBiteFallback(ctx,{slot:0,reach:1,gape:0,dx:39,dy:211},200,0,sideways)
+  assert.deepEqual(jaw,sideways ? [-211,39] : [39,211],'fallback must use upright axes')
+}
 for (const gpuReady of [false, true]) for (const landscape of [false, true]) {
   const actor = {...enemy, devilVisualPose: 'idle', devilPoseChangedAt: 500}
   const context = { x: 0, y: 0, globalAlpha: 1, save(){}, restore(){}, rotate(){}, translate(x,y){this.x+=x;this.y+=y} }
