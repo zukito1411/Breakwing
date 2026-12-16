@@ -16,7 +16,7 @@ import { DEG, STAGE_CLEAR_SECONDS } from './constants'
 import type { BossKind, Enemy, MirageBossKind } from './types'
 import { clamp } from './utils'
 import { drawCachedBossBar } from './bossHudRender'
-import { drawDevilGundamBoss } from './devilBossRender'
+import { drawDevilGundamBoss, getDevilBossPose } from './devilBossRender'
 import { drawSnakeVenomTelegraph } from './snakeBossRender'
 import { specialBossHullKey } from './specialBossCatalog'
 import { ORGANIC_BOSS_VIEW_YAW } from './raidView'
@@ -97,7 +97,7 @@ function drawRaidEnemyHealthBar(
   const margin = barSize * .9 + 12
   const screenX = clamp(viewportHeight - y, margin, viewportHeight - margin)
   const snake=enemy.bossKind==='snake'
-  const barTop = clamp(x + size * (snake ? .62 : .4), 90, viewportWidth - (snake ? 32 : 40))
+  const barTop = clamp(x + size * (snake ? .62 : enemy.bossKind === 'devil' ? .6 : .4), 90, viewportWidth - (snake ? 32 : 40))
   const offset = command ? 12 : enemy.bossKind === 'devil' ? 30 : enemy.bossKind === 'final' ? 20
     : enemy.bossKind === 'snake' || enemy.bossKind === 'squid' || enemy.bossKind === 'super' ? 16 : 12
   ctx.save()
@@ -140,9 +140,9 @@ export function drawRaidEnemy(
   const source = chase?.sources.get(enemy) ?? enemy
 
   const bossForceField = enemy.isBoss || enemy.isMiniBoss ? getBossForceFieldStrength(source) : 0
-  const enemyBank: EnemyBankMotion | undefined = (enemy.isBoss || enemy.isMiniBoss) && enemy.bossKind !== 'devil'
+  const enemyBank: EnemyBankMotion | undefined = (enemy.isBoss || enemy.isMiniBoss)
     ? { x: enemy.x, y: enemy.y, time, paused: paused || enemy.hp <= 0,
-      kind: enemy.isMiniBoss ? 'elite' : enemy.bossKind === 'squid' || enemy.bossKind === 'snake' ? 'organic'
+      kind: enemy.isMiniBoss ? 'elite' : enemy.bossKind === 'squid' || enemy.bossKind === 'snake' || enemy.bossKind === 'devil' ? 'organic'
         : enemy.bossKind === 'final' ? 'mothership' : 'capital' }
     : undefined
 
@@ -157,16 +157,28 @@ export function drawRaidEnemy(
       ctx.save()
       ctx.translate(x, y)
       // The landscape playfield rotates clockwise; counter-rotate the body.
-      if (landscape) ctx.rotate(-Math.PI / 2)
-      drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
-        time, skipGpuStageBossBody, landscape)
-      if (landscape) ctx.translate(0, size * 0.28)
-      if (!chase) drawBossResidualHit(ctx, enemy, size)
+      const sideways = landscape && !chase
+      if (sideways) ctx.rotate(-Math.PI / 2)
+      // The logical viewport width is the physical screen height in landscape.
+      // Leave room above the crown for the HUD and below the feet for the bar.
+      const bodySize = sideways ? Math.min(size,viewportWidth*.66) : size
+      const live = !skipGpuStageBossBody && drawLiveHull(ctx,enemyHullKey(enemy)!,0,sideways ? 0 : size*.22,
+        bodySize,0,defeatFade,landscape,'enemy:'+enemy.id,{
+        bossForceField, enemyBank, hit:Math.min(1,(enemy.hitFlash??0)/.18),
+        devilPose:{pose:getDevilBossPose(enemy,time),time,phase:enemy.phase,paused,
+          rage:clamp((.62-enemy.hp/Math.max(1,enemy.maxHp))/.5,0,1),defeat:1-defeatFade},
+      })
+      if (!live) {
+        drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
+          time, skipGpuStageBossBody, landscape)
+      }
+      if (sideways && !live) ctx.translate(0,size*.28)
+      if (!chase) drawBossResidualHit(ctx, enemy, live ? bodySize : size)
       ctx.restore()
       if (enemy.hp > 0) {
-        const bodyX = landscape ? x + size * 0.28 : x
+        const bodyX = sideways && !live ? x + size*.28 : x
         const barY = landscape ? y : y + size * 0.16
-        drawRaidEnemyHealthBar(ctx, enemy, bodyX, barY, size, viewportWidth, toY(100), landscape, false, chase)
+        drawRaidEnemyHealthBar(ctx, enemy, bodyX, barY, live ? bodySize : size, viewportWidth, toY(100), landscape, false, chase)
       }
       return
     }

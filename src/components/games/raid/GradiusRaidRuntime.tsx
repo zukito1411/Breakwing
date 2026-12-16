@@ -4195,7 +4195,7 @@ export function GradiusRaid({
       : pushMainShot
     if (coreLanderCombatModel === 'wingGundam') {
       if (wingFiring(player.wingBeam)) return
-      const damage = Math.ceil((baseDamage + 9) / 4)
+      const damage = Math.round(Math.ceil((baseDamage + 9) / 4) * 1.2)
       for (const railSide of [-1, 1] as const) {
         emitMainShot({ kind: 'laser', railSide, x: player.x + railSide * 1.85, y: player.y - 4,
           vx: 0, vy: -155, radius: 1.65, damage })

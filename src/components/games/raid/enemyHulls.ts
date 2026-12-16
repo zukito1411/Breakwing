@@ -19,6 +19,7 @@ const legacyKeys = Array.from({ length: LEGACY_FIGHTER_COUNT }, (_, index) => 'a
 const eliteKeys = Array.from({ length: 5 }, (_, index) => 'eliteHull' + index)
 const bossKey = (stage: number) => 'commandHull' + stage
 const entries: Array<[string, EnemyHullSpec]> = [
+  ['devilGundamHull',{assetPath:'assets/GundamEnemy/devil-idle-1.png',profile:'capital',resolution:408,family:'boss'}],
   ...legacyKeys.map((key, index): [string, EnemyHullSpec] => [key, {
     assetPath: `assets/aliens/alien_v${index}.png`, profile: 'organic', resolution: 144, family: 'normal', hullDesign:key,
   }]),
@@ -46,7 +47,7 @@ export function normalEnemyHullKey(variant: number) {
 }
 export function enemyHullKey(enemy: Pick<Enemy, 'isBoss' | 'isMiniBoss' | 'bossKind' | 'bossArtStage' | 'variant'>) {
   if (enemy.isBoss) {
-    if (enemy.bossKind === 'devil') return null
+    if (enemy.bossKind === 'devil') return 'devilGundamHull'
     const special = specialBossHullKey(enemy.bossKind)
     if (special) return special
     const art = getGenericBossArt(enemy.bossKind ?? 'carrier', enemy.bossArtStage)

@@ -3,16 +3,24 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 const read = file => readFileSync(new URL('../src/components/games/raid/' + file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const load = source => import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
+const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText).toString('base64'))
+}).outputText).toString('base64')
+const load = source => import(moduleUrl(source))
 const stripImports = text => text.replace(/^import .*\n/gm, '')
 const enemyModule = await load(`
 export const calls = []
 const DEG=Math.PI/180, STAGE_CLEAR_SECONDS=3.15
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), getEnemyCanvasSize=()=>100
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), getEnemyCanvasSize=()=>live.enabled ? 422 : 100
 const drawDevilGundamBoss=(ctx,...args)=>calls.push(['body',ctx.angle,args[3]])
 const getBossForceFieldStrength=()=>.76
+export const live={enabled:false}
+const enemyHullKey=()=> "devilGundamHull",getDevilBossPose=()=> "idle"
+const drawLiveHull=(ctx,key,x,y,size,bank,opacity,landscape,id,pose)=>{
+  if(!live.enabled)return false
+  calls.push(['mesh',ctx.angle,key,id,pose,size,y])
+  return true
+}
 const drawBossShield=(ctx,x,y)=>calls.push(['shield',x,y])
 const drawCachedBossBar=(ctx,enemy,x,y)=>calls.push(['bar',ctx.angle,x,y])
 const drawCommandBossHealthBar=()=>{},drawBossFx=()=>{}
@@ -33,7 +41,23 @@ for (const landscape of [false,true]) for (const gpuReady of [false,true]) {
   assert.equal(ctx.angle,0,'Canvas transform leaked')
 }
 
+enemyModule.live.enabled=true
+for (const landscape of [false,true]) {
+  const ctx={angle:0,save(){},restore(){this.angle=0},rotate(a){this.angle+=a},translate(){}}
+  enemyModule.calls.length=0
+  enemyModule.drawRaidEnemy(ctx,enemy,v=>v*3.9,v=>v*8.44,390,1000,'none',1,false,landscape)
+  const mesh=enemyModule.calls.find(x=>x[0]==='mesh')
+  assert.equal(mesh[1],landscape ? -Math.PI/2 : 0)
+  assert.equal(mesh[2],'devilGundamHull')
+  assert.equal(mesh[3],'enemy:1')
+  assert.equal(mesh[4].bossForceField,.76)
+  assert.equal(mesh[4].devilPose.pose,'idle')
+  assert(!enemyModule.calls.some(x=>x[0]==='body'),'old sprite duplicated the mesh')
+  if(landscape)assert(195+mesh[6]+mesh[5]*.52<350,'boots overlap the health bar')
+}
 const gpu = await load(`
+export const live={enabled:false}
+const liveHullsEnabled=()=>live.enabled
 class Container { addChild(child){child.parent=this} }
 class Sprite { constructor(texture){this.texture=texture;this.anchor={set(){}};this.position={set(x,y){this.x=x;this.y=y}}} destroy(){} }
 class Texture { static WHITE={} }
@@ -54,6 +78,9 @@ for (const landscape of [false,true]) {
   assert.ok(Math.abs(pair.base.rotation-(tilt-(landscape?Math.PI/2:0)))<1e-9)
   assert.equal(pair.blend.rotation,pair.base.rotation)
 }
+gpu.live.enabled=true
+renderer.update({width:390,height:844,time:1010,landscape:false,enemies:[enemy],bounds:{}})
+assert(!renderer.isRendered(enemy.id) && renderer.nodes.size===0,'Pixi duplicated the 3D boss')
 const devil = await load(`
 export const painted = []
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), easeOutCubic=t=>1-(1-Math.max(0,Math.min(1,t)))**3
@@ -80,3 +107,31 @@ for (const gpuReady of [false, true]) for (const landscape of [false, true]) {
   }
 }
 console.log('Devil Gundam Canvas and GPU orientations, pose-fitted shield, and Canvas state passed')
+
+// Exercise the production geometry, including cloned joint ownership and
+// the actual vertex transforms sent to the shield and color passes.
+const resolveThree = source => source.replaceAll("from 'three'", "from '"+import.meta.resolve('three')+"'")
+  .replace("from 'three/addons/utils/BufferGeometryUtils.js'", "from '"+import.meta.resolve('three/addons/utils/BufferGeometryUtils.js')+"'")
+const armor = moduleUrl(resolveThree(read('mechArmor.ts')))
+const {buildDevilHull,bindDevilHull} = await load(resolveThree(read('devilHull.ts')).replace("from './mechArmor'","from '"+armor+"'"))
+const model=buildDevilHull(null).clone(true)
+const mesh=model.getObjectByName('devil-shell')
+const pose=bindDevilHull(model)
+const shader={uniforms:{},vertexShader:'#include <beginnormal_vertex>\n#include <begin_vertex>',fragmentShader:'#include <map_fragment>'}
+mesh.material.onBeforeCompile(shader)
+const palette=shader.uniforms.devilBones.value
+const {position,normal,devilPart}=mesh.geometry.attributes
+assert.equal(new Set(Array.from({length:position.count},(_,i)=>devilPart.getX(i))).size,palette.length)
+assert(normal.array.every(Number.isFinite))
+const joint=name=>palette[model.getObjectByName(name).userData.index]
+const sample=(name,time)=>pose('enemy:16',{pose:name,time,phase:0,defeat:0,rage:.9,paused:false},true)
+sample('idle',0)
+const wrist=joint('hand-1').elements[14], span=joint('wing1').clone()
+sample('attack',100)
+assert(joint('hand-1').elements[14]>wrist+45,'the reaching arm must advance in depth')
+sample('attack2',200)
+assert(joint('hand1').elements[12]<0 && joint('hand-1').elements[12]>0,'the guard must cross at the chest')
+sample('rage',300)
+assert(!span.equals(joint('wing1')) && shader.uniforms.devilHeat.value>0,'rage must spread the wings and light the armor')
+assert(palette.every(m=>m.elements.every(Number.isFinite)))
+console.log('Devil boss 3D rig, shield transforms, reach, crossed guard and rage passed')

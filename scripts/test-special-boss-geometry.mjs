@@ -117,11 +117,11 @@ assert.equal(reached.size,adjacent.length,'all eight arms must connect to the ma
 const render=readFileSync('src/components/games/raid/enemyRender.ts','utf8')
 assert.ok(!/drawCachedStageBossBody|drawFinalBossSpriteBody|drawSquidWhipStrike/.test(render),'live bosses still invoke the old Canvas bodies')
 const enemySource=readFileSync('src/components/games/raid/enemyHulls.ts','utf8')
-assert.ok(enemySource.includes("enemy.bossKind === 'devil') return null"),'Devil must remain 2D')
+assert.ok(enemySource.includes("enemy.bossKind === 'devil') return 'devilGundamHull'"),'Devil needs an articulated hull')
 assert.ok(!render.includes('drawBossShield('),'boss-wide shield ring returned')
 const commands=readFileSync('src/components/games/raid/commandBossRender.ts','utf8')
 // The brief cloak reveal is the only intentional pulse, separate from charge and phase changes.
 const reveal=commands.match(/else if \(elapsed >= COMMAND_CLOAK_REVEAL_AT && elapsed < COMMAND_CLOAK_SECONDS\) \{[^}]*\}/)?.[0]
 assert.ok(reveal?.includes('BOSS_FX.pulse'),'missing cloak reveal')
 assert.ok(!commands.replace(reveal,'').includes('BOSS_FX.pulse'),'boss charge/phase ring returned')
-console.log('Organic GPU buffers, normals, eight limbs, continuous serpent, attack uniforms, pool reset, and 2D Devil boundary verified')
+console.log('Organic GPU buffers, normals, eight limbs, continuous serpent, attack uniforms, pool reset, and Devil hull registration verified')

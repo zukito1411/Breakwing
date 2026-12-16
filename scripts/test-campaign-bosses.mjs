@@ -95,7 +95,7 @@ for (const kind of ['squid', 'snake', 'final']) {
  const key = renderer.enemyHullKey({isBoss:true,bossKind:kind})
  assert.equal(renderer.ENEMY_HULL_SPECS[key].special,kind)
 }
-assert.equal(renderer.enemyHullKey({isBoss:true,bossKind:'devil'}),null)
+assert.equal(renderer.enemyHullKey({isBoss:true,bossKind:'devil'}),'devilGundamHull')
 for(let variant=0;variant<14;variant++)assert.ok(renderer.ENEMY_HULL_SPECS[renderer.normalEnemyHullKey(variant)])
 for(let variant=0;variant<5;variant++){
  const key=renderer.enemyHullKey({isMiniBoss:true,variant})
@@ -109,7 +109,8 @@ const DEG=Math.PI/180,STAGE_CLEAR_SECONDS=3.15,clamp=(v,a,b)=>Math.max(a,Math.mi
 const getEnemyCanvasSize=()=>250,getStageBossIntroProgress=()=>1,ORGANIC_BOSS_VIEW_YAW=.5;
 const drawGenericBossShip=(ctx,enemy,x,y,size,angle,scale,alpha)=>paths.push(['generic',enemy.bossKind,enemy.bossArtStage,alpha]);
 const drawLiveHull=(ctx,key)=>paths.push([key]);
-const drawDevilGundamBoss=()=>paths.push(['devil']);
+const enemyHullKey=()=> 'devilGundamHull',getDevilBossPose=()=> 'idle';
+const drawDevilGundamBoss=()=>{throw Error('live Devil fell back to the sprite')};
 const getBossForceFieldStrength=()=>0;
 const sampleCommandBossCloak=enemy=>enemy.bossManeuver==='cloak' ? 1 : 0;
 const getCommandBossHullOpacity=enemy=>enemy.bossManeuver==='cloak' ? 0 : 1;
@@ -123,7 +124,7 @@ for(const art of CAMPAIGN_BOSS_ART)for(const id of [0,1,1001])enemyRender.drawRa
 assert.equal(enemyRender.paths.length,36)
 assert.ok(enemyRender.paths.every(p=>p[0]==='generic'&&stages.includes(p[2])))
 for(const kind of ['squid','snake','final','devil'])enemyRender.drawRaidEnemy(frameCtx,{bossKind:kind,isBoss:true,hp:100,maxHp:100,x:50,y:18,shieldTime:0,chargeTimer:0},v=>v,v=>v,1280,100,'none')
-assert.deepEqual(enemyRender.paths.slice(-4).map(p=>p[0]),['abyssSquidHull','serpentGuardianHull','mirageMothershipHull','devil'])
+assert.deepEqual(enemyRender.paths.slice(-4).map(p=>p[0]),['abyssSquidHull','serpentGuardianHull','mirageMothershipHull','devilGundamHull'])
 enemyRender.drawRaidEnemy(frameCtx,{id:13,bossKind:'carrier',bossArtStage:13,bossManeuver:'cloak',isBoss:true,hp:100,maxHp:100,x:50,y:18,shieldTime:0,chargeTimer:0},v=>v,v=>v,390,100,'none')
 assert.deepEqual(enemyRender.paths.at(-1),['generic','carrier',13,0])
 // Execute real almanac entry construction and JSX, with simple React nodes (no browser).

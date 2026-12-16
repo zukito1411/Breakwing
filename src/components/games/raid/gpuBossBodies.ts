@@ -1,3 +1,4 @@
+import { liveHullsEnabled } from './liveHullBridge'
 import { authoredDefeatAlpha } from './destructionProfile'
 import { Container, Sprite, Texture } from 'pixi.js'
 import { drawCanvasSpriteContain, getDevilBossCanvasSprite, getEnemyCanvasSize, RAID_DEVIL_BOSS_ATTACK_FILTER, RAID_DEVIL_BOSS_BASE_FILTER } from './assets'
@@ -98,7 +99,7 @@ export class RaidGpuBossBodies {
 
   prewarm(kind: GpuBossKind | 'devil' | null, viewportWidth: number, viewportHeight: number, time: number) {
     // Don't pre-render animated bosses: that caused the slideshow regression.
-    if (kind !== 'devil' || this.disposed || !this.isMobile(viewportWidth, viewportHeight)) return
+    if (kind !== 'devil' || liveHullsEnabled() || this.disposed || !this.isMobile(viewportWidth, viewportHeight)) return
     this.lastDevilUseMs = time
     if (this.pendingDevilArt.size === 0) {
       const size = getEnemyCanvasSize({ isBoss: true, bossKind: 'devil' } as Enemy, viewportWidth)
@@ -133,7 +134,7 @@ export class RaidGpuBossBodies {
   update(frame: RaidGpuForegroundFrame) {
     this.renderedIds.clear()
     const activeIds = new Set<number>()
-    if (this.isMobile(frame.width, frame.height)) {
+    if (!liveHullsEnabled() && this.isMobile(frame.width, frame.height)) {
       for (const enemy of frame.enemies) {
         if (!enemy.isBoss || enemy.bossKind !== 'devil' ||
           !raidObjectInView(frame.bounds, enemy.x, enemy.y, enemy.radius + 26)) continue

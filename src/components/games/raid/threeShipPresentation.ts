@@ -36,7 +36,7 @@ import { bindLiveHulls, unbindLiveHulls, type LiveHullDraw, type LiveHullDestruc
 
 const needsProtectionContour = (key: string) => !isRaidMech(key) && (!ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key))
 
-type HullNode = { rig?: MechRig; exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
+type HullNode = { devil?: ReturnType<typeof prepareHullSurfaces>['devil']; rig?: MechRig; exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
 
 /** Live player, support, fighter and cosmetic-copy meshes share one transparent layer.
  * Pixi owns scenery GLBs and Canvas retains the HUD and fallback effects. */
@@ -255,7 +255,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       else if (owner) this.releaseNode(owner)
     }
     let breakup=this.destruction.get(key)
-    if (ENEMY_HULL_SPECS[key] && ENEMY_HULL_SPECS[key].special!=='squid' && ENEMY_HULL_SPECS[key].special!=='snake' && !breakup) {
+    if (key !== 'devilGundamHull' && ENEMY_HULL_SPECS[key] && ENEMY_HULL_SPECS[key].special!=='squid' && ENEMY_HULL_SPECS[key].special!=='snake' && !breakup) {
       const owner=pool[0]
       if (owner) { breakup=new HullDestructionBatch(owner.object,this.combatLights);this.destruction.set(key,breakup) }
     }
@@ -634,7 +634,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     const ports = key.startsWith('fighter') && body ? fighterSockets(body,key) : asset.registration.nozzles
-    return { rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
+    return { devil: prepared.devil, rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
       materials: prepared.owned, surfaces: prepared.bindings }
   }
 
@@ -729,7 +729,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // screen before applying bank so the camera sees the actual stern.
       const rear = draw.pilot || (!family && !draw.depth)
       const pitch = rear ? chase.pitch()
-        : draw.bossPose ? -.13 : family === 'boss' ? -1.03 : family === 'elite' ? -1.02 : -1.39
+        : draw.devilPose ? -.06 : draw.bossPose ? -.13 : family === 'boss' ? -1.03 : family === 'elite' ? -1.02 : -1.39
       const inbound = contact && family==='normal'
       const yaw = rear ? chase.yaw() : inbound ? contact.heading : 0
       group.rotation.set(pitch, yaw, inbound ? 0 : angle, 'YXZ')
@@ -751,7 +751,11 @@ export class ThreeShipPresentation implements LiveHullSink {
         }
       } else group.rotation.set(draw.inspection.pitch,0,angle,'XYZ')
     }
-    if (draw.landscape && !node.rig) {
+    if (node.devil && draw.devilPose) {
+      // Stay upright inside the rotated landscape playfield, facing the pilot.
+      if (draw.landscape && !chase) group.rotateY(-.55)
+      node.devil(draw.id,draw.devilPose,this.reduced.matches)
+    } else if (draw.landscape && !node.rig) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)

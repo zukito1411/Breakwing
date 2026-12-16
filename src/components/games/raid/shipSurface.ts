@@ -5,6 +5,7 @@ import { bindCombatLighting, type CombatLightField } from './combatLighting'
 import { ShaderChunk, Material, Mesh, MeshStandardMaterial, Vector4, Vector3, type Object3D, type Texture, type WebGLRenderer } from 'three'
 import { prepareVolumeSurface } from './volumeSurface'
 import { prepareBossArmor } from './bossHullMaterials'
+import { bindDevilHull } from './devilHull'
 import { rigMechHull } from './mechHullRig'
 import { prepareOrganicRig } from './specialBossGeometry'
 import { prepareMobHullSurface } from './mobHullDetail'
@@ -35,6 +36,7 @@ export function prepareHullSurfaces(object: Object3D, key: string, renderer: Web
     child.material = Array.isArray(child.material) ? copies : copies[0]
   })
   // Install the pose callback before wrapping it with the lighting callback.
+  const devil = key === 'devilGundamHull' ? bindDevilHull(object) : undefined
   const rig = isRaidMech(key) ? rigMechHull(object) : undefined
   // The mantle/hood and its limbs share one skin texture for their reverse faces.
   const skin = owned.find((m): m is MeshStandardMaterial =>
@@ -106,7 +108,7 @@ varying vec3 raidCondition;
         // Rotate it with the actual ship or batch instance, including banks.
         ${spill ? 'raidLeak = raidSpill;' : ''}
         vec3 skyAxis = raidOcclusion.yzw - vec3(128./255.);
-        ${rig ? 'skyAxis = mat3(rigid) * skyAxis;' : ''}
+        ${rig || devil ? 'skyAxis = mat3(rigid) * skyAxis;' : ''}
         #ifdef USE_INSTANCING
           skyAxis = mat3(instanceMatrix)*skyAxis;
         #endif
@@ -398,5 +400,5 @@ varying vec3 raidCondition;
     if (combatLights) bindCombatLighting(material,combatLights,true)
     bindings.push({ wear, local, material, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity, sunVisibility, damageBlink })
   }
-  return { owned, bindings, rig }
+  return { owned, bindings, rig, devil }
 }

@@ -6,6 +6,7 @@ import { isRaidMech } from './mechArtwork'
 import { projectHullDocking } from './hullDocking'
 import { getHullDocking, getHullRegistration } from './liveHullAssets'
 import type { StructuralWear } from './types'
+import type { DevilMotion } from './devilHull'
 import type { OrganicBossPose } from './specialBossGeometry'
 export type PilotHullProtection = { field:number; shield:number; wave?:number; dx?:number; dy?:number }
 type LiveHullPose = {
@@ -14,7 +15,7 @@ type LiveHullPose = {
   bossForceField?: number; pilotProtection?: PilotHullProtection
   burning?: number; strike?: { side: number; move: string; progress: number }
   climb?: number; firePhase?: number; wingBrace?: number; wingDrive?: boolean
-  attack?: number; crouch?: number; deckContact?: number; hit?: number; bossPose?: OrganicBossPose
+  attack?: number; crouch?: number; deckContact?: number; hit?: number; bossPose?: OrganicBossPose; devilPose?: DevilMotion
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean
 }
 export type LiveHullDraw = LiveHullPose & {

@@ -4,6 +4,7 @@ import { addBossVentralDetail } from './bossVentralDetail'
 import { isInterceptor } from './flightKeys'
 import { flightPaint, isFlightPaint } from './flightPanelAtlas'
 import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
+import { buildDevilHull } from './devilHull'
 import { buildMechHull, mechPorts } from './mechBody'
 import { isRaidMech } from './mechArtwork'
 import { Group, Mesh, MeshStandardMaterial, TextureLoader, type Object3D } from 'three'
@@ -64,7 +65,13 @@ export function loadHull(key: string): Promise<HullAsset> {
     const object = new Group()
     let registration: HullRegistration
     const enemy = ENEMY_HULL_SPECS[key]
-    if (isRaidMech(key)) {
+    const devil = key === 'devilGundamHull'
+    if (devil) {
+      const paint = await new TextureLoader().loadAsync(getPublicAssetUrl(enemy.assetPath))
+      paint.flipY = false
+      object.add(buildDevilHull(paint))
+      registration = {registration:[448/288,448/288,0,0],nozzles:[],wing:[]}
+    } else if (isRaidMech(key)) {
       const ninja=key==='spiegel'
       const file=key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
       const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')))
@@ -140,8 +147,8 @@ export function loadHull(key: string): Promise<HullAsset> {
     }
     // Grace and Rocky use their authored v153 geometry, normals and UVs.
     // A keyed bake also reshapes the hull and attaches lander fittings.
-    if (!isRaidMech(key)) await prepareHullOcclusion(object, enemy || cruise ? undefined : key)
-    if (!cruise && !isRaidMech(key)) {
+    if (!devil && !isRaidMech(key)) await prepareHullOcclusion(object, enemy || cruise ? undefined : key)
+    if (!cruise && !devil && !isRaidMech(key)) {
       prepareHullLampAnchors(object,key)
       if (registration.nozzles.length || enemy?.family === 'boss') prepareLocalBounce(object,registration.nozzles)
     }

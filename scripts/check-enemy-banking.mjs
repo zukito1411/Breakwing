@@ -16,7 +16,7 @@ export async function bankEnemyForCapture(page,stage,elite){
   }
   const {enemyHullKey}=await import('/src/components/games/raid/enemyHulls.ts')
   const key=enemyHullKey(enemy),id='enemy:'+enemy.id
-  if(!key){review.actions.draw(40000);return {stage,excluded:enemy.bossKind==='devil',key,angle:0}}
+  if(!key)throw Error('Missing enemy hull at stage '+stage)
   await scene.prepareHull(key)
   const old=scene.hulls.get(id);if(old)old.bankPose=undefined
   const originalX=enemy.x
@@ -36,11 +36,9 @@ export async function bankEnemyForCapture(page,stage,elite){
   return {stage,elite,key,angle:node.object.rotation.y,bank:node.bankPose?.bank,
     spin:node.object.rotation.z,lampDraws,draws,hulls}
  },{stage,elite})
- if(result.excluded)assert.equal(result.key,null,'Devil entered the live banking renderer')
- else {
-  assert.ok(result.angle>.01&&result.angle<.43,'Enemy did not bank within its limit: '+JSON.stringify(result))
-  assert.ok(result.draws<=3+(result.lampDraws??0),'Banking scene exceeded its draw budget: '+JSON.stringify(result))
- }
+ if(stage===16 && elite===undefined)assert.equal(result.key,'devilGundamHull')
+ assert.ok(result.angle>.01&&result.angle<.43,'Enemy did not bank within its limit: '+JSON.stringify(result))
+ assert.ok(result.draws<=3+(result.lampDraws??0),'Banking scene exceeded its draw budget: '+JSON.stringify(result))
  return result
 }
 

@@ -121,7 +121,7 @@ for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
     close(wing.duration,.1)
     assert.equal(wing.beam,undefined)
     assert.deepEqual(wing.shots.map(s=>s.railSide),[-1,1])
-    assert(wing.shots.every(s=>s.kind==='laser' && s.vy<0 && !s.pierce && s.damage===Math.ceil(power/4)))
+    assert(wing.shots.every(s=>s.kind==='laser' && s.vy<0 && !s.pierce && s.damage===Math.round(Math.ceil(power/4)*1.2) && s.damage>Math.ceil(power/4)))
     assert(wing.shots[0].x<50 && wing.shots[1].x>50)
     const spiegel=sampleCycle('spiegel',hp,power-9,hz,guest)
     close(spiegel.duration,interval)
