@@ -549,6 +549,14 @@ function binders(red:boolean) {
 }
 
 
+// Shape the armor before baking. Leave joint spacing along the limb,
+// sockets and the sole plane intact so flight and deck contacts still agree.
+const wingFit: Record<string, [number, number]> = {
+  waist:[.76,.79], chest:[.83,.84], pack:[.86,.83], shoulder:[.79,.78],
+  arm:[.81,.81], elbow:[.76,.8], hand:[.87,.88], rail:[.83,.9],
+  thigh:[.76,.8], knee:[.74,.78], boot:[.77,.86], head:[.94,.96],
+}
+
 // The center and diameter of the luminous throat in the tilted engine frame.
 export function mechPorts(ninja:boolean) {
   return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
@@ -563,7 +571,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
   const chest=part(torso(ninja,wing),'chest',frame,0,14)
   if(!ninja && !wing)part(breastplate(),'hatch',chest,0,33,-27)
   part(helmet(ninja,wing),'head',chest,0,66)
-  const pack=part(backpack(ninja),'pack',chest,0,45,21)
+  const pack=part(backpack(ninja),'pack',chest,0,45,wing?18:21)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -590,8 +598,9 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     side.scale.x=s
     side.name='side'+s
     chest.add(side)
-    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,ninja?37:35,48)
-    const arm=part(upperArm(ninja),'arm',side,ninja?37:35,47)
+    const shoulderX=wing ? 30 : ninja ? 37 : 35
+    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,48)
+    const arm=part(upperArm(ninja),'arm',side,shoulderX,47)
     const elbow=part(forearm(ninja),'elbow',arm,0,-32)
     const fist=part(hand(),'hand',elbow,0,-32)
     if(wing)part(wingRail(),'rail',fist)
@@ -599,7 +608,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(thigh(ninja),'thigh',hip,14,13)
+    const leg=part(thigh(ninja),'thigh',hip,wing?11:14,13)
     const knee=part(shin(ninja),'knee',leg,0,-48)
     part(foot(ninja),'boot',knee,0,-55)
     if(!ninja){
@@ -611,7 +620,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
       if(wing){
         const arch=part(wingArch(),'arch',root,0,9,3)
         part(wingFan(),'fan',arch,59,26,2)
-        part(wingMantle(),'mantle',root,0,4,16)
+        part(wingMantle(),'mantle',root,-11,4,16)
       }else{
         part(binders(false),'upper',root,0,3,-8)
         part(binders(true),'middle',root,0,0,-1)
@@ -627,6 +636,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     const panel=bone.userData.panel as BufferGeometry | undefined
     if(!panel)return
     delete bone.userData.panel
+    const fit=wing && wingFit[bone.name]
+    if(fit)panel.scale(fit[0],1,fit[1])
     const index=panel.index!.array
     if(bone.matrixWorld.determinant()<0){
       panel.userData.flipMarks=true

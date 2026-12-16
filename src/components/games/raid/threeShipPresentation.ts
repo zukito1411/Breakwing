@@ -5,6 +5,7 @@ import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
 import { HullDestructionBatch } from './hullDestruction'
+import { WingFeathers } from './wingFeathers'
 import { HullExhaust, fighterSockets } from './hullExhaust'
 import { HullLampBatch } from './hullLampBatch'
 import { bindHullLamps, type HullLampBinding } from './hullLampAnchors'
@@ -76,6 +77,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private localField?: ShipLightingFrame['field']
   private eclipseAt: ((x: number,y: number) => number) | undefined
   private readonly world = new Scene()
+  private feathers?: WingFeathers
   private readonly exhaust = new HullExhaust()
   private readonly lamps = new HullLampBatch()
   private readonly radiance = new HullRadiance()
@@ -937,6 +939,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         }
       }
     }
+    let wingFlying=false
     if (visible) {
       this.world.updateMatrixWorld()
       for (const node of this.hulls.values()) {
@@ -951,6 +954,16 @@ export class ThreeShipPresentation implements LiveHullSink {
           // Low idle flames stay attached to the moving ankle sockets.
           // Only airborne pilots have live ports, never parked or melee rigs.
           if (rig && rig.airborne>.01) {
+            if (node.key==='wingGundam' && !this.reduced.matches) {
+              wingFlying=true
+              if (Number.isFinite(rig.flapStart) && !rig.shedFeathers) {
+                if (!this.feathers) {
+                  this.feathers=new WingFeathers()
+                  this.world.add(this.feathers.mesh)
+                }
+                this.feathers.shed(rig,this.fieldTime)
+              }
+            }
             const thrust=bootJetPower(lift)
             const gain=node.lampOpacity*rig.airborne*bootJetGain(lift)
             for (const p of rig.sides) this.exhaust.add(p.boot.matrixWorld,bootPorts,thrust,gain,
@@ -967,11 +980,13 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.lamps.addFlashes(this.combatLights.worldPositions,this.combatLights.colors.value)
       this.lamps.present()
       this.exhaust.present()
+      this.feathers?.present(this.fieldTime,wingFlying)
       for (const batch of this.batches.values()) batch.instances.present()
       this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
     }
     else if (this.hadVisibleHulls) this.renderer.clear()
     else this.renderer.info.reset()
+    if (!visible) this.feathers?.present(this.fieldTime,false)
     this.hadVisibleHulls = visible
     for (const [id, node] of this.hulls) {
       if (node.transient||ENEMY_HULL_SPECS[node.key] ? node.used === this.frame : this.frame-node.used < 120) continue
@@ -1032,6 +1047,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.reflectionTargets.length = 0
     this.radiance.clear()
     this.lamps.destroy()
+    this.feathers?.dispose()
     this.exhaust.dispose()
     this.uploadTarget.dispose()
     this.bossForceField.dispose()

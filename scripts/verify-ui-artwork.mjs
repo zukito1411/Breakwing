@@ -8,10 +8,11 @@ const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam']
 const required = [
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v2.webp`)),
-  ...['god-gundam','spiegel','wing-gundam'].map(name=>`assets/ships/${name}-cavity-v1.webp`),
-  'assets/ships/sideview/wing-gundam-launch-v1.webp',
-  'assets/ships/sideview/wing-gundam-rear-v1.webp',
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='wingGundam'?3:2}.webp`)),
+  'assets/ships/wing-gundam-cavity-v2.webp',
+  ...['god-gundam','spiegel'].map(name=>`assets/ships/${name}-cavity-v1.webp`),
+  'assets/ships/sideview/wing-gundam-launch-v2.webp',
+  'assets/ships/sideview/wing-gundam-rear-v2.webp',
   'assets/ships/models/v1/manifest.json',
   ...modelKeys.map(key=>`assets/ships/models/v1/${key}.glb`),
   ...['god-gundam.png','god-gundam-burning.png','spiegel.png'].map(file=>`assets/ships/${file}`),

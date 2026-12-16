@@ -109,6 +109,7 @@ for (const throttle of [bootJetPower,bootJetGain]) {
   assert(throttle(-1)>0 && throttle(-1)<throttle(0) && throttle(0)<throttle(1))
 }
 // Each camera maps a different pair of inputs to bank and vertical thrust.
+const {WingFeathers}=load('./wingFeathers')
 const wing=buildMechHull(false,null,true)
 assert.equal(wing.children.filter(child=>child.isMesh).length,1)
 const wingGeometry=wing.children.find(child=>child.isMesh).geometry
@@ -129,12 +130,32 @@ for(const camera of ['chase','side','portrait']){
   const rest=pose(0,0,0)
   pose(10,0,1)
   assert(pose(115,0,1)>rest+.25)
+  const feathers=new WingFeathers()
+  const emit=ms=>{
+    body.frame.updateWorldMatrix(true,true)
+    feathers.shed(body,ms)
+    feathers.present(ms,true)
+    return feathers.mesh.count
+  }
+  assert.equal(emit(115),0)
+  pose(150,0,1)
+  assert.equal(emit(150),8)
   assert(pose(285,0,1)<rest-.35)
+  assert.equal(emit(285),8) // still the same stroke
+  assert.equal(emit(1500),0)
   for (const ms of [550,890,1420,2050])near(pose(ms,0,1),rest)
   assert(pose(2060,0,-1)>rest+.65)
+  const [a,b]=body.sides.map(p=>p.boot.getWorldPosition(new Vector3()))
+  assert(Math.abs(a.x-b.x)<11 && a.distanceTo(b)>30)
+  for(const p of body.sides)assert(p.boot.rotation.x<-.7)
   pose(2070,0,1)
   assert(pose(2175,0,1)>rest+.25)
-  near(pose(2190,0,1,{},true),rest)
+  pose(2220,0,1)
+  assert.equal(emit(2220),8)
+  near(pose(2230,0,1,{},true),rest)
+  feathers.present(2230,false)
+  assert.equal(emit(2230),0)
+  feathers.dispose()
   for (const direction of [-1,1]){
     pose(3000,direction,0)
     for(const p of body.sides){

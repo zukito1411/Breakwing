@@ -22,8 +22,9 @@ try {
   page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
   await page.addScriptTag({content:script.outputFiles[0].text})
   for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam']){
+    if(process.argv.includes('--wing') && key!=='wingGundam')continue
     const file=key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+'-cavity-v1.webp').toString('base64')
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
       const {T,buildMechHull,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
@@ -64,7 +65,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+'-v2.webp']=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(wing?'-v3.webp':'-v2.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(wing){
         renderer.setSize(512,512)
@@ -74,9 +75,9 @@ try {
           render(true,false,dock)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/wing-gundam-launch-v1.webp']=canvas.toDataURL('image/webp',.94)
+        images['sideview/wing-gundam-launch-v2.webp']=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/wing-gundam-rear-v1.webp']=source.toDataURL('image/webp',.94)
+        images['sideview/wing-gundam-rear-v2.webp']=source.toDataURL('image/webp',.94)
       }
       model.traverse(obj=>{if(obj.isMesh){obj.geometry.dispose();obj.material.dispose()}})
       texture.dispose()

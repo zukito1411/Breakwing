@@ -6,12 +6,13 @@ const dark=0x27334b, gap=0x0b1527, blue=0x1241b9, gold=0xffc327, cyan=0x27ffd7
 // Each fan is a rigid panel in the shared suit draw. Curved sections give
 // the overlapping vanes a convex leading edge and a thin swept tip.
 function vane(a:Armor, x:number, y:number, z:number, span:number, sweep:number, width:number, color:number) {
-  const depth=width*.36
+  const depth=width*.29
   a.curve(color,[
-    [y-span,.7,.56,x+sweep,z+3],
-    [y-span*.90,width*.33,depth*.53,x+sweep*.91,z+1],
-    [y-span*.59,width*.76,depth*.91,x+sweep*.54,z-1],
-    [y-span*.26,width,depth,x+sweep*.19,z-1.6],
+    [y-span,.42,.35,x+sweep+span*.085,z+5],
+    [y-span*.96,width*.21,depth*.36,x+sweep*.98+span*.032,z+3],
+    [y-span*.86,width*.48,depth*.64,x+sweep*.85-span*.012,z+.6],
+    [y-span*.60,width*.79,depth*.85,x+sweep*.51-span*.025,z-1.5],
+    [y-span*.28,width,depth,x+sweep*.17,z-2],
     [y-span*.09,width*.84,depth*.89,x+sweep*.04,z],
     [y,width*.34,depth*.68,x,z],
   ],.88,10)
@@ -41,28 +42,29 @@ export function wingArch() {
 }
 
 export function wingFan() {
-  const a=new Armor(.88)
+  const a=new Armor(.77)
   a.curve(ice,[[-58,9,8,0],[-32,34,17,2],[-9,39,23,1],[5,30,24],[14,15,13,-3]])
   for(let i=0;i<6;i++){
-    const x=17-i*6, span=100+i*10
-    vane(a,x,0,3-i*1.9,span,62-i*11,16+i*.5,i%2?pearl:porcelain)
-    a.tube(ice,[x,-11,-3-i*1.75],[x+10-i*1.7,-span*.27,-6-i*1.75],1.7,.9,7)
+    const x=17-i*6, span=148-i*6+6*Math.sin(i*.85)
+    vane(a,x,0,3-i*1.9,span,48-i*10,19-i*.45,i%2?pearl:porcelain)
+    a.tube(ice,[x,-11,-3-i*1.75],[x+7-i*1.7,-span*.27,-6-i*1.75],1.7,.9,7)
   }
   for(const s of [-1,1]) for(let i=0;i<5;i++){
     const x=14-i*7, y=7-i*4
-    vane(a,x,y,s*(8+i*1.65),57+i*8,39-i*7,17,i%2?porcelain:pearl)
-    vane(a,x,y+3,s*(13+i*1.4),30+i*4,23-i*5,16,pearl)
+    vane(a,x,y,s*(8+i*1.65),91-i*5,28-i*7,17,i%2?porcelain:pearl)
+    vane(a,x,y+3,s*(13+i*1.4),53-i*3,17-i*5,16,pearl)
   }
   return a
 }
 
 export function wingMantle() {
-  const a=new Armor(.95)
+  const a=new Armor(.82)
   a.plate(dark,0,9,[[-4,4],[11,18],[26,6],[20,-37],[8,-53],[-6,-32]])
-  for(let i=0;i<4;i++)vane(a,3+i*6,2,6-i*3,98+i*9,13+i*4,16,i%2?pearl:porcelain)
+  // Two long inner blades close along the spine between the outer wings.
+  for(let i=0;i<4;i++)vane(a,i*5,2,6-i*3,163-i*19,-9+i*6,14,i%2?porcelain:pearl)
   for(const s of [-1,1]){
-    vane(a,6,13,s*10,76,11,22,pearl)
-    vane(a,18,8,s*8,64,12,17,porcelain)
+    vane(a,4,13,s*10,108,-1,19,pearl)
+    vane(a,15,8,s*8,85,6,16,porcelain)
     a.plate(pearl,12*s,4,[[1,13],[11,19],[20,7],[14,-21],[6,-33],[0,-11]])
     a.mark(dark,2,10,-3,14.1*s,8,2)
   }

@@ -147,7 +147,7 @@ function bake(ninja,wing=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(wing?'wing-gundam':ninja?'spiegel':'god-gundam')+'-cavity-v1.webp'
+  const path='public/assets/ships/'+(wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(wing?'-cavity-v2.webp':'-cavity-v1.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }

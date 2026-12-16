@@ -2,7 +2,7 @@
 // Keep flight-only assets separate so Canvas sockets retain their registration.
 const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {
-  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v2.webp`]))
+  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key==='wingGundam'?3:2}.webp`]))
 }
 export const MECH_PORTRAIT_PATHS = suitPreviews('portrait')
 export const MECH_LANDSCAPE_PATHS = suitPreviews('landscape')
@@ -10,7 +10,7 @@ export const MECH_REAR_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/god-gundam.png',
   godGundamBurning: 'assets/ships/god-gundam-burning.png',
   spiegel: 'assets/ships/spiegel.png',
-  wingGundam: 'assets/ships/sideview/wing-gundam-rear-v1.webp',
+  wingGundam: 'assets/ships/sideview/wing-gundam-rear-v2.webp',
 }
 export const MECH_SIDE_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/sideview/god-gundam-flight-v4.webp',

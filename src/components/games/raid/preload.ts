@@ -32,7 +32,7 @@ export const RAID_IMAGE_CACHE_NAME = 'space-defender-raid-images-v1'
 
 export const RAID_AUDIO_CACHE_NAME = 'space-defender-audio-v1'
 
-export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v30'
+export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v31'
 
 export const RAID_PERSISTENT_CACHE_STORAGE_KEY = 'gradiusRaidPersistentAssetCache'
 
@@ -81,7 +81,8 @@ export function getRaidPersistentImageUrls() {
     ...Object.values(MECH_REAR_PATHS), ...Object.values(MECH_SIDE_PATHS),
     ...Object.values(MECH_ACTION_PATHS), ...Object.values(MECH_DOCK_PATHS),
     ...Object.values(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS).flatMap(paths => Object.values(paths))]) urls.add(getPublicAssetUrl(path))
-  for(const name of ['god-gundam','spiegel','wing-gundam'])urls.add(getPublicAssetUrl('assets/ships/'+name+'-cavity-v1.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v2.webp'))
+  for(const name of ['god-gundam','spiegel'])urls.add(getPublicAssetUrl('assets/ships/'+name+'-cavity-v1.webp'))
   urls.add(HOSTILE_HOLOGRAM_URL)
   urls.add(COMMANDER_HOLOGRAM_URL)
   urls.add(GENERAL_HOLOGRAM_URL)
