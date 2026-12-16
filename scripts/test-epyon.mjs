@@ -10,12 +10,67 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
 const target=new Vector3(-542,18,23)
 const draw={key:'epyon',landscape:true}
 const marks=new Set()
+for(const source of ['Space','ShiftLeft','ShiftRight','pad:1','pad:2','touch:5']){
+  const press=new SpecialPress()
+  press.begin(source,501)
+  press.begin(source,1000)
+  assert.equal(press.poll(3500),undefined)
+  assert.equal(press.poll(3501),'excalibur')
+  assert.equal(press.poll(3600,source),undefined)
+  press.begin(source,4200)
+  press.cancel()
+  assert.equal(press.poll(8000,source),undefined)
+}
+for(const hz of [30,60,120])for(const dragon of [false,true]){
+  const p={hp:5,invuln:0,specialCooldown:0,fireCooldown:0}
+  if(dragon){switchEpyon(p);p.specialCooldown=0;p.epyon.fold=1}
+  assert(startExcalibur(p,35))
+  assert(!switchEpyon(p))
+  let count=0
+  for(let i=0;i<hz*2;i++){
+    if(p.epyon.excaliburAge!==undefined)
+      fireEpyon(p,[],{enabled:false},1,()=>assert.fail('extra shot during the cut'))
+    if(advanceExcalibur(p.epyon,1/hz)){
+      assert.equal(p.epyon.fold,0)
+      assert(Math.abs((i+1)/hz-excaliburContact)<=1/hz)
+      count++
+    }
+  }
+  assert.equal(count,1)
+  assert.equal(p.epyon.excaliburAge,undefined)
+  p.specialCooldown=0
+  assert(!startExcalibur(p,35))
+  assert(switchEpyon(p),'form switching remains available during the sword cooldown')
+}
+assert(excaliburDamage({maxHp:200},4)>=200)
+assert.equal(excaliburDamage({maxHp:10000,isBoss:true},4),5200)
+for(const [side,chase] of [[true,false],[false,false],[false,true]]){
+  const pose=(ms,lift,age)=>poseMechHull(rig,{key:'epyon',landscape:side,epyon:{fold:0,move:-1,phase:0,excaliburAge:age}},
+    chase,side?-lift:0,ms,side?0:lift)
+  const sail=rig.sides[1].sail,vane=rig.sides[1].vane
+  pose(0,0)
+  const level=sail.rotation.z,hinge=rig.sides[1].hinge.rotation.y
+  pose(1,1);pose(131,1)
+  assert(sail.rotation.z>level+.37)
+  const raised=vane.rotation.z
+  pose(305,1)
+  assert(sail.rotation.z<level-.24)
+  assert(raised!==vane.rotation.z)
+  pose(720,-1)
+  // A dive combines a modest downward tilt with a larger aft sweep.
+  assert(Math.abs(sail.rotation.z-level+.18)<1e-6)
+  assert(Math.abs(rig.sides[1].hinge.rotation.y-hinge+.26)<1e-6)
+  pose(900,0,excaliburContact)
+  assert(rig.dragon.edge.scale.z>4 && rig.dragon.edge.scale.x>2.5)
+  pose(1600,0)
+  assert(rig.dragon.edge.scale.z<1.2)
+}
 const enemy={x:55,y:12,hp:400,radius:3,id:14}
 const flight={enabled:true,lift:1,aimUp:.02,aimX:.09,enemyLift:()=>3}
 for(const hz of [30,60,120]){
@@ -171,6 +226,8 @@ function dimensions(model,key){
 }
 const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
 const suit=dimensions(body,'epyon')
+const god=dimensions(buildMechHull(false),'godGundam')
+assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'God Gundam proportions')
 assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
 assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
 assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')

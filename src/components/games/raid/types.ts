@@ -469,6 +469,7 @@ export type MultiplayerInput = {
   position: Vec | null
   keys: string[]
   nuke: number
+  excalibur?: boolean
   shipSizeScale?: number
   at: number
 }

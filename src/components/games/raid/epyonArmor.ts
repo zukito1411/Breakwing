@@ -314,16 +314,23 @@ function plasmaSheath(){
     transparent:true,depthWrite:false,side:DoubleSide,toneMapped:false,
     vertexShader:`
       varying vec2 beam;
+      varying float charge;
       void main(){
         beam=vec2(position.x*2.,uv.y);
         vec3 line=(modelViewMatrix*vec4(0.,0.,-uv.y*${bladeLength}.0,1.)).xyz;
         vec3 across=cross(modelViewMatrix[2].xyz,line);
         across*=inversesqrt(max(.000001,dot(across,across)));
-        line+=across*beam.x*length(modelViewMatrix[0].xyz)*39.;
+        float width=length(modelViewMatrix[0].xyz);
+        // Only the extended blade stretches length faster than width.
+        // Lift the hot filament to the surface, keeping normal cuts unchanged.
+        charge=smoothstep(1.03,1.46,length(modelViewMatrix[2].xyz)/max(width,.00001));
+        line-=normalize(line)*charge*width*11.5*(1.-beam.y*.72);
+        line+=across*beam.x*width*39.;
         gl_Position=projectionMatrix*vec4(line,1.);
       }`,
     fragmentShader:`
       varying vec2 beam;
+      varying float charge;
       void main(){
         float t=beam.y;
         float taper=(1.-.58*t)*(1.-smoothstep(.74,1.,t));
@@ -335,6 +342,7 @@ function plasmaSheath(){
         float rim=1.-smoothstep(.0,.11,abs(r-.41+.083*flare));
         vec3 color=vec3(.015,1.,.095)*aura*.68 + vec3(.54,1.,.35)*filament
           + vec3(.68,1.,.065)*rim*.72;
+        color+=charge*(vec3(.95,1.,.86)*filament+vec3(.19,.85,.49)*exp(-22.*r*r));
         float alpha=max(color.g,max(color.r,color.b));
         if(alpha*base<.012)discard;
         gl_FragColor=vec4(color/alpha,min(1.,alpha)*base);

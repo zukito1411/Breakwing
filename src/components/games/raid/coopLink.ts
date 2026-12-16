@@ -103,6 +103,6 @@ export function readCoopInput(value:unknown):MultiplayerInput|null {
     ?{x:bounded(p.x,0,100),y:bounded(p.y,0,100)}:null
   return {target:point(v.target),pointer:point(v.pointer),position:point(v.position),
     keys:v.keys.slice(0,16).filter((key):key is string=>typeof key==='string' && key.length<=16),
-    nuke:bounded(Math.trunc(v.nuke!),0,1e9),at:v.at!,shipSizeScale:v.shipSizeScale,
+    nuke:bounded(Math.trunc(v.nuke!),0,1e9),excalibur:v.excalibur===true,at:v.at!,shipSizeScale:v.shipSizeScale,
     seq:Number.isSafeInteger(v.seq)?v.seq:undefined}
 }

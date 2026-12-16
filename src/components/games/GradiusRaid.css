@@ -4761,3 +4761,29 @@
 .raid:not(.raid--landscape) .raid__fleet-radio {
   bottom: max(66px, calc(env(safe-area-inset-bottom) + 54px));
 }
+
+/* Keep the transform icon legible above the separate sword timer. */
+#root .raid .raid__nuke-quick:has(.raid__blade-hint) {
+  padding: 3px 7px 15px;
+  opacity: .92;
+  touch-action: none;
+}
+.raid__blade-hint {
+  position: absolute;
+  bottom: 5px;
+  inset-inline: 0;
+  color: #caffd1;
+  font: 700 9px/1.1 system-ui,sans-serif;
+  text-align: center;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+.raid__nuke { touch-action: none; }
+
+#root .raid.raid--same-screen .raid__nuke-quick.raid__blade-p2 {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  transform: none;
+  border-color: #91e2ff;
+  background: radial-gradient(circle at 38% 28%, #204a6c, #111a2c 74%);
+}

@@ -272,7 +272,8 @@ for (const ninja of [false,true]) {
         near(projected(a.body.engines,point.clone()).distanceTo(point.applyMatrix4(a.body.engines.matrixWorld)),0)
       }
       for(const part of a.body.sides){
-        near(projected(part.knee).distanceTo(projected(part.thigh)),48)
+        near(projected(part.knee).distanceTo(projected(part.thigh)),ninja?48:58)
+        near(projected(part.boot).distanceTo(projected(part.knee)),ninja?55:70)
         near(projected(part.hand).distanceTo(projected(part.elbow)),32)
       }
     }

@@ -81,7 +81,7 @@ function wingHelmet() {
 }
 
 function helmet(ninja:boolean) {
-  const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
+  const a=new Armor(ninja?1.63:1.8), shell=ninja?black:pearl, trim=ninja?graphite:satin
   a.curve(shell,[[.5,17,14,0,3],[4,21,17,0,2],[13,22,21,0,.8],[17,21,20,0,1],
     [20,18,17,0,1],[22,13,13,0,1],[23.4,7,8,0,1],[23.8,2,3,0,1]],.94,24)
   a.curve(trim,[[1,ninja?26:21,12,0,6],[4,23,13,0,5],[10,21,12,0,5],[15,19,11,0,4]])
@@ -118,14 +118,35 @@ function helmet(ninja:boolean) {
     panel(satin,-17.6,1.3,[[0,11.9],[1,10.5],[2.9,8.9],[0,9.3]],.56)
     panel(trim,8.5,5,[[2,3],[9,1],[11,9],[6,15],[3,12]],-.17)
     panel(gap,11.5,1,[[4,4],[8,3],[8,5],[4,6]],-.12)
-    a.spike(gold,[s*2,16,-14],[s*(ninja?24.5:30),ninja?41:34,-12],6.25,4.5)
-    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
+    if(ninja)a.spike(gold,[s*2,16,-14],[s*24.5,41,-12],6.25,4.5)
+    else {
+      // Four swept vanes, each with a raised polished ridge. The inner
+      // pair starts behind the brow so both pairs separate in profile.
+      panel(0xb5680e,-14.6,3.6,[[1,13],[2,19],[8,22],[30,34],[9,17],[4,14]],.13)
+      panel(gold,-16.5,1.2,[[1,14],[2,19],[10,23],[30,34],[9,18]],.13)
+      panel(amber,-17.2,.6,[[2,18],[3,20],[11,23.5],[29.7,33.9],[10,21]],.13)
+      panel(gold,-11,3.5,[[2,16],[3,21],[15,38],[9,23],[6,18]],.41)
+      panel(amber,-13,.65,[[3,19],[4,22],[15,38],[9,27]],.41)
+      panel(ice,10,2.2,[[1,8],[6,6],[10,10],[8,17],[2,21]],-.2)
+      panel(pearl,11.2,1.4,[[2,9],[6,7],[9,10],[6,18],[2,20]],-.2)
+      panel(0x82ff67,-15.1,.55,[[1.45,10.95],[7.45,13.13],[5.85,10.91],[2.5,10.2]],.24)
+      panel(satin,-12,1.8,[[4,1],[7,-.4],[9,1.1],[6,3.9],[5,6]],.14)
+      a.profile(pearl,s*12,2,[[-8,2],[-3,0],[7,3],[5,7],[-3,6]])
+      a.profile(joint,s*13.1,.7,[[-4,3],[4,4],[5,5],[-4,4.3]])
+    }
   }
   a.block(gap,0,22.2,-11.3,5,4,2.6)
   a.block(sensor,0,22.4,-12.8,3.5,2.3,1)
   a.block(gap,0,21.5,10.4,5,4,1.4)
   a.block(ninja?vermilion:sensor,0,21.5,11.2,3.3,1.9,1)
-  if(!ninja)a.spike(gold,[0,18,-14],[0,32,-17],3.1,2)
+  if(!ninja){
+    a.hull(pearl,[[21,6,15],[25,5,14],[28,4,9],[29,3,7]])
+    a.plate(gap,-9,2,[[-2.4,23],[2.4,23],[2,27.8],[-2,27.8]])
+    a.plate(0x518492,-10.2,.6,[[-1.8,24],[1.8,24],[1.6,27],[-1.6,27]])
+    a.plate(pearl,-16,2.5,[[-3,18],[3,18],[2.4,23],[-2.4,23]])
+    a.plate(joint,-17.4,.8,[[-2,19],[2,19],[1.75,22.4],[-1.75,22.4]])
+    a.plate(0x77f99d,-18,.6,[[-1.25,19.8],[1.25,19.8],[1.2,21.7],[-1.2,21.7]])
+  }
   a.plate(ninja?gold:pearl,-15.6,3.7,[[-3.8,20],[3.8,20],[3,15],[0,12.4],[-3,15]])
   a.plate(ninja?pearl:gap,-17.6,1,[[-2.5,18.7],[2.5,18.7],[1.9,15.6],[0,14],[-1.9,15.6]])
   a.plate(ninja?gold:sensor,-18.3,.7,[[-1.8,18.1],[1.8,18.1],[1.2,16.1],[0,15],[-1.2,16.1]])
@@ -134,6 +155,7 @@ function helmet(ninja:boolean) {
     a.plate(pearl,-18,.76,[[-3.3,8.65],[0,9.65],[3.3,8.65],[2,7.85],[0,7]])
   }else for(let i=0;i<2;i++)a.block(gap,0,6.3+i*1.5,-17.83,4.6-i,.54,.64)
   a.hull(vermilion,[[-1.3,2.5,3,0,-14],[1,4.5,5,0,-15],[4.6,3.6,5,0,-15.5],[5.9,1.8,2,0,-16]])
+  if(!ninja)a.plate(0xff3642,-18.5,1,[[-1.1,-.75],[1.1,-.75],[1.8,2],[1,5],[-1,5],[-1.8,2]])
   a.recess(0,0,0,15,.49)
   return a
 }
@@ -185,6 +207,16 @@ function torso(ninja:boolean) {
       panel(gold,-24.5,6,[[9.3,35],[23.7,38.5],[24.9,52.4],[9.5,50.2]],.24)
       panel(0x8a470c,-27.8,1.4,[[11,37.3],[22.4,40.1],[23,50.5],[11,49]],.24)
       for(let i=0;i<3;i++)panel(amber,-28.6,2,[[11,37.8+i*3.7],[22.3,40.3+i*3.4],[22.7,42+i*3.4],[11,39.7+i*3.7]],.24)
+      for(let i=0;i<3;i++){
+        const y=37.6+i*3.69
+        panel(0xffec8d,-29.66,.55,[[11,y],[22.5,y+2.6],[22.5,y+3.4],[11,y+.8]],.24)
+      }
+      panel(navy,-20,4,[[8,32],[21,36],[25,40],[24,32],[14,28]],.18)
+      panel(0x2759da,-22,2,[[10,32],[22,35],[24,37],[23,33],[12,30]],.18)
+      panel(0x376ee4,-21.4,3,[[14,54],[22,56],[26,53],[26,50],[21,52]],.12)
+      panel(pearl,-14.5,2,[[14,60],[19,64],[23,61],[21,58]],.08)
+      a.tube(amber,[s*17,57,-18.8],[s*17,57,-19.6],1.2,1)
+      a.mark(satin,2,s*16,31.9,-20.2,6,1.55,s*.18)
       panel(gold,-22.5,6,[[0,52],[8.1,52],[14,56.8],[8,60],[0,60]],.23)
     }
   }
@@ -203,7 +235,12 @@ function torso(ninja:boolean) {
     a.hull(cobalt,[[19,4,7,0,-17],[29,16,12,0,-19],[36,21,12,0,-20],[50,17,8,0,-17]])
     a.tube(gold,[0,44,-19],[0,44,-25],8.7,8,16)
     a.tube(joint,[0,44,-25],[0,44,-26],6.7,6.2,16)
-    a.curve(sensor,[[39,2,3,0,-25],[41,8,7,0,-25],[44,10,8,0,-25],[47,8,7,0,-25],[49,2,3,0,-25]])
+    // Recessed emerald core behind the hinged blue chest shield.
+    for(const [z,r,c] of [[-26,6.1,gold],[-26.3,5.35,gap],[-26.6,4.9,0x08614c],
+      [-26.9,4.45,0x0b9d60],[-27.2,3.7,0x14cd85],[-27.5,2.5,sensor]]){
+      a.tube(c,[0,44,z],[0,44,z-.48],r,r*.96,18)
+    }
+    a.tube(pearl,[-2,46.2,-27.7],[-2,46.2,-28.1],.72,.61,8)
   }
   a.recess(0,65,0,22)
   a.recess(0,36,-5,28)
@@ -222,6 +259,13 @@ function breastplate() {
     panel(cobalt,-4.45,2.3,[[0,-.5],[7,5.8],[8.5,13],[7.3,18.4],[2,18.4],[0,15]],.21)
     panel(0x215ece,-5.66,1.5,[[0,1],[3.4,5.4],[3,15],[0,18]],.35)
     panel(ice,-5.98,1.15,[[4,17],[6.7,17],[7,16],[4,16]],.21)
+  }
+  for(const s of [-1,1]){
+    const panel=flank(a,s)
+    panel(0x2357ce,-6,1,[[0,2],[6,8],[6,16],[4,18],[0,17]],.23)
+    panel(navy,-6.6,.45,[[0,3],[4.8,7.2],[4.8,8],[0,4]],.23)
+    panel(0x497bee,-6.8,.4,[[0,5],[1,6],[1,15],[0,17]],.23)
+    a.tube(alloy,[s*8,3,2],[s*10.2,3,2],2.7,2.25,10)
   }
   a.recess(0,0,2,9,.27)
   return a
@@ -244,6 +288,12 @@ function hips(ninja:boolean) {
       panel(crimson,24.3,1,[[18,-27],[26,-21],[25,-24],[20,-28]],-.17,-.16)
       a.mark(ice,2,s*10,-26,24.25-1.7+4.16,10,2,-s*.17,-.16)
     }else{
+      panel(ice,-17,3,[[6,11],[15,14],[22,12],[19,4],[11,2]],.065)
+      panel(pearl,-18,2,[[6,11],[14,14],[21,12],[17,6],[8,5]],.065)
+      panel(gap,-19.3,1.3,[[11,11.4],[18,12],[17,6],[11,5.4]],.065)
+      for(let j=0;j<2;j++)panel(alloy,-20,1,[[11,7+j*2.5],[17,7.5+j*2.5],[17,8.6+j*2.5],[11,8+j*2.5]],.065)
+      panel(satin,-6,5,[[21,8],[27,7],[37,-25],[31,-21],[25,-11]],.04)
+      panel(pearl,-8,3,[[22,7],[26,5],[35,-22],[29,-16]],.04)
       a.hull(pearl,[[-24,3,19,s*32,3],[-14,8,26,s*29,2],[6,11,26,s*23],[11,8,20,s*22]])
       a.tube(alloy,[s*30,-14,-9],[s*24,10,-9],2.6)
       a.tube(pearl,[s*24,10,-9],[s*23,15,-9],3.1)
@@ -265,6 +315,11 @@ function hips(ninja:boolean) {
     a.plate(joint,-28.2,1,[[-4,-11],[4,-11],[2.5,-20],[-2.5,-20]])
     for(let i=0;i<4;i++)a.block(ice,0,-12-i*2,-28.8,6-i*.55,.95,1)
   }else{
+    a.plate(ice,-27,3,[[-5,4],[5,4],[5,-15],[1,-35],[-3,-31],[-5,-17]])
+    a.plate(pearl,-28,3.5,[[-5,-1],[5,-1],[3,-19],[0,-34],[-4,-22]],.12,0,.04)
+    a.plate(crimson,-29.7,2.8,[[-4,9],[0,13],[4,9],[3,-4],[0,-8],[-3,-5]])
+    a.plate(vermilion,-31,1.8,[[-2.9,8],[0,11],[3.1,8],[2,-3],[0,-6],[-2,-3]])
+    a.plate(0xf73a46,-31.9,1,[[0,10],[2.7,8],[1.7,-3],[0,-5]])
     a.hull(pearl,[[-33,4,4,0,-26],[-21,10,8,0,-24],[-5,14,10,0,-21],[10,13,10,0,-18],[15,9,7,0,-15]],.45)
     a.hull(vermilion,[[-7,2,3,0,-26],[3,9,6,0,-24],[10,6,5,0,-22],[11,4,3,0,-21]])
   }
@@ -315,6 +370,17 @@ function pauldron(ninja:boolean) {
       panel(0xba0829,15,2.6,[[2,-4],[10,-1],[16,10],[12,-3],[3,-8]])
       panel(gap,15.8,2,[[3,-4],[9,-2],[11,.8],[10,-3],[4,-5.7]])
       a.mark(pearl,2,6.5,-3.55,s*(17.18-.52),5.5,1.08,-.08*s)
+      // Double red shoulder rim over a broad, layered white cap.
+      panel(ice,17.7,1.5,[[-11,4],[-8,14],[2,23],[12,26],[10,19],[4,11]])
+      panel(pearl,18.6,1.4,[[-10,5],[-7,14],[2,22],[11,25],[9,19],[3,12]])
+      panel(satin,19.35,.8,[[-6,13],[2,21],[9,23],[4,19],[1,15]])
+      panel(pearl,19.8,.7,[[-10,7],[-6,14],[0,19],[3,19],[0,13]])
+      panel(crimson,18.8,1.6,[[-11,4],[4,10],[12,23],[13,27],[16,26],[14,16],[5,5],[-10,0]])
+      panel(vermilion,19.8,1.5,[[-11,4],[4,9.5],[12,22],[14,27],[15,25],[13,17],[4,6],[-10,1]])
+      panel(0xff4754,20.6,.7,[[-10,4],[4,9.5],[11,20],[5,9],[-8,3]])
+      panel(crimson,20.8,1,[[0,6],[3,7],[3,9],[0,8]])
+      panel(joint,17.3,1,[[8,.1],[16,16],[16,13],[11,1]])
+      a.mark(joint,2,-2,14,s*(20.25+.16),4.5,1.12,-s*.08)
       panel(crimson,17.1,1.1,[[-8,3],[-5,4],[-5,1],[-8,.3]])
     }
     for(let i=0;i<3;i++)a.profile(joint,15,2,[[-4,7+i*2],[4,7+i*2],[4,8+i*2],[-4,8+i*2]],0,.28)
@@ -331,7 +397,18 @@ function upperArm(ninja:boolean) {
   a.tube(joint,[0,3,0],[0,-32,0],6.5)
   a.curve(pearl,[[-25,12,13,0,1],[-22,15,16],[-13,17,18],[-8,15,16],[-4,12,14]],.69)
   a.plate(satin,-6,6,[[-7,-11],[-7,-20],[-3,-24],[.5,-21],[5,-24],[7,-15],[4,-11]])
-  if(!ninja)a.block(joint,1,-18,-9,6,2.5,1.5)
+  if(!ninja){
+    a.plate(pearl,-9.2,2,[[-6,-11],[5,-10],[7,-17],[4,-22],[0,-20],[-5,-21]])
+    a.plate(joint,-10.3,1,[[-4,-15],[3,-14],[4,-18],[-3,-19]])
+    a.plate(alloy,-10.9,.55,[[-3,-16],[2,-15],[3,-16],[-3,-17]])
+    a.plate(graphite,-7,2,[[-5,-23],[5,-22],[6,-28],[2,-31],[-4,-29]])
+    for(const s of [-1,1]){
+      a.tube(alloy,[s*3.5,-22,-7],[s*3.5,-29,-7],1.2,1,8)
+      a.profile(ice,s*8.1,1.7,[[-4,-10],[6,-11],[6,-19],[2,-23],[-5,-19]])
+      a.profile(pearl,s*9,1.5,[[-4,-12],[5,-11],[4,-18],[1,-21],[-4,-19]])
+      a.plate(vermilion,6*s,3,[[6,-11],[8,-8],[10,-10],[8,-16],[6,-14]])
+    }
+  }
   a.tube(gap,[-7,-32,0],[7,-32,0],6.6)
   a.tube(graphite,[7,-32,0],[8,-32,0],5,4)
   a.tube(alloy,[8,-32,0],[8.2,-32,0],2.6)
@@ -376,6 +453,21 @@ function forearm(ninja:boolean) {
     }
     a.profile(navy,14,2.2,[[-4,-19],[-4,-6],[0,1],[4,-6],[4,-19],[0,-25]])
     a.profile(cobalt,15,2,[[-3,-16],[-3,-6],[0,-2],[3,-6],[3,-16],[0,-20]])
+    // Cuff vanes frame the two gold claws. The separate rails leave
+    // a slit for the inner elbow frame to show as the forearm turns.
+    for(const s of [-1,1]){
+      const p=(color:number,z:number,d:number,path:[number,number][])=>a.plate(color,z*s,d,path)
+      p(navy,10,2.5,[[0,-5],[3,4],[8,17],[10,0],[13,-10],[10,-29],[6,-32],[8,-14]])
+      p(cobalt,11.3,2,[[0,-6],[4,4],[8,16],[9,2],[12,-9],[9,-28],[7,-29],[8,-14]])
+      p(0x356ae5,12.4,1,[[1,-5],[8,14],[6,3],[4,-6]])
+      p(0x2757c8,12.8,2,[[-3,-13],[5,-9],[11,-11],[10,-15],[4,-18],[-3,-16]])
+      p(navy,13.9,1,[[-2,-12],[4,-11],[8,-13],[4,-13]])
+      p(0x2757c8,12,2,[[0,-18],[4,-18],[5,-24],[2,-30],[0,-28]])
+      p(amber,8.6,1,[[12,-5],[14,-1],[17,-6],[18,-22],[14,-15]])
+      p(0xe79914,9,1,[[14,-3],[18,-7],[18,-25],[16,-13]])
+      a.mark(ice,3,6,-15,14*s,5.3,1.3)
+    }
+    a.profile(0x1e55c8,16,2,[[-4,-9],[0,-1],[4,-8],[2,-18],[0,-22],[-2,-18]])
     a.hull(pearl,[[-31,12,15,-1],[-30,14,17,-1],[-27,15,17,-1]])
   }
   a.recess(0,-2,0,17)
@@ -418,6 +510,15 @@ function thigh(ninja:boolean) {
     a.mark(satin,2,1,-13,-25.58,10,2.58,.21,.16)
     a.mark(gold,1,1,-16.4,-26.1,6,1.3,.21,.16)
   }else{
+    // Long split front tassets. The side channels continue around the
+    // back of the thigh so the black seam remains visible during kicks.
+    a.plate(navy,-23,4,[[-9,7],[0,7],[8,-4],[9,-24],[3,-36],[-5,-24]],.09,.14,.11)
+    a.plate(cobalt,-25,3,[[-9,6],[-1,7],[7,-4],[8,-22],[3,-34],[-6,-22]],.12,.14,.11)
+    a.plate(0x2b55cb,-26.9,1.6,[[-8,3],[-4,5],[0,-6],[-1,-24],[-5,-19]],.08,.14,.11)
+    a.plate(gap,-27.6,1.1,[[1,4],[3,1],[6,-6],[6,-22],[3,-32],[2,-29],[4,-20],[4,-7]],.1,.14,.11)
+    a.plate(graphite,-28.2,.64,[[2,2],[5,-6],[5.7,-21],[3,-30],[4.6,-21],[4,-7]],.09,.14,.11)
+    a.plate(pearl,-26.8,3,[[-10,10],[-4,10],[-1,6],[-4,1],[-8,-6]],.09,.14,.11)
+    a.mark(ice,2,-3,-13,-30,5,1.2,.14,.11)
     a.hull(navy,[[-39,1,4,2,-21],[-27,11,8,2,-20],[-9,18,12,0,-17],[6,16,12,-1,-14],[11,12,10,-2,-13]])
     a.plate(joint,-21.3,3,[[0,5],[6,-8],[6,-25],[2,-34],[-3,-25],[-5,-6]],.12,.14,.1)
     a.plate(cobalt,-22.9,4,[[-6,8],[0,6],[3,-8],[3,-24],[1,-32],[-6,-21],[-9,-6]],.09,-.22,.1)
@@ -460,7 +561,24 @@ function shin(ninja:boolean) {
     a.plate(satin,-17,4,[[-5,1],[5,1],[3,-13],[0,-21],[-3,-13]],.1,0,-.08)
     a.plate(pearl,-19,2.7,[[-4,.5],[4,.5],[2,-12],[0,-17],[-2,-12]],.1,0,-.08)
     a.mark(joint,2,0,-3,-20.25,6.5,1.46,0,-.08)
-    for(const s of [-1,1])flank(a,s)(satin,-10.6,5,[[7,-7],[11,3],[12,-11],[5,-25],[3,-26]],.29)
+    a.plate(0xe69a0c,-19.3,1,[[-3.7,9.1],[3.7,9.1],[0,3.2]])
+    a.plate(amber,-20,.8,[[-3,8.6],[3,8.6],[0,4.5]])
+    for(const s of [-1,1]){
+      const p=flank(a,s)
+      p(satin,-10.6,5,[[7,-7],[11,3],[12,-11],[5,-25],[3,-26]],.29)
+      p(joint,-14,2,[[7,1],[10,-4],[9,-13],[4,-24],[2,-26],[4,-19],[6,-13]],.18)
+      p(pearl,-15.8,2,[[4,7],[8,1],[7,-12],[3,-22],[2,-23],[5,-12]],.18)
+      p(ice,-13,2.4,[[10,-3],[13,-8],[12,-17],[6,-28],[4,-27],[10,-14]],.17)
+      p(pearl,-14.2,2,[[11,-5],[13,-10],[11,-17],[6,-26],[9,-16]],.17)
+      p(satin,-11.7,2.4,[[2,-26],[7,-22],[8,-34],[6,-40],[3,-35]],.16)
+      a.profile(joint,12.9*s,2,[[-4,-9],[5,-7],[8,-16],[0,-24],[-4,-17]])
+      a.profile(pearl,13.5*s,2,[[-5,-9],[5,-9],[7,-16],[1,-23],[-4,-17]])
+      a.tube(alloy,[s*6,-24,9],[s*5,-35,7],1.34,1.6,8)
+    }
+    a.tube(joint,[0,-13,19],[0,-13,22.5],5,4.9,12)
+    a.tube(alloy,[0,-13,22.5],[0,-13,23.3],4.3,3.8,12)
+    a.tube(gap,[0,-13,23.2],[0,-13,24],3.6,3.45,12)
+    a.tube(0x59caff,[0,-13,24],[0,-13,24.5],2.7,2.35,10)
   }
   // Split calf shell over the ankle actuator and the rear cooling plenum.
   a.profile(trim,13,2,[[-6,-11],[-2,-4],[7,-5],[13,-10],[14,-18],[7,-24],[0,-26],[-5,-18]],0,.085)
@@ -502,6 +620,18 @@ function foot(ninja:boolean) {
   a.tube(joint,[11,0,1],[12.4,0,1],4.2,4.1,12)
   a.tube(alloy,[12.4,0,1],[12.8,0,1],3.4,3.1,12)
   a.tube(trim,[12.8,0,1],[13.2,0,1],2.6,2.4,12)
+  if(!ninja){
+    a.plate(ice,-17,3.4,[[-12,1],[-8,6],[8,6],[12,1],[10,-6],[6,-1],[-6,-1],[-10,-6]])
+    a.plate(pearl,-19,2,[[-11,1],[-8,5],[8,5],[11,1],[10,-3],[6,1],[-6,1],[-10,-3]])
+    a.plate(joint,-20,1.5,[[-9,1],[-7,3],[7,3],[9,1],[7,1.5],[-7,1.5]])
+    for(const s of [-1,1]){
+      const p=flank(a,s)
+      p(vermilion,-30,4,[[1,-14],[9,-15],[10,-10],[5,-8],[2,-11]],.33)
+      p(0xff4651,-32,1,[[3,-12],[9,-11],[5,-10]],.33)
+      a.profile(vermilion,s*10,2,[[-26,-15],[-21,-10],[-11,-8],[-16,-12],[-23,-15]])
+      a.mark(ice,2,s*5.6,-13.5,-30.7,4,1.1,s*.33)
+    }
+  }
   a.plate(crimson,-32.4,1.4,[[-3.6,-15],[-2.1,-11],[2.1,-11],[3.6,-15]],.1,0,-.07)
   a.hull(joint,[[-17.8,14,27,0,-1],[-16,18,31,0,-2]])
   a.plate(vermilion,-33,1.2,[[-5,-15],[-4,-12],[4,-12],[5,-15]])
@@ -585,6 +715,12 @@ function binders(red:boolean) {
       for(let j=0;j<3;j++)a.block(alloy,75+j*2.2,0,5.3*s,.92,4,1)
       a.plate(vermilion,4*s,2,[[83,3],[101,3],[107,0],[101,-3],[83,-3]])
     }else{
+      a.plate(joint,5.6*s,2,[[4,2],[12,5],[27,2],[18,-3],[4,-2]])
+      a.plate(cobalt,6.7*s,1.8,[[6,2],[11,4],[21,2],[16,-2],[7,-1]])
+      a.plate(ice,5.2*s,1.5,[[68,4],[91,6],[103,2],[88,2],[75,1]])
+      a.plate(pearl,6*s,1,[[70,4],[91,5],[101,3],[84,3],[75,2]])
+      a.plate(graphite,5.2*s,1.6,[[107,-1],[117,-.3],[123,-2],[114,-2]])
+      for(let i=0;i<3;i++)a.plate(alloy,5.1*s,1.6,[[28+i*2,4],[29+i*2,4],[32+i*2,-4],[31+i*2,-4]])
       a.plate(satin,4.3*s,2,[[32,7],[51,8],[69,4],[56,2],[39,2]])
       a.plate(pearl,5.1*s,1.9,[[37,7],[50,7],[63,4],[55,3],[42,3]])
       a.plate(alloy,4.4*s,1.7,[[36,-6],[67,-5],[90,1],[92,0],[69,-6]])
@@ -609,6 +745,15 @@ function binders(red:boolean) {
 // Shape the armor before baking. Leave joint spacing along the limb,
 // sockets and the sole plane intact so flight and deck contacts still agree.
 type ArmorFit = Record<string, readonly [number, number, number?]>
+// The martial suit keeps its articulated chest cover and six binders.
+// Match its shorter breastplate to the long thigh and shin pivots.
+const godFit: ArmorFit = {
+  head:[.79,.83,.81], chest:[.94,.89,tallFrame.neck/66], hatch:[.93,.88,.76],
+  waist:[.94,.89], shoulder:[1.09,.89,1.08], pack:[.87,.85,.84],
+  arm:[.87,.84], elbow:[.88,.85], hand:[.92,.94],
+  thigh:[1.03,.92,tallFrame.thighLength/48], knee:[1.04,.93,tallFrame.shinLength/55],
+  boot:[.99,1.02],
+}
 const wingFit: ArmorFit = {
   waist:[.90,.87], chest:[.93,.90,.96], pack:[.87,.83], shoulder:[.91,.77,.94],
   arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.93,.9],
@@ -625,12 +770,13 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
   const frame=new Group()
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
-  const belt=wing?tallFrame.belt:14
-  part(wing ? wingWaist() : hips(ninja),'waist',frame,0,belt)
+  const god=!ninja && !wing
+  const belt=ninja?14:tallFrame.belt
+  part(wing ? wingWaist() : hips(ninja),'waist',frame,0,god?tallFrame.hip: belt)
   const chest=part(wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
-  if(!ninja && !wing)part(breastplate(),'hatch',chest,0,33,-27)
-  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,wing?tallFrame.neck:66)
-  const pack=part(backpack(ninja),'pack',chest,0,wing?30:45,wing?19:21)
+  if(god)part(breastplate(),'hatch',chest,0,22.5,-24.7)
+  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,ninja?66:tallFrame.neck)
+  const pack=part(backpack(ninja),'pack',chest,0,ninja?45:30,ninja?21:19)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -657,8 +803,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     side.scale.x=s
     side.name='side'+s
     chest.add(side)
-    const shoulderX=wing ? 30 : ninja ? 37 : 35
-    const shoulderY=wing ? 34 : 48
+    const shoulderX=wing ? 30 : ninja ? 37 : 33
+    const shoulderY=ninja ? 48 : 34
     part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
     const arm=part(wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
     const elbow=part(wing ? wingCuff() : forearm(ninja),'elbow',arm,0,-32)
@@ -668,9 +814,9 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,wing?tallFrame.hip:13)
-    const knee=part(wing ? wingShin() : shin(ninja),'knee',leg,0,wing?-tallFrame.thighLength:-48)
-    part(wing ? wingBoot() : foot(ninja),'boot',knee,0,wing?-tallFrame.shinLength:-55)
+    const leg=part(wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,ninja?13:tallFrame.hip)
+    const knee=part(wing ? wingShin() : shin(ninja),'knee',leg,0,ninja?-48:-tallFrame.thighLength)
+    part(wing ? wingBoot() : foot(ninja),'boot',knee,0,ninja?-55:-tallFrame.shinLength)
     if(!ninja){
       const root=new Group()
       root.name='hinge'+s
@@ -688,7 +834,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
       }
     }
   }
-  return packMech(frame,material,wing ? wingFit : undefined)
+  return packMech(frame,material,wing ? wingFit : god ? godFit : undefined)
 }
 
 export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:ArmorFit) {

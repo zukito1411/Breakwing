@@ -1,4 +1,4 @@
-import { cutAngles, cutRelease, lashContact } from './epyonMotion'
+import { cutAngles, cutRelease, lashContact, excaliburContact, excaliburDuration } from './epyonMotion'
 import type { Player, Enemy, Shot } from './types'
 import type { ChaseFlight } from './chaseFlight'
 
@@ -11,6 +11,7 @@ const sequence = [0,1,2,3,4,5, 0,3,1,4,2,5] as const
 export type EpyonState = {
   dragon:boolean; fold:number; move:number; phase:number; fired:boolean; volley:number
   nextMove:number; target:number; x:number; y:number; lift:number
+  excaliburAge?:number; excaliburCooldown?:number
 }
 const ready = ():EpyonState => ({dragon:false,fold:0,move:-1,nextMove:0,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
 type Emit=(s:Omit<Shot,'id'>)=>void
@@ -69,6 +70,7 @@ function aim(s:EpyonState,p:Player,enemies:readonly Enemy[],flight:ChaseFlight,l
 // The same move index and phase drive the wrist, whip and hit timestamps.
 export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,attack:number,emit:Emit) {
   const s=p.epyon??=ready()
+  if(s.excaliburAge!==undefined)return
   const progress=Math.max(0,Math.min(1,(EPYON_SWITCH_SECONDS-p.specialCooldown)/EPYON_FOLD_SECONDS))
   s.fold=s.dragon?progress:1-progress
   if(progress<1-1e-7)return
@@ -110,4 +112,62 @@ export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,a
   emit({kind:'epyonLash',x:s.x,y:s.y,epyonLift:s.lift,vx:0,vy:0,life:1,
     damage:Math.round(power*(s.move===5?4.15:3.18)),radius:3.6})
   return 'whip'
+}
+
+export const EXCALIBUR_HOLD_MS = 3000
+
+// Each pilot owns one press. A completed hold consumes its release, even
+// if the player keeps holding through the end of a cooldown.
+export class SpecialPress {
+  source=''
+  private started=0
+  begin(source:string,now:number) {
+    if(this.source)return
+    this.source=source
+    this.started=now
+  }
+  fraction(now:number) {
+    return this.source ? Math.min(1,Math.max(0,(now-this.started)/EXCALIBUR_HOLD_MS)) : 0
+  }
+  cancel() {this.source=''}
+  poll(now:number,release?:string) {
+    if(!this.source || (release && release!==this.source))return
+    const full=this.fraction(now)>=1
+    if(!full && !release)return
+    this.cancel()
+    return full?'excalibur':'tap'
+  }
+}
+
+export function startExcalibur(p:Player,cooldown:number) {
+  if(p.hp<=0 || p.specialCooldown>0 || (p.epyon?.excaliburCooldown??0)>0)return false
+  const s=p.epyon??=ready()
+  s.excaliburAge=0
+  s.excaliburCooldown=cooldown
+  s.dragon=false
+  s.target=s.move=-1
+  s.phase=s.volley=0
+  s.fired=false
+  p.fireCooldown=excaliburDuration
+  // Lock the form switch only for the animation, then leave it usable
+  // while the separate, stage-scaled Excalibur timer runs.
+  p.specialCooldown=excaliburDuration
+  p.invuln=Math.max(p.invuln,excaliburDuration)
+  return true
+}
+
+export function advanceExcalibur(s:EpyonState,dt:number) {
+  if(s.excaliburAge===undefined)return false
+  const before=s.excaliburAge
+  const age=before+dt
+  s.fold=Math.min(s.fold,Math.max(0,1-age/.39))
+  s.excaliburAge=age>=excaliburDuration ? undefined : age
+  return before<excaliburContact && age>=excaliburContact
+}
+
+// Enough to clear a formation in one sweep. Bosses still go through
+// the normal armor and defeat paths, including the Devil's final phase.
+export function excaliburDamage(enemy:Enemy,attack:number) {
+  const ratio=enemy.isBoss ? .52 : enemy.isMiniBoss || enemy.eliteFighter ? .85 : 1
+  return Math.max(Math.ceil(enemy.maxHp*ratio),Math.round((attack+9)*28))
 }

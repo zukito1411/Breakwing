@@ -7,3 +7,8 @@ export const cutAngles = [-.50, .50, 0] as const
 export function dragonBlend(fold:number, reduced:boolean) {
   return reduced ? Number(fold>=.5) : fold*fold*(3-2*fold)
 }
+
+// Seconds on the simulation clock. The middle of the blade sweep is
+// also the single damage frame, independent of display refresh rate.
+export const excaliburContact = .78
+export const excaliburDuration = 1.48

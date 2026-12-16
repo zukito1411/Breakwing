@@ -21,7 +21,12 @@ const handler = (node, name) => {
   return prop.initializer.expression.getText(source)
 }
 const names=['onPointerDown','onPointerMove','onPointerUp','onPointerCancel','onLostPointerCapture','onPointerLeave']
-const buttonNames=['onPointerDown','onPointerMove','onPointerUp','onPointerCancel','onClick']
+const quickHandlers=quick.attributes.properties.find(ts.isJsxSpreadAttribute)
+assert.equal(quickHandlers.expression.getText(source),'specialControls(0)')
+const specialSource=readFileSync(new URL('../src/components/games/raid/epyon.ts', import.meta.url),'utf8')
+const pressSource=specialSource.slice(specialSource.indexOf('export const EXCALIBUR_HOLD_MS'),specialSource.indexOf('export function startExcalibur'))
+const inputSource=sourceText.slice(sourceText.indexOf('  const specialPilot ='),sourceText.indexOf('  const prepareSortie ='))
+const pointerSource=sourceText.slice(sourceText.indexOf('  const specialControls='),sourceText.indexOf('  const specialLabel ='))
 const obj=(node, props)=>props.map(name=>name+':'+handler(node,name)).join(',')
 const harness = `
 const stageEntryRef={current:0};
@@ -30,9 +35,22 @@ export let clears=0, launches=0
 const isUiPointerTarget=target=>target==='button'
 const updatePointer=(x,y,type)=>moves.push([x,y,type])
 const clearPointer=()=>{clears++;steeringPointerIdRef.current=null}
-const activateNuke=()=>{launches++}
+${pressSource}
+const useCallback=fn=>fn, foregroundDialog=()=>null
+const phase={current:false},document={hidden:false},progressRef={},multiplayerSessionRef={current:null}
+const carrierStopRef=phase, stageClearRef=phase,initialLaunchRef=phase
+export const playerRef={current:{hp:5}},remotePlayerRef={current:{hp:5}},actions=[]
+const getPlayerCoreLanderCombatModel=p=>p.model
+const specialPress=[new SpecialPress(),new SpecialPress()]
+let now=0
+const performance={now:()=>now}
+const activateNuke=(who,slash=false)=>{launches++;actions.push([who,slash])}
+${inputSource}
+${pointerSource}
+export const secondPilot=specialControls(1)
+export const step=(ms)=>{now+=ms;pollSpecial(0);pollSpecial(1)}
 export const raid={${obj(raid,names)}}
-export const quick={${obj(quick,buttonNames)}}
+export const quick=${quickHandlers.expression.getText(source)}
 `
 const js=ts.transpileModule(harness,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const h=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
@@ -68,6 +86,31 @@ assert.equal(h.steeringPointerIdRef.current,null)
 assert.equal(h.clears,1)
 h.raid.onLostPointerCapture(first)
 assert.equal(h.clears,1,'capture loss cleared twice')
+h.playerRef.current.model='epyon'
+h.quick.onPointerDown(second)
+h.step(2999)
+assert.equal(h.launches,2)
+h.quick.onPointerUp(second)
+assert.deepEqual(h.actions.at(-1),[h.playerRef.current,false])
+h.quick.onPointerDown(second)
+h.step(3000)
+assert.deepEqual(h.actions.at(-1),[h.playerRef.current,true])
+h.step(3000)
+h.quick.onPointerUp(second)
+h.quick.onClick(second)
+assert.equal(h.launches,4,'one hold must not transform on release or repeat')
+h.quick.onPointerDown(second)
+h.quick.onPointerCancel(second)
+h.step(3100)
+assert.equal(h.launches,4)
+h.sameScreenCoopRef.current=true
+h.remotePlayerRef.current.model='epyon'
+h.secondPilot.onPointerDown(second)
+h.quick.onPointerDown(first)
+h.step(250)
+h.quick.onPointerUp(first)
+h.step(2750)
+assert.deepEqual(h.actions.slice(-2),[[h.playerRef.current,false],[h.remotePlayerRef.current,true]])
 assert.match(sourceText,/\{nukeReady\s*&&\s*\(/,'quick control must only appear when ready')
 assert.match(sourceText,/RAID_OTHER_ASSET_PATHS\.nukeMissile/,'quick control must use the nuke artwork')
 const css=readFileSync(new URL('../src/landscape-ui.css',import.meta.url),'utf8')

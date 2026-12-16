@@ -1,6 +1,6 @@
 import type { Euler } from 'three'
 
-// Wing and Epyon share shoulder-to-hip proportions and carrier foot marks.
+// Wing, Epyon and God Gundam share leg lengths and carrier foot marks.
 export const tallFrame = { belt:42, neck:45, hip:34, thighLength:58, shinLength:70 } as const
 
 // The crouch is measured from the hip pivot to the underside of the boots.
