@@ -135,7 +135,13 @@ for(const camera of ['chase','side','portrait']){
   const barrels=body.sides.map(p=>p.rail.getWorldPosition(new Vector3()))
   const tips=body.sides.map(p=>p.rail.localToWorld(new Vector3(0,-101,-9)))
   near(tips[0].distanceTo(tips[1]),barrels[0].distanceTo(barrels[1]))
-  assert(tips[0].distanceTo(tips[1])<17 && span()>80)
+  assert(tips[0].distanceTo(tips[1])<17)
+  assert(span()>120,'Buster stance opens both legs well beyond the firing grips')
+  const localToBody=part=>body.frame.worldToLocal(part.getWorldPosition(new Vector3()))
+  assert(localToBody(body.head).z < -25,'chest folds forward over the waist')
+  for(const p of body.sides) {
+    assert(localToBody(p.boot).z < localToBody(p.thigh).z-35,'both boots reach forward of the hips')
+  }
   pose(2,0,0)
   pose(10,0,1)
   assert(pose(115,0,1)>rest+.25)

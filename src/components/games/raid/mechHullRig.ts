@@ -132,7 +132,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const glide=wing ? smooth(dive)*(1-Math.abs(lateral)) : 0
   const brace=wing ? smooth(draw.wingBrace??0) : 0
   const bodyPitch=mix(mix(travelPitch,chase ? 1.83 : view ? -.29 : .04,glide),
-    chase ? 1.40-.45*climb : -.17,brace)
+    (chase ? Math.PI/2-.45*climb : 0)+.12,brace)
   const phase=ninja ? draw.firePhase : undefined
   // Only Spiegel throws. Both ends of the cooldown put the throwing
   // hand at the release point used by the projectile renderer.
@@ -151,8 +151,8 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
 
   if(brace) {
     rig.frame.rotation.z*=1-brace
-    rig.chest.rotation.set(mix(shoulderPitch,.065,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
-    rig.head.rotation.set(mix(rig.head.rotation.x,.045,brace),rig.head.rotation.y*(1-brace),rig.head.rotation.z*(1-brace))
+    rig.chest.rotation.set(mix(shoulderPitch,-.53,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
+    rig.head.rotation.set(mix(rig.head.rotation.x,.31,brace),rig.head.rotation.y*(1-brace),rig.head.rotation.z*(1-brace))
   }
   rig.engines.rotation.x=mix((view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive,-.92,brace)
   for (const p of rig.sides) {
@@ -224,12 +224,13 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     p.boot.rotation.set(.055*display+(stance.knee-stance.thigh)*dock+flight*mix(ankle,lead ? -1.38 : -.74,glide),
       -(.34-.1*s)*display-.24*dock-.22*flight*(1-glide),-split-stance.spread*dock+.07*glide,'XZY')
     if(brace) {
-      // Kick one boot forward, stretch the other down and back.
-      p.thigh.rotation.set(mix(p.thigh.rotation.x,lead ? .76 : .18,brace),
-        mix(p.thigh.rotation.y,lead ? -.22 : .08,brace),mix(p.thigh.rotation.z,lead ? .54 : .22,brace),'ZXY')
-      p.knee.rotation.x=mix(p.knee.rotation.x,lead ? -.29 : -.37,brace)
-      p.boot.rotation.set(mix(p.boot.rotation.x,lead ? -.93 : -.81,brace),
-        mix(p.boot.rotation.y,-.25,brace),mix(p.boot.rotation.z,lead ? -.11 : .08,brace),'XZY')
+      // Fold the waist over both raised thighs. The lead leg opens
+      // higher and wider, and both soles stay ahead of the hip line.
+      p.thigh.rotation.set(mix(p.thigh.rotation.x,lead ? .87 : .72,brace),
+        mix(p.thigh.rotation.y,lead ? -.22 : -.12,brace),mix(p.thigh.rotation.z,lead ? .92 : .62,brace),'ZXY')
+      p.knee.rotation.x=mix(p.knee.rotation.x,lead ? -.34 : -.32,brace)
+      p.boot.rotation.set(mix(p.boot.rotation.x,lead ? -1.15 : -1.27,brace),
+        mix(p.boot.rotation.y,-.25,brace),mix(p.boot.rotation.z,lead ? -.19 : -.09,brace),'XZY')
     }
   }
   rig.lift=lift
@@ -341,9 +342,9 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     if(p.hinge && p.arch && p.fan && p.mantle){
       // Keep the shoulder arch behind the helmet. The long flight feathers
       // open above the shoulders while the inner pair fans down.
-      p.hinge.rotation.set(-.1-.24*flight+.27*spread, p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread,view ? -.64 : -.19,brace), p.side*(.06+.25*stroke))
+      p.hinge.rotation.set(-.1-.24*flight+.27*spread+.31*brace, p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread,view ? -.39 : -.19,brace), p.side*(.06+.25*stroke-.29*brace))
       p.arch.rotation.z=.08+.14*spread+.21*stroke
-      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke)
+      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke-.20*brace)
       p.mantle.rotation.set(-.15-.49*crouch+.38*flight*(1-spread),-.10,-.03+.36*crouch+.32*flight+.41*spread+.25*stroke)
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
