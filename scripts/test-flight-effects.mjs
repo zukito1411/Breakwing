@@ -108,6 +108,44 @@ const {plantedReach,plantedHalfSpan,orientSideMech,bootJetPower,bootJetGain}=loa
 for (const throttle of [bootJetPower,bootJetGain]) {
   assert(throttle(-1)>0 && throttle(-1)<throttle(0) && throttle(0)<throttle(1))
 }
+// Each camera maps a different pair of inputs to bank and vertical thrust.
+const wing=buildMechHull(false,null,true)
+assert.equal(wing.children.filter(child=>child.isMesh).length,1)
+const wingGeometry=wing.children.find(child=>child.isMesh).geometry
+assert(wingGeometry.attributes.uv.array.every(n=>n>=0 && n<=1))
+assert(wingGeometry.attributes.normal.array.every(Number.isFinite))
+for(const camera of ['chase','side','portrait']){
+  const body=rigMechHull(wing.clone(true))
+  const side=camera==='side'
+  const pose=(ms,x,y,extra={},reduced=false)=>{
+    poseMechHull(body,{key:'wingGundam',landscape:side,...extra},camera==='chase',
+      side ? -y : x,ms,side ? x : y,reduced)
+    const [left,right]=body.sides
+    near(left.fan.rotation.z,right.fan.rotation.z)
+    near(left.hinge.rotation.y,-right.hinge.rotation.y)
+    assert(left.rail && right.rail)
+    return left.fan.rotation.z
+  }
+  const rest=pose(0,0,0)
+  pose(10,0,1)
+  assert(pose(115,0,1)>rest+.25)
+  assert(pose(285,0,1)<rest-.35)
+  for (const ms of [550,890,1420,2050])near(pose(ms,0,1),rest)
+  assert(pose(2060,0,-1)>rest+.65)
+  pose(2070,0,1)
+  assert(pose(2175,0,1)>rest+.25)
+  near(pose(2190,0,1,{},true),rest)
+  for (const direction of [-1,1]){
+    pose(3000,direction,0)
+    for(const p of body.sides){
+      if(p.side===direction)assert(p.knee.rotation.x < -1.8 && p.thigh.rotation.x>2)
+      else near(p.knee.rotation.x,-.045)
+    }
+  }
+  pose(3100,0,1,{crouch:1,deckContact:1})
+  near(body.airborne,0)
+  assert(!body.climbing)
+}
 for (const ninja of [false,true]) {
   const source=buildMechHull(ninja)
   const poseFor=()=>{

@@ -34,7 +34,7 @@ export type MultiplayerConnectionQuality = 'good' | 'ok' | 'poor' | 'offline'
 
 export type RaidRandomEventKind = 'meteor' | 'solar' | 'rift' | 'wreck' | 'ambush' | 'ion'
 
-export type CoreLanderCombatModel = Extract<CoreLanderModel, 'godGundam' | 'spiegel'>
+export type CoreLanderCombatModel = CoreLanderModel
 
 export type Vec = { x: number; y: number }
 
@@ -135,8 +135,9 @@ export type Shot = Vec & {
   vx: number
   vy: number
   damage: number
-  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'devilSnakeHead' | 'venomSpit'
+  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'devilSnakeHead' | 'venomSpit'
   radius: number
+  railSide?: -1 | 1
   coreRound?: number
   coreVolleyDamage?: number
   pierce?: number

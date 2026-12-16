@@ -1,3 +1,4 @@
+import { getRaidGundamName } from './games/raid/state'
 import { RaidShipSprite, useLandscapeScreen } from './games/RaidShipSprite'
 import { getLanguageText, getRaidText, getReleaseText, type LanguageCode } from '../i18n'
 import type { ProgressUpdate, RunResult } from '../progression'
@@ -36,7 +37,7 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
   const modeText = getLanguageText(language).leaderboards.modes[result.mode]
   const raidText = getRaidText(language)
   const statusLabel = result.status === 'victory' ? text.victory : result.status === 'gameover' ? text.gameover : text.exit
-  const shipName = result.shipKey ? raidText.ships[result.shipKey as keyof typeof raidText.ships]?.name : null
+  const shipName = result.shipKey === 'coreLander' ? getRaidGundamName(result.visualShipKey ?? '') : result.shipKey ? raidText.ships[result.shipKey as keyof typeof raidText.ships]?.name : null
   const hasPilots = Boolean(result.pilots?.length)
   const scoreDisplay = result.teamScore ?? result.score
   const mvpPilot = result.pilots?.reduce((best, pilot) => (pilot.score > best.score ? pilot : best), result.pilots[0])
@@ -128,7 +129,8 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
               <h3>{text.pilotBreakdown}</h3>
               <div className="result-overlay__pilot-grid">
                 {result.pilots.map((pilot) => {
-                  const pilotShipName = raidText.ships[pilot.shipKey as keyof typeof raidText.ships]?.name ?? pilot.shipKey
+                  const pilotShipName = pilot.shipKey === 'coreLander' ? getRaidGundamName(pilot.visualShipKey ?? '')
+                    : raidText.ships[pilot.shipKey as keyof typeof raidText.ships]?.name ?? pilot.shipKey
                   const hull = `${Math.max(0, Math.ceil(pilot.hp))}/${Math.max(1, Math.ceil(pilot.maxHp))}`
                   return (
                     <article key={pilot.label} className="result-overlay__pilot-card">

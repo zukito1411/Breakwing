@@ -64,7 +64,7 @@ export function isGpuPlayerShot(shot: Shot, advanced: boolean) {
   // Homing support swarms have cached missile artwork; drawing them in
   // Canvas 2D per frame was expensive once four Mesiah scouts were active.
   if (shot.kind === 'homing') return true
-  if (advanced) return shot.kind === 'needle'
+  if (advanced) return shot.kind === 'needle' || shot.kind === 'wingRail'
   return shot.kind !== 'beam' && shot.kind !== 'coreBlast' && shot.kind !== 'spiegelKunai'
 }
 
@@ -88,6 +88,7 @@ const trail = (color: string, length: number, stroke: number): ShotStyle => ({ k
 
 function playerStyle(shot: Shot, advanced: boolean, scale: number): ShotStyle | null {
   if (!isGpuPlayerShot(shot, advanced)) return null
+  if (shot.kind === 'wingRail') return trail('rgba(56,255,210,.94)', 54 * scale, 3.6 * scale)
   if (advanced) return trail('rgba(125,249,255,0.9)', 42 * scale, 3.2 * scale)
   if (shot.kind === 'laser' || shot.kind === 'rocket' || shot.kind === 'needle' || shot.kind === 'homing')
     return trail(shot.kind === 'rocket' ? 'rgba(251,146,60,0.88)' : 'rgba(125,249,255,0.86)', 36 * scale * missileVisualScale(shot.kind), 3 * scale * missileVisualScale(shot.kind))

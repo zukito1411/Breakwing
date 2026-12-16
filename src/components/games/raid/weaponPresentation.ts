@@ -13,7 +13,7 @@ const EXHAUST_COLORS = ['rgba(34,211,238,.61)', 'rgba(251,146,60,.61)'] as const
 export type RaidMuzzleFlash = { owner: Player; x: number; y: number; kind: Shot['kind']; at: number }
 
 export function getWeaponIgnition(kind: Shot['kind']) {
-  if (kind === 'laser' || kind === 'needle') return LASER
+  if (kind === 'laser' || kind === 'needle' || kind === 'wingRail') return LASER
   if (kind === 'rocket' || kind === 'homing' || kind === 'coreBlast' || kind === 'spiegelKunai') return WARM
   return ION
 }

@@ -66,11 +66,11 @@ export function loadHull(key: string): Promise<HullAsset> {
     const enemy = ENEMY_HULL_SPECS[key]
     if (isRaidMech(key)) {
       const ninja=key==='spiegel'
-      const file=ninja?'spiegel':'god-gundam'
+      const file=key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
       const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+'-cavity-v1.webp'))
         .catch(()=>null)
       if(map)map.flipY=false
-      object.add(buildMechHull(ninja,map))
+      object.add(buildMechHull(ninja,map,key==='wingGundam'))
       registration={registration:[448/288,448/288,0,0],nozzles:mechPorts(ninja),wing:[]}
     } else if (enemy) {
       const image = new Image()

@@ -115,21 +115,21 @@ export function createChaseTracers() {
       if (index>=count*4 || (!b && !isFlightBolt(kind,hostile))) return
       const missile=kind==='homing'||kind==='rocket'
       const pink=hostile && (kind==='blade'||kind==='scatterBoss'||kind==='needle')
-      const core=kind==='coreBlast', dart=kind==='spiegelKunai'
+      const rail=kind==='wingRail', core=kind==='coreBlast', dart=kind==='spiegelKunai'
       const rapid=core && shot.coreRound!==undefined
       const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'
       const warm=kind==='spread'||kind==='superShot'||kind==='rocket'
       const red=core || dart ? 1 : purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
-      const green=core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
-      const blue=core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
+      const green=rail ? 1 : core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
+      const blue=rail ? .68 : core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
       // A hostile using a shared head retains its red warning corona.
       const cell=hostile ? (kind==='boss' ? 3 : kind==='blade' ? 4 : kind==='scatterBoss' ? 5 : kind==='needle' ? 6 : -1)
         : core ? -2 : missile || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
       const distance=b?.distance ?? .995, tailDistance=b?.tailDistance ?? 1.002
       const bx=b ? b.worldX/distance : (shot.x*.01-.5)*w/height
       const by=b ? b.worldY/distance : shot.y*.01-.5
-      const exposure=kind==='laser' ? .115 : orb ? .065 : missile ? .087 : .073
+      const exposure=rail || kind==='laser' ? .115 : orb ? .065 : missile ? .087 : .073
       let vx=b ? bx-b.tailX/tailDistance : shot.vx*.01*w/height*exposure
       let vy=b ? by-b.tailY/tailDistance : shot.vy*.01*exposure
       const warp=gravityWarp(frame.field,shot)
@@ -142,7 +142,7 @@ export function createChaseTracers() {
       const dx=len>.00001?vx/len:0,dy=len>.00001?vy/len:-1
       const scale=size/Math.sqrt(distance)
       const radius=Math.max(3,scale*(orb ? (kind==='enemy' ? .038 : .048)
-        : rapid ? .020 : dart ? .018 : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
+        : rail ? .023 : rapid ? .020 : dart ? .018 : pink ? .036 : missile ? .018 : kind==='laser' ? .033 : .028)*(hostile ? 1 : 1-.22*density))/height
       const x=bx*distance*height,y=-by*distance*height,z=(1-distance)*focal
       let startX=bx,startY=by
       if (missile || dart || (hostile && kind in BOSS_VOLUME)) {
@@ -174,7 +174,7 @@ export function createChaseTracers() {
         vx=dx*len;vy=dy*len
       }
       if (!hostile) {
-        const limit=rapid ? .037 : kind==='laser' ? .127 : kind==='pulse' ? .057 : missile ? .047 : .072
+        const limit=rail ? .105 : rapid ? .037 : kind==='laser' ? .127 : kind==='pulse' ? .057 : missile ? .047 : .072
         len=Math.max(radius*.95,Math.min(len,limit*(1-.43*density)))
         vx=dx*len;vy=dy*len
       }

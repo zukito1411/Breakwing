@@ -277,7 +277,9 @@
 #root .progress-cosmetic i { font-size: .65rem; color: var(--ui-muted); }
 #root .progress-cosmetic--equipped i { color: var(--ui-cyan); }
 #root .progress-ship-color { margin: 0; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#root .progress-ship-color > span { grid-column: 1 / -1; }
+#root .progress-ship-color > span,
+#root .progress-ship-color > .progress-ship-color__button:nth-of-type(3),
+#root .progress-ship-color > .raid-hangar__model-note { grid-column: 1 / -1; }
 #root .progress-ship-color__button small { font-size: .62rem; }
 
 #root :is(.unlock-section, .mission-board, .enemy-almanac, .codex-tab-content) {

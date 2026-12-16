@@ -10,10 +10,10 @@ import '../src/landscape-ui.css'
 import '../src/coop-ui.css'
 const params = new URLSearchParams(location.search)
 const previewModel = params.get('model')
-if (previewModel === 'godGundam' || previewModel === 'spiegel') {
+if (previewModel === 'godGundam' || previewModel === 'spiegel' || previewModel === 'wingGundam') {
   const progress = createEmptyProgress()
   progress.gradiusEndlessTotalScore = 5000000
-  progress.shipMastery.coreLander = { xp: 0, level: 1, runs: 1, bestScore: 1000000, totalScore: 1000000, victories: 0 }
+  progress.shipMastery.coreLander = { xp: 0, level: 1, runs: 1, bestScore: 1000000, totalScore: previewModel === 'wingGundam' ? 5000000 : 1000000, victories: 0 }
   progress.coreLanderModel = previewModel
   saveProgress(progress, false)
 }

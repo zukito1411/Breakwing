@@ -67,7 +67,7 @@ export function drawCarrierCockpit(ctx: CanvasRenderingContext2D, x: number, y: 
   const profile = getCarrierCanopyProfile(key, landscape, groundedMech)
   if (!profile) return
   const side = landscape || groundedMech
-  const sprite = groundedMech ? getMechDockAtlas(key === 'spiegel' ? 'spiegel' : 'godGundam')
+  const sprite = groundedMech ? getMechDockAtlas(key === 'spiegel' || key === 'wingGundam' ? key : 'godGundam')
     : landscape ? getRaidSideShipCanvasSprite(key) : getShipCanvasSprite(key)
   if (!sprite?.loaded) return
   const { source, width, height } = getCanvasSpriteDimensions(sprite)

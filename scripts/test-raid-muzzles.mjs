@@ -116,6 +116,13 @@ for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
       assert.equal(rounds.reduce((sum,s)=>sum+bubbleHitDamage(s,cap,armor),0),
         Math.ceil(Math.min(power,cap)*armor),'the cap applies to the whole volley')
     }
+    const wing=sampleCycle('wingGundam',hp,power-9,hz,guest)
+    const rails=wing.shots.filter(s=>s.kind==='wingRail')
+    assert.equal(rails.length,6,'player and two supports each fire two rounds')
+    assert.deepEqual(rails.slice(0,2).map(s=>s.railSide),[-1,1])
+    assert.equal(rails[0].damage + rails[1].damage,power)
+    assert(rails[0].x<rails[1].x && rails[0].vx>0 && rails[1].vx<0)
+    assert.equal(wing.shots.length,wing.initial)
     const spiegel=sampleCycle('spiegel',hp,power-9,hz,guest)
     close(spiegel.duration,interval)
     assert.equal(spiegel.shots.length,spiegel.initial)

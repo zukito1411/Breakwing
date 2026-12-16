@@ -1,4 +1,4 @@
-import { MECH_PORTRAIT_PATHS, MECH_SIDE_PATHS } from './raid/mechArtwork'
+import { MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS } from './raid/mechArtwork'
 import { useSyncExternalStore } from 'react'
 import { getRaidPicker3DPreviewUrl, getRaidPicker3DPreviewPath, PLAYER_HULL_KEYS } from './raid/bankingArt'
 import { getPublicAssetUrl } from './sound'
@@ -6,9 +6,11 @@ import { LEGACY_FIGHTER_COUNT, RAID_FIGHTER_ASSETS } from './raid/stageEncounter
 
 export { getRaidPicker3DPreviewUrl }
 
-// Ship previews use model renders; Gundams keep their original 2D artwork.
-export const RAID_SHIP_SPRITE_PATHS:Record<string,string>=Object.fromEntries(
-  [...PLAYER_HULL_KEYS,'mesiah'].map(key=>[key,MECH_PORTRAIT_PATHS[key] ?? getRaidPicker3DPreviewPath(key,false)!]))
+// Keep procedural suits in the menu catalog even without a ship banking atlas.
+export const RAID_SHIP_SPRITE_PATHS: Record<string, string> = {
+  ...Object.fromEntries([...PLAYER_HULL_KEYS, 'mesiah'].map(key => [key, getRaidPicker3DPreviewPath(key, false)!])),
+  ...MECH_PORTRAIT_PATHS,
+}
 
 const RAID_ALIEN_SPRITE_PATHS = [
   ...Array.from({ length: LEGACY_FIGHTER_COUNT }, (_, index) => `assets/aliens/alien_v${index}.png`),
@@ -41,7 +43,9 @@ export function useLandscapeScreen() {
   return useSyncExternalStore(subscribeOrientation, getLandscapeSnapshot, () => false)
 }
 export function getRaidMenuShipSpriteUrl(shipKey: string, landscape: boolean) {
-  const mechPath = (landscape ? MECH_SIDE_PATHS : MECH_PORTRAIT_PATHS)[shipKey]
+  if (shipKey === 'coreLander') shipKey = 'godGundam'
+  if (shipKey === 'coreLanderBurning') shipKey = 'godGundamBurning'
+  const mechPath = (landscape ? MECH_LANDSCAPE_PATHS : MECH_PORTRAIT_PATHS)[shipKey]
   if (mechPath) return getPublicAssetUrl(mechPath)
   return getRaidPicker3DPreviewUrl(shipKey,landscape) ?? getRaidPicker3DPreviewUrl('rocket',landscape)!
 }

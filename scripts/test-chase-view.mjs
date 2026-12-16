@@ -167,6 +167,13 @@ const emit=()=> {
   flight.track(s,false,pilot,[target])
   return s
 }
+const rails=[-1,1].map(railSide=>{
+  const shot={x:pilot.x,y:pilot.y,vx:0,vy:-138,kind:'wingRail',railSide}
+  flight.launch(shot,pilot)
+  return shot
+})
+assert(rails[0].x < pilot.x && rails[1].x > pilot.x)
+for(const shot of rails)close(shot.x+(target.y-shot.y)*shot.vx/shot.vy,target.x)
 const pair=[emit(),emit()]
 assert(pair[0].x<50 && pair[1].x>50)
 const hostile={x:50,y:20,vy:40,vx:0,kind:'enemy'}

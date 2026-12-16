@@ -92,7 +92,7 @@ export function sanitizePlayerVisualShipKey(shipKey: string, visualShipKey?: str
       : 'mesiahBlack'
   }
   if (shipKey === 'coreLander') {
-    return baseKey === 'spiegel' ? 'spiegel' : 'godGundam'
+    return baseKey === 'spiegel' || baseKey === 'wingGundam' ? baseKey : 'godGundam'
   }
   return baseKey === shipKey ? visualKey : shipKey
 }
@@ -232,11 +232,11 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {
-  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' ? visualShipKey : null
+  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : null
 }
 
 export function getPlayerCoreLanderCombatModel(player: Player, progress?: ReturnType<typeof loadProgress>): CoreLanderCombatModel | null {

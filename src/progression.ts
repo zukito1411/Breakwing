@@ -9,6 +9,7 @@ export type RunResultPilot = {
   label: string
   name: string
   shipKey: string
+  visualShipKey?: string
   score: number
   hp: number
   maxHp: number
@@ -206,7 +207,8 @@ export type ShipMasteryRecord = {
 export type ShipCosmeticKey = 'trail' | 'aura' | 'frame'
 export type ShipCosmeticEquipState = Partial<Record<ShipCosmeticKey, boolean>>
 export type MesiahShipColor = 'black' | 'white'
-export type CoreLanderModel = 'godGundam' | 'spiegel'
+export const CORE_LANDER_MODELS = ['godGundam', 'spiegel', 'wingGundam'] as const
+export type CoreLanderModel = typeof CORE_LANDER_MODELS[number]
 
 export type ProgressState = {
   version: 1
@@ -551,6 +553,7 @@ export const SHIP_COSMETIC_SINGLE_RUN_SCORE = 500000
 export const SHIP_COSMETIC_TOTAL_SCORE = 5000000
 export const CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE = 5000000
 export const CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE = 1000000
+export const WING_GUNDAM_UNLOCK_SCORE = 5_000_000
 
 export function createEmptyProgress(): ProgressState {
   return {
@@ -794,7 +797,7 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
   unlockAchievement('mesiah_ace', (mesiahMastery?.totalScore ?? 0) >= 1000000)
   unlockAchievement('core_lander_awakening', coreLanderAwakened)
   unlockAchievement('god_frame_unlocked', godFrameUnlocked)
-  unlockAchievement('core_lander_devotee', (coreLanderMastery?.totalScore ?? 0) >= 5000000)
+  unlockAchievement('core_lander_devotee', (coreLanderMastery?.totalScore ?? 0) >= WING_GUNDAM_UNLOCK_SCORE)
   unlockAchievement('squid_hunter', (isGradiusCampaignRun || isGradiusBossRushRun) && result.stage >= 5)
   unlockAchievement('squid_breaker', (isGradiusCampaignRun || isGradiusBossRushRun) && (result.stage >= 6 || result.status === 'victory'))
   unlockAchievement('serpent_breaker', (isGradiusCampaignRun || isGradiusBossRushRun) && result.stage >= 10)
@@ -974,6 +977,13 @@ export function isCoreLanderGodGundamUnlocked(progress: ProgressState) {
   return (progress.shipMastery.coreLander?.totalScore ?? 0) >= CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE
 }
 
+export function isCoreLanderModelUnlocked(progress: ProgressState, model: CoreLanderModel) {
+  if (model === 'spiegel') return isCoreLanderGodGundamUnlocked(progress)
+  if (model === 'wingGundam') return hasProgressionUnlockOverride() ||
+    (progress.shipMastery.coreLander?.totalScore ?? 0) >= WING_GUNDAM_UNLOCK_SCORE
+  return model === 'godGundam'
+}
+
 export function getStoredTowerDefenseEndlessUnlock() {
   if (typeof window === 'undefined') return false
   return window.localStorage.getItem(ENDLESS_UNLOCK_STORAGE_KEY) === 'true'
@@ -1031,7 +1041,7 @@ export function setMesiahShipColor(color: MesiahShipColor) {
 }
 
 export function getCoreLanderModel(progress: ProgressState): CoreLanderModel {
-  return progress.coreLanderModel === 'spiegel' && isCoreLanderGodGundamUnlocked(progress) ? 'spiegel' : 'godGundam'
+  return isCoreLanderModelUnlocked(progress, progress.coreLanderModel) ? progress.coreLanderModel : 'godGundam'
 }
 
 export function setCoreLanderModel(model: CoreLanderModel) {

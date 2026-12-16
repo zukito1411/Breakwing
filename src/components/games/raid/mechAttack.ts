@@ -29,6 +29,7 @@ export function sampleMechAttack(model: CoreLanderCombatModel, cooldown: number,
 }
 
 export function getMechActionAtlas(model: CoreLanderCombatModel, burning = false) {
+  if (model === 'wingGundam') return null
   const path = MECH_ACTION_PATHS[model === 'godGundam' && burning ? 'godGundamBurning' : model]
   return makeImageCanvasSprite('mech-action:' + path, getPublicAssetUrl(path))
 }
@@ -36,7 +37,7 @@ export function getMechActionAtlas(model: CoreLanderCombatModel, burning = false
 /** One registered atlas cell replaces the hull; consecutive poses never overlap as ghosts. */
 export function drawMechAction(ctx: CanvasRenderingContext2D, model: CoreLanderCombatModel, burning: boolean, frame: number, x: number, y: number, size: number, alpha: number, rotation: number, scale: number, damageBlink = false) {
   const atlas = getMechActionAtlas(model, burning)
-  if (!atlas.loaded) return false
+  if (!atlas?.loaded) return false
   const { source, width, height } = getCanvasSpriteDimensions(atlas)
   const tinted = damageBlink ? getFilteredCanvasSpriteSource(atlas, source, width, height, CRITICAL_HULL_FILTER) : null
   const columns = model === 'godGundam' ? 3 : 2

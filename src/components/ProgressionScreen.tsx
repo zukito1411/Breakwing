@@ -16,7 +16,9 @@ import {
   getEquippedShipCosmetics,
   getMesiahShipColor,
   hasProgressionUnlockOverride,
-  isCoreLanderGodGundamUnlocked,
+  isCoreLanderModelUnlocked,
+  CORE_LANDER_MODELS,
+  WING_GUNDAM_UNLOCK_SCORE,
   isCoreLanderUnlocked,
   isGradiusRaidEndlessUnlocked,
   isShipCosmeticUnlocked,
@@ -36,7 +38,6 @@ import {
   type ShipCosmeticEquipState,
   type ShipCosmeticKey,
   type MesiahShipColor,
-  type CoreLanderModel,
 } from '../progression'
 import { getLanguageText, getRaidText, getReleaseText, type LanguageCode } from '../i18n'
 import { RAID_LEADERBOARD_MODES } from '../leaderboards'
@@ -326,7 +327,6 @@ export function ProgressionScreen({
               ]
               const mesiahColor = getMesiahShipColor(progress)
               const coreLanderModel = getCoreLanderModel(progress)
-              const coreLanderGodUnlocked = isCoreLanderGodGundamUnlocked(progress)
               const lockedShip = shipKey === 'coreLander' ? !isCoreLanderUnlocked(progress) : shipKey === 'mesiah' && !isGradiusRaidEndlessUnlocked(progress)
               const cosmetics = getMasteryCosmetics(mastery, text)
               const equippedCosmetics = getEquippedShipCosmetics(progress, shipKey)
@@ -380,8 +380,9 @@ export function ProgressionScreen({
                     {shipKey === 'coreLander' ? (
                       <div className="progress-ship-color" aria-label={text.coreLanderModel}>
                         <span>{text.coreLanderModel}</span>
-                        {(['godGundam', 'spiegel'] as CoreLanderModel[]).map((model) => {
-                          const lockedModel = model === 'spiegel' && !coreLanderGodUnlocked
+                        {CORE_LANDER_MODELS.map((model) => {
+                          const lockedModel = !isCoreLanderModelUnlocked(progress, model)
+                          const score = model === 'wingGundam' ? WING_GUNDAM_UNLOCK_SCORE : CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE
                           return (
                             <button
                               key={model}
@@ -391,8 +392,8 @@ export function ProgressionScreen({
                               onClick={() => onProgressChange(setCoreLanderModel(model))}
                             >
                               <i className={`progress-ship-color__swatch progress-ship-color__swatch--${model}`} />
-                              {model === 'godGundam' ? text.coreLanderGodGundam : text.coreLanderSpiegel}
-                              {lockedModel ? <small>{text.cosmeticLocked}: {CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE.toLocaleString()} {text.coreLanderScore}</small> : null}
+                              {getRaidGundamName(model)}
+                              {lockedModel ? <small>{text.cosmeticLocked}: {score.toLocaleString()} {text.coreLanderScore}</small> : null}
                             </button>
                           )
                         })}
@@ -724,8 +725,8 @@ const BADGE_ASSETS = {
   spaceJet: RAID_SHIP_SPRITE_PATHS.spaceEt,
   mesiah: RAID_SHIP_SPRITE_PATHS.mesiah,
   mesiahRaptor: RAID_SHIP_SPRITE_PATHS.mesiahRaptorBlack,
-  coreLander: RAID_SHIP_SPRITE_PATHS.coreLander,
-  coreLanderBurning: RAID_SHIP_SPRITE_PATHS.coreLanderBurning,
+  coreLander: RAID_SHIP_SPRITE_PATHS.godGundam,
+  coreLanderBurning: RAID_SHIP_SPRITE_PATHS.godGundamBurning,
   godGundam: RAID_SHIP_SPRITE_PATHS.godGundam,
   spiegel: RAID_SHIP_SPRITE_PATHS.spiegel,
   alien: 'assets/aliens/alien_v0.png',
@@ -1075,7 +1076,7 @@ function ShipCosmeticCanvasPreview({ shipKey, spriteKey, cosmetics, locked = fal
 
   const visualKey = spriteKey ?? shipKey
   const spriteUrl = getRaidMenuShipSpriteUrl(visualKey, landscape)
-  const usesCombatModel = visualKey === 'godGundam' || visualKey === 'spiegel'
+  const usesCombatModel = shipKey === 'coreLander'
   const sideView = landscape && Boolean(getRaidSideShipSpriteUrl(visualKey))
   const centerX = SHIP_PREVIEW_CANVAS_WIDTH / 2
   const centerY = sideView ? SHIP_PREVIEW_CANVAS_HEIGHT / 2 : usesCombatModel ? 50 : shipKey === 'coreLander' ? 45 : 40

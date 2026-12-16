@@ -32,7 +32,17 @@ const released = await progress(false)
 const development = await progress(true)
 const allOff = { trail: false, aura: false, frame: false }
 
+const wingProgress = { ...released.createEmptyProgress(), coreLanderModel: 'wingGundam' }
+for (const [totalScore, expected] of [[0,'godGundam'],[4999999,'godGundam'],[5000000,'wingGundam']]) {
+  wingProgress.shipMastery.coreLander = { totalScore }
+  assert.equal(released.getCoreLanderModel(wingProgress), expected)
+}
+account.saveStoredPlayerName('  Zukito  ')
+assert.equal(released.isCoreLanderUnlocked(released.createEmptyProgress()), true)
+assert.equal(released.setCoreLanderModel('wingGundam').coreLanderModel, 'wingGundam')
+assert.equal(released.loadProgress().coreLanderModel, 'wingGundam')
 account.saveStoredPlayerName('Previous Pilot')
+assert.equal(released.loadProgress().coreLanderModel, 'godGundam')
 assert.equal(released.isLocalProgressionTestHost(), false, 'Packaged Android uses localhost in a production build')
 assert.equal(released.isCoreLanderUnlocked(released.loadProgress()), false)
 assert.equal(released.isGradiusRaidEndlessUnlocked(released.loadProgress()), false)

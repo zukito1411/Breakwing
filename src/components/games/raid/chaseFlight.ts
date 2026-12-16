@@ -148,13 +148,13 @@ export class ChaseFlight {
   launch(shot: Omit<Shot,'id'>, pilot: Player) {
     if (!this.enabled || this.pilot!==pilot) return
     // Paired light traces share one hit lane. Spiegel throws from the right hand.
-    let port = shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
+    let port = shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
     if (shot.kind==='pulse' || shot.kind==='needle' || shot.kind==='laser') {
       const side = Math.abs(port)>.02 ? Math.sign(port) : this.barrel
       this.barrel = -side
       port = side*(shot.kind==='needle'?2.15:1.78)
     }
-    const origin = shot.kind==='rocket' || shot.kind==='homing' ? .85 : Math.abs(port)>1.4 ? .65 : 2.35
+    const origin = shot.railSide ? 3.5 : shot.kind==='rocket' || shot.kind==='homing' ? .85 : Math.abs(port)>1.4 ? .65 : 2.35
     shot.x = pilot.x + port + origin*this.aimX
     shot.y = pilot.y - origin
     if (shot.vy<0 && shot.kind!=='homing') {

@@ -106,7 +106,7 @@ export function drawSupportEngineTrail(ctx: CanvasRenderingContext2D, x: number,
   ctx.translate(x, y)
   ctx.rotate(rotation)
   ctx.globalAlpha *= alpha
-  const wakeScale = shipKey === 'godGundam' || shipKey === 'spiegel' ? undefined : .65
+  const wakeScale = isRaidMech(shipKey) ? undefined : .65
   drawHullExhaust(ctx, 0, 0, size, time, throttle, shipKey, wakeScale, undefined, shipKey, landscape, projectedNozzles)
   ctx.restore()
 }
@@ -772,7 +772,7 @@ export function drawRaidPlayer(
   const engineBoost = clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
-    ? visualShipKey === 'spiegel' ? 'spiegel' : 'godGundam'
+    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : 'godGundam'
     : null
   const rigged = !!coreLanderCombatModel && liveHullsEnabled()
   const sideVisualKey = coreLanderCombatModel ?? visualShipKey
@@ -812,7 +812,7 @@ export function drawRaidPlayer(
   } else pose.vertical = undefined
   const crouch = dockPose && presentation?.carrierAge !== undefined
     ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0
-  const firePhase = protectionAttackPose && !reducedMotion
+  const firePhase = (protectionAttackPose || (coreLanderCombatModel === 'wingGundam' && attackActive)) && !reducedMotion
     ? 1 - clamp(player.fireCooldown / getCoreLanderFireInterval(player), 0, 1) : undefined
   const attack = firePhase === undefined ? 0 : Math.max(0, Math.cos(2*Math.PI*firePhase))
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
@@ -1463,10 +1463,10 @@ export function warmRaidSideCosmetics(visualShipKey: string, aura = true) {
     warmShipProtection({ sprite: portrait })
     warmCanvasSpriteFilter(portrait, CRITICAL_HULL_FILTER)
   })
-  const model = visualShipKey === 'spiegel' ? 'spiegel' : 'godGundam'
-  const atlas = getMechActionAtlas(model, visualShipKey === 'godGundamBurning')
+  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : 'godGundam'
   getMechDockAtlas(model)
-  void atlas.ready.then(() => {
+  const atlas = getMechActionAtlas(model, visualShipKey === 'godGundamBurning')
+  if (atlas) void atlas.ready.then(() => {
     warmCanvasSpriteFilter(atlas, CRITICAL_HULL_FILTER)
     const columns = model === 'godGundam' ? 3 : 2
     for (let frame = 0; frame < columns * 2; frame++) warmShipProtection({

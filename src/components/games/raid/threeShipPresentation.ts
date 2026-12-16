@@ -12,6 +12,7 @@ import { updateEnemyBank, type EnemyBankPose } from './enemyBanking'
 import { ShipGpuTimer } from './shipGpuTimer'
 import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
+import { railTip } from './wingArmor'
 import { bootPorts, poseMechHull, type MechRig } from './mechHullRig'
 import { bootJetGain, bootJetPower, orientSideMech, plantedHalfSpan } from './mechStance'
 import { isRaidMech } from './mechArtwork'
@@ -545,13 +546,19 @@ export class ThreeShipPresentation implements LiveHullSink {
 
   // The last displayed release pose already includes the bank, the view
   // rotation and the user's scale. Recenter it on this simulation tick.
-  mechReleaseOffset(id:string,key:string) {
+  mechReleaseOffset(id:string,key:string,railSide?:-1|1) {
     const node=this.hulls.get(id)
     if(!node?.rig || !node.group.visible || node.key!==hullKey(key) || this.chase)return
     const center=this.nozzlePoint.setFromMatrixPosition(node.group.matrixWorld).project(this.camera)
     const cx=center.x,cy=center.y
     let x=0,y=0
     const sides=node.rig.sides
+    if(railSide){
+      const rail=sides[railSide<0 ? 0 : 1].rail
+      if(!rail)return
+      const tip=this.nozzlePoint.set(...railTip).applyMatrix4(rail.matrixWorld).project(this.camera)
+      return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
+    }
     for(const {side,hand,shoulder} of sides) {
       if(key==='spiegel' && side<0)continue
       // Use the front of the existing armor. The two light traces share

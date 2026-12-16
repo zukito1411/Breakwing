@@ -72,7 +72,7 @@ try {
   },fighters)
   assert.deepEqual(shared,{maps:1,width:2048})
   const suitMaps=new Set()
-  for(const key of ['godGundam','godGundamBurning','spiegel']) for(const landscape of [false,true]) {
+  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam']) for(const landscape of [false,true]) {
     const label=key+' ('+(landscape?'landscape':'portrait')+')'
     const stats=await page.evaluate(async({key,landscape})=>{
       const {scene}=window.shipFixture
@@ -91,10 +91,10 @@ try {
     assert.ok(stats.triangles>10000,label+' must submit articulated geometry')
     assert.deepEqual(stats.dim,[1536,1536])
     suitMaps.add(stats.uuid)
-    assert.equal(stats.ports,2)
+    assert.equal(stats.ports,4,'two backpack and two airborne boot jets')
     assert.equal(stats.power,key==='godGundamBurning'?1:0)
   }
-  assert.equal(suitMaps.size,2,'Burning reuses the base suit material map')
+  assert.equal(suitMaps.size,3,'Burning reuses the base suit material map')
   const hash=buffer=>createHash('sha256').update(buffer).digest('hex')
   await page.evaluate(()=>window.shipFixture.draw('rocket',.001,false))
   const a=hash(await page.screenshot({clip:{x:240,y:130,width:420,height:420}}))
@@ -116,11 +116,12 @@ try {
     const gameErrors=[]
     gameplay.on('pageerror',error=>gameErrors.push(error.message))
     await gameplay.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort())
-    await gameplay.goto('http://127.0.0.1:5186/scripts/presentation-fixture.html')
+    await gameplay.goto('http://127.0.0.1:5186/scripts/presentation-fixture.html?model=wingGundam')
     await gameplay.waitForFunction(()=>[...document.querySelectorAll('.raid__ship-preview img')].length>0&&
       [...document.querySelectorAll('.raid__ship-preview img')].every(image=>image.complete&&image.naturalWidth>0),{},{timeout:120000})
     assert.ok((await gameplay.locator('.raid__ship-preview img').first().getAttribute('src')).includes('-'+name+'-'),
       'menu must use the correct pre-rendered camera orientation')
+    assert.ok(await gameplay.locator('.raid__ship-preview img[src*="wingGundam-'+name+'-"]').count())
     assert.equal(await gameplay.locator('.raid__ship-preview canvas').count(),0)
     await gameplay.locator('button.raid__start').first().click({timeout:120000})
     await gameplay.locator('.raid__carrier-briefing').waitFor({timeout:120000})

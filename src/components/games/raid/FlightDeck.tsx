@@ -65,7 +65,7 @@ export function FlightDeck({
   const labels = flightText(language)
   const suit = isRaidMech(ship)
   const enabled = isInterceptor(ship) || suit
-  const parts = suit ? [labels.suit,labels.head,labels.parts[2],ship==='spiegel'?labels.action:labels.burning] : labels.parts
+  const parts = suit ? [labels.suit,labels.head,labels.parts[2],ship==='spiegel' || ship==='wingGundam'?labels.action:labels.burning] : labels.parts
   const live = enabled && ready === ship
   useEffect(() => {
     const target = slot.current

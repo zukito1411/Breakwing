@@ -1,5 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
+import { wingArch, wingFan, wingMantle, wingShoulder, wingRail } from './wingArmor'
 import { Armor, unwrapArmor, SUIT_ATLAS_SIZE } from './mechArmor'
 
 // Match the rear drawings in art/source-ships and the release and launch
@@ -15,7 +16,7 @@ function flank(a:Armor,s:number){
     a.plate(tint,z,depth,path.map(([x,y])=>[s*x,y]),.1,s*rake,tilt)
 }
 
-function helmet(ninja:boolean) {
+function helmet(ninja:boolean, wing:boolean) {
   const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
   a.curve(shell,[[.5,17,14,0,3],[4,21,17,0,2],[13,22,21,0,.8],[17,21,20,0,1],
     [20,18,17,0,1],[22,13,13,0,1],[23.4,7,8,0,1],[23.8,2,3,0,1]],.94,24)
@@ -54,7 +55,8 @@ function helmet(ninja:boolean) {
     panel(trim,8.5,5,[[2,3],[9,1],[11,9],[6,15],[3,12]],-.17)
     panel(gap,11.5,1,[[4,4],[8,3],[8,5],[4,6]],-.12)
     a.spike(gold,[s*2,16,-14],[s*(ninja?24.5:30),ninja?41:34,-12],6.25,4.5)
-    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
+    if(wing)a.spike(cobalt,[s*9,9,2],[s*17,29,8],7,7)
+    else if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
   }
   a.block(gap,0,22.2,-11.3,5,4,2.6)
   a.block(sensor,0,22.4,-12.8,3.5,2.3,1)
@@ -73,7 +75,7 @@ function helmet(ninja:boolean) {
   return a
 }
 
-function torso(ninja:boolean) {
+function torso(ninja:boolean, wing:boolean) {
   const a=new Armor(), shell=ninja?black:cobalt
   a.curve(joint,[[8,26,21],[24,29,24],[40,38,25],[53,39,23],[62,17,16]])
   a.tube(gap,[0,58,0],[0,72,0],7.8,6.5)
@@ -117,6 +119,12 @@ function torso(ninja:boolean) {
       a.hull(pearl,[[57,9,14,s*17,-10],[64.7,8,13,s*17,-6]])
       a.tube(gap,[s*17,57,-14],[s*17,57,-18],2.4)
       a.tube(gold,[s*17,57,-18],[s*17,57,-19],1.55)
+      if(wing){
+        panel(cobalt,-24,9,[[7,36],[20,35],[26,42],[26,56],[10,55]],.21)
+        panel(navy,-28,3,[[11,43],[23,45],[23,51],[11,49]],.21)
+        panel(sensor,-29.6,1,[[13,45],[21,46],[21,48],[13,47]],.21)
+        continue
+      }
       panel(gold,-24.5,6,[[9.3,35],[23.7,38.5],[24.9,52.4],[9.5,50.2]],.24)
       panel(0x8a470c,-27.8,1.4,[[11,37.3],[22.4,40.1],[23,50.5],[11,49]],.24)
       for(let i=0;i<3;i++)panel(amber,-28.6,2,[[11,37.8+i*3.7],[22.3,40.3+i*3.4],[22.7,42+i*3.4],[11,39.7+i*3.7]],.24)
@@ -546,15 +554,15 @@ export function mechPorts(ninja:boolean) {
   return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
 }
 
-export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
+export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=false) {
   const material=new MeshStandardMaterial({map:surface,transparent:true,vertexColors:true,metalness:.22,roughness:.52})
   const frame=new Group()
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   part(hips(ninja),'waist',frame,0,14)
-  const chest=part(torso(ninja),'chest',frame,0,14)
-  if(!ninja)part(breastplate(),'hatch',chest,0,33,-27)
-  part(helmet(ninja),'head',chest,0,66)
+  const chest=part(torso(ninja,wing),'chest',frame,0,14)
+  if(!ninja && !wing)part(breastplate(),'hatch',chest,0,33,-27)
+  part(helmet(ninja,wing),'head',chest,0,66)
   const pack=part(backpack(ninja),'pack',chest,0,45,21)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
@@ -572,7 +580,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
     jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
   }
   part(jets,'engines',pack,0,ninja?-11:-6,ninja?16:21).rotation.x=-.71
-  if(!ninja) {
+  if(!ninja && !wing) {
     const halo=new Armor()
     halo.corona(amber)
     part(halo,'halo',pack,0,-8,-18)
@@ -582,10 +590,11 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
     side.scale.x=s
     side.name='side'+s
     chest.add(side)
-    part(pauldron(ninja),'shoulder',side,ninja?37:35,48)
+    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,ninja?37:35,48)
     const arm=part(upperArm(ninja),'arm',side,ninja?37:35,47)
     const elbow=part(forearm(ninja),'elbow',arm,0,-32)
-    part(hand(),'hand',elbow,0,-32)
+    const fist=part(hand(),'hand',elbow,0,-32)
+    if(wing)part(wingRail(),'rail',fist)
     const hip=new Group()
     hip.scale.x=s
     frame.add(hip)
@@ -599,9 +608,15 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
       root.scale.x=s
       root.position.set(s*24,-7,9)
       pack.add(root)
-      part(binders(false),'upper',root,0,3,-8)
-      part(binders(true),'middle',root,0,0,-1)
-      part(binders(false),'lower',root,0,-3,6)
+      if(wing){
+        const arch=part(wingArch(),'arch',root,0,9,3)
+        part(wingFan(),'fan',arch,59,26,2)
+        part(wingMantle(),'mantle',root,0,4,16)
+      }else{
+        part(binders(false),'upper',root,0,3,-8)
+        part(binders(true),'middle',root,0,0,-1)
+        part(binders(false),'lower',root,0,-3,6)
+      }
     }
   }
   // All panels on one pivot have a single rigid transform. Pack both sides
@@ -651,7 +666,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null) {
   const ring=panels.findIndex(panel=>panel.name==='halo')
   if(ring>=0)panels.push(...panels.splice(ring,1))
   const geometry=mergeGeometries(panels)
-  geometry.boundingSphere=new Sphere(new Vector3(),225)
+  geometry.boundingSphere=new Sphere(new Vector3(),wing ? 295 : 225)
   const model=new Group()
   model.add(frame,new Mesh(geometry,material))
   return model

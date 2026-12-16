@@ -1,5 +1,5 @@
 // Run from the repository root with Node and ImageMagick after editing
-// mechBody or mechArmor. Only the two scalar maps ship to clients.
+// mechBody or mechArmor. Only the scalar maps ship to clients.
 import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import * as THREE from 'three'
@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./mechBody','./mechArmor','./mechHullRig'].includes(name))throw Error(name)
+  if(!['./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -44,9 +44,9 @@ function raster(x,y,indices,res,plot){
   }
 }
 
-function bake(ninja){
-  const model=buildMechHull(ninja),rig=rigMechHull(model)
-  poseMechHull(rig,{key:ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+function bake(ninja,wing=false){
+  const model=buildMechHull(ninja,null,wing),rig=rigMechHull(model)
+  poseMechHull(rig,{key:wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
   const geom=model.children.find(item=>item.isMesh).geometry
   const {position,normal,uv,mechPivot}=geom.attributes
   const pivots=[]
@@ -147,9 +147,9 @@ function bake(ninja){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(ninja?'spiegel':'god-gundam')+'-cavity-v1.webp'
+  const path='public/assets/ships/'+(wing?'wing-gundam':ninja?'spiegel':'god-gundam')+'-cavity-v1.webp'
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
-bake(false)
-bake(true)
+if(!process.argv.includes('--wing')){bake(false);bake(true)}
+bake(false,true)

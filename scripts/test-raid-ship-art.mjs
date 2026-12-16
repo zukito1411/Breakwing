@@ -13,7 +13,7 @@ const code = ts.transpileModule([
   withoutImports(read(raid + 'shipArtwork.ts')),
   withoutImports(read(raid + 'mechArtwork.ts')),
   'const PLAYER_HULL_KEYS='+JSON.stringify(Object.keys(JSON.parse(read(raid+'bankingAnchors.json'))))+';',
-  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(['godGundam','godGundamBurning','spiegel'].includes(key)?1:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
+  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(['godGundam','godGundamBurning','spiegel','wingGundam'].includes(key)?2:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
   'const LEGACY_FIGHTER_COUNT = 8, RAID_FIGHTER_ASSETS = [], getPublicAssetUrl = path => path;',
   section(withoutImports(read('src/components/games/RaidShipSprite.tsx')), 'export const RAID_SHIP_SPRITE_PATHS', 'export function RaidShipPickerPreview'),
   'const getMesiahShipColor = progress => progress.color;',
@@ -80,6 +80,18 @@ for (const key of [...art.RAID_ELITE_FRAME_KEYS, ...shipKeys.filter(key => key !
   assert.ok(file[20] & 0x10, url + ' requires an alpha channel')
   assert.ok(art.getRaidShipNozzles(key)?.every(([x, y, aperture]) => Math.abs(x) < .5 && Math.abs(y) < .5 && aperture > 0))
 }
-assert.equal(art.getRaidShipSpriteUrl('godGundam'), 'assets/ships/god-gundam.png')
-assert.equal(art.getRaidShipSpriteUrl('spiegel'), 'assets/ships/spiegel.png')
+for (const model of ['godGundam','godGundamBurning','spiegel','wingGundam']) {
+  assert.equal(art.RAID_SHIP_SPRITE_PATHS[model],art.getRaidShipSpriteUrl(model))
+  for (const side of [false,true]) {
+    const url=art.getRaidMenuShipSpriteUrl(model,side)
+    assert.equal(url,`assets/ships/previews/${model}-${side?'landscape':'portrait'}-v2.webp`)
+    const file=readFileSync(new URL('../public/'+url,import.meta.url))
+    assert.equal(file.toString('ascii',8,12),'WEBP')
+    assert.ok(file[20]&0x10)
+  }
+}
+assert.equal(art.cleanVisualShipKey('wingGundam','coreLander'),'wingGundam')
+assert.equal(art.cleanVisualShipKey('wingGundam','rocket'),'rocket')
+assert.equal(art.getRaidPlayerVisualShipKey({...core,visualShipKey:'wingGundam'},{}),'wingGundam')
+assert.equal(art.getRaidGundamName('wingGundam'),'Wing Gundam')
 console.log('Playable art: Elite Redesigns, Mesiah paint, Gundam selection and legacy migration, relay validation and asset alpha passed')

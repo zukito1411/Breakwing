@@ -46,6 +46,7 @@ export function unwrapArmor(panels:BufferGeometry[]){
 }
 
 export class Armor {
+  constructor(private readonly texelScale=1.63) {}
   private uv:number[]=[]
   private islands:Island[]=[]
   private chart(first:number){
@@ -60,7 +61,7 @@ export class Armor {
       uv.fill(3/SUIT_ATLAS_SIZE,first)
       return
     }
-    const scale=1.63
+    const scale=this.texelScale
     for(let i=first;i<uv.length;i+=2){
       const u=uv[i]-minX,v=uv[i+1]-minY
       uv[i]=(w>h?u:v)*scale

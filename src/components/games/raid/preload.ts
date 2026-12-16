@@ -1,6 +1,6 @@
 import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
-import { isRaidMech, MECH_PORTRAIT_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
+import { isRaidMech, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
 import { MECH_ACTION_PATHS } from './mechAttack'
 import { MECH_DOCK_PATHS } from './mechDock'
 import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
@@ -32,7 +32,7 @@ export const RAID_IMAGE_CACHE_NAME = 'space-defender-raid-images-v1'
 
 export const RAID_AUDIO_CACHE_NAME = 'space-defender-audio-v1'
 
-export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v29'
+export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v30'
 
 export const RAID_PERSISTENT_CACHE_STORAGE_KEY = 'gradiusRaidPersistentAssetCache'
 
@@ -77,9 +77,11 @@ export function warmRaidCanvasAssets() {
 
 export function getRaidPersistentImageUrls() {
   const urls = new Set<string>()
-  for (const path of [...Object.values(MECH_PORTRAIT_PATHS), ...Object.values(MECH_SIDE_PATHS),
+  for (const path of [...Object.values(MECH_PORTRAIT_PATHS), ...Object.values(MECH_LANDSCAPE_PATHS),
+    ...Object.values(MECH_REAR_PATHS), ...Object.values(MECH_SIDE_PATHS),
     ...Object.values(MECH_ACTION_PATHS), ...Object.values(MECH_DOCK_PATHS),
     ...Object.values(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS).flatMap(paths => Object.values(paths))]) urls.add(getPublicAssetUrl(path))
+  for(const name of ['god-gundam','spiegel','wing-gundam'])urls.add(getPublicAssetUrl('assets/ships/'+name+'-cavity-v1.webp'))
   urls.add(HOSTILE_HOLOGRAM_URL)
   urls.add(COMMANDER_HOLOGRAM_URL)
   urls.add(GENERAL_HOLOGRAM_URL)

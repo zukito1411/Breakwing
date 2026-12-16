@@ -6,11 +6,11 @@ const root='src/components/games/raid/'
 const read=file=>readFileSync(file,'utf8')
 const registrations=JSON.parse(read('public/assets/ships/models/v1/manifest.json'))
 const anchors=JSON.parse(read(root+'bankingAnchors.json'))
-const mechs=new Set(['godGundam','godGundamBurning','spiegel'])
+const mechs=new Set(['godGundam','godGundamBurning','spiegel','wingGundam'])
 const view=read(root+'raidView.ts').replace(/export /g,'')
 const code=ts.transpileModule(view+'\n'+`
   const getCanvasGravityWarp = () => undefined;
-  const isRaidMech=key=>['godGundam','godGundamBurning','spiegel'].includes(key);
+  const isRaidMech=key=>['godGundam','godGundamBurning','spiegel','wingGundam'].includes(key);
   const getHullRegistration=key=>registrations[key==='mesiah'?'mesiahBlack':key]??null;
   const registrations=${JSON.stringify(registrations)};
 `+read(root+'liveHullBridge.ts').replace(/^import .*\n/gm,''),{

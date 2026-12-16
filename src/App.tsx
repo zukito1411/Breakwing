@@ -37,7 +37,7 @@ import {
   type LanguageCode,
 } from './i18n'
 import { getOrCreateStoredPlayerId, getStoredPlayerName, getStoredRecoveryCode, hasStoredPlayerName, isCreatorPlayerName, registerPlayerName, restorePlayerName, sanitizePlayerName, saveStoredPlayerId, saveStoredPlayerName, saveStoredRecoveryCode, uploadPlayerProgress, type PlayerNameRegistrationResult } from './leaderboards'
-import { CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE, getEquippedShipCosmetics, isCoreLanderGodGundamUnlocked, isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked, isShipCosmeticUnlocked, loadProgress, normalizeProgress, mergeProgressForSync, markProgressSyncPending, getPendingProgressSyncToken, clearPendingProgressSyncToken, recordRunResult, resetProgressForNewAccount, saveProgress, setCoreLanderModel, SHIP_COSMETIC_SINGLE_RUN_SCORE, SHIP_COSMETIC_TOTAL_SCORE, type ProgressState, type ProgressUpdate, type RunResult } from './progression'
+import { CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE, CORE_LANDER_MODELS, WING_GUNDAM_UNLOCK_SCORE, isCoreLanderModelUnlocked, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE, getEquippedShipCosmetics, isCoreLanderGodGundamUnlocked, isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked, isShipCosmeticUnlocked, loadProgress, normalizeProgress, mergeProgressForSync, markProgressSyncPending, getPendingProgressSyncToken, clearPendingProgressSyncToken, recordRunResult, resetProgressForNewAccount, saveProgress, setCoreLanderModel, SHIP_COSMETIC_SINGLE_RUN_SCORE, SHIP_COSMETIC_TOTAL_SCORE, type ProgressState, type ProgressUpdate, type RunResult } from './progression'
 import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 
 type ProgressionView = 'profile' | 'missions' | 'achievements' | 'codex' | 'stageMap'
@@ -1107,7 +1107,7 @@ function App() {
     const previewSide = landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
     const bankedPreviewNozzles = getRaidBankingNozzles(selectedSpriteKey, landscapeScreen)
     const previewNozzles = bankedPreviewNozzles ?? (previewSide ? getRaidSideShipNozzles(selectedSpriteKey) : getRaidShipNozzles(selectedSpriteKey))
-    const previewTrailOverHull = selectedSpriteKey === 'godGundam' || selectedSpriteKey === 'spiegel'
+    const previewTrailOverHull = selectedShip.key === 'coreLander'
     const previewSize = selectedShip.key === 'mesiah' ? 136 : selectedShip.key === 'coreLander' ? 122 : 106
     const trailClass = selectedCosmetics.trail ? 'raid-hangar__trail raid-hangar__trail--active' : 'raid-hangar__trail'
     const selectedAttackClass = getHangarAttackClass(selectedShip.key)
@@ -1184,7 +1184,7 @@ function App() {
                     <h2>{selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}</h2>
                     <span className={isSelectedUnlocked ? 'raid-hangar__status raid-hangar__status--ready' : 'raid-hangar__status'}>{unlockCopy}</span>
                   </div>
-                  <p>{selectedShipCopy.role}</p>
+                  <p>{selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
 
                   <div className="raid-hangar__stats">
                     <span>
@@ -1234,18 +1234,23 @@ function App() {
 
                   {selectedShip.key === 'coreLander' && isSelectedUnlocked ? (
                     <div className="progress-ship-color" aria-label={releaseText.coreLanderModel}>
-                      {(['godGundam', 'spiegel'] as const).map((model) => (
+                      {CORE_LANDER_MODELS.map((model) => (
                         <button
                           key={model}
                           type="button"
                           className={selectedSpriteKey === model ? 'progress-ship-color__button progress-ship-color__button--active' : 'progress-ship-color__button'}
                           aria-pressed={selectedSpriteKey === model}
-                          disabled={model === 'spiegel' && !isCoreLanderGodGundamUnlocked(progress)}
+                          disabled={!isCoreLanderModelUnlocked(progress, model)}
                           onClick={() => setProgress(setCoreLanderModel(model))}
                         >
                           {getRaidGundamName(model)}
                         </button>
                       ))}
+                      {!isCoreLanderModelUnlocked(progress, 'wingGundam') && (
+                        <p className="raid-hangar__model-note">
+                          {text.raidHangar.wingUnlock.replace('{score}', WING_GUNDAM_UNLOCK_SCORE.toLocaleString())}
+                        </p>
+                      )}
                       {!isCoreLanderGodGundamUnlocked(progress) && (
                         <p className="raid-hangar__model-note">
                           {text.raidHangar.coreModelUnlock.replace('{score}', CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE.toLocaleString())}

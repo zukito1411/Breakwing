@@ -2203,7 +2203,7 @@ export function GradiusRaid({
         if (!pilot) return
         const wingSpacing = briefing || approaching ? 1 : stageEntryRef.current / launchDuration
         const visualKey=getRaidPlayerVisualShipKey(pilot,progressRef.current)
-        const mech=pilot.ship.key==='coreLander' && (visualKey==='godGundam' || visualKey==='spiegel')
+        const mech=isGodGundamBarragePilot(pilot, progressRef.current)
         const sideMech=mech && landscapeRef.current
         const baseHull = getRaidPlayerHullSize(pilot.ship.key, cssWidth, landscapeRef.current, pilot.sizeScale)
         const deckSize = pilot.ship.key === 'dreadnought' && carrier.backdrop > 0
@@ -2893,6 +2893,11 @@ export function GradiusRaid({
     }
 
     const drawPlayerShot = (shot: Shot) => {
+      if (shot.kind === 'wingRail') {
+        drawTrail(shot, 'rgba(40,255,207,.84)', 54, 3.6)
+        drawTrail(shot, 'rgba(228,255,252,.97)', 37, 1.5)
+        return
+      }
       if (drawAtlasShot(shot)) return
       if (!gfxProfile.drawAdvancedShotFx) {
         if (shot.kind === 'coreBlast' || shot.kind === 'spiegelKunai') {
@@ -3741,7 +3746,13 @@ export function GradiusRaid({
       await shipsRef.current?.prepareHull(visual)
       if (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
           session?.players.some(p=>p.shipKey === 'coreLander')) {
-        await Promise.all(['godGundam','spiegel'].map(key=>shipsRef.current?.prepareHull(key)))
+        // God and Spiegel can also be called as scripted assists.
+        const models = ['godGundam','spiegel']
+        if (session?.players.some(p=>p.visualShipKey === 'wingGundam') ||
+            (sameScreen && getDefaultPlayerVisualShipKey(sameScreenGuestShipKeyRef.current, progressRef.current) === 'wingGundam')) {
+          models.push('wingGundam')
+        }
+        await Promise.all(models.filter(key=>key!==visual).map(key=>shipsRef.current?.prepareHull(key)))
       }
       if (selectedShipRef.current.key === 'dreadnought') {
         await Promise.all([shipsRef.current?.prepareHull('rocket'),shipsRef.current?.prepareHull('spaceEt')])
@@ -3770,7 +3781,10 @@ export function GradiusRaid({
       playerRef.current.sizeScale = shipSizeRef.current
       if (session?.isHost || sameScreen) {
         const wingman = getShipByKey(sameScreen ? sameScreenGuestShipKeyRef.current : session?.players.find(p => !p.host)?.shipKey, SHIP_OPTIONS[1])
-        remotePlayerRef.current = getInitialPlayer(wingman, getDefaultPlayerVisualShipKey(wingman.key, progressRef.current))
+        const wingmanArt = !sameScreen && session?.players.find(p => !p.host)?.visualShipKey
+        remotePlayerRef.current = getInitialPlayer(wingman, wingmanArt
+          ? sanitizePlayerVisualShipKey(wingman.key, wingmanArt)
+          : getDefaultPlayerVisualShipKey(wingman.key, progressRef.current))
         remotePlayerRef.current.sizeScale = sameScreen ? shipSizeRef.current : 1
       } else {
         remotePlayerRef.current = null
@@ -4136,13 +4150,16 @@ export function GradiusRaid({
     const muzzleTime = canFireMain || followUp ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
-      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
-        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
+      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai'||shot.kind==='wingRail')) {
+        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel,shot.railSide)
         if (origin) {
           shot.x=player.x+origin.x*WIDTH/viewport.cssWidth
           shot.y=player.y+origin.y*HEIGHT/viewport.cssHeight
         }
       }
+      // Converge near the middle of the playfield. ChaseFlight handles
+      // convergence in depth using its current target and reticle instead.
+      if (shot.kind==='wingRail' && !flight.chase) shot.vx=(player.x-shot.x)*2.45
       flight.launch(shot,player)
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
@@ -4382,7 +4399,18 @@ export function GradiusRaid({
       }
 
       else if (attackShipKey === 'coreLander') {
-        if (coreLanderCombatModel === 'spiegel') {
+        if (coreLanderCombatModel === 'wingGundam') {
+          const power = Math.max(2, Math.ceil((baseDamage + 9) * emitter.scale))
+          const left = Math.floor(power / 2)
+          for (const railSide of [-1, 1] as const) {
+            emitShot({
+              x: emitter.x + railSide * 1.9 * emitter.scale, y: emitter.y - 5,
+              vx: 0, vy: -138, damage: railSide < 0 ? left : power - left,
+              kind: 'wingRail', railSide, radius: coreLanderBurning ? 1.92 : 1.65,
+              burning: coreLanderBurning,
+            })
+          }
+        } else if (coreLanderCombatModel === 'spiegel') {
           ;[
             { offset: -2.8, vx: -18, vy: -91 },
             { offset: 0, vx: 0, vy: -96 },
@@ -5088,6 +5116,7 @@ export function GradiusRaid({
             label: 'P1',
             name: playerName,
             shipKey: player.ship.key,
+            visualShipKey: getRaidPlayerVisualShipKey(player, progressRef.current),
             score: player.score,
             hp: player.hp,
             maxHp: player.maxHp,
@@ -5096,6 +5125,7 @@ export function GradiusRaid({
             label: 'P2',
             name: 'P2',
             shipKey: remotePlayer.ship.key,
+            visualShipKey: getRaidPlayerVisualShipKey(remotePlayer, progressRef.current),
             score: remotePlayer.score,
             hp: remotePlayer.hp,
             maxHp: remotePlayer.maxHp,
@@ -7782,7 +7812,7 @@ export function GradiusRaid({
           }
           const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff'
             : isOrganicBoss(enemy) ? (enemy.bossKind==='snake'?'#b8f571':'#fb87e6')
-            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
+            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
           spawnSparks(hitX, hitY, hitColor, tracer ? 2 : enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
             bossShielded ? undefined : getHullImpactDirection(shot.x - enemy.x, shot.y - enemy.y, shot.vx, shot.vy), hitLift)
@@ -8710,7 +8740,7 @@ export function GradiusRaid({
   const allyVisualShipKey = snapshot.allyPlayer ? getRaidPlayerVisualShipKey(snapshot.allyPlayer, progressRef.current) : ''
   const checkpointStage = getCheckpointStage()
   const stageSelectButtons = Array.from({ length: MAX_RAID_STAGE }, (_, index) => index + 1)
-  const usingGodBarrage = player.ship.key === 'coreLander' && (playerVisualShipKey === 'godGundam' || playerVisualShipKey === 'spiegel')
+  const usingGodBarrage = isGodGundamBarragePilot(player, progressRef.current)
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
   const carrierStop = carrierStopRef.current
   const nukeStageLocked = snapshot.phase === 'playing' && (snapshot.stageClear > 0 || stageEntryRef.current > 0 || Boolean(carrierStop?.remaining))
@@ -8845,8 +8875,7 @@ export function GradiusRaid({
     )
   }
   const getPilotSpecialHud = (hudPlayer: Player) => {
-    const visualShipKey = getRaidPlayerVisualShipKey(hudPlayer, progressRef.current)
-    const usesBarrage = hudPlayer.ship.key === 'coreLander' && (visualShipKey === 'godGundam' || visualShipKey === 'spiegel')
+    const usesBarrage = isGodGundamBarragePilot(hudPlayer, progressRef.current)
     const label = usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0
