@@ -171,6 +171,13 @@ for(const side of [-1,1]) for(let i=0;i<3;i++){
   const slot=2*i+(side>0?1:0)
   assert.equal(sleeveSlots.get(head.parent.userData.index),slot+1,'sleeve follows its own bite curve')
 }
+// Open palms face the player with fingers down. The thumb has to be
+// outside the index knuckles on each side, including after wrist rotation.
+for(const side of [-1,1]){
+  const outward=name=>side*joint(name+side).elements[12]
+  assert(outward('thumb')>outward('outerClaws') && outward('outerClaws')>outward('claws'),
+    'thumb and finger order reversed on palm '+side)
+}
 // Use local rotations here. A rigid hand following the wrist would also
 // move in world space, even with every finger frozen in its bind pose.
 const articulated=['upperHelmet','upperBicep1','upperCuff-1','claws1','outerClaws1','thumb-1']

@@ -214,8 +214,8 @@ function crown() {
     p.plate(gold,88,4,[[0,135],[22,124],[94,96],[52,119],[18,140],[0,150]],-.32)
     p.plate(amber,91,2,[[1,135],[25,123],[94,96],[45,119],[4,143]],-.32)
     p.plate(lemon,92,1.2,[[6,133],[37,118],[75,103.5],[32,123]],-.32)
-    p.plate(gold,80,7,[[7,128],[19,115],[63,75],[37,110],[19,127],[5,140]],-.32)
-    p.plate(amber,84,2.8,[[7,128],[22,112],[63,75],[24,116],[7,134]],-.32)
+    p.plate(gold,80,7,[[7,128],[19,115],[46,95],[37,110],[19,127],[5,140]],-.32)
+    p.plate(amber,84,2.8,[[7,128],[22,113],[46,95],[24,116],[7,134]],-.32)
     p.spike(gold,[25,160,64],[71,149,46],7,6)
     p.spike(amber,[13,177,80],[35,196,76],6,5)
     p.plate(gold,82,6,[[23,151],[28,147],[30,155],[27,159],[24,156]])
@@ -239,11 +239,22 @@ const violet=0x302888, indigo=0x191940, titanium=0x929ead
 function rider(){
   const top=new Panels()
   // The waist narrows into exposed vertebrae where both bodies meet.
-  top.shell(black,[[68,64,46,0,22],[91,50,40,0,24],[114,34,29,0,21],[137,26,25,0,18],[149,37,33,0,15],[168,37,37,0,14]],.72)
+  top.shell(black,[[68,64,46,0,22],[91,50,40,0,24],[114,44,34,0,21],
+    [135,39,33,0,19],[144,27,25,0,17],[193,24,24,0,14],[214,34,34,0,14]],.72)
+  // A separate armored abdomen gives the chest a waist before the
+  // narrower flexible spine descends into the crown.
+  top.shell(wine,[[80,63,44,0,26],[95,57,46,0,27],[109,52,41,0,26],[122,46,37,0,24],[130,35,29,0,22]],.54)
+  top.plate(ruby,49,9,[[-21,89],[21,89],[19,111],[0,126],[-19,111]])
+  top.plate(red,54,5,[[-16,94],[16,94],[13,110],[0,118],[-13,110]])
+  top.plate(wine,57,3,[[-16,97],[0,102],[16,97],[14,101],[0,107],[-14,101]])
+  top.shell(graphite,[[120,48,36,0,22],[126,56,42,0,22],[137,44,39,0,21],[143,31,26,0,20]])
+  top.plate(basalt,46,7,[[-26,123],[0,129],[26,123],[22,133],[0,144],[-22,133]])
+  top.plate(slate,50,3,[[-25,124],[0,130],[25,124],[22,127],[0,135],[-22,127]])
+  top.plate(brass,52,4,[[-7,129],[0,131],[7,129],[5,136],[0,140],[-5,136]])
   for(let i=0;i<4;i++){
-    const y=94+i*9,d=21-i*1.7
-    top.shell(i===0?cherry:gunmetal,[[y,d*2,32,0,24],[y+4,d*2+2,35,0,24],[y+7,d*2-2,32,0,23]])
-    top.plate(basalt,42,4,[[-d,y],[0,y+3],[d,y],[d-4,y+5],[0,y+9],[4-d,y+5]])
+    const y=141+i*11,d=16-i*1.2
+    top.shell(i===0?cherry:gunmetal,[[y,d*2,29,0,17],[y+4,d*2+2,31,0,17],[y+7,d*2-2,29,0,17]])
+    top.plate(basalt,33,4,[[-d,y],[0,y+3],[d,y],[d-4,y+5],[0,y+9],[4-d,y+5]])
   }
   top.shell(indigo,[[33,28,33,0,13],[42,64,54,0,16],[60,93,56,0,17],[82,62,40,0,18]],.5)
   top.pipe(black,[0,24,28],[0,49,26],12,14)
@@ -259,11 +270,13 @@ function rider(){
   top.plate(eye,72,1,[[-6,50],[6,50],[4,53],[0,55],[-4,53]])
   for(const side of [-1,1]){
     const p=new Panels(side,top.a)
-    p.hose(steel,3,2,[[22,76,34],[27,97,28],[16,115,25],[12,134,22]])
-    p.hose(ruby,2,1,[[20,84,40],[25,93,34],[19,110,32],[12,114,31]])
+    p.hose(steel,3,2,[[22,76,34],[30,96,28],[25,113,25],[17,135,23]])
+    p.hose(black,4,2,[[18,130,20],[20,148,22],[14,164,25],[14,189,20]])
+    p.hose(ruby,2,1,[[20,129,27],[18,144,29],[13,159,34],[10,185,25]])
+    p.plate(wine,48,10,[[18,80],[34,82],[30,103],[27,120],[18,125],[14,115]],-.21)
+    p.plate(cherry,53,6,[[21,86],[32,84],[28,102],[24,114],[17,118]],-.21)
+    p.plate(graphite,46,6,[[19,121],[28,114],[35,128],[28,139],[21,137]],-.21)
     p.pipe(black,[30,53,23],[58,53,20],15,16)
-    p.pipe(slate,[15,92,32],[13,132,30],2.1)
-    p.hose(black,4,2,[[18,97,31],[22,112,36],[17,126,38],[11,139,37]])
     // The blue flight binders frame the white helm. They open around a
     // yellow recessed inner face, with a smaller vane on the inboard edge.
     p.plate(indigo,-3,23,[[19,56],[31,13],[62,-46],[92,-75],[98,-69],[91,-38],[62,30],[39,65]],-.26)
@@ -277,6 +290,10 @@ function rider(){
     // Lifted shoulder shells, layered separately above the ball joint.
     p.shell(cherry,[[24,13,27,83,14],[31,39,46,73,18],[45,68,56,64,19],
       [53,59,54,62,20],[66,40,42,56,20],[70,21,29,52,19]])
+    p.shell(wine,[[26,13,22,89,13],[34,24,37,86,14],[46,26,41,83,15],[60,13,25,73,18]],.6)
+    p.pipe(lacquer,[82,42,14],[96,36,14],14,11)
+    p.pipe(wine,[95,36,14],[97,35,14],9,7)
+    p.pipe(brass,[97,35,14],[98,34,14],4,3)
     p.plate(wine,39,19,[[36,41],[71,21],[101,17],[96,36],[76,59],[55,69],[38,60]],-.12)
     p.plate(lacquer,49,9,[[38,40],[69,21],[101,17],[94,32],[70,48],[45,54]],-.12)
     p.plate(hotRed,55,4,[[40,40],[71,21],[101,17],[85,24],[59,34]],-.12)
@@ -284,6 +301,8 @@ function rider(){
     p.plate(black,55,3,[[55,55],[75,48],[89,39],[79,49],[66,56]],-.12)
     p.plate(gold,57,2,[[60,54],[76,47],[83,43],[75,50]],-.12)
     p.plate(ruby,46,10,[[64,60],[80,53],[74,64],[55,72],[51,68]],-.16)
+    p.plate(wine,49,7,[[77,48],[92,41],[85,53],[71,62],[60,64]],-.11)
+    p.plate(red,53,4,[[77,49],[89,44],[80,54],[65,60]],-.11)
     p.pipe(brass,[78,33,27],[109,12,18],5,1)
     p.spike(gold,[76,35,30],[117,7,14],7,8)
     p.plate(graphite,44,8,[[11,39],[22,32],[40,43],[30,54],[11,51]])
@@ -345,31 +364,39 @@ function upperHelmet(){
 
 function upperBicep(side:number){
   const p=new Panels(side)
-  p.pipe(black,[53,53,19],[67,87,26],10,8)
-  p.shell(pearl,[[59,13,15,56,21],[65,21,22,59,23],[76,18,21,63,25],[82,13,16,66,26]],.76)
-  p.plate(ivory,33,6,[[50,62],[65,60],[71,75],[64,80],[57,76]])
-  p.plate(titanium,36,3,[[53,67],[63,64],[64,66],[54,69]])
-  p.pipe(graphite,[56,86,26],[76,86,26],9)
-  p.pipe(silver,[74,86,26],[78,86,26],7,5)
+  p.pipe(black,[53,53,19],[67,98,26],10,8)
+  p.shell(pearl,[[58,13,15,55,21],[65,20,22,58,23],[81,19,21,62,25],[91,13,16,65,26]],.76)
+  p.plate(ivory,33,6,[[49,64],[64,61],[70,82],[64,89],[56,84]])
+  p.plate(titanium,36,3,[[52,72],[65,68],[66,71],[53,75]])
+  p.plate(slate,36,3,[[56,83],[68,80],[66,84],[60,86]])
+  p.pipe(graphite,[56,98,26],[78,98,26],9)
+  p.pipe(silver,[77,98,26],[80,98,26],7,5)
+  p.pipe(gunmetal,[80,98,26],[81,98,26],4,3)
   return p
 }
 
 function upperCuff(side:number){
   const p=new Panels(side)
-  p.pipe(basalt,[67,86,26],[71,116,33],8)
-  p.shell(pearl,[[87,14,18,67,26],[93,22,25,69,28],[105,20,23,71,30],[114,15,19,71,32]],.63)
-  p.plate(slate,39,6,[[60,94],[71,89],[80,92],[77,106],[71,111],[64,108]])
-  p.plate(ivory,43,4,[[61,94],[71,90],[78,94],[75,104],[71,109],[65,107]])
-  p.plate(frost,38,6,[[74,93],[83,87],[82,101],[76,110]])
-  p.plate(graphite,46,2,[[66,97],[74,96],[74,99],[66,100]])
-  p.pipe(basalt,[71,111,33],[71,119,33],8)
-  p.shell(graphite,[[116,15,15,71,33],[122,19,18,71,36],[129,16,15,72,38]])
-  p.plate(slate,45,3,[[63,119],[78,119],[79,125],[65,125]])
-  p.plate(titanium,47,2,[[64,119],[77,119],[78,121],[65,122]])
-  p.plate(wine,41,3,[[77,95],[82,90],[80,106],[74,111]])
-  p.pipe(gunmetal,[77,86,26],[80,86,26],5,4)
-  for(let j=0;j<4;j++)p.pipe(black,[65+j*4,124,43],[65+j*4,131,45],2.3,2)
-  p.pipe(gunmetal,[62,120,40],[60,127,46],3.2)
+  p.pipe(basalt,[67,98,26],[71,134,33],8)
+  p.shell(pearl,[[100,14,18,67,26],[106,22,25,69,28],[122,20,23,71,30],[132,15,19,71,32]],.63)
+  p.plate(slate,39,6,[[60,108],[71,101],[80,105],[77,124],[71,129],[64,125]])
+  p.plate(ivory,43,4,[[61,108],[71,103],[78,106],[75,121],[71,126],[65,123]])
+  p.plate(frost,38,6,[[74,106],[83,99],[82,117],[76,127]])
+  p.plate(graphite,46,2,[[66,111],[74,110],[74,113],[66,114]])
+  p.plate(wine,41,3,[[77,108],[82,102],[80,122],[74,128]])
+  p.pipe(basalt,[71,129,33],[71,140,33],8)
+  p.pipe(titanium,[71,131,33],[71,134,33],9)
+  // The smaller suit keeps a closed fist, showing the back of its hand.
+  p.shell(graphite,[[135,15,15,71,34],[141,19,18,71,36],[149,16,15,72,39]])
+  p.plate(slate,45,3,[[63,138],[78,138],[79,144],[65,144]])
+  p.plate(titanium,47,2,[[64,138],[77,138],[78,140],[65,141]])
+  for(let j=0;j<4;j++){
+    const x=65+j*4.4
+    p.pipe(gunmetal,[x,144,44],[x,151,44],2.2,2)
+    p.pipe(black,[x,151,44],[x,150,36],2.2)
+  }
+  p.pipe(gunmetal,[62,141,40],[61,148,36],3.2)
+  p.pipe(graphite,[61,148,36],[65,149,31],3.2)
   return p
 }
 
@@ -504,7 +531,8 @@ function shoulder(side:number) {
 }
 
 // The triceps, elbow ram, wrist bearing and palm meet at their actual
-// pivots. The palm faces the camera with the thumb towards the torso.
+// pivots. With palms forward and fingers down, the thumb and index
+// finger belong on the outside of each wrist, away from the torso.
 function arm(side:number) {
   const p=new Panels(side)
   p.pipe(black,[125,208,3],[140,287,20],31,23)
@@ -584,8 +612,8 @@ function hand(side:number) {
 function fingers(side:number,first:number) {
   const p=new Panels(side)
   for(let i=first;i<first+2;i++){
-    const x=122+16*i, spread=(i-1.45)*6
-    const y=[424,428,425,419][i], k=x+spread, t=k+spread*.5, z=61+i*1.7
+    const x=122+16*i, spread=(i-1.55)*6
+    const y=[419,425,428,424][i], k=x+spread, t=k+spread*.5, z=66-i*1.7
     p.shell(gunmetal,[[400,12,15,x,57],[405,16,21,x+spread*.18,57],[y-5,14,19,k,59],[y,11,15,k,z]])
     p.plate(slate,68,4,[[x-6,405],[x+6,405],[k+5,y-6],[k-6,y-5]])
     p.pipe(black,[k-8,y,z],[k+8,y,z],8)
@@ -593,20 +621,22 @@ function fingers(side:number,first:number) {
     p.shell(graphite,[[y,11,15,k,z],[y+5,15,20,k,z+4],[y+15,14,19,t,z+12],[y+18,11,14,t,z+16]])
     p.pipe(black,[t-7,y+17,z+16],[t+7,y+17,z+16],7)
     p.shell(gunmetal,[[y+14,8,11,t,z+20],[y+18,14,24,t,z+26],[y+24,12,20,t,z+27],[y+27,7,13,t,z+25]])
-    p.spike(nickel,[t,y+21,z+33],[t-spread*.38,y+11-i,z+46],10,10)
+    p.spike(nickel,[t,y+21,z+33],[t-spread*.38,y+8+i,z+46],10,10)
   }
   return p
 }
 
 function thumb(side:number) {
   const p=new Panels(side)
-  p.shell(graphite,[[363,14,22,121,56],[372,27,31,115,59],[385,27,27,105,69],[392,19,20,100,73]])
-  p.socket(114,376,75,10)
-  p.pipe(black,[91,392,73],[109,392,73],10)
-  p.shell(slate,[[388,17,18,100,74],[396,23,27,97,80],[408,17,23,98,92],[412,11,18,101,94]])
-  p.pipe(black,[94,410,94],[108,410,94],8)
-  p.shell(graphite,[[404,12,13,104,102],[412,18,26,106,104],[420,14,19,110,105],[422,8,11,111,104]])
-  p.spike(nickel,[112,414,111],[126,405,117],13,13)
+  // Offset the saddle joint forward from the palm so the tip can fold
+  // over the index finger without passing through the knuckle rail.
+  p.shell(graphite,[[363,14,22,171,56],[372,27,31,177,59],[385,27,27,187,69],[392,19,20,192,73]])
+  p.socket(178,376,75,10)
+  p.pipe(black,[183,392,73],[201,392,73],10)
+  p.shell(slate,[[388,17,18,192,74],[396,23,27,195,80],[408,17,23,194,92],[412,11,18,191,94]])
+  p.pipe(black,[184,410,94],[198,410,94],8)
+  p.shell(graphite,[[404,12,13,188,102],[412,18,26,186,104],[420,14,19,182,105],[422,8,11,181,104]])
+  p.spike(nickel,[180,414,111],[166,405,117],13,13)
   return p
 }
 
@@ -987,14 +1017,16 @@ export function buildDevilHull(paint:Texture) {
   const rootBody=mount(root,'trunk',trunk(),[0,305,0])
   const core=mount(rootBody,'chest',chest(),[0,293,0])
   const head=mount(core,'crown',crown(),[0,180,35])
-  const torso=mount(head,'rider',rider(),[0,163,16])
-  // Seat the foot of the extended spine inside the helmet.
-  torso.bone.position.y+=24
-  mount(torso,'upperHelmet',upperHelmet(),[0,30,30])
+  // Scale around the seat in the crown, keeping the spine planted as the
+  // smaller mobile suit turns. The helmet has its own neck pivot.
+  const torso=mount(head,'rider',rider(),[0,210,14])
+  torso.bone.position.set(0,180-132,22-35)
+  torso.bone.scale.setScalar(.82)
+  mount(torso,'upperHelmet',upperHelmet(),[0,30,30]).bone.scale.setScalar(.82)
   for(const side of [-1,1]){
     const bicep=mount(torso,'upperBicep'+side,upperBicep(side),[53,53,19])
-    bicep.bone.scale.setScalar(1.18)
-    mount(bicep,'upperCuff'+side,upperCuff(side),[67,86,26])
+    bicep.bone.scale.setScalar(1.24)
+    mount(bicep,'upperCuff'+side,upperCuff(side),[67,98,26])
     mount(core,'wing'+side,wing(side),[48,193,-44])
     mount(core,'shoulder'+side,shoulder(side),[113,202,0])
     const upper=mount(core,'arm'+side,arm(side),[125,211,3])
@@ -1002,7 +1034,7 @@ export function buildDevilHull(paint:Texture) {
     const palm=mount(elbow,'hand'+side,hand(side),[144,362,47])
     mount(palm,'claws'+side,fingers(side,0),[130,399,57])
     mount(palm,'outerClaws'+side,fingers(side,2),[162,399,57])
-    mount(palm,'thumb'+side,thumb(side),[118,379,55])
+    mount(palm,'thumb'+side,thumb(side),[174,379,55])
     mount(rootBody,'cables'+side,cables(side),[61,403,0]).bone.scale.y=.86
     for(const i of neckIds){
       const name=side+'-'+i
@@ -1196,10 +1228,10 @@ export function bindDevilHull(object:Object3D) {
     }
     for(const p of sides){
       const {s}=p, lead=s<0?reach:0, trail=s>0?reach:0
-      p.bicep.rotation.set(-.02-.46*lead-.36*roar-.24*guard,
-        s*(.16*roar-.34*guard),s*(.52+.05*breathe+.34*roar-.60*guard),'ZXY')
-      p.cuff.rotation.set(-.42-.09*s-.72*trail-.48*roar-.85*guard,
-        -s*(.14+.31*idle),-s*(.08+.13*idle+.45*guard))
+      p.bicep.rotation.set(-.19-.38*lead-.30*roar-.12*guard,
+        s*(.16*roar-.34*guard),s*(.035+.025*breathe+.58*roar-.16*guard),'ZXY')
+      p.cuff.rotation.set(-.62-.088*s-.47*trail-.32*roar-.55*guard,
+        -s*(.18+.13*idle),-s*(.14+.06*idle+.49*guard))
       p.wing.rotation.set(.06*breathe+.12*lead,-s*(.04*idle+.15*guard-.09*roar),
         s*(.037*breathe+.09*roar-.1*guard-.22*defeat))
       p.shoulder.rotation.set(.035*breathe+.13*lead,s*(.06*idle-.09*roar),s*(.14*roar+.1*lead+.025*breathe))
@@ -1210,11 +1242,13 @@ export function bindDevilHull(object:Object3D) {
       p.elbow.rotation.set(-.13-.40*flex-.16*idle-.28*lead-.38*trail-.52*roar,
         -s*(.08+.32*trail),s*(.06+.1*flex-.12*idle),'ZXY')
       p.elbow.quaternion.slerp(p.guardElbow,guard)
-      p.hand.rotation.set(.25+.22*flex+.96*lead+.78*roar+.09*guard,
-        s*(-.29-.16*flex+.12*idle+.32*guard),s*(-.06+.06*breathe+.21*guard))
-      p.claws.rotation.set(-.11-1.38*grip+.18*lead+.24*roar+.09*breathe,0,-s*(.04+.1*roar))
-      p.outer.rotation.set(-.31-1.16*grip+.33*lead+.28*roar+.14*breathe,s*.12,s*(.05+.13*roar))
-      p.thumb.rotation.set(-.12-.46*grip+.1*breathe,s*(.12+.74*grip),s*(-.16+.4*grip-.18*roar))
+      p.hand.rotation.set(.24+.22*flex+.96*lead+.78*roar+.09*guard,
+        s*(-.10+.23*flex+.08*idle-.12*guard),s*(-.08+.06*breathe+.21*guard))
+      // The inner (little and ring) fingers close first. Oppose the
+      // thumb against the outside pair as the hands form the guard.
+      p.claws.rotation.set(-.31-1.16*grip+.33*lead+.28*roar+.14*breathe,-s*.12,-s*(.05+.13*roar))
+      p.outer.rotation.set(-.11-1.38*grip+.18*lead+.24*roar+.09*breathe,0,s*(.04+.1*roar))
+      p.thumb.rotation.set(-.12-.46*grip+.1*breathe,-s*(-.03+.81*grip),s*(.36-.62*grip+.08*roar))
       const drift=reduced?0:Math.sin(time*.0017+phase+s*.7)
       p.cables.rotation.set(.045*drift+.14*reach,-s*.08*idle,.08*drift+s*(.125*roar-.06*guard))
       for(const {i,slot,stem,mask,lower,a,b,c} of p.serpents){
