@@ -146,19 +146,30 @@ const shader={uniforms:{},vertexShader:'#include <beginnormal_vertex>\n#include 
 mesh.material.onBeforeCompile(shader)
 const palette=shader.uniforms.devilBones.value
 const {position,normal,devilPart}=mesh.geometry.attributes
+assert.equal(model.children.filter(part=>part.isMesh).length,1,'one articulated shell')
+assert.equal(devilPart.itemSize,4)
+assert(devilPart.array instanceof Uint8Array && !devilPart.normalized,'joint indices must reach the shader unchanged')
+assert(position.array.every(Number.isFinite))
 assert.equal(new Set(Array.from({length:position.count},(_,i)=>devilPart.getX(i))).size,palette.length)
 assert(normal.array.every(Number.isFinite))
 const joint=name=>palette[model.getObjectByName(name).userData.index]
 const sample=(name,time)=>pose('enemy:16',{pose:name,time,phase:0,defeat:0,rage:.9,paused:false},true)
 sample('idle',0)
 // The upper body and all six heads keep their own glowing eyes as they turn.
-const litParts=new Set()
-for(let i=0;i<devilPart.count;i++) if(devilPart.getY(i)===1) litParts.add(devilPart.getX(i))
-for(const name of ['rider','crown','shoulder-1']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
+const litParts=new Set(), sleeveSlots=new Map()
+for(let i=0;i<devilPart.count;i++){
+  const joint=devilPart.getX(i)
+  if(devilPart.getY(i)===1)litParts.add(joint)
+  if(devilPart.getZ(i))sleeveSlots.set(joint,devilPart.getZ(i))
+}
+assert.equal(sleeveSlots.size,6)
+for(const name of ['rider','crown','chest','shoulder-1','shoulder1']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
 for(const side of [-1,1]) for(let i=0;i<3;i++){
   const head=model.getObjectByName('serpent'+side+'-'+i)
   assert.equal(head.parent.name,'neck'+side+'-'+i)
   assert(litParts.has(head.userData.index),'each serpent needs glowing eyes')
+  const slot=2*i+(side>0?1:0)
+  assert.equal(sleeveSlots.get(head.parent.userData.index),slot+1,'sleeve follows its own bite curve')
 }
 const foldedWing=joint('wing1').clone()
 const wrist=joint('hand-1').elements[14]
