@@ -53,7 +53,7 @@ import { compromisedPattern, scarPilot, servicePilot, strikeBoss, updateFracture
 import { drawBossImpact, isRaidBossShielded, recordBossImpact } from './bossDamageFx'
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawIncomingHazard, drawRecoveryCue, findIncomingHazard, needsRepair, passesNearPilot } from './flightCues'
-import { commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPattern, serpentRecovery, specialRoll, squidPressure, squidRecovery, watchBossTarget } from './bossTactics'
+import { DEVIL_BITE, commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPattern, serpentRecovery, specialRoll, squidPressure, squidRecovery, watchBossTarget } from './bossTactics'
 import { advanceCommandBoss, sampleCommandBossCloak, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
 import { pickGameplayWreckVariant } from './wreckVariety'
@@ -86,8 +86,7 @@ import { ControllerFlightHints } from '../../ui/GameMenuHints'
 import { ControllerButton, RaidControllerInput, controllerDirection, type RaidController } from '../../../controllers'
 import { ControllerMenuNavigation, confirmControllerControl, dismissControllerDialog, foregroundDialog, getMenuControls, markControllerMenuInput } from '../../ui/controllerMenu'
 import type { CSSProperties } from 'react'
-import { RAID_DEVIL_MASTER_PROJECTILE_FILTER, RAID_DEVIL_MASTER_PROJECTILE_GLOW_STOPS, RAID_OTHER_ASSET_PATHS, RAID_PLAYER_LASER_HEAD_STOPS, RAID_SNAKE_FANG_GLOW_STOPS, RAID_SQUID_BUBBLE_STOPS, RAID_SQUID_INK_STOPS, RAID_VENOM_SPIT_STOPS, drawCanvasSpriteContain, getEnemyCanvasSize, getDerelictWreckVariantData, getDevilMasterProjectileCanvasSprite } from './assets'
-import type { CanvasSpriteEntry } from './assets'
+import { RAID_OTHER_ASSET_PATHS, RAID_PLAYER_LASER_HEAD_STOPS, RAID_SNAKE_FANG_GLOW_STOPS, RAID_SQUID_BUBBLE_STOPS, RAID_SQUID_INK_STOPS, RAID_VENOM_SPIT_STOPS, getEnemyCanvasSize, getDerelictWreckVariantData } from './assets'
 import { playCoreLanderPhysicalAttackSound, playPickupVoiceLine, warmPickupVoiceSamples } from './audio'
 import { PixiRaidBackground, RAID_BOSS_BACKGROUND_THEME_FINAL, RAID_BOSS_BACKGROUND_THEME_SNAKE, RAID_BOSS_BACKGROUND_THEME_SQUID, drawVolcanicWorldForegroundClouds, drawWateryWorldForegroundClouds, getRaidCameraShakeOffset, isVolcanicWorldTheme, isWateryWorldTheme } from './background'
 import { DEFAULT_RAID_PALETTE, type RaidPalette } from './raidPalette'
@@ -2807,22 +2806,6 @@ export function GradiusRaid({
       drawRadialEllipse(ctx, 0, length * 0.18, width * 0.65, width * 0.42, RAID_SNAKE_FANG_GLOW_STOPS)
       ctx.restore()
     }
-    let devilMasterProjectileSprite: CanvasSpriteEntry | null = null
-    const drawDevilSnakeHeadShot = (shot: Shot) => {
-      const x = toX(shot.x)
-      const y = toY(shot.y)
-      const size = getGodGundamGameplayRenderSize(cssWidth)
-      const sprite = devilMasterProjectileSprite ?? (devilMasterProjectileSprite = getDevilMasterProjectileCanvasSprite())
-      const angle = shot.angle ?? Math.atan2(shot.vy, shot.vx) + Math.PI / 2
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.rotate(angle)
-      ctx.globalCompositeOperation = 'lighter'
-      const aura = projectileGlow ? 1.2 : 1
-      drawRadialEllipse(ctx, 0, size * 0.04, size * 0.38 * aura, size * 0.54 * aura, RAID_DEVIL_MASTER_PROJECTILE_GLOW_STOPS)
-      drawCanvasSpriteContain(ctx, sprite, 0, 0, size, RAID_DEVIL_MASTER_PROJECTILE_FILTER, 1, 0, 1, '#ef4444')
-      ctx.restore()
-    }
     const drawVenomSpitShot = (shot: Shot) => {
       const x = toX(shot.x)
       const y = toY(shot.y)
@@ -3273,7 +3256,7 @@ export function GradiusRaid({
       if (!gfxProfile.drawAdvancedShotFx) {
         if (shot.kind === 'beam') drawTrail(shot, 'rgba(56,189,248,0.88)', 82, 9)
         else {
-          const green = shot.kind === 'poisonCloud' || shot.kind === 'venomSpit' || shot.kind === 'snakeFang' || shot.kind === 'devilSnakeHead'
+          const green = shot.kind === 'poisonCloud' || shot.kind === 'venomSpit' || shot.kind === 'snakeFang'
           const pink = shot.kind === 'squidInk' || shot.kind === 'squidSpine'
           const color = sharesPlayerProjectileArt(shot.kind) ? HOSTILE_PROJECTILE_COLOR
             : green ? 'rgba(132,204,22,0.68)' : pink ? 'rgba(244,114,182,0.78)' : 'rgba(251,113,133,0.78)'
@@ -3284,7 +3267,6 @@ export function GradiusRaid({
       else if (shot.kind === 'squidInk') drawSquidInkShot(shot)
       else if (shot.kind === 'squidSpine') drawSquidSpineShot(shot)
       else if (shot.kind === 'snakeFang') drawSnakeFangShot(shot)
-      else if (shot.kind === 'devilSnakeHead') drawDevilSnakeHeadShot(shot)
       else if (shot.kind === 'venomSpit') drawVenomSpitShot(shot)
       else if (shot.kind === 'poisonCloud') drawPoisonCloud(shot)
       else if (shot.kind === 'orbShot') drawOrb(shot, 'rgba(168,85,247,0.92)', 12)
@@ -5804,7 +5786,7 @@ export function GradiusRaid({
         }
         for (const shot of enemyShotsRef.current) {
           if ((shot.life ?? 1) <= 0) continue
-          const dangerRadius = shot.kind === 'beam' ? 18 : shot.kind === 'devilSnakeHead' ? 15 : 10
+          const dangerRadius = shot.kind === 'beam' ? 18 : 10
           const dx = devilAssistPlayer.x - shot.x
           const dy = devilAssistPlayer.y - shot.y
           const dangerSq = dangerRadius * dangerRadius
@@ -6535,25 +6517,16 @@ export function GradiusRaid({
               emitDevilBeam(50, 50, baseAngle + Math.PI / 2, getDevilBossBeamRadius(chargePattern), 1.22)
               if (!flight.enabled) addRipple(50, 50, '#ef4444', 28)
             } else if (chargePattern === 'diagonal') {
-              const startX = enemy.x
-              const startY = enemy.y + 10
-              const aimX = chargeLane - startX
-              const aimY = chargeTargetY - startY
-              const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
-              enemyShotsRef.current.push({
-                id: shotId++,
-                x: startX,
-                y: startY,
-                vx: (aimX / mag) * 50,
-                vy: (aimY / mag) * 50,
-                damage: 1,
-                kind: 'devilSnakeHead',
-                radius: 4.15,
-                life: 2.35,
-                maxLife: 2.35,
-                angle: Math.atan2(aimY, aimX) + Math.PI / 2,
-              })
-              addRipple(chargeLane, chargeTargetY, '#bef264', 23)
+              // Only the closing jaws can hit. The neck and the return path are safe.
+              for (const target of livingPlayersThisTick) {
+                if (target.hp > 0 && flight.inStrike(enemy,target,chargeLane,chargeTargetY,
+                  flight.enabled ? DEVIL_BITE.flightWidth : DEVIL_BITE.halfWidth,
+                  DEVIL_BITE.halfDepth,DEVIL_BITE.flightHeight)) {
+                  damagePlayer(1,target)
+                  spawnSparks(target.x,target.y,'#bef264',28,8)
+                }
+              }
+              addRipple(chargeLane,chargeTargetY,'#a3e635',15)
             } else {
               forEachDevilBossBeamLane(chargeLane, chargePattern, (lane) => {
                 emitDevilBeam(lane, 50, undefined, getDevilBossBeamRadius(chargePattern), 1.08)
@@ -6561,7 +6534,9 @@ export function GradiusRaid({
               })
             }
             const strike = chargePattern === 'diagonal' || chargePattern === 'cross'
-            if (flight.enabled && !strike) {
+            if (chargePattern === 'diagonal') {
+              spawnSparks(chargeLane,chargeTargetY,'#bef264',24,7)
+            } else if (flight.enabled && !strike) {
               addRipple(enemy.x,enemy.y,'#ef4444',14)
               spawnSparks(enemy.x,enemy.y,'#ef4444',28,9)
             } else spawnSparks(enemy.x, enemy.y + 12, '#ef4444', 68, 9)
@@ -6573,11 +6548,11 @@ export function GradiusRaid({
             } else if (beamVolleyLeft > 0) beamVolleyLeft = Math.max(0, beamVolleyLeft - 1)
             const hpRatio = enemy.hp / Math.max(1, enemy.maxHp)
             chargeCooldown = chargePattern === 'diagonal' && devilSnakeBurstLeft > 0
-              ? 0.18
+              ? DEVIL_BITE.recovery + .04
               : beamVolleyLeft > 0
               ? (hpRatio <= 0.36 ? 0.92 : 1.08)
               : (chargePattern === 'cross' ? 4.8 : chargePattern === 'rotate' ? 5.8 : 4.2) + specialRoll(enemy,6)*1.2
-            beamVolleyRecovery = chargePattern === 'diagonal' && devilSnakeBurstLeft > 0 ? 0.32 : beamVolleyLeft > 0 ? 1.08 : 0.86
+            beamVolleyRecovery = chargePattern === 'diagonal' ? DEVIL_BITE.recovery : beamVolleyLeft > 0 ? 1.08 : 0.86
             fireCooldown = Math.max(fireCooldown, 1.45)
           }
         } else {
@@ -6606,12 +6581,17 @@ export function GradiusRaid({
               if (chargePattern === 'diagonal') devilSnakeBurstLeft = hpRatio <= 0.36 ? 4 : 2 + Math.floor(specialRoll(enemy,3) * 2)
             }
             const skillVolleyActive = beamVolleyLeft > 0
+            if (chargePattern === 'diagonal') {
+              enemy.devilBiteHead = ((enemy.devilBiteHead ?? -1) + 1) % DEVIL_BITE.heads
+            }
             chargeTimer = getDevilBossChargeDuration(chargePattern, skillVolleyActive)
-            chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x+dodge, 16, 84) : clamp(target.x + (specialRoll(enemy,4) - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
+            chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x+dodge, 5, 95) : clamp(target.x + (specialRoll(enemy,4) - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
             const aimY = flight.enabled && chargePattern==='horizontal' ? flight.controlY : target.y
-            chargeTargetY = chargePattern === 'diagonal' ? clamp(aimY, 32, 88) : clamp(aimY + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
+            chargeTargetY = chargePattern === 'diagonal' ? clamp(aimY, 6, 95) : clamp(aimY + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
             chargeCooldown = 999
-            if (flight.enabled && chargePattern!=='cross' && chargePattern!=='diagonal') {
+            if (chargePattern==='diagonal') {
+              if (!flight.enabled) addRipple(chargeLane,chargeTargetY,'#a3e635',12)
+            } else if (flight.enabled && chargePattern!=='cross') {
               addRipple(enemy.x,enemy.y,'#ef4444',10)
               spawnSparks(enemy.x,enemy.y,'#fb7185',18,8)
             } else {

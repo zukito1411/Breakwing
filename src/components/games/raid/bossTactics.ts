@@ -32,6 +32,10 @@ export function commitSpecial(enemy: Enemy, target: Player, difficulty: RaidDiff
   return enemy.bossDodgeX
 }
 
+// The six faces take turns, alternating sides even across separate bursts.
+// Impact uses the same frozen box as the warning, once at charge expiry.
+export const DEVIL_BITE = { halfWidth:6.2, halfDepth:3.6, flightWidth:2.1, flightHeight:1.9, recovery:.38, heads:6 } as const
+
 /** Large bubbles herd the pilot into a pair of marked strikes. Destroying
  * the parent before the first strike buys more time before the second. */
 export function squidPressure(shots: readonly Shot[]) {

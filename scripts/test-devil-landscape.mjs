@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { Vector3 } from 'three'
 
 const read = file => readFileSync(new URL('../src/components/games/raid/' + file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
@@ -82,6 +83,8 @@ gpu.live.enabled=true
 renderer.update({width:390,height:844,time:1010,landscape:false,enemies:[enemy],bounds:{}})
 assert(!renderer.isRendered(enemy.id) && renderer.nodes.size===0,'Pixi duplicated the 3D boss')
 const devil = await load(`
+const DEVIL_BITE={recovery:.38},getDevilBossChargeDuration=()=>.72
+${stripImports(read('bossWarnings.ts'))}
 export const painted = []
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), easeOutCubic=t=>1-(1-Math.max(0,Math.min(1,t)))**3
 const getBossDefeatFade=()=>1, getBossForceFieldStrength=()=>.76, prefersRaidReducedMotion=()=>false
@@ -149,10 +152,13 @@ assert(!foldedWing.equals(joint('wing1')))
 assert(shader.uniforms.devilHeat.value>0,'rage must light the armor')
 assert(palette.every(m=>m.elements.every(Number.isFinite)))
 const idle=(time,paused=false,reduced=false)=>pose('enemy:17',{pose:'idle',time,phase:0,defeat:0,rage:0,paused},reduced)
-const moving=['neck1-0','serpent-1-1','cables1','wing-1']
+const moving=['serpent1-0','serpent-1-1','cables1','wing-1']
 idle(0)
+const curves=shader.uniforms.devilCurves.value
+const initialCurves=curves.map(v=>v.clone())
 const start=moving.map(name=>joint(name).clone())
 idle(680)
+assert(curves.every((v,i)=>!initialCurves[i].equals(v)),'all six spines must change their curves')
 const end=moving.map(name=>joint(name).clone())
 assert(start.every((m,i)=>!m.equals(end[i])),'idle must animate wings, heads and trailing cables')
 idle(880,true)
@@ -161,4 +167,24 @@ idle(1020,false,true)
 const still=moving.map(name=>joint(name).clone())
 idle(1690,false,true)
 assert(moving.every((name,i)=>joint(name).equals(still[i])),'reduced motion must suppress idle sway')
+// The jaw socket must land at the world target despite a rotated parent.
+model.rotation.set(-.06,-.55,.02)
+model.position.set(200,110,-12)
+const target=new Vector3(-72,98,105)
+const state={pose:'attack',phase:.3,defeat:0,rage:0,paused:false}
+const biteEnemy={...enemy,chargePattern:'diagonal',chargeTimer:.12,devilBiteHead:0}
+const windup=devil.devilBitePose(biteEnemy,0,0)
+assert(windup.gape>.9 && windup.reach<1)
+for(let slot=0;slot<6;slot++) {
+  const name=(slot%2?1:-1)+'-'+Math.floor(slot/2)
+  const bite=devil.devilBitePose({...biteEnemy,chargeTimer:0,beamVolleyRecovery:.38,devilBiteHead:slot},0,0)
+  pose('enemy:18',{...state,time:2000+slot*16,bite},false,target)
+  const point=new Vector3().setFromMatrixPosition(joint('serpent'+name))
+  assert(mesh.localToWorld(point).distanceTo(target)<1e-5,'jaw missed the marked position')
+  const end=curves[slot*3+2]
+  const socket=new Vector3(end.x,end.y,end.z).applyMatrix4(joint('neck'+name))
+  assert(socket.distanceTo(new Vector3(0,0,-12).applyMatrix4(joint('serpent'+name)))<1e-5)
+  assert.equal(bite.gape,0)
+}
+assert.equal(devil.devilBitePose({...biteEnemy,chargeTimer:0,beamVolleyRecovery:0},0,0),undefined)
 console.log('Devil boss wings, serpent heads, cables, shield transforms, reach, guard and rage passed')

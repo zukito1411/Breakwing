@@ -307,8 +307,12 @@ export function interpolateEnemyVisual(previous: Enemy, next: Enemy, t: number) 
   // target or interpolate the last charged frame past the actual strike.
   const sameCharge = !next.isBoss || (previous.specialStep===next.specialStep &&
     previous.mirageKind===next.mirageKind && previous.chargePattern===next.chargePattern &&
+    previous.devilBiteHead===next.devilBiteHead &&
     (previous.chargeTimer>0)===(next.chargeTimer>0))
   if (!crossfireTransition && sameEliteAttack && sameCharge) {
+    if (next.bossKind==='devil' && next.chargePattern==='diagonal' && next.chargeTimer<=0) {
+      visual.beamVolleyRecovery = (previous.beamVolleyRecovery ?? 0)*(1-t) + (next.beamVolleyRecovery ?? 0)*t
+    }
     visual.chargeTimer = Math.max(0, previous.chargeTimer + (next.chargeTimer - previous.chargeTimer) * t)
     visual.chargeLane = previous.chargeLane + (next.chargeLane - previous.chargeLane) * t
     visual.chargeTargetY = (previous.chargeTargetY ?? previous.y) + ((next.chargeTargetY ?? next.y) - (previous.chargeTargetY ?? previous.y)) * t

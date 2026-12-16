@@ -21,7 +21,9 @@ const source=[
 const WIDTH=100, HEIGHT=100, COMMAND_SHOT_LIMIT=120, useCallback=f=>f
 const cloneEnemy=e=>({...e}), getCommandBossProfile=()=>undefined
 const getPowerScore=()=>0, enemyTactics={update(){}}, sceneryRunTokenRef={current:0}
-const noop=()=>{}, triggerScreenShake=noop,spawnSparks=noop, playGameSound=noop,damagePlayer=noop
+const noop=()=>{}, triggerScreenShake=noop,spawnSparks=noop, playGameSound=noop
+export const hits=[]
+const damagePlayer=(damage,pilot)=>hits.push({damage,pilot})
 const addRipple=noop, playBossCriticalStinger=noop,markBossAttack=noop
 const bossAlertRef={current:0},bossMessageRef={current:null},nukeFlashRef={current:0}
 const player={x:20,y:82,hp:10},playerRef={current:player},partner={x:80,y:72,hp:10},remotePlayerRef={current:null}
@@ -47,6 +49,38 @@ export function tick(dt,nowSeconds) {
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const m=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 
+// Force two three-bite bursts. All six jaws must be used, with no flying
+// projectile or repeat damage while the same head is pulling back.
+{
+  const boss={id:35,x:50,y:24,radius:12.8,hp:900,maxHp:1000,isBoss:true,bossKind:'devil',
+    shieldTime:0,phase:.1,vy:4,vx:0,chargeTimer:0,chargeCooldown:0,chargeLane:50,
+    chargePattern:'single',chargeTargetY:50,fireCooldown:10,pathSpeed:.05,originX:50,amplitude:0}
+  const {player,partner,shots}=m.reset(boss,16,'campaign','normal',true)
+  const pilots=[player,partner]
+  for(let slot=0;slot<6;slot++) {
+    const pilot=pilots[slot%2]
+    player.x=20; partner.x=80
+    boss.chargeCooldown=0
+    boss.devilSnakeBurstLeft=3-slot%3
+    m.tick(.01,slot)
+    assert.equal(boss.devilBiteHead,slot)
+    assert.equal(boss.chargeLane,pilot.x)
+    assert.equal(boss.chargeTargetY,pilot.y)
+    m.hits.length=0
+    const dodge=slot%3===1
+    if(dodge) pilot.x+=pilot===player ? 20 : -20
+    boss.chargeTimer=.025
+    m.tick(.016,slot+.5)
+    assert.equal(m.hits.length,0,'warning must not deal damage')
+    m.tick(.016,slot+.516)
+    assert.equal(boss.beamVolleyRecovery,m.DEVIL_BITE.recovery)
+    m.tick(.016,slot+.532)
+    assert.equal(m.hits.length,dodge ? 0 : 1)
+    if(!dodge)assert.deepEqual(m.hits[0],{pilot,damage:1})
+    assert.equal(shots.length,0,'a bite must not leave an enemy shot')
+  }
+  m.hits.length=0
+}
 const bosses=[[5,'squid'],[10,'snake'],[15,'final'],[16,'devil']]
 function fight(stage,kind,fps,mode,difficulty,coop,hp,damage=0) {
  const e={id:1,x:50,y:20,radius:stage===5?22:stage===10?11.8:25,hp,maxHp:1000,isBoss:true,bossKind:kind,shieldTime:0,phase:.1,vy:5,vx:0,
@@ -169,6 +203,21 @@ for(const pattern of ['single','trident','pincer','scatter','cross','diagonal','
     }
   }
   assert.equal(ports.size,beams.length,pattern+' emitters')
+}
+// A targeted bite must use the pilot's original altitude in chase mode.
+for (const climb of [false,true]) {
+  const boss={id:12,x:50,y:23,radius:13,hp:800,maxHp:1000,isBoss:true,bossKind:'devil',shieldTime:0,phase:.1,
+    vy:4,vx:0,chargeTimer:.01,chargeCooldown:99,chargeLane:50,chargePattern:'diagonal',chargeTargetY:82,
+    devilBiteHead:3,fireCooldown:1,trainSlot:0,pathSpeed:.05,originX:50,pattern:0,amplitude:0}
+  const {player,shots}=m.reset(boss,16,'campaign','normal',false)
+  player.x=50
+  m.flight.begin(player,++run,true)
+  m.flight.windup(boss,1)
+  if(climb)m.flight.controlY=43
+  m.hits.length=0
+  m.tick(1/60,0)
+  assert.equal(m.hits.length,climb?0:1,'committed strike height must allow vertical dodges')
+  assert.equal(shots.length,0)
 }
 const prev={isBoss:true,specialStep:1,chargePattern:'cross',chargeLane:12,chargeTimer:0,chargeTargetY:60}
 const next={...prev,specialStep:2,chargeTimer:1.08,chargeLane:87,chargeTargetY:78}

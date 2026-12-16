@@ -754,7 +754,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (node.devil && draw.devilPose) {
       // Stay upright inside the rotated landscape playfield, facing the pilot.
       if (draw.landscape && !chase) group.rotateY(-.55)
-      node.devil(draw.id,draw.devilPose,this.reduced.matches)
     } else if (draw.landscape && !node.rig) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
@@ -812,6 +811,17 @@ export class ThreeShipPresentation implements LiveHullSink {
       node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)*(1-(draw.wingBrace??0))
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
         this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0)
+    }
+    if (node.devil && draw.devilPose) {
+      const bite=draw.devilPose.bite
+      if (bite) {
+        // Invert the camera ray after the hull's yaw, bank and scale are
+        // final. Advancing in depth must not move the jaws off the marker.
+        const distance=chase ? Math.min(perspective,Math.max(1.28,perspective*.265)) : perspective*.96
+        this.bitePoint.set(eye.x+(draw.x+bite.dx-eye.x)*distance,
+          eye.y+(this.height-draw.y-bite.dy-eye.y)*distance,focal*(1-distance))
+      }
+      node.devil(draw.id,draw.devilPose,this.reduced.matches,bite ? this.bitePoint : undefined)
     }
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0

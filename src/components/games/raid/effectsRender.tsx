@@ -1,3 +1,4 @@
+import { DEVIL_BITE } from './bossTactics'
 import { drawLiveHull, liveHullsEnabled } from './liveHullBridge'
 import { sampleChaseStrike } from './chaseStrikePath'
 import { bossChargeKind, bossChargeProgress } from './bossWarnings'
@@ -1023,11 +1024,6 @@ export function drawDevilChargeWarnings(
     drawBossFxLane(ctx, BOSS_FX.aim, x, y - span * .4, x, y + span * .4, 2, alpha)
   }
 
-  const drawSnakeLungeWarning = (startX: number, startY: number, targetX: number, targetY: number, width: number, alpha: number, pulse: number) => {
-    drawBossFxLane(ctx, BOSS_FX.lane, startX, startY, targetX, targetY, width * 1.35, alpha)
-    drawInfectionReticle(targetX, targetY, width * (1.1 + pulse * .2), alpha * .86, pulse)
-  }
-
   for (const enemy of enemies) {
     if (enemy.bossKind !== 'devil' || enemy.hp <= 0 || enemy.chargeTimer <= 0) continue
 
@@ -1053,15 +1049,18 @@ export function drawDevilChargeWarnings(
     }
 
     if (enemy.chargePattern === 'diagonal') {
-      drawSnakeLungeWarning(
-        toX(enemy.x),
-        toY(enemy.y + 10),
-        toX(enemy.chargeLane),
-        toY(enemy.chargeTargetY ?? 70),
-        Math.max(28, Math.min(viewportWidth * 0.045, 54)),
-        alpha,
-        warningPulse,
-      )
+      // Only the marked impact rectangle deals damage, never the neck.
+      const x=toX(enemy.chargeLane), y=toY(enemy.chargeTargetY ?? 70)
+      const rx=toX(DEVIL_BITE.halfWidth), ry=toY(DEVIL_BITE.halfDepth)
+      ctx.save()
+      ctx.globalAlpha=alpha
+      ctx.strokeStyle='#ff9668'
+      ctx.fillStyle='rgba(255,60,35,.16)'
+      ctx.lineWidth=1.8
+      ctx.fillRect(x-rx,y-ry,2*rx,2*ry)
+      ctx.strokeRect(x-rx,y-ry,2*rx,2*ry)
+      ctx.restore()
+      drawInfectionReticle(x,y,Math.min(rx,ry),alpha,warningPulse)
       continue
     }
 

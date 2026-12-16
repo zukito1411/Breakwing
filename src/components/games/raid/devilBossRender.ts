@@ -1,8 +1,11 @@
+import { DEVIL_BITE } from './bossTactics'
+import { bossChargeProgress } from './bossWarnings'
+import type { DevilBite } from './devilHull'
 import { drawCanvasSpriteContain, getDevilBossCanvasSprite, RAID_DEVIL_BOSS_ATTACK_FILTER, RAID_DEVIL_BOSS_BASE_FILTER } from './assets'
 import { getBossForceFieldStrength } from './bossDamageFx'
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawShipProtection } from './shipProtection'
-import { getDevilBossRedFilter } from './bossAttacks'
+import { getDevilBossChargeDuration, getDevilBossRedFilter } from './bossAttacks'
 import type { DevilBossPose, Enemy } from './types'
 import { clamp } from './utils'
 import { getBossDefeatFade } from './enemyRender'
@@ -29,6 +32,49 @@ export function getDevilBossPose(enemy: Enemy, time: number): DevilBossPose {
   }
   const idleCycle = ((time / 1000) + enemy.phase * 0.37) % 3.4
   return idleCycle > 1.7 ? 'idle2' : 'idle'
+}
+
+// Use the simulation clock for the entire strike. No frame-rate dependent
+// chasing or easing past impact. The last part of recovery returns to idle.
+export function devilBitePose(enemy:Enemy,dx:number,dy:number):DevilBite | undefined {
+  const recovery=enemy.beamVolleyRecovery ?? 0
+  if (enemy.hp<=0 || enemy.devilBiteHead===undefined || (enemy.chargeTimer<=0 && recovery<=0)) return
+  const warm=enemy.chargeTimer>0
+  const t=warm ? bossChargeProgress(enemy,getDevilBossChargeDuration('diagonal'))
+    : clamp(recovery/DEVIL_BITE.recovery,0,1)
+  const f=warm ? clamp((t-.36)/.64,0,1) : clamp(t*1.16,0,1)
+  const reach=f*f*(3-2*f)
+  const gape=warm ? clamp(t*2.5,0,1)*clamp((1-t)*8,0,1) : 0
+  const coil=warm ? Math.sin(Math.PI*clamp(t/.65,0,1)) : 0
+  return {slot:enemy.devilBiteHead,reach,gape,coil,dx,dy}
+}
+
+// A connected neck keeps the bite visible while the live hull is loading
+// and on Canvas/Pixi fallback devices. Coordinates are upright local pixels.
+export function drawDevilBiteFallback(ctx:CanvasRenderingContext2D,bite:DevilBite,size:number,time:number) {
+  const side=bite.slot%2 ? 1 : -1
+  const wave=prefersRaidReducedMotion()?0:Math.sin(time*.008+bite.slot)*size*.06
+  const x=side*size*.18, y=size*.31
+  const endX=x+(bite.dx-x)*bite.reach, endY=y+(bite.dy-y)*bite.reach
+  const r=Math.max(7,size*(.033+.02*bite.reach))
+  ctx.save()
+  ctx.lineCap='round'
+  ctx.beginPath()
+  ctx.moveTo(x*.3,y)
+  ctx.bezierCurveTo(x*2,y+wave,endX+wave,endY-r*4,endX,endY)
+  ctx.strokeStyle='#0b1921'; ctx.lineWidth=r*1.22; ctx.stroke()
+  ctx.strokeStyle='#468364'; ctx.lineWidth=r*.93; ctx.stroke()
+  ctx.setLineDash([2,4]); ctx.lineWidth=r*.83; ctx.strokeStyle='#254440'; ctx.stroke()
+  ctx.translate(endX,endY)
+  ctx.rotate(Math.atan2(endY-y,endX-x)-Math.PI/2)
+  ctx.fillStyle='#295345'; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill()
+  ctx.fillStyle='#411124';ctx.fillRect(-r*.7,0,1.4*r,r*(.24+bite.gape*.8))
+  for(const sign of [-1,1]){
+    ctx.fillStyle='#bcff61';ctx.fillRect(sign*r*.44-r*.22,-r*.43,r*.44,r*.22)
+    ctx.fillStyle='#fff8d6';ctx.beginPath();ctx.moveTo(sign*r*.76,0);ctx.lineTo(sign*r*.4,0)
+    ctx.lineTo(sign*r*.46,r*.75);ctx.fill()
+  }
+  ctx.restore()
 }
 
 export function getDevilGpuPoseMotion(time: number, phase: number, size: number) {

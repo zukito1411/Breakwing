@@ -98,7 +98,7 @@ function playerStyle(shot: Shot, advanced: boolean, scale: number): ShotStyle | 
 function enemyStyle(shot: Shot, advanced: boolean, scale: number): ShotStyle | null {
   if (!isGpuEnemyShot(shot, advanced)) return null
   if (!advanced) {
-    const green = shot.kind === 'poisonCloud' || shot.kind === 'venomSpit' || shot.kind === 'snakeFang' || shot.kind === 'devilSnakeHead'
+    const green = shot.kind === 'poisonCloud' || shot.kind === 'venomSpit' || shot.kind === 'snakeFang'
     const pink = shot.kind === 'squidInk' || shot.kind === 'squidSpine'
     const color = sharesPlayerProjectileArt(shot.kind) ? HOSTILE_PROJECTILE_COLOR
       : green ? 'rgba(132,204,22,0.68)' : pink ? 'rgba(244,114,182,0.78)' : 'rgba(251,113,133,0.78)'

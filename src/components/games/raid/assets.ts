@@ -127,7 +127,6 @@ export const RAID_SQUID_BOSS_ASSET_PATH = 'assets/aliens/squid_boss.png'
 
 export const RAID_COBRA_BOSS_ASSET_PATH = 'assets/aliens/cobra_boss.png'
 
-export const RAID_DEVIL_MASTER_PROJECTILE_ASSET_PATH = 'assets/GundamEnemy/master-gundam.png'
 
 export const RAID_CORE_LANDER_COMBAT_MODELS: CoreLanderCombatModel[] = ['godGundam', 'spiegel', 'wingGundam']
 
@@ -269,7 +268,6 @@ export const RAID_DEVIL_BOSS_ATTACK_FILTER = 'brightness(1.12) contrast(1.24) sa
 
 export const RAID_DEVIL_BOSS_RED_OVERLAY_FILTER = 'brightness(1.34) contrast(1.34) saturate(2.8) sepia(0.72) hue-rotate(315deg)'
 
-export const RAID_DEVIL_MASTER_PROJECTILE_FILTER = 'brightness(1.1) contrast(1.18) saturate(1.18)'
 
 export const RAID_DEVIL_BOSS_RED_FILTERS: Record<string, string> = {
   '0.5': 'brightness(1.20) contrast(1.31) saturate(1.82) sepia(0.29) hue-rotate(327.0deg)',
@@ -287,12 +285,6 @@ export const RAID_DEVIL_BOSS_STATIC_FILTERS = [
 export const RAID_DEVIL_RETICLE_GLOW_STOPS: Array<[number, string]> = [
   [0, 'rgba(254,202,202,0.36)'],
   [0.4, 'rgba(239,68,68,0.22)'],
-  [1, 'rgba(127,29,29,0)'],
-]
-
-export const RAID_DEVIL_MASTER_PROJECTILE_GLOW_STOPS: Array<[number, string]> = [
-  [0, 'rgba(254,226,226,0.32)'],
-  [0.44, 'rgba(248,113,113,0.24)'],
   [1, 'rgba(127,29,29,0)'],
 ]
 
@@ -1137,7 +1129,6 @@ export function warmRaidCanvasFilterVariants() {
     for (const filter of RAID_ELITE_STATIC_FILTERS) enqueue(sprite, filter)
   }
 
-  enqueue(getDevilMasterProjectileCanvasSprite(), RAID_DEVIL_MASTER_PROJECTILE_FILTER)
   for (const model of RAID_CORE_LANDER_COMBAT_MODELS) {
     for (const pose of Object.keys(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS[model])) {
       enqueue(getGodGundamBarrageCanvasSprite(model, pose), getCoreLanderBarrageFilter(model, false))
@@ -1261,13 +1252,6 @@ export function getDevilBossCanvasSprite(pose: DevilBossPose) {
   const existing = canvasSpriteCache.get(key)
   if (existing) return existing
   return makeImageCanvasSprite(key, getPublicAssetUrl(RAID_DEVIL_BOSS_ASSET_PATHS[pose]), processDevilBossAsset)
-}
-
-export function getDevilMasterProjectileCanvasSprite() {
-  const key = 'boss-image:devil-master-projectile'
-  const existing = canvasSpriteCache.get(key)
-  if (existing) return existing
-  return makeImageCanvasSprite(key, getPublicAssetUrl(RAID_DEVIL_MASTER_PROJECTILE_ASSET_PATH))
 }
 
 export function processSpiegelBarrageAsset(image: HTMLImageElement) {

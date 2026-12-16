@@ -434,7 +434,7 @@ const frame={
   solar:{warning:0,age:1.48,seed:4},strikes:[{id:3,x:68,width:5,warmup:0,life:.6,duration:.68}],
   shots:[shot('pulse'),shot('rocket')],guestShots:[shot('homing')],
   enemyShots:[shot('orbShot'),shot('beam'),shot('needle'),shot('poisonCloud'),shot('squidSpine'),shot('venomSpit'),shot('snakeFang'),
-    shot('squidInk'),shot('squidBubble'),shot('devilSnakeHead')],
+    shot('squidInk'),shot('squidBubble')],
 }
 const pilot={x:50,y:82,ship:{speed:1},mesiahScoutDrones:[],mesiahDrones:[]}
 const flight=new ChaseFlight(),chase=new ChaseView(flight)
@@ -450,7 +450,8 @@ for (const mode of ['vertical','chase','landscape','vertical']) {
   }
   effects.update(view,w,h,{...frame,landscape:mode==='landscape'})
   assert.equal(effects.submitted.size,12)
-  assert(!effects.submitted.has(frame.enemyShots.at(-1)),'special art left for its own renderer')
+  const renderedKinds=new Set(Array.from(effects.submitted,s=>s.kind))
+  assert(frame.enemyShots.every(s=>renderedKinds.has(s.kind)),'all current hostile shots have a renderer')
   assert(effects.root.visible)
   effects.root.updateMatrixWorld()
   const {singularity,beams,columns,banks}=effects.phenomena

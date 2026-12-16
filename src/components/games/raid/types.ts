@@ -136,7 +136,7 @@ export type Shot = Vec & {
   vx: number
   vy: number
   damage: number
-  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'devilSnakeHead' | 'venomSpit'
+  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'venomSpit'
   radius: number
   railSide?: -1 | 1
   coreRound?: number
@@ -272,6 +272,7 @@ export type Enemy = Vec & StructuralWear & {
   devilNormalAttackTimer?: number
   devilDefeatedTimer?: number
   devilSnakeBurstLeft?: number
+  devilBiteHead?: number
   defeatTimer?: number
   defeatStyle?: number
   defeatFinale?: number

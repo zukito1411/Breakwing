@@ -255,9 +255,9 @@ export class ChaseFlight {
     return dx*dx+dy*dy <= this.beamRadius(shot.radius,pilotRadius)**2
   }
   cockpitRadius(radius: number) { return this.enabled ? .63*radius : radius }
-  inStrike(enemy: Enemy, target: Player, x: number, y: number, width: number, depth: number) {
+  inStrike(enemy: Enemy, target: Player, x: number, y: number, width: number, depth: number, height:number=this.strikeHeight) {
     return Math.abs(target.x-x)<width && Math.abs(target.y-y)<depth &&
-      (!this.enabled || Math.abs(this.pilotLift(target)-this.attackLift(enemy))<this.strikeHeight)
+      (!this.enabled || Math.abs(this.pilotLift(target)-this.attackLift(enemy))<height)
   }
 
   track(shot: Shot, hostile: boolean, player: Player, enemies: readonly Enemy[], owner?: Enemy) {

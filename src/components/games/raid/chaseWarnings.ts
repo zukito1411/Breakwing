@@ -5,7 +5,7 @@ import { FINAL_BOSS_BEAM_LIFE_SECONDS, ASTEROID_CLUSTER_WARNING_SECONDS, RANDOM_
 import { campaignContact } from './campaignContact'
 import { getGenericBossArt } from './bossCatalog'
 import { bossChargeKind } from './bossWarnings'
-import { forEachVenomCloud } from './bossTactics'
+import { DEVIL_BITE, forEachVenomCloud } from './bossTactics'
 import { COMMAND_PHASE_HP, commandVolleyPreviewIndex, createCommandVolley, sampleCommandBossCloak, writeCommandVolley } from './commandBoss'
 import { forEachMiniBossLane } from './cruiseEncounters'
 import { forEachDevilBossBeamLane, forEachFinalBossBeamLane, getDevilBossBeamRadius, getFinalBossBeamRadius } from './bossAttacks'
@@ -181,14 +181,17 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
     const whip=kind==='squid' && pattern!=='rotate'
     const bite=kind==='snake' && pattern==='cross'
     const burst=kind==='devil' && pattern==='cross'
-    if (whip || bite || burst) {
-      const dx=burst?10.5:bite?9.5:8.5, dy=burst?8.5:7.5
-      path(e.x,e.y,lift,lane,target,danger,alpha)
+    const fang=kind==='devil' && pattern==='diagonal'
+    if (whip || bite || burst || fang) {
+      const dx=fang ? (flight.enabled ? DEVIL_BITE.flightWidth : DEVIL_BITE.halfWidth) : burst?10.5:bite?9.5:8.5
+      const dy=fang ? DEVIL_BITE.halfDepth : burst?8.5:7.5
+      if (!fang) path(e.x,e.y,lift,lane,target,danger,alpha)
       if (!flight.enabled) path(lane,target-dy,aim,lane,target+dy,danger,alpha,dx)
       else {
         // Cross-section at the pilot rail, including the vertical exits.
         const left=px(lane-dx,rail), right=px(lane+dx,rail)
-        const top=py(rail,aim+flight.strikeHeight), bottom=py(rail,aim-flight.strikeHeight)
+        const halfHeight=fang ? DEVIL_BITE.flightHeight : flight.strikeHeight
+        const top=py(rail,aim+halfHeight), bottom=py(rail,aim-halfHeight)
         const mid=(left+right)/2
         ctx.fillStyle='#fb3644'
         ctx.globalAlpha=alpha*.17
@@ -207,7 +210,7 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
         const end=Math.min(y+vy,rail)
         path(x,y,lift,x+vx,end,'#b4f879',alpha,r)
       })
-    } else if (kind==='squid'||(kind==='devil' && pattern==='diagonal')) {
+    } else if (kind==='squid') {
       path(e.x,e.y,lift,lane,target,danger,alpha,2.6)
     } else if (kind==='final'||kind==='devil') {
       const last=kind==='final'
