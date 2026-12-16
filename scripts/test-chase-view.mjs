@@ -114,6 +114,12 @@ assert(spark.size<.3 && spark.vy < 1)
 const [distant,near]=view.list([{...fighter(50,-15),isBoss:true},{...fighter(50,38),isBoss:true}],'enemy')
 assert(view.hullSize(distant,280,390)<view.hullSize(near,280,390))
 assert(view.hullSize(near,800,390)<=390*.35)
+const devil={isBoss:true,bossKind:'devil'}
+const approach=view.hullSize(devil,800,390,2.96/11)
+const battle=view.hullSize(devil,800,390,2.96/5.45)
+assert(approach>390*.5 && battle>approach && battle>390*.75)
+assert(view.hullSize(devil,800,390,2.96)<=390*.9)
+close(view.hullSize(devil,1024,1080,2.96/5.45)/1080,battle/390)
 }
 const rocks=[{id:5,x:70,y:-4}]
 const distantRock={...view.list(rocks,'rock',0)[0]}

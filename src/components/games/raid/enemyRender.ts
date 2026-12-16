@@ -161,33 +161,37 @@ export function drawRaidEnemy(
       if (sideways) ctx.rotate(-Math.PI / 2)
       // The logical viewport width is the physical screen height in landscape.
       // Leave room above the crown for the HUD and below the cables for the bar.
-      const bodySize = sideways ? Math.min(size,viewportWidth*.66) : size
+      const bodySize = sideways ? Math.min(size,viewportWidth*.81) : size
+      // Leave room for the crown below the chase HUD. Use the same origin
+      // for the mesh and the bite solver so the jaws still meet the warning.
+      const bodyY = bodySize*(sideways ? -.04 : chase ? .052 : .22)
       let bite
       if (!captured && source.chargePattern==='diagonal') {
         const rail=chase?.flight.enabled ? chase.rail : source.chargeTargetY ?? source.y
         const dx=toX(chase ? chase.xAt(source.chargeLane,rail) : source.chargeLane)-x
         const dy=toY(chase ? chase.yAt(rail,chase.flight.attackLift(source)) : rail)-y
         // Express offsets in screen axes after counter-rotating landscape.
-        bite=devilBitePose(source,sideways ? -dy : dx,sideways ? dx : dy-size*.22)
+        bite=devilBitePose(source,sideways ? -dy : dx,(sideways ? dx : dy)-bodyY)
       }
-      const live = !skipGpuStageBossBody && drawLiveHull(ctx,enemyHullKey(enemy)!,0,sideways ? 0 : size*.22,
+      // Keep damage feedback at the point of contact. A hull hit value
+      // adds white emission to every panel of this single articulated mesh.
+      const live = !skipGpuStageBossBody && drawLiveHull(ctx,enemyHullKey(enemy)!,0,bodyY,
         bodySize,0,defeatFade,landscape,'enemy:'+enemy.id,{
-        bossForceField, enemyBank, hit:Math.min(1,(enemy.hitFlash??0)/.18),
+        bossForceField, enemyBank,
         devilPose:{pose:getDevilBossPose(enemy,time),time,phase:enemy.phase,paused,bite,
           rage:clamp((.62-enemy.hp/Math.max(1,enemy.maxHp))/.5,0,1),defeat:1-defeatFade},
       })
       if (!live) {
+        // The fallback sprite already includes its own vertical offset.
+        const shift = chase ? bodyY-size*.28 : 0
+        if (shift) ctx.translate(0,shift)
         drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
           time, skipGpuStageBossBody, landscape)
         if (bite) {
-          ctx.save()
-          if (!sideways) ctx.translate(0,size*.22)
+          ctx.translate(0,bodyY-shift)
           drawDevilBiteFallback(ctx,bite,bodySize,time)
-          ctx.restore()
         }
       }
-      if (sideways && !live) ctx.translate(0,size*.28)
-      if (!chase) drawBossResidualHit(ctx, enemy, live ? bodySize : size)
       ctx.restore()
       if (enemy.hp > 0) {
         const bodyX = sideways && !live ? x + size*.28 : x

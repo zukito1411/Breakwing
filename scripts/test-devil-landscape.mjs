@@ -17,6 +17,7 @@ const drawDevilGundamBoss=(ctx,...args)=>calls.push(['body',ctx.angle,args[3]])
 const getBossForceFieldStrength=()=>.76
 export const live={enabled:false}
 const enemyHullKey=()=> "devilGundamHull",getDevilBossPose=()=> "idle"
+const devilBitePose=(_,dx,dy)=>({dx,dy})
 const drawLiveHull=(ctx,key,x,y,size,bank,opacity,landscape,id,pose)=>{
   if(!live.enabled)return false
   calls.push(['mesh',ctx.angle,key,id,pose,size,y])
@@ -46,15 +47,23 @@ enemyModule.live.enabled=true
 for (const landscape of [false,true]) {
   const ctx={angle:0,save(){},restore(){this.angle=0},rotate(a){this.angle+=a},translate(){}}
   enemyModule.calls.length=0
-  enemyModule.drawRaidEnemy(ctx,enemy,v=>v*3.9,v=>v*8.44,390,1000,'none',1,false,landscape)
+  const attacking={...enemy,hitFlash:.24,chargePattern:'diagonal',chargeLane:60,chargeTargetY:75}
+  enemyModule.drawRaidEnemy(ctx,attacking,v=>v*3.9,v=>v*8.44,390,1000,'none',1,false,landscape)
   const mesh=enemyModule.calls.find(x=>x[0]==='mesh')
   assert.equal(mesh[1],landscape ? -Math.PI/2 : 0)
   assert.equal(mesh[2],'devilGundamHull')
   assert.equal(mesh[3],'enemy:1')
   assert.equal(mesh[4].bossForceField,.76)
+  assert.equal(mesh[4].hit??0,0,'hits must not whiten the entire articulated hull')
+  const {dx,dy}=mesh[4].devilPose.bite
+  assert(Math.abs(dx-(landscape ? -211 : 39))<1e-6)
+  assert(Math.abs(mesh[6]+dy-(landscape ? 39 : 211))<1e-6,'body offset moved the marked bite')
   assert.equal(mesh[4].devilPose.pose,'idle')
   assert(!enemyModule.calls.some(x=>x[0]==='body'),'old sprite duplicated the mesh')
-  if(landscape)assert(195+mesh[6]+mesh[5]*.52<350,'boots overlap the health bar')
+  if(landscape){
+    assert(mesh[5]>=390*.8,'landscape body should fill most of the screen height')
+    assert(195+mesh[6]+mesh[5]*.52<350,'cables overlap the health bar')
+  }
 }
 const gpu = await load(`
 export const live={enabled:false}

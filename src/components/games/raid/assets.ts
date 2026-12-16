@@ -1437,7 +1437,7 @@ export function getEnemyCanvasSize(enemy: Enemy, viewportWidth: number, landscap
     const fighterSize = normalSize * (getRaidFighter(enemy.variant) ? 1.18 * 1.10 : 1.15)
     return fighterSize * (enemy.eliteFighter ? RAID_ELITE_FIGHTER_SIZE : 1) * visualScale
   }
-  if (enemy.bossKind === 'devil') return (Math.min(viewportWidth * (isMobileView ? 0.94 : 0.68), isMobileView ? 520 : 720)) * visualScale
+  if (enemy.bossKind === 'devil') return Math.min(viewportWidth * 1.04, 1024) * visualScale
   if (enemy.bossKind === 'final') return (Math.min(viewportWidth * 0.64, 620)) * visualScale
   if (enemy.bossKind === 'squid') return (isMobileView ? Math.min(viewportWidth * 0.46, 380) : Math.min(viewportWidth * 0.34, 340)) * visualScale
   if (enemy.bossKind === 'snake') return (Math.min(viewportWidth * (isMobileView ? 0.66 : 0.62), 600)) * visualScale
