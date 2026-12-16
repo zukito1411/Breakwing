@@ -168,7 +168,7 @@ const emit=()=> {
   return s
 }
 const rails=[-1,1].map(railSide=>{
-  const shot={x:pilot.x,y:pilot.y,vx:0,vy:-138,kind:'wingRail',railSide}
+  const shot={x:pilot.x,y:pilot.y,vx:0,vy:-155,kind:'laser',railSide}
   flight.launch(shot,pilot)
   return shot
 })

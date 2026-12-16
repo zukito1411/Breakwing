@@ -169,7 +169,7 @@ export function getCoreLanderBurningRage(player: Player) {
 }
 
 export function getCoreLanderFireInterval(player: Player) {
-  if (getPlayerCoreLanderCombatModel(player) === 'wingGundam') return 1
+  if (getPlayerCoreLanderCombatModel(player) === 'wingGundam') return .10
   if (!isCoreLanderBurning(player)) return CORE_LANDER_FIRE_INTERVAL_SECONDS
   return Math.max(
     0.2,

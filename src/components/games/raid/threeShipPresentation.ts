@@ -1,3 +1,5 @@
+import { WingBusterFx } from './wingBusterFx'
+import type { WingBeam, WingRay } from './wingBeam'
 import { ChaseScenery, FlightEffects, type FlightEnvironment } from './chaseScenery'
 import { COMBAT_TILE, getRaidCombatFrame, getRaidProjectileMaterial, preloadRaidCombatArt } from './combatArt'
 import { CHASE_FOV, type ChaseView } from './chaseView'
@@ -103,6 +105,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
   private effects?: FlightEffects
+  private busters?: WingBusterFx
   get spatialShots() { return this.effects?.submitted }
   private readonly nozzlePoint = new Vector3()
   private readonly flightAxis = new Vector3(0,1,0)
@@ -368,7 +371,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       // loading pass, before the first volley or environmental encounter.
       this.effects = new FlightEffects()
       this.effects.root.visible=false
-      this.world.add(this.effects.root)
+      this.busters = new WingBusterFx()
+      this.world.add(this.effects.root, this.busters.root)
       await this.bossForceField.prepare(renderer)
       await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack'),preloadRaidCombatArt()])
       if (this.disposed) return false
@@ -426,6 +430,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       if(!this.inspection)this.bossForceField.resize(renderer, this.width, this.height)
     }
     const chase = frame.chase
+    this.busters?.reset()
     this.effects?.update(chase,this.width,this.height,frame.environment)
     if (chase) {
       // The selection screen can draw while the hull worker is still busy.
@@ -544,6 +549,17 @@ export class ThreeShipPresentation implements LiveHullSink {
     ctx.setTransform(d,0,0,d,0,0)
     ctx.clearRect(0,0,w,h)
     this.projectEngines(ctx,node,power,gold)
+  }
+
+  submitWingBeam(id: string, beam: WingBeam, ray: WingRay) {
+    const node = this.hulls.get(id)
+    if (!this.busters || !node?.rig || !node.group.visible || node.key !== 'wingGundam') return false
+    const left = node.rig.sides[0].rail, right = node.rig.sides[1].rail
+    if (!left || !right) return false
+    // The pilot was just posed. Resolve both arm chains before the scene-wide matrix update.
+    left.updateWorldMatrix(true,false)
+    right.updateWorldMatrix(true,false)
+    return this.busters.submit(beam,ray,this.chase,this.width,this.height,left.matrixWorld,right.matrixWorld,this.reduced.matches)
   }
 
   // The last displayed release pose already includes the bank, the view
@@ -1029,6 +1045,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.disposed) return
     this.disposed = true
     unbindLiveHulls(this)
+    this.busters?.dispose()
+    this.busters = undefined
     this.effects?.dispose()
     this.effects = undefined
     if (this.chaseScenery) {

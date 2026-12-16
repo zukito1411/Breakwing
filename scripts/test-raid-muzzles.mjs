@@ -118,13 +118,11 @@ for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
         Math.ceil(Math.min(power,cap)*armor),'the cap applies to the whole volley')
     }
     const wing=sampleCycle('wingGundam',hp,power-9,hz,guest)
-    assert.equal(wing.shots.length,0,'Wing must not launch projectiles alongside the beam')
-    if(guest)assert.equal(wing.beam,undefined,'prediction must not duplicate the authoritative laser')
-    else {
-      close(wing.duration,1)
-      assert.equal(wing.beam.damage,2*power)
-      assert.equal(wing.beam.burst,false)
-    }
+    close(wing.duration,.1)
+    assert.equal(wing.beam,undefined)
+    assert.deepEqual(wing.shots.map(s=>s.railSide),[-1,1])
+    assert(wing.shots.every(s=>s.kind==='laser' && s.vy<0 && !s.pierce && s.damage===Math.ceil(power/4)))
+    assert(wing.shots[0].x<50 && wing.shots[1].x>50)
     const spiegel=sampleCycle('spiegel',hp,power-9,hz,guest)
     close(spiegel.duration,interval)
     assert.equal(spiegel.shots.length,spiegel.initial)
@@ -136,19 +134,16 @@ for(const combatModel of ['wingGundam','godGundam','spiegel']) {
   assert.equal(isGodGundamBarragePilot({combatModel}),combatModel!=='wingGundam')
 }
 const ray={x:50,y:80,lift:0,dx:0,up:0}
-const pulse=startWingBeam(false,5)
 for(const [x,y] of [[48,60],[52,42],[50,12]]) {
-  const target={x,y,radius:2}
-  assert(wingContact(pulse,ray,target,0),'every intersected enemy takes a hit')
-  assert(!wingContact(pulse,ray,target,0),'one hit per pulse even when both rails touch')
+  assert(wingContact(ray,{x,y,radius:2},0),'the Buster penetrates every enemy')
 }
-assert(!wingContact(pulse,ray,{x:50,y:86,radius:2},0))
-assert(!wingContact(pulse,ray,{x:61,y:40,radius:2},0))
-assert(!wingContact(pulse,ray,{x:50,y:40,radius:2},9))
-assert(wingContact(pulse,{...ray,dx:.2,up:.2},{x:58,y:40,radius:2},8))
+assert(!wingContact(ray,{x:50,y:86,radius:2},0))
+assert(!wingContact(ray,{x:61,y:40,radius:2},0))
+assert(!wingContact(ray,{x:50,y:40,radius:2},10))
+assert(wingContact({...ray,dx:.2,up:.2},{x:58,y:40,radius:2},8))
 for(const hz of [30,60,144]) {
-  const beam=startWingBeam(true,5)
-  assert(wingContact(beam,ray,{x:57,y:40,radius:2},0))
+  const beam=startWingBeam(5)
+  assert(wingContact(ray,{x:57,y:40,radius:2},0))
   let damageTicks=0,explosions=0
   for(let i=1;i<=5*hz;i++){
     const event=advanceWingBeam(beam,1/hz)

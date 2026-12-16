@@ -1,5 +1,5 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
-import { advanceWingBeam, startWingBeam, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
+import { advanceWingBeam, startWingBeam, wingFiring, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
 import { drawWingBeam } from './wingBeamRender'
 import { bubbleHitDamage, nextCoreRound, startCoreVolley } from './coreVolley'
 import { ChaseTouchStick } from './chaseTouchStick'
@@ -3113,8 +3113,11 @@ export function GradiusRaid({
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
         chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
       if (source.wingBeam && pilot.hp > 0 && !captured && !stageClearActive) {
-        drawWingBeam(ctx, source.wingBeam, wingRay(source, flight), chase, cssWidth, cssHeight,
-          pilotX(pilot.x), pilotY(pilot.y), side => shipsRef.current?.mechReleaseOffset(color,'wingGundam',side), reducedMotion)
+        const ray = wingRay(source, flight)
+        if (!shipsRef.current?.submitWingBeam(color, source.wingBeam, ray)) {
+          drawWingBeam(ctx, source.wingBeam, ray, chase, cssWidth, cssHeight,
+            pilotX(pilot.x), pilotY(pilot.y), side => shipsRef.current?.mechReleaseOffset(color,'wingGundam',side), reducedMotion)
+        }
       }
       if (chase && pilot.hp > 0 && !captured) {
         if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
@@ -3627,7 +3630,7 @@ export function GradiusRaid({
     if (getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current) === 'wingGundam') {
       if (sourcePlayer.wingBeam?.burst || stageEntryRef.current > 0) return
       const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
-      sourcePlayer.wingBeam = startWingBeam(true, attack)
+      sourcePlayer.wingBeam = startWingBeam(attack)
       sourcePlayer.fireCooldown = WING_BURST_SECONDS
       sourcePlayer.specialCooldown = getNukeCooldownSeconds(stageRef.current)
       sourcePlayer.invuln = Math.max(sourcePlayer.invuln, 1.15)
@@ -4159,14 +4162,6 @@ export function GradiusRaid({
     if (!canFireMain && !canFireMesiahDrones && !followUp) return
 
     const baseDamage = getPlayerBaseAttack(player) + (coreLanderCombatModel ? getGodGundamStageAttackBonus(stageRef.current) : 0)
-    if (coreLanderCombatModel === 'wingGundam') {
-      // The guest renders the host's continuous beam, never a second local projectile.
-      if (player.wingBeam?.burst || fireCaptureRef.current) return
-      player.wingBeam = startWingBeam(false, baseDamage)
-      player.fireCooldown = coreLanderFireInterval
-      playGameSound('laser', raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
-      return
-    }
     const isArk = shipKey === 'dreadnought'
     const viewport = viewportMetricsRef.current
     const isSmallViewport = Boolean(viewport && viewport.cssWidth < 640)
@@ -4180,13 +4175,15 @@ export function GradiusRaid({
     const muzzleTime = canFireMain || followUp ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
-      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
-        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
+      if (coreLanderCombatModel && viewport && !flight.chase && (shot.railSide || shot.kind==='coreBlast' || shot.kind==='spiegelKunai')) {
+        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel,shot.railSide)
         if (origin) {
           shot.x=player.x+origin.x*WIDTH/viewport.cssWidth
           shot.y=player.y+origin.y*HEIGHT/viewport.cssHeight
         }
       }
+      // Keep shots from the spread rifles close to the aiming lane on narrow screens.
+      if (shot.railSide && !flight.chase) shot.vx = clamp((player.x - shot.x) * 2.2, -10, 10)
       flight.launch(shot,player)
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
@@ -4196,6 +4193,17 @@ export function GradiusRaid({
         viewport.cssWidth, viewport.cssHeight, firingPose || reducedFlightMotion ? 0 : bank, landscapeRef.current,
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
+    if (coreLanderCombatModel === 'wingGundam') {
+      if (wingFiring(player.wingBeam)) return
+      const damage = Math.ceil((baseDamage + 9) / 4)
+      for (const railSide of [-1, 1] as const) {
+        emitMainShot({ kind: 'laser', railSide, x: player.x + railSide * 1.85, y: player.y - 4,
+          vx: 0, vy: -155, radius: 1.65, damage })
+      }
+      player.fireCooldown = coreLanderFireInterval
+      playGameSound('laser', raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
+      return
+    }
     if (followUp) {
       emitMainShot(followUp)
       playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
@@ -7651,7 +7659,7 @@ export function GradiusRaid({
         owner.wingBeam = undefined
         return
       }
-      if (beam.burst && !hits && !explode) return
+      if (!hits && !explode) return
 
       const ray = wingRay(owner, flight)
       const applyBeam = (blast: boolean, count: number) => {
@@ -7659,8 +7667,8 @@ export function GradiusRaid({
         let farthest = Infinity
         const touches = (body: Vec & {radius: number}, lift: number) => {
           if (center) return wingExplosionHits(center, body, lift)
-          if (!wingContact(beam, ray, body, lift)) return false
-          if (beam.burst && body.y < farthest) {
+          if (!wingContact(ray, body, lift)) return false
+          if (body.y < farthest) {
             farthest = body.y
             beam.impact = wingPoint(ray, Math.max(0, body.y))
           }
@@ -7680,12 +7688,12 @@ export function GradiusRaid({
           if (blocked) continue
           // A full, uninterrupted lock takes at least half a boss health bar
           // before armor. The final detonation also catches nearby ships.
-          const floor = enemy.isBoss && beam.burst ? Math.ceil(enemy.maxHp * (blast ? .18 : .025 * count)) : 0
+          const floor = enemy.isBoss ? Math.ceil(enemy.maxHp * (blast ? .18 : .025 * count)) : 0
           const damage = absorbRaidFighterShield(enemy, Math.max(power, floor))
           if (damage <= 0) continue
           recordMark(enemy, hit)
-          enemy.hp -= directHit(enemy, x, damage, beam.burst ? 'special' : 'energy')
-          enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, beam.burst ? .09 : .16)
+          enemy.hp -= directHit(enemy, x, damage, 'special')
+          enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, .09)
           playBossCriticalStinger(enemy)
           if (enemy.hp <= 0) markEnemyDefeatedBySuit(enemy)
         }
@@ -7705,8 +7713,8 @@ export function GradiusRaid({
           }
         }
       }
-      if (!beam.burst || hits) applyBeam(false, hits || 1)
-      if (explode || (beam.burst && bossDefeatedThisFrame)) {
+      if (hits) applyBeam(false, hits)
+      if (explode || bossDefeatedThisFrame) {
         const end = beam.impact ??= wingPoint(ray, Math.min(5, ray.y))
         applyBeam(true, 1)
         spawnSparks(end.x, end.y, '#fff8bd', 64, 11, undefined, end.lift)
