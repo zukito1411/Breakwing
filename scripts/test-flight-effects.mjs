@@ -139,8 +139,19 @@ for(const camera of ['chase','side','portrait']){
   assert(span()>120,'Buster stance opens both legs well beyond the firing grips')
   const localToBody=part=>body.frame.worldToLocal(part.getWorldPosition(new Vector3()))
   assert(localToBody(body.head).z < -25,'chest folds forward over the waist')
+  const [leftBoot,rightBoot]=body.sides.map(p=>localToBody(p.boot))
+  near(leftBoot.y,rightBoot.y)
+  near(leftBoot.z,rightBoot.z)
+  near(leftBoot.x,-rightBoot.x)
   for(const p of body.sides) {
-    assert(localToBody(p.boot).z < localToBody(p.thigh).z-35,'both boots reach forward of the hips')
+    const hip=localToBody(p.thigh), knee=localToBody(p.knee), boot=localToBody(p.boot)
+    assert(boot.z < hip.z-35,'both boots reach forward of the hips')
+    near(hip.distanceTo(boot),hip.distanceTo(knee)+knee.distanceTo(boot))
+  }
+  // Check both the toe and exhaust axes, even with opposite steering inputs.
+  for(const axis of [new Vector3(0,0,-1),new Vector3(0,-1,0)]) {
+    const [left,right]=body.sides.map(p=>axis.clone().transformDirection(p.boot.matrixWorld))
+    near(left.dot(right),1)
   }
   pose(2,0,0)
   pose(10,0,1)

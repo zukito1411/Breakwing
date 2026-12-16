@@ -744,7 +744,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Attacks approach along the physical screen axis in every view.
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
     } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
-      orientSideMech(group.rotation,angle,dock)
+      orientSideMech(group.rotation,angle,dock,draw.wingBrace)
     }
     // Rotate about the local wing axis, so the nozzle attachments and
     // running lights bank with the nose in each camera basis.

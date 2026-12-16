@@ -11,8 +11,10 @@ export function plantedReach(size:number, pitch=0) {
 
 // The camera is rotated clockwise in side view. Cancel that roll, turn
 // toward the bay opening and let the skeleton supply the forward lean.
-export function orientSideMech(rotation:Euler, angle:number, dock:number) {
-  rotation.set(0,-1.94-.18*dock,angle+Math.PI/2,'ZYX')
+export const busterYaw = 2.44
+export function orientSideMech(rotation:Euler, angle:number, dock:number, brace=0) {
+  const yaw = 1.94+.18*dock
+  rotation.set(0,-yaw-(busterYaw-yaw)*brace,angle+Math.PI/2,'ZYX')
 }
 
 export function bootJetPower(lift:number) {
