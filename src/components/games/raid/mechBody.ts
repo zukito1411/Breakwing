@@ -608,7 +608,8 @@ function binders(red:boolean) {
 
 // Shape the armor before baking. Leave joint spacing along the limb,
 // sockets and the sole plane intact so flight and deck contacts still agree.
-const wingFit: Record<string, [number, number]> = {
+type ArmorFit = Record<string, readonly [number, number, number?]>
+const wingFit: ArmorFit = {
   waist:[.76,.79], chest:[.83,.84], pack:[.86,.83], shoulder:[.79,.78],
   arm:[.81,.81], elbow:[.76,.8], hand:[.87,.88], rail:[.83,.9],
   thigh:[.76,.8], knee:[.74,.78], boot:[.77,.86], head:[.94,.96],
@@ -685,10 +686,10 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
       }
     }
   }
-  return packMech(frame,material,wing)
+  return packMech(frame,material,wing ? wingFit : undefined)
 }
 
-export function packMech(frame:Group,material:MeshStandardMaterial,wing=false) {
+export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:ArmorFit) {
   // All panels on one pivot have a single rigid transform. Pack both sides
   // into one draw while retaining the pivot tree for ports and animation.
   const panels:BufferGeometry[]=[]
@@ -697,8 +698,8 @@ export function packMech(frame:Group,material:MeshStandardMaterial,wing=false) {
     const panel=bone.userData.panel as BufferGeometry | undefined
     if(!panel)return
     delete bone.userData.panel
-    const fit=wing && wingFit[bone.name]
-    if(fit)panel.scale(fit[0],1,fit[1])
+    const fit=armorFit?.[bone.name]
+    if(fit)panel.scale(fit[0],fit[2]??1,fit[1])
     const index=panel.index!.array
     if(bone.matrixWorld.determinant()<0){
       panel.userData.flipMarks=true
@@ -738,7 +739,7 @@ export function packMech(frame:Group,material:MeshStandardMaterial,wing=false) {
   const ring=panels.findIndex(panel=>panel.name==='halo')
   if(ring>=0)panels.push(...panels.splice(ring,1))
   const geometry=mergeGeometries(panels)
-  geometry.boundingSphere=new Sphere(new Vector3(),frame.getObjectByName('saber') ? 360 : wing ? 295 : 225)
+  geometry.boundingSphere=new Sphere(new Vector3(),frame.getObjectByName('saber') ? 360 : armorFit ? 295 : 225)
   const model=new Group()
   model.add(frame,new Mesh(geometry,material))
   return model

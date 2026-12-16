@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
+  if(!['./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -147,7 +147,7 @@ function bake(ninja,wing=false,epyon=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v3.webp':wing?'-cavity-v2.webp':'-cavity-v1.webp')
+  const path='public/assets/ships/'+(epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v4.webp':wing?'-cavity-v2.webp':'-cavity-v1.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }

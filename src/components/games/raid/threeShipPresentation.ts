@@ -17,6 +17,7 @@ import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
 import { railTip } from './wingArmor'
 import { bootPorts, poseMechHull, type MechRig } from './mechHullRig'
+import { dragonBlend } from './epyonMotion'
 import { bootJetGain, bootJetPower, orientSideMech, plantedHalfSpan } from './mechStance'
 import { isRaidMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
@@ -765,11 +766,16 @@ export class ThreeShipPresentation implements LiveHullSink {
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
       group.quaternion.multiply(view)
     }
+    const dragon = node.rig?.dragon && draw.landscape && !chase && !draw.inspection
+      ? dragonBlend(draw.epyon?.fold ?? 0,this.reduced.matches) : 0
     if (node.rig && draw.strike) {
       // Attacks approach along the physical screen axis in every view.
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
     } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
       orientSideMech(group.rotation,angle,dock,draw.wingBrace)
+      // A folded dragon flies along +Y like a fighter. Transfer both
+      // the view and roll to the fighter basis during the same fold.
+      if (dragon) group.quaternion.slerp(this.viewTurn.copy(this.headingTurn).multiply(this.flightViewTurn),dragon)
     }
     // Rotate about the local wing axis, so the nozzle attachments and
     // running lights bank with the nose in each camera basis.
@@ -814,7 +820,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       const climb = freeFlight ? chase.climb : draw.climb ?? 0
       // Let the limbs carry most of the bank. Excess roll hides the bent
       // knee behind the straight leg in the rear camera.
-      node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)*(1-(draw.wingBrace??0))
+      const suitBank = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)*(1-(draw.wingBrace??0))
+      node.object.rotation.y = suitBank + (node.object.rotation.y-suitBank)*dragon
       const lash=draw.epyon
       let tip:Vector3|undefined
       if(lash && lash.move>=3){

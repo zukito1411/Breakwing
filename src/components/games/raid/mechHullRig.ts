@@ -1,5 +1,6 @@
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
+import { cutRelease, cutAngles, dragonBlend, lashContact } from './epyonMotion'
 import { stance } from './mechStance'
 
 // The mirrored hips supply the V. Point each boot relative to its shin
@@ -383,38 +384,46 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const fold=state?.fold??0
   const f=reduced ? Number(fold>=.5) : fold
   const tuck=ease(0,.44,f), arch=ease(.1,.81,f), hips=ease(.14,.9,f), feet=ease(.37,.93,f)
-  const span=ease(.25,1,f), flat=ease(0,1,f)
+  const span=ease(.25,1,f), flat=dragonBlend(fold,reduced)
   const side=draw.landscape&&!chase
   const action=state?.move??-1, phase=state?.phase??0
   const sword=action>=0 && action<3, whip=action>=3
-  const power=(reduced?.36:1)*(1-tuck)
-  const ready=power*ease(0,.22,phase)*(1-ease(.22,.4,phase))
-  const swing=power*ease(.21,.42,phase)*(1-ease(.5,.97,phase))
-  const drive=power*ease(.20,.50,phase)*(1-ease(.63,.95,phase))
-  const cycle=action%3
-  const high=cycle===0, reverse=cycle===1
-  const cut=high?1:reverse?-1:0
-  const twist=sword ? (high?.76:reverse?-.75:1.09)*(ready-swing) :
-    whip ? (high?-.51:reverse?.54:-.92)*(ready-drive) : 0
   const deck=draw.crouch??0
   const show=!!draw.inspection
-  // Present the two heads above the folded torso in the rear camera.
-  const pitch=side?-Math.PI/2:chase?.43:0
+  const fly=show ? 0 : 1-deck
+  const power=(reduced?.36:1)*(1-tuck)*fly
+  const high=action===0 || action===3, reverse=action===1 || action===4
+  const cut=high?1:reverse?-1:0
+  const contact=sword ? cutRelease : lashContact
+  // The trunk leads the elbow, then the wrist cuts through the release
+  // frame. Don't park the blade at the contact pose while the wave departs.
+  const windEnd=sword?.20:.255
+  const finish=sword?.56:.69
+  const ready=power*ease(0,windEnd,phase)*(1-ease(windEnd,contact,phase))
+  const drive=power*ease(windEnd-.045,contact,phase)*(1-ease(finish,1,phase))
+  const follow=power*ease(contact,finish,phase)*(1-ease(finish,1,phase))
+  const swing=sword ? drive : 0
+  const twist=sword ? (high?.68:reverse?.52:.91)*(drive-ready)+.21*follow :
+    whip ? (high?.58:reverse?.71:.83)*(ready-drive)-.17*follow : 0
   const wave=reduced?0:Math.sin(time*.004)
   const chest=rig.chest,head=rig.head
   rig.airborne*=1-hips
-  rig.frame.rotation.x=mix(rig.frame.rotation.x,pitch,flat)
-  rig.frame.rotation.y=side ? .51*flat : rig.frame.rotation.y*(1-flat)
-  rig.frame.rotation.z+=cut*.13*(ready-swing)
+  if(side)rig.lift*=1-flat
+  // Side view now hands the whole ship to the normal fighter camera.
+  // Keep the nose on +Y so rolling can never steer it out of its lane.
+  rig.frame.rotation.x=mix(rig.frame.rotation.x+(side?.21:0)*fly+.12*ready-.10*drive,chase?.43:0,flat)
+  rig.frame.rotation.y*=1-flat
+  rig.frame.rotation.z=rig.frame.rotation.z*(1-flat)+cut*(.11*ready-.14*follow)
   rig.frame.position.y-=15*flat
-  chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.28*ready-.21*swing
+  chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.15*ready-.12*drive+.09*cut*follow
   chest.rotation.y=chest.rotation.y*(1-arch)+twist
-  chest.rotation.z=chest.rotation.z*(1-arch)-.14*cut*drive
-  head.rotation.x=mix(head.rotation.x,.94,tuck)
-  head.rotation.y-=twist*.72
-  head.position.y=66-20*tuck
-  d.pack.rotation.x=-chest.rotation.x*arch
-  d.pack.position.set(0,42-18*arch,22-38*arch)
+  chest.rotation.z=chest.rotation.z*(1-arch)+cut*(.13*ready-.18*drive)
+  head.rotation.x=mix(head.rotation.x-(side?.16:0)*fly-.17*ready+.13*drive,.94,tuck)
+  head.rotation.y=head.rotation.y*(1-tuck)-twist*.81
+  head.rotation.z=head.rotation.z*(1-tuck)+cut*.13*drive
+  head.position.y=71-25*tuck
+  d.pack.rotation.set(-chest.rotation.x*arch,-twist*.77,-chest.rotation.z*.56)
+  d.pack.position.set(0,49-25*arch,21-37*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
   d.saber.scale.setScalar(Math.max(.0001,1-tuck))
   d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.96+.085*swing+.012*wave)))
@@ -422,40 +431,44 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const dock=ease(.16,.68,f), perch=ease(.33,.93,f), claws=ease(.56,.97,f)
   for(const a of rig.sides){
     const s=a.side, right=s===1
-    const knee=right?ready:drive
-    const sail=a.sail!,vane=a.vane!
-    a.hinge!.rotation.set(0,s*mix(-.4,chase?-.23:-.09,span),0)
-    sail.scale.set(1.09,1.1,1)
-    sail.rotation.set((chase?.09:-.26)*span,0,mix(show?.09:side?-.34:-.06,.04,span)+.25*tuck*(1-span))
-    vane.rotation.set(.08-.18*span,.12,-.45+.77*span)
-    // Raise the knee caps above the hips, then angle the shins and
-    // snouts back down. The gold insteps face up in the dragon frame.
-    a.thigh.position.set(15+14*hips,13,5*hips)
-    a.thigh.rotation.x=mix(a.thigh.rotation.x+.59*knee-.25*drive,-2.52,hips)
-    a.thigh.rotation.z=mix(a.thigh.rotation.z+.21*knee,-.08,hips)
-    a.thigh.rotation.y*=1-hips
-    a.knee.rotation.x=mix(a.knee.rotation.x-.46*knee-.61*Math.sin(Math.PI*hips),-.94,hips)
-    a.boot.rotation.set(mix(a.boot.rotation.x,-1.49,feet),a.boot.rotation.y*(1-hips),a.boot.rotation.z*(1-hips))
-    a.boot.scale.set(1+.16*feet,1+.12*feet,1)
-    a.shoulder.rotation.set(-.15*tuck,0,.04+.27*ready+.08*drive-.26*tuck)
     const attack=right?sword:whip
-    const reach=right?swing:drive
+    // Swept in the hangar, raised in a cut. The trailing panel opens a
+    // little later than the leading spar, then settles behind it.
+    const sail=a.sail!,vane=a.vane!
+    const flare=(.29*ready+.14*drive+.11*follow)*(attack?1:.72)
+    const sweep=show ? .018 : side ? -.04 : .16
+    a.hinge!.rotation.set(0,s*mix(show?-.965:side?-.84:-.41,chase?-.23:-.09,span),0)
+    sail.scale.set(mix(1.43,1.21,span),mix(1.55,1.23,span),1)
+    sail.rotation.set((chase?.09:-.26)*span,0,mix(sweep+flare-.26*deck,.04,span)+.22*tuck*(1-span))
+    vane.rotation.set(.08-.18*span,.12,mix((show?-.40:-.36)+.21*drive-.16*ready,.32,span))
+    // The lead knee folds into the windup. Extend the other leg behind
+    // the hip instead of pulling both feet under the torso on each hit.
+    const knee=attack?ready:drive
+    const trail=attack?drive:ready
+    a.thigh.position.set(mix(11+3*deck,29,hips),13,5*hips)
+    a.thigh.rotation.x=mix(a.thigh.rotation.x+.63*knee-.34*trail+(right?.05:-.09)*fly,-2.52,hips)
+    a.thigh.rotation.z=mix(a.thigh.rotation.z-(show?.15:.055*fly)+.16*knee+.06*trail,-.08,hips)
+    a.thigh.rotation.y*=1-hips
+    a.knee.rotation.x=mix(a.knee.rotation.x-.38*knee+.10*trail-.61*Math.sin(Math.PI*hips),-.94,hips)
+    a.boot.rotation.set(mix(a.boot.rotation.x-.24*trail,-1.49,feet),a.boot.rotation.y*(1-hips),
+      (a.boot.rotation.z+(show?.15:0))*(1-hips))
+    a.boot.scale.set(1+.40*feet,1+.12*feet,1)
+    a.shoulder.rotation.set(-.15*tuck-.10*drive,0,.035+(attack?.34:.07)*ready+.13*drive-.26*tuck)
     const aim=(chase ? Math.PI : side ? Math.PI/2 : 2.57)-rig.frame.rotation.x-chest.rotation.x
-    const rest=show?.23:deck>.5?.51:.49
-    let arm=rest+.23*deck, yaw=0, roll=show?.30:.38, elbow=show?.24:.73+.51*deck
+    let arm=show?.13:.27+.42*deck, yaw=0, roll=show?.23:.34, elbow=show?.27:.65+.59*deck
     if(attack){
-      // Descending cut, rising backhand, then a full horizontal sweep.
-      // The left arm casts overhand, sidearm and finally across the body.
-      arm+=ready*(high?1.65:reverse?-.69:1.0)
-      roll+=ready*(high?.45:reverse?.86:1.15)
-      yaw+=(high?-.42:reverse?.86:-1.12)*ready
-      arm=mix(arm,aim-(high?.55:reverse?-.10:.24),reach)
-      yaw+=reach*(high?.58:reverse?-.54:.19)
-      roll=mix(roll,high?.11:reverse?.61:.24,reach)
-      elbow=mix(elbow+.64*ready,.16,reach)
+      arm+=ready*(high?2.18:reverse?-.82:1.06)
+      roll+=ready*(high?.12:reverse?.63:1.05)
+      yaw+=(high?-.32:reverse?-.65:-.88)*ready
+      arm=mix(arm,aim-.26+.29*cut,drive)-cut*(sword?1.12:.87)*follow
+      yaw+=.35*drive+(high?.11:reverse?.26:.54)*follow
+      roll=mix(roll,high?.14:reverse?.22:.28,drive)+.12*follow
+      elbow=mix(elbow+.69*ready,.15,drive)+.36*follow
     }else{
-      arm-=.41*drive
-      roll+=.4*drive
+      arm+=.57*ready-.86*drive
+      elbow+=.44*ready-.24*drive
+      roll+=.14*ready+.29*drive
+      yaw-=.21*drive
     }
     // Fold the upper arms with the rotating torso. A second hinge
     // brings the wrists forward underneath the wings, clear of the tail.
@@ -465,29 +478,33 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     a.hand.rotation.set(-.08*(1-tuck)-.94*perch,0,0)
     a.hand.scale.setScalar(1-.48*claws)
     const claw=a.talons!
-    claw.position.set(13*(1-claws),-15-18*claws,-3*claws)
+    claw.position.set(11*(1-claws),-15-18*claws,-3*claws)
     claw.rotation.set(-.98*claws,-Math.PI*.5*(1-claws),.12*(1-claws),'YXZ')
-    claw.scale.setScalar(.72+.38*claws)
+    claw.scale.setScalar(.72+.48*claws)
     if(right){
-      d.saber.rotation.x=mix((show?-1.38:-.9)-arm*.37-.62*deck,-1.35,tuck)+(sword?(.71*cut*ready-.30*cut*swing):0)
-      d.saber.rotation.y=mix(show?-.8:-.46,-.09,tuck)+(sword?(.54*ready+.96*swing)*cut:0)
-      d.saber.rotation.z=(sword?.96*(swing-ready):0)+.43
-      if(!show && deck<1 && tuck<1){
-        // Solve the grip after the shoulder twist. Keeping the cutting
-        // plane in the flight frame prevents a backhand pointing directly
-        // into the camera and collapsing to the width of the guard.
-        const wind=sword?ready:0, hit=sword?swing:0
+      d.saber.rotation.set(mix((show?-1.32:-.9)-arm*.37-.62*deck,-1.35,tuck),mix(show?-.24:-.46,-.09,tuck),.43)
+      if(deck<1 && tuck<1){
         const {wrist,guide,next,forward}=d
         wrist.copy(rig.frame.quaternion).multiply(chest.quaternion)
           .multiply(a.arm.quaternion).multiply(a.elbow.quaternion).multiply(a.hand.quaternion)
-        if(side){
-          const tilt=-.83+(high?2.21:reverse?-.49:1.49)*wind+(high?.34:reverse?1.77:.86)*hit
-          next.set(.18+(high?.15:reverse?.38:.74)*wind-(high?.25:reverse?.1:.65)*hit,
-            Math.sin(tilt),-Math.cos(tilt))
+        const loaded=power*ease(0,windEnd,phase)*(1-ease(finish,1,phase))
+        // The arc is centered on the actual simulation release. In side
+        // view -Z is downrange. In rear view swing across the firing lane.
+        const through=2*ease(windEnd,2*contact-windEnd,phase)-1
+        const angle=sword ? cutAngles[action] : 0
+        if(show){
+          next.set(.56,-.455,-1)
+        }else if(side){
+          const tilt=sword ? mix(-.74,-angle+(reverse?1:-1)*(high?1.20:reverse?1.08:.91)*through,loaded)
+            : -.74+.46*ready-1.47*drive
+          next.set(.12+(sword ? -.28*through*loaded : .30*drive),Math.sin(tilt),-Math.cos(tilt))
         }else{
-          const tilt=chase ? -.74 : -.39
-          const angle=tilt+(high?1.91:reverse?-.95:.42)*wind+(high?-.36:reverse?1.42:2.96)*hit
-          next.set(Math.cos(angle),Math.sin(angle),chase?-.56-.42*hit:-.29-.43*hit)
+          const cross=-Math.sin(through*1.28)
+          const x=cross*Math.cos(angle),y=-cross*Math.sin(angle)
+          const strength=sword ? loaded : 0
+          const low=chase?-.67:-.42
+          next.set(mix(.82+.24*drive,x,strength),mix(low-.33*drive,y,strength),mix(-.48,-1.13+.84*through*through,strength))
+          if(chase)next.set(next.x,-next.z,next.y)
         }
         guide.setFromUnitVectors(forward,next.normalize()).premultiply(wrist.invert())
         d.saber.quaternion.slerp(guide,(1-deck)*(1-tuck))
@@ -531,7 +548,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   }
   // One continuous shield-to-tip curve. Stretch each beveled link along
   // its own axis, keeping the scales interlocked during long-range casts.
-  const cast=whip && tip ? (1-tuck)*ease(.17,.54,phase)*(1-ease(.59,.98,phase)) : 0
+  const cast=whip && tip ? (1-tuck)*ease(.17,lashContact,phase)*(1-ease(.59,.98,phase)) : 0
   if(tip && cast)d.shield.worldToLocal(d.target.copy(tip))
   else d.target.set(0,0,0)
   last.set(0,-45,0)
@@ -541,8 +558,8 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     const ripple=reduced?0:Math.sin(u*6-time*.004)
     const swingBack=Math.sin(1.7*u)
     const along=mix(.82*u+.18*u*u,u,flat)
-    next.set(mix((21+17*wave)*u+36*bend, -8*u+7*ripple*u,flat),
-      -45-mix(79*swingBack-52*u*u,160*u,flat),
+    next.set(mix(show ? 17*u+13*bend : (21+17*wave)*u+36*bend, -8*u+7*ripple*u,flat),
+      -45-mix(show ? 87*swingBack-8*u*u : 79*swingBack-52*u*u,160*u,flat),
       mix(106*u*u+14*ripple*u,-10*u-22*bend+10*ripple*u,flat))
     const arc=cast*bend*(1.1-.58*cast)
     next.x=mix(next.x,d.target.x*along,cast)+(high?42:reverse?-111:98)*arc

@@ -2888,7 +2888,7 @@ export function GradiusRaid({
       if (shot.kind === 'epyonSlash') {
         const span = Math.min(cssWidth,cssHeight) * (shot.angle===0 ? .223 : .18)
         const depth = chase ? Math.min(1,2/chase.depthOf(shot)) : 1
-        drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),span*depth,reducedMotion)
+        drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),span*depth,reducedMotion,landscapeRef.current && !chase)
         return
       }
       if (shot.kind === 'epyonRay') {

@@ -73,8 +73,8 @@ function chest(){
       p(0x55596d,-28.6,.9,[[x,52],[x+2,51],[x+2,43]],.23)
     }
     p(0x4b4f60,-26,2.5,[[13,41],[23,40],[32,47],[28,40],[14,34]],.23)
-    p(0xee9c0b,-25,5,[[10,34],[29,41],[23,33],[11,29]],.19)
-    p(0xffdc62,-28,1,[[12,34],[28,40],[23,37],[12,32]],.19)
+    p(0xee9c0b,-25,5,[[9,35],[31,43],[25,35],[11,29]],.19)
+    p(0xffdc62,-28,1,[[11,35],[30,42],[24,38],[11,32]],.19)
     p(wine,-12,5,[[4,50],[16,58],[24,62],[15,62],[5,56]])
     p(red,-15,2.2,[[4,55],[21,62],[13,61],[6,58]])
     p(blue,15,7,[[5,27],[26,47],[18,23],[11,12]])
@@ -135,12 +135,15 @@ function shoulder(){
     a.plate(blue,s*20,2,[[5,0],[14,14],[21,19],[12,1]],.1,-s*.08)
     for(let j=0;j<3;j++)a.block(slate,j*3+10,j*3+4,s*(20-j*.24),1,4,2)
   }
-  a.spike(wine,[10,10,1],[33,39,0],15,27)
-  a.spike(red,[10,10,-6],[33,39,0],12,21)
+  a.spike(wine,[10,10,1],[36,37,0],15,27)
+  a.spike(red,[10,10,-6],[36,37,0],12,21)
   a.profile(blue,20,10,[[-12,13],[-4,23],[12,17],[16,4],[0,-5],[-10,-4]])
   a.profile(black,25,2,[[-10,9],[-4,16],[10,14],[11,3],[4,-3],[-7,-1]])
   for(let j=0;j<4;j++)a.profile(slate,26.5,2,[[-7+j*4,10],[-5+j*4,12],[-2+j*4,2],[-4+j*4,0]])
   a.plate(ruby,0,22,[[10,0],[22,14],[30,13],[20,-8],[14,-10]])
+  // Step the dark rim around the crimson shoulder cap.
+  a.plate(blue,-21,2,[[-8,1],[5,3],[21,22],[10,0],[4,-4],[-6,-4]])
+  a.plate(silver,-22.1,.8,[[-7,0],[5,2],[17,16],[6,0]])
   a.tube(silver,[1,6,-18],[1,6,-22],3.3,2.9)
   a.tube(wine,[1,6,-22],[1,6,-22.7],2.1)
   return a
@@ -282,16 +285,19 @@ function plasmaSheath(){
 }
 function leg(){
   const a=shell()
-  a.curve(slate,[[-48,14,16],[-36,21,25],[-11,24,25],[0,17,20]],.52,12)
-  a.plate(blue,-11,5,[[-9,-11],[9,-11],[7,-32],[0,-41],[-7,-32]])
+  a.curve(0xcbd3e4,[[-48,14,16],[-36,21,25],[-11,24,25],[0,17,20]],.52,12)
+  a.plate(0xe3e8ef,-11,5,[[-9,-11],[9,-11],[7,-32],[0,-41],[-7,-32]])
+  a.plate(white,-13.7,1,[[-8,-12],[0,-10],[-1,-32],[-6,-31]])
+  a.plate(slate,-13.9,1,[[3,-24],[8,-20],[6,-28],[2,-32]])
+  a.plate(blue,-14.5,1,[[4,-25],[7,-22],[5,-28],[3,-30]])
   a.block(silver,0,-28,11,4,24,4)
   for(const s of [-1,1]){
-    a.profile(0x39405a,10*s,6,[[-9,-12],[2,-7],[12,-9],[9,-26],[3,-38],[-6,-34]])
-    a.profile(slate,13*s,2,[[1,-10],[9,-11],[8,-24],[3,-31],[-1,-23]])
+    a.profile(0x909cb7,10*s,6,[[-9,-12],[2,-7],[12,-9],[9,-26],[3,-38],[-6,-34]])
+    a.profile(0xd2d8e5,13*s,2,[[1,-10],[9,-11],[8,-24],[3,-31],[-1,-23]])
     a.profile(silver,14*s,1,[[6,-13],[8,-16],[4,-26],[4,-22]])
     a.tube(black,[s*6,-9,11],[s*6,-36,10],2,2,8)
   }
-  a.tube(dark,[0,-29,0],[0,-41,0],13,11,8)
+  a.tube(dark,[0,-34,0],[0,-45,0],11,9,8)
   return a
 }
 function shin(){
@@ -347,6 +353,15 @@ function sail(){
   for(const s of [-1,1]){
     a.plate(red,s*6,3,[[2,0],[8,12],[36,27],[81,18],[94,6],[76,10],[93,-8],[75,-20],[46,-10],[24,-14]])
     a.plate(ruby,s*5,4,[[60,3],[85,-1],[102,-17],[94,-17],[130,-62],[98,-47],[65,-19]])
+    // Overlapping leading-edge plates come to a swept crest above
+    // the root. Dark, stepped spars separate the three flight panels.
+    a.plate(wine,s*5,5,[[5,8],[18,32],[53,46],[39,27],[65,19],[33,11]])
+    a.plate(red,s*8,2,[[8,11],[20,31],[53,46],[34,25],[50,21],[29,14]])
+    a.plate(edge,s*9.3,1,[[12,17],[20,31],[53,46],[23,29]])
+    a.plate(blue,s*9,2,[[36,3],[65,9],[74,-3],[96,-11],[106,-25],[89,-16],[69,-10],[62,2]])
+    a.plate(slate,s*10.2,1,[[40,3],[65,9],[74,-3],[96,-11],[72,-5],[63,6]])
+    a.plate(blue,s*8,2,[[67,-10],[80,-22],[94,-24],[121,-55],[91,-30],[76,-28]])
+    a.plate(slate,s*9.4,1,[[70,-14],[80,-22],[94,-24],[103,-35],[92,-26],[79,-25]])
     a.plate(edge,s*7.8,1,[[7,12],[35,27],[79,19],[36,23]])
     a.plate(blue,s*7,3,[[86,-8],[105,-24],[132,-65],[118,-53]])
     a.plate(slate,s*8.7,1,[[96,-22],[117,-44],[101,-31]])
@@ -393,8 +408,17 @@ function link(){
   return a
 }
 
+// Width, depth and optional height at each pivot. Keep the joints, sole
+// plane and cable routing independent of the thickness of each shell.
+const epyonFit = {
+  waist:[.77,.80,.85], chest:[.84,.81,1.08], pack:[.85,.85],
+  shoulder:[.84,.73,.77], arm:[.80,.83], elbow:[.78,.79], hand:[.88,.89],
+  thigh:[.77,.78], knee:[.74,.75], boot:[.77,1], head:[.90,.93,.96],
+  talons:[.87,.87], shield:[.88,.84,.94],
+} as const
+
 export function buildEpyon(map:Texture|null){
-  const model=packMech(epyonFrame(),new MeshStandardMaterial({map,vertexColors:true,metalness:.31,roughness:.42}))
+  const model=packMech(epyonFrame(),new MeshStandardMaterial({map,vertexColors:true,metalness:.31,roughness:.42}),epyonFit)
   model.getObjectByName('edge')!.add(plasmaSheath())
   return model
 }
@@ -415,7 +439,7 @@ function epyonFrame(){
     cable.tube(0x172033,[0,0,0],[0,-10.35,0],1.66,1.66,6)
     cable.mount(torso,'lead',0,0)
   }
-  helm().mount(torso,'head',0,66)
+  helm().mount(torso,'head',0,71)
   const pod=shell(),jets=shell()
   pod.hull(blue,[[-22,28,23],[-6,39,28],[14,33,23],[21,17,16]])
   pod.plate(wine,14,5,[[-12,14],[0,22],[12,14],[7,-16],[0,-24],[-7,-16]])
@@ -436,8 +460,8 @@ function epyonFrame(){
       return joint
     }
     const side=mirror(torso,'side')
-    shoulder().mount(side,'shoulder',31,46)
-    const upper=arm().mount(side,'arm',32,45)
+    shoulder().mount(side,'shoulder',29,51)
+    const upper=arm().mount(side,'arm',29,50)
     const elbow=bracer().mount(upper,'elbow',0,-32)
     const hand=fist().mount(elbow,'hand',0,-32)
     talons().mount(elbow,'talons',12,-16,0)
@@ -447,16 +471,16 @@ function epyonFrame(){
     }else{
       const socket=new Group()
       socket.name='whipSocket'
-      socket.position.set(15,-12,0)
+      socket.position.set(13,-12,0)
       socket.rotation.set(-.14,.18,0)
       elbow.add(socket)
     }
     const hip=mirror(frame,'hip')
-    const thigh=leg().mount(hip,'thigh',15,13)
+    const thigh=leg().mount(hip,'thigh',11,13)
     const knee=shin().mount(thigh,'knee',0,-48)
     boot().mount(knee,'boot',0,-55)
     const hinge=mirror(pack,'hinge')
-    hinge.position.set(s*16,-1,10)
+    hinge.position.set(s*19,0,10)
     const wing=sail().mount(hinge,'sail',0,2,0)
     vane().mount(wing,'vane',21,-11,8)
   }

@@ -1,20 +1,32 @@
+import { lashContact } from './epyonMotion'
 import type { Shot } from './types'
 
 // One continuous cutting edge, with energy peeling away behind it.
 // Local -Y points downrange in both orientations. The simulated age
 // keeps the wake in sync through pauses and different render rates.
-export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: number, y: number, span: number, reduced: boolean) {
+export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: number, y: number, span: number, reduced: boolean, sideView: boolean) {
   const finisher = shot.angle === 0
   const age = shot.epyonAge ?? 0
   const ramp = reduced ? 1 : 1 - Math.max(0, 1 - age / .135) ** 2
   const drift = reduced ? 0 : age * 2.4
   const size = span * (.46 + .54 * ramp)
   ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate((shot.angle ?? 0) * (.65 + .35 * ramp))
+  // Launch on the tangent of the wrist arc. Both tips trail the hot
+  // edge as it straightens into the lane, even in the rotated side view.
+  const lean = reduced ? 0 : Math.max(0, 1 - age / .26)
+  ctx.translate(x, y - span*(sideView?.71:.46)*(1-ramp))
+  ctx.rotate((shot.angle ?? 0) * (.18 + .82 * lean*lean))
   ctx.scale(size, size * (finisher ? .88 : 1))
   ctx.globalCompositeOperation = 'lighter'
 
+  // Reveal the advancing end of the crescent last, in swing order.
+  if (age<.078 && !reduced) {
+    const across = age/.078
+    const start = sideView && (shot.angle ?? 0)<=0 ? -1.3 : .45-1.75*across
+    ctx.beginPath()
+    ctx.rect(start,-1,.85+1.75*across,2.6)
+    ctx.clip()
+  }
   // Draw the soft penumbra first. The narrow hot ridge leads the much
   // broader translucent wake, so the center of the hit stays legible.
   for (let layer = 0; layer < 7; layer++) {
@@ -70,7 +82,7 @@ const colors = [
 
 // Software fallback for devices without the live Three rig.
 export function drawEpyonLash(ctx:CanvasRenderingContext2D,s:{phase:number;move:number;fold:number},x:number,y:number,tx:number,ty:number,size:number){
-  const reach=Math.min(1,(s.phase-.17)/.37,(.98-s.phase)/.39)
+  const reach=Math.min(1,(s.phase-.17)/(lashContact-.17),(.98-s.phase)/.39)
   if(reach<=0)return
   const cast=reach*reach*(3-2*reach)*Math.max(0,1-s.fold/.44)
   const arc=size*cast*(s.move===3?-.32:s.move===4?.29:-.11)

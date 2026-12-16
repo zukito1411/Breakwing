@@ -4,10 +4,12 @@ import {build} from 'esbuild'
 import {Vector3} from 'three'
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyon'
+  export * from './src/components/games/raid/epyonMotion'
+  export * from './src/components/games/raid/mechBody'
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
 const target=new Vector3(-542,18,23)
@@ -104,4 +106,69 @@ for (let move=0;move<3;move++) {
   blade.applyAxisAngle(new Vector3(0,1,0),-1.94)
   assert(Math.hypot(blade.x,blade.y)>158,'blade foreshortened in side view')
 }
-console.log('Epyon combo cycle, whip contact, pelvis mount, talons, dragon salvos and 5s lock passed')
+// Follow the actual point through release, including the quarter turn of
+// the landscape display. A matching pose alone can't detect a reversed cut.
+const up=new Vector3(0,1,0)
+const horizontal=new Vector3(1,0,0)
+const tipAt=(move,t,side,chase,turn)=>{
+  const yaw=chase ? .136*turn : (side ? -1.94 : 0)+.22*turn
+  draw.landscape=side
+  draw.epyon={move,phase:t,fold:0}
+  poseMechHull(rig,draw,chase,turn,0)
+  const tip=rig.dragon.edge.localToWorld(new Vector3(0,0,-198))
+  tip.applyAxisAngle(up,yaw)
+  if(chase)tip.applyAxisAngle(horizontal,-Math.PI/2)
+  return tip
+}
+for(const [side,chase] of [[true,false],[false,false],[true,true]]){
+  for(const turn of [-1,0,1])for(const [move,angle] of cutAngles.entries()){
+    const tip=tipAt(move,cutRelease+.01,side,chase,turn)
+    const delta=tip.sub(tipAt(move,cutRelease-.01,side,chase,turn))
+    const sideView=side&&!chase
+    const tangent=sideView ? -Math.sin(angle)*delta.x-Math.cos(angle)*delta.y
+      : Math.cos(angle)*delta.x-Math.sin(angle)*delta.y
+    const direction=sideView && move!==1 ? 1 : -1
+    assert(direction*tangent/Math.hypot(delta.x,delta.y)>.97,'wave must peel away in the direction of the cut')
+  }
+}
+
+// At full deployment the only landscape steering must come from the
+// ship's bank. Advancing or braking must never pitch the twin heads.
+draw.landscape=true
+draw.epyon={move:-1,phase:0,fold:1}
+for(const turn of [-1,0,1])for(const climb of [-1,0,1]){
+  poseMechHull(rig,draw,false,turn,0,climb)
+  assert(rig.frame.quaternion.angleTo(body.quaternion)<1e-6)
+  for(const {boot} of rig.sides){
+    const muzzle=boot.localToWorld(new Vector3(0,-9,-41))
+    assert(muzzle.y>90,'laser must originate in front of the pilot')
+  }
+}
+
+// Measure the packed vertices, including their live pivot transforms, in
+// the same inspection pose so a change in menu framing cannot mask a short suit.
+function dimensions(model,key){
+  const b=rigMechHull(model)
+  poseMechHull(b,{key,inspection:{}},false,0,0)
+  const parts=[]
+  for(const item of b.transforms)parts[item.bone.userData.pivot]=item
+  const {position,mechPivot}=model.children.find(o=>o.isMesh).geometry.attributes
+  const p=new Vector3()
+  let top=-Infinity,bottom=Infinity,waist=0,span=0
+  for(let i=0;i<position.count;i++){
+    const {bone,local}=parts[mechPivot.getX(i)]
+    p.fromBufferAttribute(position,i).applyMatrix4(local)
+    if(bone.name==='head')top=Math.max(top,p.y)
+    if(bone.name==='boot')bottom=Math.min(bottom,p.y)
+    if(bone.name==='waist')waist=Math.max(waist,Math.abs(p.x))
+    if(bone.name==='sail'||bone.name==='fan'||bone.name==='mantle')span=Math.max(span,Math.abs(p.x))
+  }
+  return {height:top-bottom,waist,span}
+}
+const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
+const suit=dimensions(body,'epyon')
+assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
+assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
+assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')
+
+console.log('Epyon proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')

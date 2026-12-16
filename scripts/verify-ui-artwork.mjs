@@ -8,10 +8,10 @@ const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon']
 const required = [
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='epyon'?4:key==='wingGundam'?3:2}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='epyon'?5:key==='wingGundam'?3:2}.webp`)),
   'assets/ships/wing-gundam-cavity-v2.webp',
-  ...['epyon-launch-v4','epyon-rear-v4','epyon-dragon-side-v3','epyon-dragon-rear-v3'].map(name=>`assets/ships/sideview/${name}.webp`),
-  'assets/ships/epyon-cavity-v3.webp',
+  ...['epyon-launch-v5','epyon-rear-v5','epyon-dragon-side-v4','epyon-dragon-rear-v4'].map(name=>`assets/ships/sideview/${name}.webp`),
+  'assets/ships/epyon-cavity-v4.webp',
   ...['god-gundam','spiegel'].map(name=>`assets/ships/${name}-cavity-v1.webp`),
   'assets/ships/sideview/wing-gundam-launch-v2.webp',
   'assets/ships/sideview/wing-gundam-rear-v2.webp',

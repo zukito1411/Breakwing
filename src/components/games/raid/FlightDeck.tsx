@@ -142,6 +142,7 @@ export function FlightDeck({
       focus = i
       select(i)
       Object.assign(goal, isRaidMech(key) ? suitViews[i] : views[i], {deployment:i===3 ? 1 : 0})
+      if (key==='epyon' && i===0) goal.yaw=-2.90
       pose.yaw -= Math.round((pose.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI
       redraw()
     }

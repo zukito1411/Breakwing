@@ -1,3 +1,4 @@
+import { cutAngles, cutRelease, lashContact } from './epyonMotion'
 import type { Player, Enemy, Shot } from './types'
 import type { ChaseFlight } from './chaseFlight'
 
@@ -98,11 +99,11 @@ export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,a
   s.phase=Math.max(0,1-p.fireCooldown/swings[s.move])
   if(s.fired)return
   if(s.move>=3)aim(s,p,enemies,flight,true)
-  if(s.phase<(s.move<3?.37:.54))return
+  if(s.phase<(s.move<3 ? cutRelease : lashContact))return
   s.fired=true
   if(s.move<3){
     emit({kind:'epyonSlash',x:p.x,y:p.y-4,vx:0,vy:-113,damage:Math.round(power*(s.move===2?3.7:2.9)),
-      angle:[-.67,.67,0][s.move],radius:s.move===2?5.4:4.35})
+      angle:cutAngles[s.move],radius:s.move===2?5.4:4.35})
     return 'sword'
   }
   // One contact through the same hit/armor pipeline as the traveling waves.
