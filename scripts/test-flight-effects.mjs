@@ -194,6 +194,12 @@ for(const camera of ['chase','side','portrait']){
   }
   pose(3100,0,1,{crouch:1,deckContact:1})
   near(body.airborne,0)
+  const undoPitch=camera==='chase' ? -1.43 : 0
+  for(const {boot} of body.sides) {
+    const sole=boot.localToWorld(new Vector3(0,-18.8,0)).applyAxisAngle(new Vector3(1,0,0),undoPitch)
+    near(-sole.y,plantedReach(288,undoPitch))
+    near(Math.abs(sole.x),288*plantedHalfSpan)
+  }
   assert(!body.climbing)
 }
 for (const ninja of [false,true]) {

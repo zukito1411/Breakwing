@@ -1,6 +1,6 @@
 import { packMech } from './mechBody'
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, type Texture, type Object3D } from 'three'
-import { epyonJoints } from './epyonMotion'
+import { tallFrame } from './mechStance'
 import { Armor } from './mechArmor'
 
 // Suit coordinates are in the same frame as the flight skeleton. The armor
@@ -545,7 +545,7 @@ export function buildEpyon(map:Texture|null){
 function epyonFrame(){
   const frame=new Group()
   frame.name='mech'
-  const {belt,neck,hip,thighLength,shinLength}=epyonJoints
+  const {belt,neck,hip,thighLength,shinLength}=tallFrame
   const torso=chest().mount(frame,'chest',0,belt)
   const pelvis=skirt().mount(frame,'waist',0,belt)
   // Keep the links on the waist skeleton throughout. The pose solver

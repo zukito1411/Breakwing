@@ -176,6 +176,7 @@ assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
 assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')
 
 // A matching total height alone missed the old elongated upper body.
+assert(wing.upper>.28 && wing.upper<.34,'Wing crest to belt should occupy about 31% of the suit')
 assert(suit.upper>.27 && suit.upper<.32,'crest to belt should occupy about 29% of the suit')
 poseMechHull(rig,{key:'epyon',crouch:1},false,0,0)
 for(const {boot} of rig.sides){

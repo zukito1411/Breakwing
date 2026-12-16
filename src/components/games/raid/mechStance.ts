@@ -1,5 +1,8 @@
 import type { Euler } from 'three'
 
+// Wing and Epyon share shoulder-to-hip proportions and carrier foot marks.
+export const tallFrame = { belt:42, neck:45, hip:34, thighLength:58, shinLength:70 } as const
+
 // The crouch is measured from the hip pivot to the underside of the boots.
 // Keeping the joint angles here lets the dock use the same reach as the rig.
 export const stance = { drop:19, thigh:1.10, knee:1.95, spread:.65, sole:18.8 } as const

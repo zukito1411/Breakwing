@@ -1,6 +1,8 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
-import { wingArch, wingFan, wingMantle, wingShoulder, wingRail } from './wingArmor'
+import { tallFrame } from './mechStance'
+import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
+  wingArm, wingCuff, wingThigh, wingShin, wingBoot } from './wingArmor'
 import { Armor, unwrapArmor, SUIT_ATLAS_SIZE } from './mechArmor'
 
 // Match the rear drawings in art/source-ships and the release and launch
@@ -37,6 +39,10 @@ function wingHelmet() {
     a.hull(satin,[[.6,2.6,5,6*s,-5],[6,6,12,9*s,-4],[13,4,10,9*s,-3]])
     panel(pearl,8,5,[[2,3],[10,.7],[11,10],[7,16],[3,13]],-.16)
     panel(joint,11.7,1,[[4,4],[9,2.6],[9,5],[4,6]],-.12)
+    panel(satin,11.1,2.6,[[.8,8],[6,7],[9,11],[6.5,16],[1,18]],-.23)
+    panel(pearl,12.5,1.2,[[1,10],[5,9],[8,12],[5,16],[1,19]],-.23)
+    panel(ice,11.8,1.6,[[1,18.7],[6,16.4],[5,19.3],[1,22]],-.23)
+    panel(joint,12.3,1.4,[[1,6],[6,6.5],[4,5],[1,4.8]],-.23)
     // Split, forward-swept cobalt fins with a dark lower facet.
     panel(navy,-3,6,[[8,4],[13,7],[15,14],[22,24],[11,17],[9,13]],.28)
     panel(cobalt,-6.25,2,[[9,9],[10,16],[21.9,24],[15,15],[13,10]],.26)
@@ -46,7 +52,7 @@ function wingHelmet() {
     panel(ice,-9,4,[[6,12],[7.5,19],[10,16.2],[10.7,10],[7.7,8.5]],.17)
     panel(joint,-11.7,1.4,[[7.8,9],[9.5,9.5],[9.5,14],[8,14]],.17)
     panel(gap,-13.4,1.6,[[0,9.4],[.3,13],[7.3,14.5],[6,9.3],[2,8.6]],.21)
-    panel(emerald,-14.5,.7,[[1.25,9.7],[5.81,11.68],[5.08,10.37],[2.55,9.58]],.20)
+    panel(emerald,-14.5,.7,[[.9,9.6],[6.35,12.12],[5.35,10.15],[2.25,9.26]],.20)
     panel(pearl,-13.8,2.7,[[0,10.1],[7.35,12.7],[7.7,16.5],[5.7,20],[0,18]],.23)
     panel(satin,-15.25,.88,[[2.55,11.1],[6.95,14.7],[6,12.2],[3,10.76]],.23)
     // Each box intake has two deep vertical apertures and a white divider.
@@ -59,9 +65,9 @@ function wingHelmet() {
     for(const y of [6.55,7.35,8.15])
       panel(joint,-17.96,.43,[[0,y],[2.25,y-.59],[2.25,y-.12],[0,y+.49]],.51)
     // Twin tall antennae behind the broad, ridged V.
-    a.spike(gold,[s*1.6,16,-14],[s*6.4,33,-10],2.35,1.9)
-    panel(gold,-15.1,2.4,[[1.2,11.2],[2,15],[19.9,27.1],[7.2,15.5],[3,12.1]],.12)
-    panel(amber,-16.42,.66,[[2,14.1],[2.2,15.1],[19.85,27.1],[6.6,16.5]],.12)
+    a.spike(gold,[s*1.6,16,-14],[s*6.4,33,-10],2.95,2.1)
+    panel(gold,-15.1,2.4,[[1.2,11.2],[2,15],[20.5,27.6],[7.4,14.9],[3,11.6]],.12)
+    panel(amber,-16.42,.66,[[2,14.1],[2.2,15.1],[20.4,27.55],[6.6,16.5]],.12)
   }
   a.plate(gold,-16.2,3.6,[[-1.7,9.75],[1.7,9.75],[2.67,18.6],[2.1,20],[-2.1,20],[-2.67,18.6]])
   a.plate(amber,-18.15,.5,[[-2.4,16.9],[2.4,16.9],[2,19.5],[-2,19.5]])
@@ -132,7 +138,7 @@ function helmet(ninja:boolean) {
   return a
 }
 
-function torso(ninja:boolean, wing:boolean) {
+function torso(ninja:boolean) {
   const a=new Armor(), shell=ninja?black:cobalt
   a.curve(joint,[[8,26,21],[24,29,24],[40,38,25],[53,39,23],[62,17,16]])
   a.tube(gap,[0,58,0],[0,72,0],7.8,6.5)
@@ -176,12 +182,6 @@ function torso(ninja:boolean, wing:boolean) {
       a.hull(pearl,[[57,9,14,s*17,-10],[64.7,8,13,s*17,-6]])
       a.tube(gap,[s*17,57,-14],[s*17,57,-18],2.4)
       a.tube(gold,[s*17,57,-18],[s*17,57,-19],1.55)
-      if(wing){
-        panel(cobalt,-24,9,[[7,36],[20,35],[26,42],[26,56],[10,55]],.21)
-        panel(navy,-28,3,[[11,43],[23,45],[23,51],[11,49]],.21)
-        panel(sensor,-29.6,1,[[13,45],[21,46],[21,48],[13,47]],.21)
-        continue
-      }
       panel(gold,-24.5,6,[[9.3,35],[23.7,38.5],[24.9,52.4],[9.5,50.2]],.24)
       panel(0x8a470c,-27.8,1.4,[[11,37.3],[22.4,40.1],[23,50.5],[11,49]],.24)
       for(let i=0;i<3;i++)panel(amber,-28.6,2,[[11,37.8+i*3.7],[22.3,40.3+i*3.4],[22.7,42+i*3.4],[11,39.7+i*3.7]],.24)
@@ -610,9 +610,9 @@ function binders(red:boolean) {
 // sockets and the sole plane intact so flight and deck contacts still agree.
 type ArmorFit = Record<string, readonly [number, number, number?]>
 const wingFit: ArmorFit = {
-  waist:[.76,.79], chest:[.83,.84], pack:[.86,.83], shoulder:[.79,.78],
-  arm:[.81,.81], elbow:[.76,.8], hand:[.87,.88], rail:[.83,.9],
-  thigh:[.76,.8], knee:[.74,.78], boot:[.77,.86], head:[.94,.96],
+  waist:[.90,.87], chest:[.93,.90,.96], pack:[.87,.83], shoulder:[.91,.77,.94],
+  arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.93,.9],
+  thigh:[.94,.91], knee:[.90,.90], boot:[.91,.92], head:[.87,.86,.85],
 }
 
 // The center and diameter of the luminous throat in the tilted engine frame.
@@ -625,11 +625,12 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
   const frame=new Group()
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
-  part(hips(ninja),'waist',frame,0,14)
-  const chest=part(torso(ninja,wing),'chest',frame,0,14)
+  const belt=wing?tallFrame.belt:14
+  part(wing ? wingWaist() : hips(ninja),'waist',frame,0,belt)
+  const chest=part(wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
   if(!ninja && !wing)part(breastplate(),'hatch',chest,0,33,-27)
-  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,66)
-  const pack=part(backpack(ninja),'pack',chest,0,45,wing?18:21)
+  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,wing?tallFrame.neck:66)
+  const pack=part(backpack(ninja),'pack',chest,0,wing?30:45,wing?19:21)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -657,18 +658,19 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     side.name='side'+s
     chest.add(side)
     const shoulderX=wing ? 30 : ninja ? 37 : 35
-    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,48)
-    const arm=part(upperArm(ninja),'arm',side,shoulderX,47)
-    const elbow=part(forearm(ninja),'elbow',arm,0,-32)
+    const shoulderY=wing ? 34 : 48
+    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
+    const arm=part(wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
+    const elbow=part(wing ? wingCuff() : forearm(ninja),'elbow',arm,0,-32)
     const fist=part(hand(),'hand',elbow,0,-32)
     if(wing)part(wingRail(),'rail',fist)
     const hip=new Group()
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(thigh(ninja),'thigh',hip,wing?11:14,13)
-    const knee=part(shin(ninja),'knee',leg,0,-48)
-    part(foot(ninja),'boot',knee,0,-55)
+    const leg=part(wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,wing?tallFrame.hip:13)
+    const knee=part(wing ? wingShin() : shin(ninja),'knee',leg,0,wing?-tallFrame.thighLength:-48)
+    part(wing ? wingBoot() : foot(ninja),'boot',knee,0,wing?-tallFrame.shinLength:-55)
     if(!ninja){
       const root=new Group()
       root.name='hinge'+s

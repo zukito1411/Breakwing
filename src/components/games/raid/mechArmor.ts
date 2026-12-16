@@ -137,6 +137,21 @@ export class Armor {
       const t=i*2*Math.PI/sides
       return new Vector3(x+.5*w*profile(Math.sin(t)),y,z+.5*d*profile(Math.cos(t)))
     }))
+    this.loft(tint,sections,rings)
+  }
+
+  // A lenticular section with a narrow off-centre rib on each face.
+  // Smooth along the feather while retaining a fine edge in silhouette.
+  plume(tint:number,sections:Section[]){
+    const cross=[[-.15,1],[0,.72],[.86,.24],[1,0],[.86,-.24],[0,-.72],
+      [-.15,-1],[-.30,-.72],[-.89,-.23],[-1,0],[-.89,.23],[-.30,.72]]
+    const rings=sections.map(([y,w,d,x=0,z=0])=>cross.map(([u,v])=>
+      new Vector3(x+w*.5*u,y,z+d*.5*v)))
+    this.loft(tint,sections,rings)
+  }
+
+  private loft(tint:number,sections:Section[],rings:Vector3[][]){
+    const sides=rings[0].length
     this.face([...rings[0]].reverse(),tint,.74)
     const start=this.xyz.length/3,first=this.uv.length
     const circumference=Math.max(...sections.map(([,w,d])=>Math.PI*.5*(w+d)))
