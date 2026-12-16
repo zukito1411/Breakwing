@@ -129,7 +129,7 @@ for(const camera of ['chase','side','portrait']){
   }
   const rest=pose(0,0,0)
   const span=()=>Math.abs(body.sides[0].boot.getWorldPosition(new Vector3()).x-body.sides[1].boot.getWorldPosition(new Vector3()).x)
-  assert(span()>54 && span()<65,'Wing holds a wider V at cruise')
+  assert(camera==='chase' ? span()>66 && span()<71 : span()>54 && span()<65,'only the chase camera widens the Wing cruise stance')
   assert(pose(1,.4,-1,{wingBrace:1,wingDrive:true})>rest+.55)
   near(body.lift,1)
   const barrels=body.sides.map(p=>p.rail.getWorldPosition(new Vector3()))
@@ -272,8 +272,8 @@ for (const ninja of [false,true]) {
         near(projected(a.body.engines,point.clone()).distanceTo(point.applyMatrix4(a.body.engines.matrixWorld)),0)
       }
       for(const part of a.body.sides){
-        near(projected(part.knee).distanceTo(projected(part.thigh)),ninja?48:58)
-        near(projected(part.boot).distanceTo(projected(part.knee)),ninja?55:70)
+        near(projected(part.knee).distanceTo(projected(part.thigh)),58)
+        near(projected(part.boot).distanceTo(projected(part.knee)),70)
         near(projected(part.hand).distanceTo(projected(part.elbow)),32)
       }
     }

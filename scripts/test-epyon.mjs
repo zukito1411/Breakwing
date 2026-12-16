@@ -222,11 +222,21 @@ function dimensions(model,key){
     }
     if(bone.name==='sail'||bone.name==='fan'||bone.name==='mantle')span=Math.max(span,Math.abs(p.x))
   }
+  // Both modes share the same base splay. Only third-person cruise
+  // should open each hip by a further two degrees.
+  const cruise=(chase)=>{
+    poseMechHull(b,{key,landscape:!chase},chase,0,0)
+    return b.sides.map(({thigh})=>thigh.rotation.z)
+  }
+  const side=cruise(false), rear=cruise(true)
+  for(let i=0;i<2;i++)assert(Math.abs((rear[i]-side[i])*180/Math.PI-2)<.05,key+' cruise stance')
   return {height:top-bottom,waist,span,upper:(top-belt)/(top-bottom)}
 }
 const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
 const suit=dimensions(body,'epyon')
 const god=dimensions(buildMechHull(false),'godGundam')
+const spiegel=dimensions(buildMechHull(true),'spiegel')
+assert(spiegel.upper>.28 && spiegel.upper<.34 && Math.abs(spiegel.height/wing.height-1)<.04,'Spiegel proportions')
 assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'God Gundam proportions')
 assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
 assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')

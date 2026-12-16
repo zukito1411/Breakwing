@@ -151,14 +151,20 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const pitch=chase ? .89 : view ? -.79 : -.08
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
-  // Wing straightens into a glide. Lateral steering takes precedence
-  // so a diagonal dive still lifts the knee on the inside of a turn.
   const wing=draw.key==='wingGundam'
-  const tall=wing || !!rig.hatch
-  if(tall) {
+  // The folding rig sets its own hip, waist and chest positions in poseDragon.
+  if(!rig.dragon) {
     rig.chest.position.y=tallFrame.belt-crouchOffset*dock
     rig.waist.position.y=(wing?tallFrame.belt:tallFrame.hip)-crouchOffset*dock
   }
+  // A small extra opening in the chase silhouette. Fade into steering
+  // and hand the whole pose back to the special, deck and display rigs.
+  // Preserve the martial suits' existing foot spacing on their longer legs.
+  const cruise=wing ? .15 : (view || chase ? .235 : .19)*(rig.dragon?1:55/tallFrame.shinLength)
+  const opening=chase && draw.epyon?.excaliburAge===undefined
+    ? .035*(1-Math.abs(lateral))*(1-Math.abs(lift)) : 0
+  // Wing straightens into a glide. Lateral steering takes precedence
+  // so a diagonal dive still lifts the knee on the inside of a turn.
   const glide=wing ? smooth(dive)*(1-Math.abs(lateral)) : 0
   const brace=wing ? smooth(draw.wingBrace??0) : 0
   const bodyPitch=mix(mix(travelPitch,chase ? 1.83 : view ? -.29 : .04,glide),
@@ -203,7 +209,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       mix(.12*inside-.65*cock,-.27,reach)+(lead ? .52*follow : 0),
       mix(spread+.86*cock,.035,reach),'YXZ')
     p.elbow.rotation.set(Math.max(.09,mix(mix(fold,1.99,cock)+.24*counter,.14,reach)),
-      .10*reach,-.14*display-.06*cock)
+      .10*reach,-(ninja?.25:.14)*display-.06*cock)
     p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
     if(p.rail) {
@@ -239,12 +245,11 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const flex=(view ? .52 : chase ? .32 : .22)-.24*rise+.88*dive+.58*leadKnee
     const tuck=mix(mix(neutral,-.10-.24*rise,outside),(chase ? 2.22 : 2.03)+.10*dive,inside)
     const bend=mix(mix(flex,.045,outside),chase ? 2.50 : 1.86,inside)
-    const split=display*(wing ? .15 : ninja ? .205 : .183)
-    const cruiseSpread=wing ? .15 : (view || chase ? .235 : .19)*(rig.hatch?55/tallFrame.shinLength:1)
-    const splay=flight*(mix(cruiseSpread,.4,inside)-.04*outside+.13*dive)+stance.spread*dock
+    const split=display*(wing ? .15 : ninja ? .126 : .183)
+    const splay=flight*(mix(cruise,.4,inside)+opening-.04*outside+.13*dive)+stance.spread*dock
     // Stagger the boots in depth so the pointed toes can draw together
     // in silhouette without the ankles intersecting.
-    if(tall)p.thigh.position.set(wing?11+3*dock:14,tallFrame.hip-crouchOffset*dock,0)
+    if(!rig.dragon)p.thigh.position.set(wing?11+3*dock:14,tallFrame.hip-crouchOffset*dock,0)
     p.thigh.rotation.set(.055*display+stance.thigh*dock+flight*mix(tuck,lead ? .27 : .12,glide),-.11*inside,
       split+.065*display+mix(splay,.015,glide),'ZXY')
     p.knee.rotation.set(-.11*display-stance.knee*dock-flight*mix(bend,lead ? .14 : .77,glide),0,0)
@@ -253,7 +258,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const ankle=(view ? -.16 : chase ? -.10 : -.22)-.38*rise+.20*dive+.18*inside+.10*brake
     p.boot.rotation.set(.055*display+(stance.knee-stance.thigh)*dock+flight*mix(ankle,lead ? -1.38 : -.74,glide),
       -(.34-.1*s)*display-.24*dock-.22*flight*(1-glide),-split-stance.spread*dock+.07*glide,'XZY')
-    if(tall) {
+    if(!rig.dragon) {
       p.thigh.rotation.z-=spreadCorrection*dock
       p.boot.rotation.z+=spreadCorrection*dock-.065*display
     }
@@ -291,12 +296,10 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
     : -.21*drive-(low?.31:0)*snap+.14*wind
   // The effect path ends on the contact marker. Keep the pelvis behind
   // it so the fist or boot lands there instead of burying the whole suit.
-  if(rig.hatch) {
-    rig.chest.position.y=tallFrame.belt
-    rig.waist.position.y=tallFrame.hip
-    for(const p of rig.sides)p.thigh.position.y=tallFrame.hip
-  }
-  const reach=kick ? (rig.hatch?125:100) : upper ? 56 : block ? 37 : 78
+  rig.chest.position.y=tallFrame.belt
+  rig.waist.position.y=tallFrame.hip
+  for(const p of rig.sides)p.thigh.position.y=tallFrame.hip
+  const reach=kick ? 125 : upper ? 56 : block ? 37 : 78
   rig.frame.position.set(0,(upper ? -14 : -7)*wind-(kick ? 20 : 39),reach)
   rig.frame.rotation.set(lean,side*turn,side*(kick?.28:spin?.32:.12)*drive,'YXZ')
   rig.chest.rotation.set(-.12*wind-.10*drive,-side*twist,side*(upper?-.22:.14)*drive)

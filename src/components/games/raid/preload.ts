@@ -83,7 +83,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v3.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v5.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v2.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v1.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v2.webp'))
   urls.add(HOSTILE_HOLOGRAM_URL)
   urls.add(COMMANDER_HOLOGRAM_URL)
   urls.add(GENERAL_HOLOGRAM_URL)
