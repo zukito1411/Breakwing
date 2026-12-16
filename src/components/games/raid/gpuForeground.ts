@@ -60,6 +60,7 @@ export type RaidGpuForegroundFrame = {
 // Special scripted weapons and beam-column warnings deliberately remain on
 // Canvas. The remaining shots can use already-cached identical orb/trail art.
 export function isGpuPlayerShot(shot: Shot, advanced: boolean) {
+  if (shot.kind==='epyonSlash' || shot.kind==='epyonRay' || shot.kind==='epyonLash')return false
   if (getRaidProjectileMaterial(shot.kind)) return true
   // Homing support swarms have cached missile artwork; drawing them in
   // Canvas 2D per frame was expensive once four Mesiah scouts were active.
@@ -461,7 +462,7 @@ export class RaidGpuForeground {
     node.alpha = 1
     node.anchor.set(0.5)
     node.position.set(shot.x * frame.width / 100, shot.y * frame.height / 100)
-    const scale = missileVisualScale(shot.kind)*(frame.chase?.scale(shot) ?? 1)
+    const scale = missileVisualScale(shot.kind)*(shot.epyonMini?.62:1)*(frame.chase?.scale(shot) ?? 1)
     node.width = image.width*scale
     node.height = image.height*scale
     node.rotation = Math.atan2(shot.vy*frame.height, shot.vx*frame.width) + Math.PI / 2

@@ -8,9 +8,10 @@ const root='public/assets/ships/'
 const script=await build({
   stdin:{resolveDir:process.cwd(),contents:`
     import * as T from 'three'
+    import {buildEpyon} from './src/components/games/raid/epyonArmor'
     import {buildMechHull} from './src/components/games/raid/mechBody'
     import {rigMechHull,poseMechHull} from './src/components/games/raid/mechHullRig'
-    window.suit={T,buildMechHull,rigMechHull,poseMechHull}
+    window.suit={T,buildMechHull,buildEpyon,rigMechHull,poseMechHull}
   `},
   bundle:true, write:false, format:'iife',
 })
@@ -21,18 +22,19 @@ try {
   const errors=[]
   page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
   await page.addScriptTag({content:script.outputFiles[0].text})
-  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam']){
+  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon']){
+    if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
-    const file=key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
+    const file=key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
     const map='data:image/webp;base64,'+readFileSync(root+file+(key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
-      const {T,buildMechHull,rigMechHull,poseMechHull}=window.suit
+      const {T,buildMechHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
       const scene=new T.Scene(), camera=new T.PerspectiveCamera(26,1,1,3000)
       const texture=await new T.TextureLoader().loadAsync(map)
       texture.flipY=false
       const wing=key==='wingGundam', burning=key==='godGundamBurning'?1:0
-      const model=buildMechHull(key==='spiegel',texture,wing)
+      const model=key==='epyon'?buildEpyon(texture):buildMechHull(key==='spiegel',texture,wing)
       const rig=rigMechHull(model)
       scene.add(model,new T.HemisphereLight(0xeaf6ff,0x92adf4,1.15))
       for(const [x,y,z,color,intensity] of [[-4,7,5,0xffefd9,3.05],[4,2,-4,0x83caff,4.1],[5,2,3,0xadcfff,1.12]]){
@@ -67,7 +69,7 @@ try {
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
         images['previews/'+key+'-'+(side?'landscape':'portrait')+(wing?'-v3.webp':'-v2.webp')]=canvas.toDataURL('image/webp',.965)
       }
-      if(wing){
+      if(wing||key==='epyon'){
         renderer.setSize(512,512)
         canvas.width=canvas.height=1024
         camera.position.z=850
@@ -75,9 +77,15 @@ try {
           render(true,false,dock)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/wing-gundam-launch-v2.webp']=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(wing?'wing-gundam':'epyon')+'-launch-v2.webp']=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/wing-gundam-rear-v2.webp']=source.toDataURL('image/webp',.94)
+        images['sideview/'+(wing?'wing-gundam':'epyon')+'-rear-v2.webp']=source.toDataURL('image/webp',.94)
+        if(key==='epyon')for(const side of [false,true]){
+          model.rotation.set(side?.08:-.14,side?-1.94:0,0,'YXZ')
+          poseMechHull(rig,{key,landscape:side,epyon:{fold:1,move:-1,phase:0}},false,0,0)
+          renderer.render(scene,camera)
+          images['sideview/epyon-dragon-'+(side?'side':'rear')+'-v1.webp']=source.toDataURL('image/webp',.94)
+        }
       }
       model.traverse(obj=>{if(obj.isMesh){obj.geometry.dispose();obj.material.dispose()}})
       texture.dispose()

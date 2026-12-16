@@ -5,6 +5,7 @@ import { isInterceptor } from './flightKeys'
 import { flightPaint, isFlightPaint } from './flightPanelAtlas'
 import { prepareHullOcclusion, prepareInterceptor } from './hullOcclusion'
 import { buildDevilHull } from './devilHull'
+import { buildEpyon } from './epyonArmor'
 import { buildMechHull, mechPorts } from './mechBody'
 import { isRaidMech } from './mechArtwork'
 import { Group, Mesh, MeshStandardMaterial, TextureLoader, type Object3D } from 'three'
@@ -73,11 +74,11 @@ export function loadHull(key: string): Promise<HullAsset> {
       registration = {registration:[448/288,448/288,0,0],nozzles:[],wing:[]}
     } else if (isRaidMech(key)) {
       const ninja=key==='spiegel'
-      const file=key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
+      const file=key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
       const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')))
         .catch(()=>null)
       if(map)map.flipY=false
-      object.add(buildMechHull(ninja,map,key==='wingGundam'))
+      object.add(key==='epyon'?buildEpyon(map):buildMechHull(ninja,map,key==='wingGundam'))
       registration={registration:[448/288,448/288,0,0],nozzles:mechPorts(ninja),wing:[]}
     } else if (enemy) {
       const image = new Image()

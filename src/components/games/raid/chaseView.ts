@@ -18,7 +18,7 @@ export function isFlightBolt(kind:Shot['kind'],hostile:boolean) {
     ? kind==='enemy'||kind==='blade'||kind==='needle'||kind==='scatterBoss'||
       kind==='boss'||kind==='plasma'||kind==='orbShot'||kind==='voidShot'||kind==='superShot'||
       kind==='squidBubble'||kind==='squidInk'||kind==='squidSpine'||kind==='snakeFang'||kind==='venomSpit'||kind==='poisonCloud'
-    : kind==='wingRail'||kind==='coreBlast'||kind==='spiegelKunai'||kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
+    : kind==='epyonRay'||kind==='wingRail'||kind==='coreBlast'||kind==='spiegelKunai'||kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
       kind==='rocket'||kind==='homing'
 }
 export type FlightBolt = Projected & Shot & {

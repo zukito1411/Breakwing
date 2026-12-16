@@ -50,7 +50,7 @@ export let raidPixiAssetWarmComplete = false
 
 export function warmRaidCanvasAssets() {
   const entries: CanvasSpriteEntry[] = []
-  for (const key of Object.keys(MECH_PORTRAIT_PATHS)) {
+  for (const key of Object.keys(MECH_REAR_PATHS)) {
     entries.push(getShipCanvasSprite(key))
     const side = getRaidSideShipCanvasSprite(key)
     if (side) entries.push(side)
@@ -81,7 +81,7 @@ export function getRaidPersistentImageUrls() {
     ...Object.values(MECH_ACTION_PATHS), ...Object.values(MECH_DOCK_PATHS),
     ...Object.values(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS).flatMap(paths => Object.values(paths))]) urls.add(getPublicAssetUrl(path))
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v2.webp'))
-  for(const name of ['god-gundam','spiegel'])urls.add(getPublicAssetUrl('assets/ships/'+name+'-cavity-v1.webp'))
+  for(const name of ['god-gundam','spiegel','epyon'])urls.add(getPublicAssetUrl('assets/ships/'+name+'-cavity-v1.webp'))
   urls.add(HOSTILE_HOLOGRAM_URL)
   urls.add(COMMANDER_HOLOGRAM_URL)
   urls.add(GENERAL_HOLOGRAM_URL)

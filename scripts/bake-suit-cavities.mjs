@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
+  if(!['./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -44,9 +44,9 @@ function raster(x,y,indices,res,plot){
   }
 }
 
-function bake(ninja,wing=false){
-  const model=buildMechHull(ninja,null,wing),rig=rigMechHull(model)
-  poseMechHull(rig,{key:wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+function bake(ninja,wing=false,epyon=false){
+  const model=epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing),rig=rigMechHull(model)
+  poseMechHull(rig,{key:epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
   const geom=model.children.find(item=>item.isMesh).geometry
   const {position,normal,uv,mechPivot}=geom.attributes
   const pivots=[]
@@ -147,9 +147,12 @@ function bake(ninja,wing=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(wing?'-cavity-v2.webp':'-cavity-v1.webp')
+  const path='public/assets/ships/'+(epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(wing?'-cavity-v2.webp':'-cavity-v1.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
-if(!process.argv.includes('--wing')){bake(false);bake(true)}
-bake(false,true)
+if(process.argv.includes('--epyon'))bake(false,false,true)
+else {
+  if(!process.argv.includes('--wing')){bake(false);bake(true)}
+  bake(false,true)
+}

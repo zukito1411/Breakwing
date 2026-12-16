@@ -1,3 +1,4 @@
+import { drawEpyonLash } from './epyonFx'
 import { updateScoutFlight } from './scoutFlight'
 import { isRaidFighterPhased } from './stageEncounters'
 import { drawRaidExhaustBloom, warmRaidWeaponGlows } from './weaponPresentation'
@@ -778,10 +779,11 @@ export function drawRaidPlayer(
   const engineBoost = wingDrive ? 1.35 : clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
-    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : 'godGundam'
+    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' ? visualShipKey : 'godGundam'
     : null
   const rigged = !!coreLanderCombatModel && liveHullsEnabled()
-  const sideVisualKey = coreLanderCombatModel ?? visualShipKey
+  const sideVisualKey = !rigged && coreLanderCombatModel==='epyon' && (player.epyon?.fold ?? 0)>=.5
+    ? 'epyonDragon' : coreLanderCombatModel ?? visualShipKey
   const sideSprite = landscape && !rigged ? getRaidSideShipCanvasSprite(sideVisualKey) : null
   const renderSize = coreLanderCombatModel ? size * 1.08 : size
   const dockPose=coreLanderCombatModel&&presentation?.carrierAge!==undefined?sampleMechDock(presentation.carrierAge,landscape,reducedMotion):null
@@ -922,7 +924,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
+    landscape, color, { pilot: true, epyon: visualShipKey==='epyon' ? player.epyon : undefined, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
         : rigged && coreLanderBurning && sideBurningKey ? '#ffae31' : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
@@ -992,6 +994,9 @@ export function drawRaidPlayer(
     : 'brightness(1.12) contrast(1.14) saturate(1.26)'
   const eclipseFilter = eclipse > .65 ? 'brightness(.76)' : eclipse > .29 ? 'brightness(.88)' : eclipse > .10 ? 'brightness(.95)' : ''
   const normalSpriteFilter = damageBlink ? CRITICAL_HULL_FILTER : eclipseFilter ? (normalFilter === 'none' ? eclipseFilter : `${normalFilter} ${eclipseFilter}`) : normalFilter
+  if (!rigged && player.epyon && player.epyon.move>=3 && !isDown && !presentation?.hideCombatFx) {
+    drawEpyonLash(ctx,player.epyon,x,y,toX(player.epyon.x),toY(player.epyon.y),renderSize)
+  }
   const sprite = getShipCanvasSprite(sideVisualKey)
   const spriteGlow = presentation?.hideCombatFx ? null : coreLanderBurning
     ? coreLanderCombatModel
@@ -1052,7 +1057,7 @@ export function drawRaidPlayer(
       }
     }
   } else if (coreLanderCombatModel && coreLanderBurningBlend > 0.01) {
-    const baseSprite = getShipCanvasSprite(coreLanderCombatModel)
+    const baseSprite = getShipCanvasSprite(sideVisualKey)
     if (coreLanderCombatModel === 'spiegel') {
       for (const side of [-1, 1] as const) {
         drawCanvasSprite(
@@ -1469,7 +1474,7 @@ export function warmRaidSideCosmetics(visualShipKey: string, aura = true) {
     warmShipProtection({ sprite: portrait })
     warmCanvasSpriteFilter(portrait, CRITICAL_HULL_FILTER)
   })
-  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : 'godGundam'
+  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' ? visualShipKey : 'godGundam'
   getMechDockAtlas(model)
   const atlas = getMechActionAtlas(model, visualShipKey === 'godGundamBurning')
   if (atlas) void atlas.ready.then(() => {

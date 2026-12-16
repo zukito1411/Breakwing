@@ -148,7 +148,7 @@ export class ChaseFlight {
   launch(shot: Omit<Shot,'id'>, pilot: Player) {
     if (!this.enabled || this.pilot!==pilot) return
     // Paired light traces share one hit lane. Spiegel throws from the right hand.
-    let port = shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
+    let port = shot.epyonMini ? (shot.x-pilot.x)*.7 : shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
     if (!shot.railSide && (shot.kind==='pulse' || shot.kind==='needle' || shot.kind==='laser')) {
       const side = Math.abs(port)>.02 ? Math.sign(port) : this.barrel
       this.barrel = -side
@@ -292,6 +292,7 @@ export class ChaseFlight {
     path.slope = 0
   }
   shotLift(shot: Shot, y = shot.y) {
+    if(shot.epyonLift!==undefined)return shot.epyonLift
     const path = this.trajectories.get(shot)
     return path ? path.lift+(y-path.start)*path.slope : 0
   }

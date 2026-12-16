@@ -128,7 +128,7 @@ export const RAID_SQUID_BOSS_ASSET_PATH = 'assets/aliens/squid_boss.png'
 export const RAID_COBRA_BOSS_ASSET_PATH = 'assets/aliens/cobra_boss.png'
 
 
-export const RAID_CORE_LANDER_COMBAT_MODELS: CoreLanderCombatModel[] = ['godGundam', 'spiegel', 'wingGundam']
+export const RAID_CORE_LANDER_COMBAT_MODELS: CoreLanderCombatModel[] = ['godGundam', 'spiegel', 'wingGundam', 'epyon']
 
 export const RAID_GOD_GUNDAM_BARRAGE_ASSET_PATHS: Record<string, string> = {
   punch: 'assets/G-gundam-attacks/punch.png',
@@ -155,6 +155,7 @@ export const RAID_CORE_LANDER_BARRAGE_ASSET_PATHS: Record<CoreLanderCombatModel,
   godGundam: RAID_GOD_GUNDAM_BARRAGE_ASSET_PATHS,
   spiegel: RAID_SPIEGEL_BARRAGE_ASSET_PATHS,
   wingGundam: {},
+  epyon: {},
 }
 
 export type GodGundamBarragePose = string
@@ -202,11 +203,13 @@ export const RAID_CORE_LANDER_BARRAGE_SEQUENCES: Record<CoreLanderCombatModel, C
   godGundam: RAID_GOD_GUNDAM_BARRAGE_SEQUENCE,
   spiegel: RAID_SPIEGEL_BARRAGE_SEQUENCE,
   wingGundam: RAID_GOD_GUNDAM_BARRAGE_SEQUENCE,
+  epyon: RAID_GOD_GUNDAM_BARRAGE_SEQUENCE,
 }
 
 export const RAID_CORE_LANDER_BARRAGE_POSE_SCALES: Record<CoreLanderCombatModel, Record<string, number>> = {
   godGundam: {},
   wingGundam: {},
+  epyon: {},
   spiegel: {
     attack: 0.94,
     kick: 0.94,
@@ -1259,7 +1262,7 @@ export function processSpiegelBarrageAsset(image: HTMLImageElement) {
 }
 
 export function getGodGundamBarrageCanvasSprite(model: CoreLanderCombatModel, pose: GodGundamBarragePose) {
-  if (model === 'wingGundam') return getRaidSideShipCanvasSprite(model)!
+  if (model === 'wingGundam' || model === 'epyon') return getRaidSideShipCanvasSprite(model)!
   const key = `ship-image:${model}-barrage-${pose}`
   const existing = canvasSpriteCache.get(key)
   if (existing) return existing

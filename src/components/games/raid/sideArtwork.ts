@@ -30,6 +30,7 @@ const SIDE_NOZZLES: Record<string, readonly (readonly [number, number, number])[
   godGundam: getMechFlightNozzles('godGundam'),
   godGundamBurning: getMechFlightNozzles('godGundam'),
   spiegel: getMechFlightNozzles('spiegel'),
+  epyon: getMechFlightNozzles('epyon'),
   wingGundam: getMechFlightNozzles('wingGundam'),
 }
 SIDE_NOZZLES.mesiahWhite = SIDE_NOZZLES.mesiah

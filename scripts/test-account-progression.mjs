@@ -36,11 +36,14 @@ const wingProgress = { ...released.createEmptyProgress(), coreLanderModel: 'wing
 for (const [totalScore, expected] of [[0,'godGundam'],[4999999,'godGundam'],[5000000,'wingGundam']]) {
   wingProgress.shipMastery.coreLander = { totalScore }
   assert.equal(released.getCoreLanderModel(wingProgress), expected)
+  assert.equal(released.getCoreLanderModel({...wingProgress, coreLanderModel:'epyon'}), expected==='wingGundam'?'epyon':'godGundam')
 }
 account.saveStoredPlayerName('  Zukito  ')
 assert.equal(released.isCoreLanderUnlocked(released.createEmptyProgress()), true)
 assert.equal(released.setCoreLanderModel('wingGundam').coreLanderModel, 'wingGundam')
 assert.equal(released.loadProgress().coreLanderModel, 'wingGundam')
+assert.equal(released.setCoreLanderModel('epyon').coreLanderModel, 'epyon')
+assert.equal(released.loadProgress().coreLanderModel, 'epyon')
 account.saveStoredPlayerName('Previous Pilot')
 assert.equal(released.loadProgress().coreLanderModel, 'godGundam')
 assert.equal(released.isLocalProgressionTestHost(), false, 'Packaged Android uses localhost in a production build')

@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
+import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
 import { stance } from './mechStance'
 
@@ -18,6 +18,7 @@ const limb = (root:Object3D,side:number) => {
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
     rail:arm.getObjectByName('rail'), arch:hinge?.getObjectByName('arch'),
     fan:hinge?.getObjectByName('fan'), mantle:hinge?.getObjectByName('mantle'),
+    sail:hinge?.getObjectByName('sail'), vane:hinge?.getObjectByName('vane'),
     hinge, upper:hinge?.getObjectByName('upper'), middle:hinge?.getObjectByName('middle'), lower:hinge?.getObjectByName('lower'),
   }
 }
@@ -98,7 +99,12 @@ export function rigMechHull(object:Object3D) {
       `)
     }
   })
-  return {frame,transforms,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
+  const shield=frame.getObjectByName('shield')
+  const dragon=shield && frame.getObjectByName('saber') ? {
+    shield,links:shield.children,saber:frame.getObjectByName('saber')!,edge:frame.getObjectByName('edge')!,
+    pack:frame.getObjectByName('pack')!,target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
+  } : undefined
+  return {frame,transforms,dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
 }
@@ -310,7 +316,7 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   }
 }
 
-export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0) {
+export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0, lashTarget?:Vector3) {
   const burn=smooth(draw.burning??(draw.key==='godGundamBurning'?1:0))
   rig.lift=rig.airborne=0
   rig.engines.rotation.x=-.71
@@ -358,8 +364,124 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79
     }
   }
+  if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lashTarget)
   for(const {bone,parent,local} of rig.transforms) {
     bone.updateMatrix()
     local.multiplyMatrices(parent,bone.matrix)
+  }
+}
+
+// Epyon's legs pivot over the back as the upper body folds under the hips.
+// The backpack counter-rotates so each wing keeps its leading edge forward.
+function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,reduced:boolean,tip?:Vector3){
+  const d=rig.dragon!, state=draw.epyon
+  const fold=state?.fold??0
+  const f=reduced ? Number(fold>=.5) : fold
+  const tuck=ease(0,.44,f), arch=ease(.1,.81,f), hips=ease(.14,.9,f), feet=ease(.58,1,f)
+  const span=ease(.25,1,f), flat=ease(0,1,f)
+  const side=draw.landscape&&!chase
+  const action=state?.move??-1, phase=state?.phase??0
+  const sword=action>=0 && action<3, whip=action>=3
+  const power=(reduced?.36:1)*(1-tuck)
+  const ready=power*ease(0,.22,phase)*(1-ease(.22,.4,phase))
+  const swing=power*ease(.21,.42,phase)*(1-ease(.5,.97,phase))
+  const drive=power*ease(.20,.50,phase)*(1-ease(.63,.95,phase))
+  const cycle=action%3
+  const high=cycle===0, reverse=cycle===1
+  const cut=high?1:reverse?-1:0
+  const twist=sword ? (high?.76:reverse?-.75:1.09)*(ready-swing) :
+    whip ? (high?-.51:reverse?.54:-.92)*(ready-drive) : 0
+  const deck=draw.crouch??0
+  const show=!!draw.inspection
+  // Present the two heads above the folded torso in the rear camera.
+  const pitch=side?-Math.PI/2:chase?.43:0
+  const wave=reduced?0:Math.sin(time*.004)
+  const chest=rig.chest,head=rig.head
+  rig.airborne*=1-hips
+  rig.frame.rotation.x=mix(rig.frame.rotation.x,pitch,flat)
+  rig.frame.rotation.y=side ? .51*flat : rig.frame.rotation.y*(1-flat)
+  rig.frame.rotation.z+=cut*.13*(ready-swing)
+  rig.frame.position.y-=15*flat
+  chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.28*ready-.21*swing
+  chest.rotation.y=chest.rotation.y*(1-arch)+twist
+  chest.rotation.z=chest.rotation.z*(1-arch)-.14*cut*drive
+  head.rotation.x=mix(head.rotation.x,.94,tuck)
+  head.rotation.y-=twist*.72
+  head.position.y=66-20*tuck
+  d.pack.rotation.x=-chest.rotation.x*arch
+  d.pack.position.set(0,42-18*arch,22-38*arch)
+  rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
+  d.saber.scale.setScalar(1-.87*tuck)
+  d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.81+.19*swing+.019*wave)))
+  d.saber.rotation.set(-.33-1.14*deck,show?-.58:-.31,0)
+  d.shield.rotation.set(-.14,.18,0)
+  for(const a of rig.sides){
+    const s=a.side, right=s===1
+    const knee=right?ready:drive
+    const sail=a.sail!,vane=a.vane!
+    a.hinge!.rotation.set(0,s*mix(-.36,chase?-.23:-.09,span),0)
+    sail.rotation.set((chase?.09:-.26)*span,0,mix(show?-.16:side?-.58:-.23,.04,span)+.25*tuck*(1-span))
+    vane.rotation.set(.08-.18*span,.12,-.23+.55*span)
+    a.thigh.position.set(15+12*hips,13,4*hips)
+    a.thigh.rotation.x=mix(a.thigh.rotation.x+.59*knee-.25*drive,-3.79,hips)
+    a.thigh.rotation.z=mix(a.thigh.rotation.z+.21*knee,-.08,hips)
+    a.thigh.rotation.y*=1-hips
+    a.knee.rotation.x=mix(a.knee.rotation.x-.46*knee-.85*Math.sin(Math.PI*hips),1.11,hips)
+    a.boot.rotation.set(mix(a.boot.rotation.x,-2.03,feet),a.boot.rotation.y*(1-hips),a.boot.rotation.z*(1-hips))
+    a.shoulder.rotation.set(-.15*tuck,0,.04+.27*ready+.08*drive-.26*tuck)
+    const attack=right?sword:whip
+    const reach=right?swing:drive
+    const aim=(chase ? Math.PI : side ? Math.PI/2 : 2.57)-rig.frame.rotation.x-chest.rotation.x
+    const rest=show?.23:deck>.5?.51:.49
+    let arm=rest+.23*deck, yaw=0, roll=show?.30:.38, elbow=show?.24:.73+.51*deck
+    if(attack){
+      // Descending cut, rising backhand, then a full horizontal sweep.
+      // The left arm casts overhand, sidearm and finally across the body.
+      arm+=ready*(high?1.65:reverse?-.69:1.0)
+      roll+=ready*(high?.45:reverse?.86:1.15)
+      yaw+=(high?-.42:reverse?.86:-1.12)*ready
+      arm=mix(arm,aim-(high?.55:reverse?-.10:.24),reach)
+      yaw+=reach*(high?.58:reverse?-.54:.19)
+      roll=mix(roll,high?.11:reverse?.61:.24,reach)
+      elbow=mix(elbow+.64*ready,.16,reach)
+    }else{
+      arm-=.41*drive
+      roll+=.4*drive
+    }
+    a.arm.rotation.set(mix(arm,2.89,tuck),yaw*(1-tuck),mix(roll,right?-.22:-.59,tuck),'YXZ')
+    a.elbow.rotation.set(mix(elbow,.33,tuck),0,0)
+    a.hand.rotation.set(-.08*(1-tuck),0,0)
+    if(right){
+      d.saber.rotation.x=mix((show?-1.38:-.9)-arm*.37-.62*deck,-1.35,tuck)+(sword?(.71*cut*ready-.30*cut*swing):0)
+      d.saber.rotation.y=mix(show?-.8:-.46,-.09,tuck)+(sword?(.54*ready+.96*swing)*cut:0)
+      d.saber.rotation.z=(sword?.96*(swing-ready):0)+.43
+    }
+  }
+  // One continuous shield-to-tip curve. Stretch each beveled link along
+  // its own axis, keeping the scales interlocked during long-range casts.
+  const cast=whip && tip ? (1-tuck)*ease(.17,.54,phase)*(1-ease(.59,.98,phase)) : 0
+  if(tip && cast)d.shield.worldToLocal(d.target.copy(tip))
+  else d.target.set(0,0,0)
+  const {next,last,axis}=d
+  last.set(0,-45,0)
+  for(let i=0;i<d.links.length;i++){
+    const u=(i+1)/d.links.length, link=d.links[i]
+    const bend=Math.sin(Math.PI*u)
+    const ripple=reduced?0:Math.sin(u*6-time*.004)
+    const swingBack=Math.sin(1.7*u)
+    const along=mix(.82*u+.18*u*u,u,flat)
+    next.set(mix((21+17*wave)*u+36*bend, -8*u+7*ripple*u,flat),
+      -45-mix(79*swingBack-52*u*u,141*u,flat),
+      mix(106*u*u+14*ripple*u,-23*u+8*ripple*u,flat))
+    const arc=cast*bend*(1.1-.58*cast)
+    next.x=mix(next.x,d.target.x*along,cast)+(high?42:reverse?-111:98)*arc
+    next.y=mix(next.y,-45+(d.target.y+45)*along,cast)+(high?-125:reverse?97:-27)*arc
+    next.z=mix(next.z,d.target.z*along,cast)+(high?15:reverse?52:-73)*arc
+    link.position.copy(last)
+    const length=last.subVectors(next,last).length()
+    if(length>.0001)link.quaternion.setFromUnitVectors(axis,last.normalize())
+    const width=(1-u*.39)*(1+.32*cast)
+    link.scale.set(width,Math.max(.1,length/9.45),width)
+    last.copy(next)
   }
 }

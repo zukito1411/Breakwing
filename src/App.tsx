@@ -1184,7 +1184,7 @@ function App() {
                     <h2>{selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}</h2>
                     <span className={isSelectedUnlocked ? 'raid-hangar__status raid-hangar__status--ready' : 'raid-hangar__status'}>{unlockCopy}</span>
                   </div>
-                  <p>{selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
+                  <p>{selectedSpriteKey === 'epyon' ? text.raidHangar.epyonRole : selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
 
                   <div className="raid-hangar__stats">
                     <span>

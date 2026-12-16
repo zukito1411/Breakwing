@@ -160,7 +160,7 @@ export function fullyBuffRaidPlayer(player: Player) {
 }
 
 export function isCoreLanderBurning(player: Player) {
-  return player.ship.key === 'coreLander' && player.hp > 0 && player.hp <= 3
+  return player.ship.key === 'coreLander' && player.visualShipKey !== 'epyon' && player.hp > 0 && player.hp <= 3
 }
 
 export function getCoreLanderBurningRage(player: Player) {

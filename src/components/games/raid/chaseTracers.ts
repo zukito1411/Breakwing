@@ -115,14 +115,14 @@ export function createChaseTracers() {
       if (index>=count*4 || (!b && !isFlightBolt(kind,hostile))) return
       const missile=kind==='homing'||kind==='rocket'
       const pink=hostile && (kind==='blade'||kind==='scatterBoss'||kind==='needle')
-      const rail=kind==='wingRail', core=kind==='coreBlast', dart=kind==='spiegelKunai'
+      const emerald=kind==='epyonRay', rail=emerald || kind==='wingRail', core=kind==='coreBlast', dart=kind==='spiegelKunai'
       const rapid=core && shot.coreRound!==undefined
       const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'
       const warm=kind==='spread'||kind==='superShot'||kind==='rocket'
       const red=core || dart ? 1 : purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
       const green=rail ? 1 : core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
-      const blue=rail ? .68 : core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
+      const blue=emerald ? .14 : rail ? .68 : core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
       // A hostile using a shared head retains its red warning corona.
       const cell=hostile ? (kind==='boss' ? 3 : kind==='blade' ? 4 : kind==='scatterBoss' ? 5 : kind==='needle' ? 6 : -1)
         : core ? -2 : missile || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0
@@ -152,7 +152,7 @@ export function createChaseTracers() {
           if (solids.organic(shot,x,y,z,mx,my,dz,scale*distance)) submitted.add(shot)
           return
         }
-        const length=scale*distance*(dart ? .068 : kind==='rocket' ? .109 : .098)
+        const length=scale*distance*(shot.epyonMini ? .057 : dart ? .068 : kind==='rocket' ? .109 : .098)
         if (dart ? !solids.dart(x,y,z,mx,my,dz,length,shot.id) : !solids.rocket(kind==='homing',x,y,z,mx,my,dz,length)) return
         const shift=.45*length/Math.max(.001,Math.hypot(mx,my,dz))
         startX-=vx*shift

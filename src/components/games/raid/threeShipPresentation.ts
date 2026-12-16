@@ -574,6 +574,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     const cx=center.x,cy=center.y
     let x=0,y=0
     const sides=node.rig.sides
+    if(railSide && key==='epyon'){
+      const toe=node.rig.sides[railSide<0?0:1].boot
+      const tip=this.nozzlePoint.set(0,-9,-36).applyMatrix4(toe.matrixWorld).project(this.camera)
+      return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
+    }
     if(railSide){
       const rail=sides[railSide<0 ? 0 : 1].rail
       if(!rail)return
@@ -809,8 +814,17 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Let the limbs carry most of the bank. Excess roll hides the bent
       // knee behind the straight leg in the rear camera.
       node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)*(1-(draw.wingBrace??0))
+      const lash=draw.epyon
+      let tip:Vector3|undefined
+      if(lash && lash.move>=3){
+        // The camera and the impact use the same playfield axes in all views.
+        const x=(chase?chase.xAt(lash.x,lash.y):lash.x)*this.width*.01
+        const y=(chase?chase.yAt(lash.y,lash.lift):lash.y)*this.height*.01
+        const range=chase?Math.min(2.8,chase.range(lash.y)):.97
+        tip=this.bitePoint.set(eye.x+(x-eye.x)*range,eye.y+(this.height-y-eye.y)*range,focal*(1-range))
+      }
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
-        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0)
+        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip)
     }
     if (node.devil && draw.devilPose) {
       const bite=draw.devilPose.bite

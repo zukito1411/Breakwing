@@ -685,6 +685,10 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
       }
     }
   }
+  return packMech(frame,material,wing)
+}
+
+export function packMech(frame:Group,material:MeshStandardMaterial,wing=false) {
   // All panels on one pivot have a single rigid transform. Pack both sides
   // into one draw while retaining the pivot tree for ports and animation.
   const panels:BufferGeometry[]=[]
@@ -734,7 +738,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
   const ring=panels.findIndex(panel=>panel.name==='halo')
   if(ring>=0)panels.push(...panels.splice(ring,1))
   const geometry=mergeGeometries(panels)
-  geometry.boundingSphere=new Sphere(new Vector3(),wing ? 295 : 225)
+  geometry.boundingSphere=new Sphere(new Vector3(),frame.getObjectByName('saber') ? 360 : wing ? 295 : 225)
   const model=new Group()
   model.add(frame,new Mesh(geometry,material))
   return model

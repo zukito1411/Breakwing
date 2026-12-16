@@ -92,7 +92,7 @@ export function sanitizePlayerVisualShipKey(shipKey: string, visualShipKey?: str
       : 'mesiahBlack'
   }
   if (shipKey === 'coreLander') {
-    return baseKey === 'spiegel' || baseKey === 'wingGundam' ? baseKey : 'godGundam'
+    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' ? baseKey : 'godGundam'
   }
   return baseKey === shipKey ? visualKey : shipKey
 }
@@ -178,6 +178,7 @@ export function clonePlayer(player: Player): Player {
   return {
     ...player,
     ship: { ...player.ship },
+    epyon: player.epyon && { ...player.epyon },
     wingBeam: player.wingBeam && { ...player.wingBeam },
     visualShipKey: sanitizePlayerVisualShipKey(player.ship.key, player.visualShipKey),
     weapons: { ...player.weapons },
@@ -233,11 +234,11 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {
-  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : null
+  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' ? visualShipKey : null
 }
 
 export function getPlayerCoreLanderCombatModel(player: Player, progress?: ReturnType<typeof loadProgress>): CoreLanderCombatModel | null {

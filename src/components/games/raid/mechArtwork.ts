@@ -1,6 +1,6 @@
 // Menus use transparent offline renders of the same rigs as the flight deck.
 // Keep flight-only assets separate so Canvas sockets retain their registration.
-const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam']
+const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam', 'epyon']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {
   return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key==='wingGundam'?3:2}.webp`]))
 }
@@ -10,12 +10,16 @@ export const MECH_REAR_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/god-gundam.png',
   godGundamBurning: 'assets/ships/god-gundam-burning.png',
   spiegel: 'assets/ships/spiegel.png',
+  epyon: 'assets/ships/sideview/epyon-rear-v2.webp',
+  epyonDragon: 'assets/ships/sideview/epyon-dragon-rear-v1.webp',
   wingGundam: 'assets/ships/sideview/wing-gundam-rear-v2.webp',
 }
 export const MECH_SIDE_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/sideview/god-gundam-flight-v4.webp',
   godGundamBurning: 'assets/ships/sideview/god-gundam-burning-flight-v5.webp',
   spiegel: 'assets/ships/sideview/spiegel-flight-v2.webp',
+  epyon: MECH_LANDSCAPE_PATHS.epyon,
+  epyonDragon: 'assets/ships/sideview/epyon-dragon-side-v1.webp',
   wingGundam: MECH_LANDSCAPE_PATHS.wingGundam,
 }
 export function isRaidMech(key: string) {
