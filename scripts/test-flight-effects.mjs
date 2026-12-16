@@ -138,7 +138,11 @@ for(const camera of ['chase','side','portrait']){
   assert(tips[0].distanceTo(tips[1])<17)
   assert(span()>120,'Buster stance opens both legs well beyond the firing grips')
   const localToBody=part=>body.frame.worldToLocal(part.getWorldPosition(new Vector3()))
-  assert(localToBody(body.head).z < -25,'chest folds forward over the waist')
+  assert(localToBody(body.head).z > 22,'Wing braces backward from the waist')
+  const [leftToe,rightToe]=body.sides.map(p=>body.frame.worldToLocal(p.boot.localToWorld(new Vector3(0,0,-1))))
+  near(leftToe.y,rightToe.y)
+  near(leftToe.z,rightToe.z)
+  near(leftToe.x,-rightToe.x)
   const [leftBoot,rightBoot]=body.sides.map(p=>localToBody(p.boot))
   near(leftBoot.y,rightBoot.y)
   near(leftBoot.z,rightBoot.z)
@@ -147,11 +151,10 @@ for(const camera of ['chase','side','portrait']){
     const hip=localToBody(p.thigh), knee=localToBody(p.knee), boot=localToBody(p.boot)
     assert(boot.z < hip.z-35,'both boots reach forward of the hips')
     near(hip.distanceTo(boot),hip.distanceTo(knee)+knee.distanceTo(boot))
-  }
-  // Check both the toe and exhaust axes, even with opposite steering inputs.
-  for(const axis of [new Vector3(0,0,-1),new Vector3(0,-1,0)]) {
-    const [left,right]=body.sides.map(p=>axis.clone().transformDirection(p.boot.matrixWorld))
-    near(left.dot(right),1)
+    const toe=(p.side<0 ? leftToe : rightToe).clone().sub(boot).normalize()
+    const shin=boot.clone().sub(knee).normalize()
+    assert(toe.x*p.side>.4 && toe.z<-.55,'boots turn outward and forward with the legs')
+    assert(toe.dot(shin)>.72,'toe continues the direction of its shin')
   }
   pose(2,0,0)
   pose(10,0,1)

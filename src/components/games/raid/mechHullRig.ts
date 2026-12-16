@@ -2,10 +2,11 @@ import { Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D }
 import type { LiveHullDraw } from './liveHullBridge'
 import { stance } from './mechStance'
 
-// Both hips are mirrored. Cancel their outward angle at the ankles so
-// the legs form a V but the soles and the two exhaust axes stay parallel.
-const busterThigh = new Quaternion().setFromEuler(new Euler(.61,0,.64,'XZY'))
-const busterBoot = busterThigh.clone().invert().multiply(new Quaternion().setFromEuler(new Euler(-.79,0,0)))
+// The mirrored hips supply the V. Point each boot relative to its shin
+// so the toe keeps the outward sweep and the heel stays behind the ankle.
+const busterThigh = new Quaternion().setFromEuler(new Euler(.82,0,.64,'XZY'))
+const busterBoot = new Quaternion().setFromEuler(new Euler(-.86,-.09,0,'XZY'))
+const busterLean = .40
 
 const smooth = (x:number) => x*x*(3-2*x)
 const limb = (root:Object3D,side:number) => {
@@ -156,10 +157,10 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
 
   if(brace) {
     rig.frame.rotation.z*=1-brace
-    rig.chest.rotation.set(mix(shoulderPitch,-.53,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
-    rig.head.rotation.set(mix(rig.head.rotation.x,.31,brace),rig.head.rotation.y*(1-brace),rig.head.rotation.z*(1-brace))
+    rig.chest.rotation.set(mix(shoulderPitch,busterLean,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
+    rig.head.rotation.set(mix(rig.head.rotation.x,-busterLean-.20,brace),rig.head.rotation.y*(1-brace),rig.head.rotation.z*(1-brace))
   }
-  rig.engines.rotation.x=mix((view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive,-.92,brace)
+  rig.engines.rotation.x=mix((view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive,-1.45-busterLean,brace)
   for (const p of rig.sides) {
     const s=p.side, lead=s===1
     const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
@@ -197,8 +198,8 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
         const axis=(chase ? Math.PI-.45*climb : view ? Math.PI/2 : 2.19)-bodyPitch-rig.chest.rotation.x
         const roll=.756*brace
         p.shoulder.rotation.set(-.13*brace,0,mix(p.shoulder.rotation.z,.27,brace))
-        p.arm.rotation.set(mix(p.arm.rotation.x,axis-.48,brace),p.arm.rotation.y*(1-brace),p.arm.rotation.z*(1-brace),'YXZ')
-        p.elbow.rotation.set(mix(elbow,.62,brace),0,-roll,'XYZ')
+        p.arm.rotation.set(mix(p.arm.rotation.x,axis-.27,brace),p.arm.rotation.y*(1-brace),p.arm.rotation.z*(1-brace),'YXZ')
+        p.elbow.rotation.set(mix(elbow,.41,brace),0,-roll,'XYZ')
         p.hand.rotation.set(-.14*brace,0,mix(p.hand.rotation.z,.756,brace),'ZYX')
       }
       p.rail.position.z=0
@@ -343,10 +344,10 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     if(p.hinge && p.arch && p.fan && p.mantle){
       // Keep the shoulder arch behind the helmet. The long flight feathers
       // open above the shoulders while the inner pair fans down.
-      p.hinge.rotation.set(-.1-.24*flight+.27*spread+.31*brace, p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread,.04,brace), p.side*(.06+.25*stroke-.54*brace))
+      p.hinge.rotation.set(-.1-.24*flight+.27*spread-(.22+busterLean)*brace, p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread,-.20,brace), p.side*(.06+.25*stroke+.04*brace))
       p.arch.rotation.z=.08+.14*spread+.21*stroke
-      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke+.15*brace)
-      p.mantle.rotation.set(-.15-.49*crouch+.38*flight*(1-spread),-.10,-.03+.36*crouch+.32*flight+.41*spread+.25*stroke+.13*brace)
+      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke-.13*brace)
+      p.mantle.rotation.set(-.15-.49*crouch+.38*flight*(1-spread),-.10,-.03+.36*crouch+.32*flight+.41*spread+.25*stroke+.47*brace)
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
