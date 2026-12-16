@@ -13,7 +13,7 @@ const code = ts.transpileModule([
   withoutImports(read(raid + 'shipArtwork.ts')),
   withoutImports(read(raid + 'mechArtwork.ts')),
   'const PLAYER_HULL_KEYS='+JSON.stringify(Object.keys(JSON.parse(read(raid+'bankingAnchors.json'))))+';',
-  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(key==='wingGundam'||key==='epyon'?3:['godGundam','godGundamBurning','spiegel'].includes(key)?2:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
+  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(key==='epyon'?4:key==='wingGundam'?3:['godGundam','godGundamBurning','spiegel'].includes(key)?2:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
   'const LEGACY_FIGHTER_COUNT = 8, RAID_FIGHTER_ASSETS = [], getPublicAssetUrl = path => path;',
   section(withoutImports(read('src/components/games/RaidShipSprite.tsx')), 'export const RAID_SHIP_SPRITE_PATHS', 'export function RaidShipPickerPreview'),
   'const getMesiahShipColor = progress => progress.color;',
@@ -84,7 +84,7 @@ for (const model of ['godGundam','godGundamBurning','spiegel','wingGundam','epyo
   assert.equal(art.RAID_SHIP_SPRITE_PATHS[model],art.getRaidShipSpriteUrl(model))
   for (const side of [false,true]) {
     const url=art.getRaidMenuShipSpriteUrl(model,side)
-    assert.equal(url,`assets/ships/previews/${model}-${side?'landscape':'portrait'}-v${model==='wingGundam'||model==='epyon'?3:2}.webp`)
+    assert.equal(url,`assets/ships/previews/${model}-${side?'landscape':'portrait'}-v${model==='epyon'?4:model==='wingGundam'?3:2}.webp`)
     const file=readFileSync(new URL('../public/'+url,import.meta.url))
     assert.equal(file.toString('ascii',8,12),'WEBP')
     assert.ok(file[20]&0x10)

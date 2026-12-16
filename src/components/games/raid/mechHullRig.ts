@@ -16,6 +16,7 @@ const limb = (root:Object3D,side:number) => {
     side, shoulder:arm.getObjectByName('shoulder')!, arm:arm.getObjectByName('arm')!,
     elbow:arm.getObjectByName('elbow')!, hand:arm.getObjectByName('hand')!,
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
+    talons:arm.getObjectByName('talons'),
     rail:arm.getObjectByName('rail'), arch:hinge?.getObjectByName('arch'),
     fan:hinge?.getObjectByName('fan'), mantle:hinge?.getObjectByName('mantle'),
     sail:hinge?.getObjectByName('sail'), vane:hinge?.getObjectByName('vane'),
@@ -102,6 +103,8 @@ export function rigMechHull(object:Object3D) {
   const shield=frame.getObjectByName('shield')
   const dragon=shield && frame.getObjectByName('saber') ? {
     shield,links:shield.children,sheath:frame.getObjectByName('beamGlow')!,saber:frame.getObjectByName('saber')!,edge:frame.getObjectByName('edge')!,
+    pelvis:frame.getObjectByName('waist')!,socket:frame.getObjectByName('whipSocket')!,
+    relative:new Matrix4(),dockRotation:new Quaternion().setFromEuler(new Euler(-.08,0,0)),
     cable:frame.getObjectByName('chest')!.children.filter(c=>c.name==='lead'),
     pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
     target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
@@ -413,17 +416,18 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   d.pack.rotation.x=-chest.rotation.x*arch
   d.pack.position.set(0,42-18*arch,22-38*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
-  d.saber.scale.setScalar(1-.87*tuck)
+  d.saber.scale.setScalar(Math.max(.0001,1-tuck))
   d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.96+.085*swing+.012*wave)))
   d.sheath.visible=d.edge.scale.x>.025
-  d.shield.rotation.set(-.14,.18,0)
+  const dock=ease(.16,.68,f), perch=ease(.33,.93,f), claws=ease(.56,.97,f)
   for(const a of rig.sides){
     const s=a.side, right=s===1
     const knee=right?ready:drive
     const sail=a.sail!,vane=a.vane!
-    a.hinge!.rotation.set(0,s*mix(-.36,chase?-.23:-.09,span),0)
-    sail.rotation.set((chase?.09:-.26)*span,0,mix(show?-.16:side?-.58:-.23,.04,span)+.25*tuck*(1-span))
-    vane.rotation.set(.08-.18*span,.12,-.23+.55*span)
+    a.hinge!.rotation.set(0,s*mix(-.4,chase?-.23:-.09,span),0)
+    sail.scale.set(1.09,1.1,1)
+    sail.rotation.set((chase?.09:-.26)*span,0,mix(show?.09:side?-.34:-.06,.04,span)+.25*tuck*(1-span))
+    vane.rotation.set(.08-.18*span,.12,-.45+.77*span)
     // Raise the knee caps above the hips, then angle the shins and
     // snouts back down. The gold insteps face up in the dragon frame.
     a.thigh.position.set(15+14*hips,13,5*hips)
@@ -453,9 +457,17 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
       arm-=.41*drive
       roll+=.4*drive
     }
-    a.arm.rotation.set(mix(arm,2.89,tuck),yaw*(1-tuck),mix(roll,right?-.22:-.59,tuck),'YXZ')
-    a.elbow.rotation.set(mix(elbow,.33,tuck),0,0)
-    a.hand.rotation.set(-.08*(1-tuck),0,0)
+    // Fold the upper arms with the rotating torso. A second hinge
+    // brings the wrists forward underneath the wings, clear of the tail.
+    const shoulderPitch=mix(arm,1.13,tuck)-chest.rotation.x*arch-.24*perch
+    a.arm.rotation.set(shoulderPitch,yaw*(1-tuck),mix(roll,.33,tuck),'YXZ')
+    a.elbow.rotation.set(mix(elbow,.46,tuck)+1.27*perch,0,0)
+    a.hand.rotation.set(-.08*(1-tuck)-.94*perch,0,0)
+    a.hand.scale.setScalar(1-.48*claws)
+    const claw=a.talons!
+    claw.position.set(13*(1-claws),-15-18*claws,-3*claws)
+    claw.rotation.set(-.98*claws,-Math.PI*.5*(1-claws),.12*(1-claws),'YXZ')
+    claw.scale.setScalar(.72+.38*claws)
     if(right){
       d.saber.rotation.x=mix((show?-1.38:-.9)-arm*.37-.62*deck,-1.35,tuck)+(sword?(.71*cut*ready-.30*cut*swing):0)
       d.saber.rotation.y=mix(show?-.8:-.46,-.09,tuck)+(sword?(.54*ready+.96*swing)*cut:0)
@@ -501,6 +513,22 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
       last.copy(next)
     }
   }else for(const part of d.cable)part.scale.setScalar(.0001)
+  // Resolve the cuff in pelvis space, then slide the shield around the
+  // left flank. Rotation and translation are reversible at every fold.
+  const shield=d.shield
+  if(dock<1){
+    d.socket.updateWorldMatrix(true,false)
+    d.pelvis.updateWorldMatrix(true,false)
+    d.relative.copy(d.pelvis.matrixWorld).invert().multiply(d.socket.matrixWorld)
+    d.relative.decompose(shield.position,shield.quaternion,shield.scale)
+    shield.position.lerp(next.set(0,-3,20),dock)
+    shield.position.z+=Math.sin(dock*Math.PI)*23
+    shield.quaternion.slerp(d.dockRotation,dock)
+  }else{
+    shield.position.set(0,-3,20)
+    shield.quaternion.copy(d.dockRotation)
+    shield.scale.set(-1,1,1)
+  }
   // One continuous shield-to-tip curve. Stretch each beveled link along
   // its own axis, keeping the scales interlocked during long-range casts.
   const cast=whip && tip ? (1-tuck)*ease(.17,.54,phase)*(1-ease(.59,.98,phase)) : 0
@@ -514,8 +542,8 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     const swingBack=Math.sin(1.7*u)
     const along=mix(.82*u+.18*u*u,u,flat)
     next.set(mix((21+17*wave)*u+36*bend, -8*u+7*ripple*u,flat),
-      -45-mix(79*swingBack-52*u*u,141*u,flat),
-      mix(106*u*u+14*ripple*u,-23*u+8*ripple*u,flat))
+      -45-mix(79*swingBack-52*u*u,160*u,flat),
+      mix(106*u*u+14*ripple*u,-10*u-22*bend+10*ripple*u,flat))
     const arc=cast*bend*(1.1-.58*cast)
     next.x=mix(next.x,d.target.x*along,cast)+(high?42:reverse?-111:98)*arc
     next.y=mix(next.y,-45+(d.target.y+45)*along,cast)+(high?-125:reverse?97:-27)*arc
@@ -523,7 +551,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     link.position.copy(last)
     const length=last.subVectors(next,last).length()
     if(length>.0001)link.quaternion.setFromUnitVectors(axis,last.normalize())
-    const width=(1-u*.39)*(1+.32*cast)
+    const width=(1-u*.39)*(1+.32*cast+.37*flat)
     link.scale.set(width,Math.max(.1,length/9.45),width)
     last.copy(next)
   }

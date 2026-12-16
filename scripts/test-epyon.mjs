@@ -23,10 +23,12 @@ for(const hz of [30,60,120]){
     p.specialCooldown=epyonCooldown(p.specialCooldown,1/hz)
     fireEpyon(p,[enemy],flight,5,round=>shots.push(round))
   }
-  for(let i=0;i<hz*4 && shots.length<6;i++)tick()
-  assert.deepEqual(shots.map(s=>s.kind),[...Array(3).fill('epyonSlash'),...Array(3).fill('epyonLash')])
+  for(let i=0;i<hz*7 && shots.length<13;i++)tick()
+  const wave='epyonSlash',lash='epyonLash'
+  assert.deepEqual(shots.map(s=>s.kind),[wave,wave,wave,lash,lash,lash,wave,lash,wave,lash,wave,lash,wave])
   assert.equal(new Set(shots.slice(0,3).map(s=>s.angle)).size,3)
-  for(const shot of shots.slice(3))assert.deepEqual([shot.x,shot.y,shot.epyonLift],[55,12,3])
+  assert.deepEqual(shots.slice(6,12).map(s=>s.damage),[0,3,1,4,2,5].map(i=>shots[i].damage))
+  for(const shot of shots.filter(s=>s.kind===lash))assert.deepEqual([shot.x,shot.y,shot.epyonLift],[55,12,3])
   shots.length=0
   for(const dragon of [true,false]){
     assert(switchEpyon(p))
@@ -51,16 +53,24 @@ for(let move=0;move<6;move++){
   const wrist=rig.sides[move<3?1:0].hand
   marks.add(wrist.matrixWorld.elements.map(n=>n.toFixed(3)).join(','))
   if(move>=3){
+    const {socket,shield}=rig.dragon
+    assert(socket.getWorldPosition(new Vector3()).distanceTo(shield.getWorldPosition(new Vector3()))<.001)
     const link=rig.dragon.links.at(-1)
     const tip=link.localToWorld(new Vector3(0,-9.45,0))
     assert(tip.distanceTo(target)<.001,'whip missed the damage point')
   }
 }
 assert.equal(marks.size,6)
+const {shield,pelvis}=rig.dragon
+assert.equal(shield.parent,pelvis)
+let previous
 for(let i=0;i<=40;i++){
   draw.epyon={move:-1,phase:0,fold:i/40}
   poseMechHull(rig,draw,true,0,0)
   assert(rig.transforms.every(({local})=>local.elements.every(Number.isFinite)))
+  const base=pelvis.worldToLocal(shield.localToWorld(new Vector3(0,-45,0)))
+  if(previous)assert(base.distanceTo(previous)<16,'whip jumped between sockets')
+  previous=base
 }
 assert(rig.sides.every(s=>s.boot.getWorldPosition(new Vector3()).y>70))
 // Check in flight coordinates so camera pitch cannot disguise inverted feet.
@@ -69,7 +79,13 @@ for (const [landscape,chase] of [[true,false],[true,true],[false,false]]) {
   poseMechHull(rig,draw,chase,0,0)
   body.updateMatrixWorld(true)
   const inFrame=(bone,point=new Vector3())=>rig.frame.worldToLocal(bone.localToWorld(point))
-  for(const {thigh,knee,boot} of rig.sides) {
+  const root=inFrame(shield)
+  assert(Math.abs(root.x)<.001 && root.z>15,'shield must dock on the center of the pelvis')
+  const tail=inFrame(rig.dragon.links.at(-1))
+  assert(tail.y<root.y-155,'tail must trail behind the pelvis')
+  for(const {side,talons,thigh,knee,boot} of rig.sides) {
+    const claw=inFrame(talons,new Vector3(0,-20,6))
+    assert(claw.x*side>25 && claw.z < -60 && claw.y>root.y-65,'claws must hang separately under each wing')
     const hip=inFrame(thigh),cap=inFrame(knee),ankle=inFrame(boot)
     const tip=inFrame(boot,new Vector3(0,-9,-41))
     const crown=inFrame(boot,new Vector3(0,2,-20))
@@ -88,4 +104,4 @@ for (let move=0;move<3;move++) {
   blade.applyAxisAngle(new Vector3(0,1,0),-1.94)
   assert(Math.hypot(blade.x,blade.y)>158,'blade foreshortened in side view')
 }
-console.log('Epyon combo, whip contact, transform, dragon salvos and 5s lock passed')
+console.log('Epyon combo cycle, whip contact, pelvis mount, talons, dragon salvos and 5s lock passed')

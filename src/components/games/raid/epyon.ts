@@ -4,11 +4,14 @@ import type { ChaseFlight } from './chaseFlight'
 export const EPYON_SWITCH_SECONDS = 5
 export const EPYON_FOLD_SECONDS = .86
 const swings = [.44,.40,.53,.5,.47,.60]
+// Each phrase uses all six attacks once. Keep the cursor independent of
+// the current pose so a form change cannot restart the opener.
+const sequence = [0,1,2,3,4,5, 0,3,1,4,2,5] as const
 export type EpyonState = {
   dragon:boolean; fold:number; move:number; phase:number; fired:boolean; volley:number
-  target:number; x:number; y:number; lift:number
+  nextMove:number; target:number; x:number; y:number; lift:number
 }
-const ready = ():EpyonState => ({dragon:false,fold:0,move:-1,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
+const ready = ():EpyonState => ({dragon:false,fold:0,move:-1,nextMove:0,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
 type Emit=(s:Omit<Shot,'id'>)=>void
 
 // Snap sub-nanosecond residue at the final simulation step so the button
@@ -84,7 +87,9 @@ export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,a
     return 'laser'
   }
   if(p.fireCooldown<=0){
-    s.move=(s.move+1)%6
+    const index=s.nextMove ?? 0
+    s.move=sequence[index]
+    s.nextMove=(index+1)%sequence.length
     p.fireCooldown=swings[s.move]
     s.fired=false
     if(s.move>=3)aim(s,p,enemies,flight,false)
