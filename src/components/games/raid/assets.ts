@@ -223,12 +223,14 @@ export const RAID_CORE_LANDER_BARRAGE_POSE_SCALES: Record<CoreLanderCombatModel,
   },
 }
 
+// These renders share a pivot and padding. Cropping to the opaque bounds
+// of each pose shifts the core and cuts off the outer wings.
 export const RAID_DEVIL_BOSS_ASSET_PATHS: Record<DevilBossPose, string> = {
-  idle: 'assets/GundamEnemy/devil-idle-1.png',
-  idle2: 'assets/GundamEnemy/devil-idle-2.png',
-  attack: 'assets/GundamEnemy/devil-attack.png',
-  attack2: 'assets/GundamEnemy/devil-attack-2.png',
-  rage: 'assets/GundamEnemy/devil-rage.png',
+  idle: 'assets/GundamEnemy/colony-idle-v1.webp',
+  idle2: 'assets/GundamEnemy/colony-idle2-v1.webp',
+  attack: 'assets/GundamEnemy/colony-attack-v1.webp',
+  attack2: 'assets/GundamEnemy/colony-attack2-v1.webp',
+  rage: 'assets/GundamEnemy/colony-rage-v1.webp',
 }
 
 export const RAID_DEVIL_BOSS_POSES: DevilBossPose[] = ['idle', 'idle2', 'attack', 'attack2', 'rage']
@@ -790,57 +792,6 @@ export function processCobraBossAsset(image: HTMLImageElement) {
   return canvas
 }
 
-export function processDevilBossAsset(image: HTMLImageElement) {
-  const sourceCanvas = makeSpriteProcessingCanvas(image, Math.max(image.naturalWidth, image.naturalHeight))
-  const sourceCtx = sourceCanvas?.getContext('2d')
-  if (!sourceCanvas || !sourceCtx) return null
-
-  const imageData = sourceCtx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
-  const data = imageData.data
-  let minX = sourceCanvas.width
-  let minY = sourceCanvas.height
-  let maxX = -1
-  let maxY = -1
-  for (let index = 0; index < data.length; index += 4) {
-    if (data[index + 3] <= 8) continue
-    const pixel = index / 4
-    const x = pixel % sourceCanvas.width
-    const y = Math.floor(pixel / sourceCanvas.width)
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
-  }
-  if (maxX < minX || maxY < minY) return sourceCanvas
-
-  // Keep detail in Devil Gundam's original pose art on large phone screens.
-  const canvasSize = 640
-  const targetHeight = 590
-  const sourceWidth = maxX - minX + 1
-  const sourceHeight = maxY - minY + 1
-  const scale = targetHeight / sourceHeight
-  const targetWidth = sourceWidth * scale
-  const canvas = document.createElement('canvas')
-  canvas.width = canvasSize
-  canvas.height = canvasSize
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(
-    sourceCanvas,
-    minX,
-    minY,
-    sourceWidth,
-    sourceHeight,
-    (canvasSize - targetWidth) / 2,
-    18,
-    targetWidth,
-    targetHeight,
-  )
-  return canvas
-}
-
 export function getOtherAssetProcessor(key: RaidOtherAssetKey): CanvasSpriteProcessor | undefined {
   if (key === 'asteroid') return processAsteroidAsset
   if (key === 'comet') return processCometAsset
@@ -1254,7 +1205,7 @@ export function getDevilBossCanvasSprite(pose: DevilBossPose) {
   const key = `boss-image:devil-${pose}`
   const existing = canvasSpriteCache.get(key)
   if (existing) return existing
-  return makeImageCanvasSprite(key, getPublicAssetUrl(RAID_DEVIL_BOSS_ASSET_PATHS[pose]), processDevilBossAsset)
+  return makeImageCanvasSprite(key, getPublicAssetUrl(RAID_DEVIL_BOSS_ASSET_PATHS[pose]))
 }
 
 export function processSpiegelBarrageAsset(image: HTMLImageElement) {

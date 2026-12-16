@@ -163,7 +163,7 @@ for(let i=0;i<devilPart.count;i++){
   if(devilPart.getZ(i))sleeveSlots.set(joint,devilPart.getZ(i))
 }
 assert.equal(sleeveSlots.size,6)
-for(const name of ['rider','crown','chest','shoulder-1','shoulder1']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
+for(const name of ['upperHelmet','crown','chest','shoulder-1','shoulder1']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
 for(const side of [-1,1]) for(let i=0;i<3;i++){
   const head=model.getObjectByName('serpent'+side+'-'+i)
   assert.equal(head.parent.name,'neck'+side+'-'+i)
@@ -171,12 +171,19 @@ for(const side of [-1,1]) for(let i=0;i<3;i++){
   const slot=2*i+(side>0?1:0)
   assert.equal(sleeveSlots.get(head.parent.userData.index),slot+1,'sleeve follows its own bite curve')
 }
+// Use local rotations here. A rigid hand following the wrist would also
+// move in world space, even with every finger frozen in its bind pose.
+const articulated=['upperHelmet','upperBicep1','upperCuff-1','claws1','outerClaws1','thumb-1']
+const rest=articulated.map(name=>model.getObjectByName(name).quaternion.clone())
 const foldedWing=joint('wing1').clone()
 const wrist=joint('hand-1').elements[14]
 sample('attack',100)
 assert(joint('hand-1').elements[14]>wrist+45,'the reaching arm must advance in depth')
 sample('attack2',200)
 assert(joint('hand1').elements[12]<0 && joint('hand-1').elements[12]>0,'the guard must cross at the chest')
+for(const [i,name] of articulated.entries()){
+  assert(rest[i].angleTo(model.getObjectByName(name).quaternion)>.05,name+' must articulate in guard')
+}
 sample('rage',300)
 for(const side of [-1,1]) {
   assert(joint('wing'+side).elements[1]*side>0,'rage must lift both wings')
@@ -185,7 +192,7 @@ assert(!foldedWing.equals(joint('wing1')))
 assert(shader.uniforms.devilHeat.value>0,'rage must light the armor')
 assert(palette.every(m=>m.elements.every(Number.isFinite)))
 const idle=(time,paused=false,reduced=false)=>pose('enemy:17',{pose:'idle',time,phase:0,defeat:0,rage:0,paused},reduced)
-const moving=['serpent1-0','serpent-1-1','cables1','wing-1']
+const moving=['serpent1-0','serpent-1-1','cables1','wing-1',...articulated]
 idle(0)
 const curves=shader.uniforms.devilCurves.value
 const initialCurves=curves.map(v=>v.clone())
