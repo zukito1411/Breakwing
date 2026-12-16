@@ -550,7 +550,10 @@ export class ThreeShipPresentation implements LiveHullSink {
   // rotation and the user's scale. Recenter it on this simulation tick.
   mechReleaseOffset(id:string,key:string,railSide?:-1|1) {
     const node=this.hulls.get(id)
-    if(!node?.rig || !node.group.visible || node.key!==hullKey(key) || this.chase)return
+    if(!node?.rig || !node.group.visible || node.key!==hullKey(key) || (this.chase && !railSide))return
+    // Sustained beams are drawn just after their pilot is posed, before
+    // the scene-wide matrix update. Refresh only the requested arm chain.
+    if(railSide)node.rig.sides[railSide<0 ? 0 : 1].rail?.updateWorldMatrix(true,false)
     const center=this.nozzlePoint.setFromMatrixPosition(node.group.matrixWorld).project(this.camera)
     const cx=center.x,cy=center.y
     let x=0,y=0
@@ -786,7 +789,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       const climb = freeFlight ? chase.climb : draw.climb ?? 0
       // Let the limbs carry most of the bank. Excess roll hides the bent
       // knee behind the straight leg in the rear camera.
-      node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)
+      node.object.rotation.y = this.reduced.matches ? 0 : turn*(chase ? .32 : .22)*(1-(draw.wingBrace??0))
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
         this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0)
     }

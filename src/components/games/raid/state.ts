@@ -178,6 +178,7 @@ export function clonePlayer(player: Player): Player {
   return {
     ...player,
     ship: { ...player.ship },
+    wingBeam: player.wingBeam && { ...player.wingBeam },
     visualShipKey: sanitizePlayerVisualShipKey(player.ship.key, player.visualShipKey),
     weapons: { ...player.weapons },
     weaponTimers: { ...player.weaponTimers },
@@ -246,7 +247,8 @@ export function getPlayerCoreLanderCombatModel(player: Player, progress?: Return
 }
 
 export function isGodGundamBarragePilot(player: Player, progress: ReturnType<typeof loadProgress>) {
-  return player.ship.key === 'coreLander' && Boolean(getPlayerCoreLanderCombatModel(player, progress))
+  const model = getPlayerCoreLanderCombatModel(player, progress)
+  return model === 'godGundam' || model === 'spiegel'
 }
 
 export function getGodGundamGameplayRenderSize(viewportWidth: number, landscape = false, sizeScale = 1) {

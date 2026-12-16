@@ -8,6 +8,8 @@ const runtime = read('GradiusRaidRuntime.tsx')
 const code = ts.transpileModule([
   read('chaseFlight.ts'),
   read('coreVolley.ts'),
+  read('wingBeam.ts'),
+  section(read('state.ts'), 'export function isGodGundamBarragePilot', 'export function getGodGundamGameplayRenderSize'),
   'const flight = new ChaseFlight()',
   `
   const WIDTH = 100, HEIGHT = 100
@@ -26,7 +28,6 @@ const code = ts.transpileModule([
   const MESIAH_DRONE_FIRE_INTERVAL_SECONDS = .3, MESIAH_ROCKET_FIRE_INTERVAL_SECONDS = .8, SPIEGEL_KUNAI_DAMAGE_MULTIPLIER = 2
   const getRaidShipBaseVisualKey = key => key, getRaidPlayerVisualShipKey = player => player.ship.key
   const getPlayerCoreLanderCombatModel = player => player.combatModel
-  const isGodGundamBarragePilot = player => Boolean(player.combatModel)
   const getGodGundamStageAttackBonus = () => 0
   const shipsRef = {current:null}
   const getPlayerBaseAttack = p => p.attack ?? 8, normalizeMesiahDrones = () => []
@@ -91,12 +92,12 @@ const code = ts.transpileModule([
       firePlayer(player)
       if(shots.length>previous)times.push(tick/hz)
     }
-    return {shots:[...shots],duration,initial,times}
+    return {shots:[...shots],duration,initial,times,beam:player.wingBeam}
   }
   `,
 ].join('\n'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 
-const { fire, sampleCycle, bubbleHitDamage, isCoreLanderAoeShot, getRaidPlayerHullSize, getEnemyCanvasSize, activateScoutSupportPickup, fullyBuffRaidPlayer, getOptionSupportStacks, updatePlayerTimers } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+const { fire, sampleCycle, startWingBeam, advanceWingBeam, wingContact, wingExplosionHits, isGodGundamBarragePilot, bubbleHitDamage, isCoreLanderAoeShot, getRaidPlayerHullSize, getEnemyCanvasSize, activateScoutSupportPickup, fullyBuffRaidPlayer, getOptionSupportStacks, updatePlayerTimers } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`)
 // Simulate the real firing path, including timer ticks, two support pilots
 // and stacked upgrades. Only the main attack should gain extra rounds.
@@ -117,12 +118,13 @@ for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
         Math.ceil(Math.min(power,cap)*armor),'the cap applies to the whole volley')
     }
     const wing=sampleCycle('wingGundam',hp,power-9,hz,guest)
-    const rails=wing.shots.filter(s=>s.kind==='wingRail')
-    assert.equal(rails.length,6,'player and two supports each fire two rounds')
-    assert.deepEqual(rails.slice(0,2).map(s=>s.railSide),[-1,1])
-    assert.equal(rails[0].damage + rails[1].damage,power)
-    assert(rails[0].x<rails[1].x && rails[0].vx>0 && rails[1].vx<0)
-    assert.equal(wing.shots.length,wing.initial)
+    assert.equal(wing.shots.length,0,'Wing must not launch projectiles alongside the beam')
+    if(guest)assert.equal(wing.beam,undefined,'prediction must not duplicate the authoritative laser')
+    else {
+      close(wing.duration,1)
+      assert.equal(wing.beam.damage,2*power)
+      assert.equal(wing.beam.burst,false)
+    }
     const spiegel=sampleCycle('spiegel',hp,power-9,hz,guest)
     close(spiegel.duration,interval)
     assert.equal(spiegel.shots.length,spiegel.initial)
@@ -130,6 +132,34 @@ for (const hz of [30,60,90,120,144]) for (const guest of [false,true]) {
     assert(spiegel.shots.every(s=>s.coreRound===undefined))
   }
 }
+for(const combatModel of ['wingGundam','godGundam','spiegel']) {
+  assert.equal(isGodGundamBarragePilot({combatModel}),combatModel!=='wingGundam')
+}
+const ray={x:50,y:80,lift:0,dx:0,up:0}
+const pulse=startWingBeam(false,5)
+for(const [x,y] of [[48,60],[52,42],[50,12]]) {
+  const target={x,y,radius:2}
+  assert(wingContact(pulse,ray,target,0),'every intersected enemy takes a hit')
+  assert(!wingContact(pulse,ray,target,0),'one hit per pulse even when both rails touch')
+}
+assert(!wingContact(pulse,ray,{x:50,y:86,radius:2},0))
+assert(!wingContact(pulse,ray,{x:61,y:40,radius:2},0))
+assert(!wingContact(pulse,ray,{x:50,y:40,radius:2},9))
+assert(wingContact(pulse,{...ray,dx:.2,up:.2},{x:58,y:40,radius:2},8))
+for(const hz of [30,60,144]) {
+  const beam=startWingBeam(true,5)
+  assert(wingContact(beam,ray,{x:57,y:40,radius:2},0))
+  let damageTicks=0,explosions=0
+  for(let i=1;i<=5*hz;i++){
+    const event=advanceWingBeam(beam,1/hz)
+    if(event.explode){explosions++;assert.equal(i,4*hz)}
+    damageTicks+=event.hits
+  }
+  assert.equal(damageTicks,20)
+  assert.equal(explosions,1)
+}
+assert(wingExplosionHits({x:50,y:18,lift:5},{x:68,y:18,radius:2},5))
+assert(!wingExplosionHits({x:50,y:18,lift:5},{x:80,y:18,radius:2},5))
 for (const [cssWidth, cssHeight] of [[360, 800], [720, 390], [1440, 900]]) {
   const viewport = { cssWidth, cssHeight }
   for (const key of ['rocket', 'spaceEt', 'fast', 'gatling', 'laser', 'dreadnought', 'xwing', 'mesiah', 'coreLander']) {

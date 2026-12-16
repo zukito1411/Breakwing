@@ -130,7 +130,9 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   // so a diagonal dive still lifts the knee on the inside of a turn.
   const wing=draw.key==='wingGundam'
   const glide=wing ? smooth(dive)*(1-Math.abs(lateral)) : 0
-  const bodyPitch=mix(travelPitch,chase ? 1.83 : view ? -.29 : .04,glide)
+  const brace=wing ? smooth(draw.wingBrace??0) : 0
+  const bodyPitch=mix(mix(travelPitch,chase ? 1.83 : view ? -.29 : .04,glide),
+    chase ? 1.40-.45*climb : -.17,brace)
   const phase=ninja ? draw.firePhase : undefined
   // Only Spiegel throws. Both ends of the cooldown put the throwing
   // hand at the release point used by the projectile renderer.
@@ -147,7 +149,12 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   rig.head.rotation.set(flight*(view ? .65 : chase ? .64 : .28)+.32*dock-.055*display
     +.14*advance-.34*glide+(view || chase ? -.15*rise+.11*dive : .12*rise-.12*dive),-.15*bank-.136*display-.81*twist,.18*bank)
 
-  rig.engines.rotation.x=(view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive
+  if(brace) {
+    rig.frame.rotation.z*=1-brace
+    rig.chest.rotation.set(mix(shoulderPitch,.065,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
+    rig.head.rotation.set(mix(rig.head.rotation.x,.045,brace),rig.head.rotation.y*(1-brace),rig.head.rotation.z*(1-brace))
+  }
+  rig.engines.rotation.x=mix((view ? -.37 : chase ? -.39 : -.71)+.31*rise-.08*dive,-.92,brace)
   for (const p of rig.sides) {
     const s=p.side, lead=s===1
     const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
@@ -179,8 +186,18 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       p.arm.rotation.set(pitch-elbow,.15*s*bank,.11+.15*dock+.05*display+.16*glide+.33*relax,'YXZ')
       p.elbow.rotation.set(elbow,0,0)
       p.hand.rotation.set(0,0,mix(-.11-.16*glide,.11,relax))
+      if(brace) {
+        // Each mirrored forearm brings its grip 22 units inboard. Undo
+        // the elbow roll at the wrist so the joined barrels stay parallel.
+        const axis=(chase ? Math.PI-.45*climb : view ? Math.PI/2 : 2.19)-bodyPitch-rig.chest.rotation.x
+        const roll=.756*brace
+        p.shoulder.rotation.set(-.13*brace,0,mix(p.shoulder.rotation.z,.27,brace))
+        p.arm.rotation.set(mix(p.arm.rotation.x,axis-.48,brace),p.arm.rotation.y*(1-brace),p.arm.rotation.z*(1-brace),'YXZ')
+        p.elbow.rotation.set(mix(elbow,.62,brace),0,-roll,'XYZ')
+        p.hand.rotation.set(-.14*brace,0,mix(p.hand.rotation.z,.756,brace),'ZYX')
+      }
       p.rail.position.z=0
-      p.rail.position.y=draw.firePhase===undefined ? 0 : 4*(1-ease(0,.26,draw.firePhase))
+      p.rail.position.y=brace ? 2*brace : draw.firePhase===undefined ? 0 : 4*(1-ease(0,.26,draw.firePhase))
     }
 
     // Raise the thigh as well as folding the shin. In rear projection a
@@ -193,19 +210,27 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const tuck=mix(mix(neutral,-.10-.24*rise,outside),(chase ? 2.22 : 2.03)+.10*dive,inside)
     const bend=mix(mix(flex,.045,outside),chase ? 2.50 : 1.86,inside)
     const split=display*(wing ? .09 : ninja ? .205 : .25)
-    const cruiseSpread=wing ? .105 : view || chase ? .235 : .19
+    const cruiseSpread=wing ? .185 : view || chase ? .235 : .19
     const splay=flight*(mix(cruiseSpread,.4,inside)-.04*outside+.13*dive)+stance.spread*dock
     // Stagger the boots in depth so the pointed toes can draw together
     // in silhouette without the ankles intersecting.
     if(wing)p.thigh.position.x=11+3*dock
     p.thigh.rotation.set(.055*display+stance.thigh*dock+flight*mix(tuck,lead ? .27 : .12,glide),-.11*inside,
-      split+.065*display+mix(splay,-.071,glide),'ZXY')
+      split+.065*display+mix(splay,.015,glide),'ZXY')
     p.knee.rotation.set(-.11*display-stance.knee*dock-flight*mix(bend,lead ? .14 : .77,glide),0,0)
     // Invert the entire thigh/knee chain at touchdown, including splay.
     // The final local yaw toes the boots out without tilting either sole.
     const ankle=(view ? -.16 : chase ? -.10 : -.22)-.38*rise+.20*dive+.18*inside+.10*brake
     p.boot.rotation.set(.055*display+(stance.knee-stance.thigh)*dock+flight*mix(ankle,lead ? -1.38 : -.74,glide),
       -(.34-.1*s)*display-.24*dock-.22*flight*(1-glide),-split-stance.spread*dock+.07*glide,'XZY')
+    if(brace) {
+      // Kick one boot forward, stretch the other down and back.
+      p.thigh.rotation.set(mix(p.thigh.rotation.x,lead ? .76 : .18,brace),
+        mix(p.thigh.rotation.y,lead ? -.22 : .08,brace),mix(p.thigh.rotation.z,lead ? .54 : .22,brace),'ZXY')
+      p.knee.rotation.x=mix(p.knee.rotation.x,lead ? -.29 : -.37,brace)
+      p.boot.rotation.set(mix(p.boot.rotation.x,lead ? -.93 : -.81,brace),
+        mix(p.boot.rotation.y,-.25,brace),mix(p.boot.rotation.z,lead ? -.11 : .08,brace),'XZY')
+    }
   }
   rig.lift=lift
   // The boots lift before the folded launch stance opens outside the bay.
@@ -297,7 +322,9 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
   // One downstroke per climb. A lower release threshold prevents tiny
   // stick fluctuations from triggering repeated strokes at cruising speed.
   const wings=draw.key==='wingGundam'
-  const lift=wings && !reduced && flight>.95 ? rig.lift : 0
+  const brace=wings ? smooth(draw.wingBrace??0) : 0
+  const lift=wings && !reduced && !brace && flight>.95 ? rig.lift : 0
+  if(wings && draw.wingDrive)rig.lift=1 // peak backpack and both sole jets, even during a dive
   if(!flight || reduced || time<rig.flapStart)rig.flapStart=-Infinity
   if(lift<.08)rig.climbing=false
   if(lift>.25 && !rig.climbing){
@@ -306,15 +333,15 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     rig.shedFeathers=false
   }
   const age=time-rig.flapStart
-  const stroke=wings ? .36*ease(0,105,age)-.84*ease(105,275,age)+.48*ease(275,540,age) : 0
-  const spread=wings ? Math.max(-lift,0,draw.inspection ? burn : 0) : 0
+  const stroke=wings ? (1-brace)*(.36*ease(0,105,age)-.84*ease(105,275,age)+.48*ease(275,540,age)) : 0
+  const spread=wings ? mix(Math.max(-lift,0,draw.inspection ? burn : 0),.79,brace) : 0
   // The binders are bolted to the pack. Only launch and Burning change
   // their local deployment. Steering moves the complete assembly.
   for(const p of rig.sides) {
     if(p.hinge && p.arch && p.fan && p.mantle){
       // Keep the shoulder arch behind the helmet. The long flight feathers
       // open above the shoulders while the inner pair fans down.
-      p.hinge.rotation.set(-.1-.24*flight+.27*spread, p.side*(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread), p.side*(.06+.25*stroke))
+      p.hinge.rotation.set(-.1-.24*flight+.27*spread, p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread,view ? -.64 : -.19,brace), p.side*(.06+.25*stroke))
       p.arch.rotation.z=.08+.14*spread+.21*stroke
       p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke)
       p.mantle.rotation.set(-.15-.49*crouch+.38*flight*(1-spread),-.10,-.03+.36*crouch+.32*flight+.41*spread+.25*stroke)

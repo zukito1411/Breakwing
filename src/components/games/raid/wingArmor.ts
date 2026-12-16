@@ -89,7 +89,7 @@ export function wingShoulder() {
 
 // Visual props use the hand joint. Their tips also supply the projected
 // origins of the two independent streaks in the flight renderer.
-export const railTip = [0,-101,-10] as const
+export const railTip = [0,-101,-9] as const
 export function wingRail() {
   const a=new Armor()
   a.block(dark,0,-7,-5,6,7,16)

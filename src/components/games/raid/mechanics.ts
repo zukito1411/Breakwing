@@ -169,6 +169,7 @@ export function getCoreLanderBurningRage(player: Player) {
 }
 
 export function getCoreLanderFireInterval(player: Player) {
+  if (getPlayerCoreLanderCombatModel(player) === 'wingGundam') return 1
   if (!isCoreLanderBurning(player)) return CORE_LANDER_FIRE_INTERVAL_SECONDS
   return Math.max(
     0.2,
@@ -270,7 +271,7 @@ export function movePlayerWithInput(player: Player, dt: number, pointerTarget: V
 }
 
 export function updatePlayerTimers(player: Player, dt: number, enemies: Enemy[], isSmallViewport: boolean, landscape = false, chase=false) {
-  player.fireCooldown = Math.max(0, player.fireCooldown - dt)
+  player.fireCooldown = player.fireCooldown <= dt + 1e-8 ? 0 : player.fireCooldown - dt
   WEAPON_KEYS.forEach((key) => {
     player.weaponCooldowns[key] = Math.max(0, player.weaponCooldowns[key] - dt)
   })

@@ -16,7 +16,65 @@ function flank(a:Armor,s:number){
     a.plate(tint,z,depth,path.map(([x,y])=>[s*x,y]),.1,s*rake,tilt)
 }
 
-function helmet(ninja:boolean, wing:boolean) {
+// Wing's helmet has a high camera housing behind a second, green sight.
+// The side vanes wrap around the ears, clear of the cheek intakes.
+function wingHelmet() {
+  const a=new Armor(), emerald=0x74fa45, lens=0x35eb52
+  a.curve(pearl,[[1,14,12,0,4],[4,21,17,0,2],[13,22,21,0,1],
+    [18,21,19,0,1],[22,15,16,0,1],[24,8,9,0,1],[24.5,3,4,0,1]],.88,24)
+  a.hull(satin,[[1,17,8,0,7],[6,23,11,0,6],[14,21,13,0,4]])
+  a.hull(joint,[[0,8,6,0,-6],[5,17,8,0,-8],[12,19,8,0,-7],[16,14,7,0,-6]])
+  a.hull(pearl,[[16,7,21,0,-3],[22,8,24,0,-1],[25.4,7,19,0,0],[26,5,16,0,0]])
+  a.plate(gap,-13,2,[[-3.2,19.3],[3.2,19.3],[2.7,24.8],[-2.7,24.8]])
+  a.plate(0x494574,-14.1,.55,[[-2.35,20],[2.35,20],[2,24.2],[-2,24.2]])
+  a.plate(0xb2bbdf,-14.44,.2,[[-1.8,20.35],[1.8,20.35],[1.85,21.6],[.3,20.8]])
+  a.block(joint,0,21,10.7,6,4,2)
+  a.block(lens,0,21,11.85,4.4,2.15,.55)
+  for (const s of [-1,1]) {
+    const panel=flank(a,s)
+    a.tube(joint,[9*s,11,0],[12.2*s,11,0],5.1)
+    a.tube(alloy,[12*s,11,0],[12.8*s,11,0],3.9,3.1)
+    a.hull(satin,[[.6,2.6,5,6*s,-5],[6,6,12,9*s,-4],[13,4,10,9*s,-3]])
+    panel(pearl,8,5,[[2,3],[10,.7],[11,10],[7,16],[3,13]],-.16)
+    panel(joint,11.7,1,[[4,4],[9,2.6],[9,5],[4,6]],-.12)
+    // Split, forward-swept cobalt fins with a dark lower facet.
+    panel(navy,-3,6,[[8,4],[13,7],[15,14],[22,24],[11,17],[9,13]],.28)
+    panel(cobalt,-6.25,2,[[9,9],[10,16],[21.9,24],[15,15],[13,10]],.26)
+    panel(0x296cea,-7.4,.68,[[10,14.6],[11,17],[21.8,24],[14,16]],.26)
+    panel(navy,-8,1,[[9,5],[13.7,7],[13.2,10],[9.3,9]],.2)
+    panel(cobalt,-8.6,1,[[9.2,5.4],[13,7.2],[13.5,9.5],[9,8.8]],.2)
+    panel(ice,-9,4,[[6,12],[7.5,19],[10,16.2],[10.7,10],[7.7,8.5]],.17)
+    panel(joint,-11.7,1.4,[[7.8,9],[9.5,9.5],[9.5,14],[8,14]],.17)
+    panel(gap,-13.4,1.6,[[0,9.4],[.3,13],[7.3,14.5],[6,9.3],[2,8.6]],.21)
+    panel(emerald,-14.5,.7,[[1.25,9.7],[5.81,11.68],[5.08,10.37],[2.55,9.58]],.20)
+    panel(pearl,-13.8,2.7,[[0,10.1],[7.35,12.7],[7.7,16.5],[5.7,20],[0,18]],.23)
+    panel(satin,-15.25,.88,[[2.55,11.1],[6.95,14.7],[6,12.2],[3,10.76]],.23)
+    // Each box intake has two deep vertical apertures and a white divider.
+    panel(pearl,-12.95,3.1,[[4.3,8.6],[8.3,9.45],[9.4,8.4],[9,4.1],[6.55,3],[4.3,4]],.2)
+    panel(gap,-14.55,.78,[[5,7.65],[8.3,8.2],[8.2,4.8],[6.6,3.85],[5.3,4.55]],.2)
+    panel(satin,-15,.65,[[6.18,7.95],[6.98,8.1],[7,4.1],[6.28,3.9]],.2)
+    panel(ice,-12.6,1.6,[[5.4,4],[8.6,4.1],[6.2,1],[5.3,.7]],.17)
+    panel(ice,-15.5,2.7,[[0,9.8],[4.8,8.5],[4,3.6],[1.9,1.35],[0,3]],.45)
+    panel(pearl,-17,1.65,[[0,9.13],[3.9,8.1],[3.4,4.25],[1.2,2.1],[0,3.6]],.51)
+    for(const y of [6.55,7.35,8.15])
+      panel(joint,-17.96,.43,[[0,y],[2.25,y-.59],[2.25,y-.12],[0,y+.49]],.51)
+    // Twin tall antennae behind the broad, ridged V.
+    a.spike(gold,[s*1.6,16,-14],[s*6.4,33,-10],2.35,1.9)
+    panel(gold,-15.1,2.4,[[1.2,11.2],[2,15],[19.9,27.1],[7.2,15.5],[3,12.1]],.12)
+    panel(amber,-16.42,.66,[[2,14.1],[2.2,15.1],[19.85,27.1],[6.6,16.5]],.12)
+  }
+  a.plate(gold,-16.2,3.6,[[-1.7,9.75],[1.7,9.75],[2.67,18.6],[2.1,20],[-2.1,20],[-2.67,18.6]])
+  a.plate(amber,-18.15,.5,[[-2.4,16.9],[2.4,16.9],[2,19.5],[-2,19.5]])
+  a.plate(gap,-18.35,.56,[[-1.32,10.55],[1.32,10.55],[1.85,16.7],[-1.85,16.7]])
+  a.plate(lens,-18.7,.42,[[-1,11],[1,11],[1.34,16.2],[-1.34,16.2]])
+  a.plate(0xcfff8f,-18.95,.22,[[-.82,11.2],[.8,11.2],[.96,13.75],[-.83,12.55]])
+  a.hull(crimson,[[-.9,1.9,3,0,-15.3],[1,3.25,4.4,0,-15.75],[4.9,2.1,4,0,-16],[5.65,1.5,2,0,-16.4]])
+  a.plate(vermilion,-18.05,.68,[[-.7,-.64],[.7,-.64],[1.22,1.6],[.8,4.75],[-.8,4.75],[-1.22,1.6]])
+  a.recess(0,0,0,15,.49)
+  return a
+}
+
+function helmet(ninja:boolean) {
   const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
   a.curve(shell,[[.5,17,14,0,3],[4,21,17,0,2],[13,22,21,0,.8],[17,21,20,0,1],
     [20,18,17,0,1],[22,13,13,0,1],[23.4,7,8,0,1],[23.8,2,3,0,1]],.94,24)
@@ -55,8 +113,7 @@ function helmet(ninja:boolean, wing:boolean) {
     panel(trim,8.5,5,[[2,3],[9,1],[11,9],[6,15],[3,12]],-.17)
     panel(gap,11.5,1,[[4,4],[8,3],[8,5],[4,6]],-.12)
     a.spike(gold,[s*2,16,-14],[s*(ninja?24.5:30),ninja?41:34,-12],6.25,4.5)
-    if(wing)a.spike(cobalt,[s*9,9,2],[s*17,29,8],7,7)
-    else if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
+    if(!ninja)a.spike(amber,[s*2.7,16.7,-12],[s*15.5,39,-4],4,3.2)
   }
   a.block(gap,0,22.2,-11.3,5,4,2.6)
   a.block(sensor,0,22.4,-12.8,3.5,2.3,1)
@@ -570,7 +627,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
   part(hips(ninja),'waist',frame,0,14)
   const chest=part(torso(ninja,wing),'chest',frame,0,14)
   if(!ninja && !wing)part(breastplate(),'hatch',chest,0,33,-27)
-  part(helmet(ninja,wing),'head',chest,0,66)
+  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,66)
   const pack=part(backpack(ninja),'pack',chest,0,45,wing?18:21)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){

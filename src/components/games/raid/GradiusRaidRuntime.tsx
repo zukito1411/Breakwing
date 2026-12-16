@@ -1,4 +1,6 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
+import { advanceWingBeam, startWingBeam, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
+import { drawWingBeam } from './wingBeamRender'
 import { bubbleHitDamage, nextCoreRound, startCoreVolley } from './coreVolley'
 import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight, inChaseFiringArc } from './chaseFlight'
@@ -833,6 +835,8 @@ export function GradiusRaid({
         current.weapons = { ...nextGuestPlayer.weapons }
         current.weaponTimers = { ...nextGuestPlayer.weaponTimers }
         current.specialCooldown = nextGuestPlayer.specialCooldown
+        current.wingBeam = nextGuestPlayer.wingBeam
+        if (current.wingBeam) current.fireCooldown = nextGuestPlayer.fireCooldown
         current.engineBoost = Math.max(current.engineBoost ?? 0, nextGuestPlayer.engineBoost ?? 0)
         current.spiegelAfterimageStrength = nextGuestPlayer.spiegelAfterimageStrength ?? current.spiegelAfterimageStrength ?? 0
         current.spiegelAfterimages = (nextGuestPlayer.spiegelAfterimages ?? []).map((afterimage) => ({ ...afterimage }))
@@ -1937,7 +1941,7 @@ export function GradiusRaid({
       const combo=godBarrageRef.current
       // During a barrage the simulation parks the pilot offscreen. Keep
       // the lens on the launch plane through the dash and the return.
-      const follow=combo && cameraPilot.ship.key==='coreLander' ? {x:cameraPilot.x,y:combo.startY} : cameraPilot
+      const follow=combo && isGodGundamBarragePilot(cameraPilot,progressRef.current) ? {x:cameraPilot.x,y:combo.startY} : cameraPilot
       chase.update(time, sceneryRunTokenRef.current, follow, phaseRef.current === 'paused',
         reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
         (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START), pitch)
@@ -2203,7 +2207,7 @@ export function GradiusRaid({
         if (!pilot) return
         const wingSpacing = briefing || approaching ? 1 : stageEntryRef.current / launchDuration
         const visualKey=getRaidPlayerVisualShipKey(pilot,progressRef.current)
-        const mech=isGodGundamBarragePilot(pilot, progressRef.current)
+        const mech=Boolean(getPlayerCoreLanderCombatModel(pilot, progressRef.current))
         const sideMech=mech && landscapeRef.current
         const baseHull = getRaidPlayerHullSize(pilot.ship.key, cssWidth, landscapeRef.current, pilot.sizeScale)
         const deckSize = pilot.ship.key === 'dreadnought' && carrier.backdrop > 0
@@ -3108,6 +3112,10 @@ export function GradiusRaid({
         pixiBackground?.getEclipseAt(pilotX(pilot.x), pilotY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
         chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
+      if (source.wingBeam && pilot.hp > 0 && !captured && !stageClearActive) {
+        drawWingBeam(ctx, source.wingBeam, wingRay(source, flight), chase, cssWidth, cssHeight,
+          pilotX(pilot.x), pilotY(pilot.y), side => shipsRef.current?.mechReleaseOffset(color,'wingGundam',side), reducedMotion)
+      }
       if (chase && pilot.hp > 0 && !captured) {
         if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
           drawFlightSight(ctx, chase, source, cssWidth, cssHeight, source === ownShipRef ? '#84f4fe' : '#ffd480')
@@ -3616,6 +3624,20 @@ export function GradiusRaid({
 
     if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0 || (sourcePlayer.specialCooldown ?? 0) > 0 || nukeStrikeRef.current) return
     if (sourcePlayer.hp <= 0) return
+    if (getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current) === 'wingGundam') {
+      if (sourcePlayer.wingBeam?.burst || stageEntryRef.current > 0) return
+      const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
+      sourcePlayer.wingBeam = startWingBeam(true, attack)
+      sourcePlayer.fireCooldown = WING_BURST_SECONDS
+      sourcePlayer.specialCooldown = getNukeCooldownSeconds(stageRef.current)
+      sourcePlayer.invuln = Math.max(sourcePlayer.invuln, 1.15)
+      const pan = raidStereoPan(sourcePlayer.x, sourcePlayer.y, landscapeRef.current)
+      playRaidCue('heavy', pan)
+      playGameSound('laser', raidAudioPosition(sourcePlayer.x, sourcePlayer.y, landscapeRef.current, playerRef.current))
+      triggerScreenShake(2.6, 240)
+      syncSnapshot()
+      return
+    }
 
     const visibleEnemies = enemiesRef.current.filter((enemy) => (
       enemy.hp > 0 && enemy.y > -18 && enemy.y < HEIGHT + 16
@@ -3727,7 +3749,7 @@ export function GradiusRaid({
     playGameSound('rocket')
     nukesUsedRef.current += 1
     syncSnapshot()
-  }, [addRipple, spawnSparks, syncSnapshot])
+  }, [addRipple, spawnSparks, syncSnapshot, triggerScreenShake])
 
   const prepareSortie = async (
     startStage: number = 1, fullyBuffed: boolean = false, mode: RaidMode = raidModeRef.current, launchDirectly = false,
@@ -4136,7 +4158,15 @@ export function GradiusRaid({
     const followUp = !canFireMain && coreLanderCombatModel === 'godGundam' ? nextCoreRound(player) : undefined
     if (!canFireMain && !canFireMesiahDrones && !followUp) return
 
-    const baseDamage = getPlayerBaseAttack(player) + (isGodGundamBarragePilot(player, progressRef.current) ? getGodGundamStageAttackBonus(stageRef.current) : 0)
+    const baseDamage = getPlayerBaseAttack(player) + (coreLanderCombatModel ? getGodGundamStageAttackBonus(stageRef.current) : 0)
+    if (coreLanderCombatModel === 'wingGundam') {
+      // The guest renders the host's continuous beam, never a second local projectile.
+      if (player.wingBeam?.burst || fireCaptureRef.current) return
+      player.wingBeam = startWingBeam(false, baseDamage)
+      player.fireCooldown = coreLanderFireInterval
+      playGameSound('laser', raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
+      return
+    }
     const isArk = shipKey === 'dreadnought'
     const viewport = viewportMetricsRef.current
     const isSmallViewport = Boolean(viewport && viewport.cssWidth < 640)
@@ -4150,16 +4180,13 @@ export function GradiusRaid({
     const muzzleTime = canFireMain || followUp ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
-      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai'||shot.kind==='wingRail')) {
-        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel,shot.railSide)
+      if (coreLanderCombatModel && viewport && !flight.chase && (shot.kind==='coreBlast'||shot.kind==='spiegelKunai')) {
+        const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel)
         if (origin) {
           shot.x=player.x+origin.x*WIDTH/viewport.cssWidth
           shot.y=player.y+origin.y*HEIGHT/viewport.cssHeight
         }
       }
-      // Converge near the middle of the playfield. ChaseFlight handles
-      // convergence in depth using its current target and reticle instead.
-      if (shot.kind==='wingRail' && !flight.chase) shot.vx=(player.x-shot.x)*2.45
       flight.launch(shot,player)
       recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       pushShot(shot)
@@ -4399,18 +4426,7 @@ export function GradiusRaid({
       }
 
       else if (attackShipKey === 'coreLander') {
-        if (coreLanderCombatModel === 'wingGundam') {
-          const power = Math.max(2, Math.ceil((baseDamage + 9) * emitter.scale))
-          const left = Math.floor(power / 2)
-          for (const railSide of [-1, 1] as const) {
-            emitShot({
-              x: emitter.x + railSide * 1.9 * emitter.scale, y: emitter.y - 5,
-              vx: 0, vy: -138, damage: railSide < 0 ? left : power - left,
-              kind: 'wingRail', railSide, radius: coreLanderBurning ? 1.92 : 1.65,
-              burning: coreLanderBurning,
-            })
-          }
-        } else if (coreLanderCombatModel === 'spiegel') {
+        if (coreLanderCombatModel === 'spiegel') {
           ;[
             { offset: -2.8, vx: -18, vy: -91 },
             { offset: 0, vx: 0, vy: -96 },
@@ -5017,12 +5033,12 @@ export function GradiusRaid({
     }
 
     const candidates: PowerKind[] = []
-    const godGundamMeleeOnly = isGodGundamBarragePilot(player, progressRef.current)
+    const fixedLoadout = Boolean(getPlayerCoreLanderCombatModel(player, progressRef.current))
     if (player.hp < player.maxHp) candidates.push('repair')
     if (player.forceField <= 1) candidates.push('forcefield', 'forcefield')
     if (player.shield < 2.5) candidates.push('shield')
-    if (!godGundamMeleeOnly && getOptionSupportStacks(player) < (player.ship.key === 'mesiah' ? 2 : 1)) candidates.push('option')
-    if (!godGundamMeleeOnly) {
+    if (!fixedLoadout && getOptionSupportStacks(player) < (player.ship.key === 'mesiah' ? 2 : 1)) candidates.push('option')
+    if (!fixedLoadout) {
       ; WEAPON_KEYS.forEach((key) => {
         const maxStack = WEAPON_STACK_CAPS[key]
         const copies = player.weapons[key] === 0 ? 3 : player.weapons[key] >= maxStack ? 0 : 2
@@ -5233,6 +5249,7 @@ export function GradiusRaid({
     addRipple(player.x, player.y, '#ef4444', 8)
     if (player.hp <= 0) {
       player.hp = 0
+      player.wingBeam = undefined
       playGameSound('destroyed_explosion',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       spawnSparks(player.x, player.y, '#fb7185', 62, 8)
       addRipple(player.x, player.y, '#fb7185', 18)
@@ -5277,6 +5294,7 @@ export function GradiusRaid({
     const player = targetPlayer
     if (player.hp <= 0) return
     player.hp = 0
+    player.wingBeam = undefined
     player.forceField = 0
     player.shield = 0
     player.invuln = 2.2
@@ -5815,9 +5833,9 @@ export function GradiusRaid({
     if (player.hp > 0 && !playerInGodBarrage) updatePlayerTimers(player, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, flight.enabled)
     if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) updatePlayerTimers(remotePlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
     if (devilAssistPlayer && devilAssistPlayer.hp > 0) updatePlayerTimers(devilAssistPlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
-    if (isGodGundamBarragePilot(player, progressRef.current)) clearPickupLoadout(player)
-    if (remotePlayer && isGodGundamBarragePilot(remotePlayer, progressRef.current)) clearPickupLoadout(remotePlayer)
-    if (devilAssistPlayer && isGodGundamBarragePilot(devilAssistPlayer, progressRef.current)) clearPickupLoadout(devilAssistPlayer)
+    if (getPlayerCoreLanderCombatModel(player, progressRef.current)) clearPickupLoadout(player)
+    if (remotePlayer && getPlayerCoreLanderCombatModel(remotePlayer, progressRef.current)) clearPickupLoadout(remotePlayer)
+    if (devilAssistPlayer && getPlayerCoreLanderCombatModel(devilAssistPlayer, progressRef.current)) clearPickupLoadout(devilAssistPlayer)
     if (player.hp > 0 && !playerInGodBarrage) firePlayer(player)
     if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) firePlayer(remotePlayer)
     if (devilAssistPlayer && devilAssistPlayer.hp > 0 && devilAssistEntryRef.current <= 0 && (devilAssistPlayer.godMeleeCloak ?? 0) <= 0) firePlayer(devilAssistPlayer)
@@ -7330,7 +7348,7 @@ export function GradiusRaid({
     let bossDefeatedThisFrame = false
     let preserveLoadoutForSuperBoss = false
     let completedRun = false
-    const markEnemyDefeatedByBarrage = (enemy: Enemy) => {
+    const markEnemyDefeatedBySuit = (enemy: Enemy) => {
       enemiesDestroyedRef.current += 1
       scenePresentation.defeat(enemy)
       if (enemy.isBoss) {
@@ -7408,6 +7426,7 @@ export function GradiusRaid({
     }
     const spawnGodGundamPassiveStrike = (owner: Player, target: Vec & { radius: number }, visualIndex: number, sourceOverride?: Vec, preserveChain = false, attackSideOverride?: -1 | 1) => {
       const model = getPlayerCoreLanderCombatModel(owner, progressRef.current) ?? 'godGundam'
+      if (model === 'wingGundam') return
       const sourceX = sourceOverride?.x ?? owner.godMeleeChainX ?? owner.x
       const sourceY = sourceOverride?.y ?? owner.godMeleeChainY ?? owner.y
       const side = sourceX <= target.x ? -1 : 1
@@ -7562,7 +7581,7 @@ export function GradiusRaid({
           targetEnemy.hp -= directHit(targetEnemy,owner.x,damage)
           playBossCriticalStinger(targetEnemy)
           targetEnemy.hitFlash = Math.max(targetEnemy.hitFlash ?? 0, targetEnemy.isBoss ? 0.18 : targetEnemy.isMiniBoss ? 0.14 : 0.1)
-          if (targetEnemy.hp <= 0) markEnemyDefeatedByBarrage(targetEnemy)
+          if (targetEnemy.hp <= 0) markEnemyDefeatedBySuit(targetEnemy)
           return true
         }
         if (meleeCandidate.kind === 'asteroid') {
@@ -7624,6 +7643,81 @@ export function GradiusRaid({
       const devilAssistOwner = devilAssistPlayerRef.current
       if (devilAssistOwner && devilAssistEntryRef.current <= 0 && !bossDefeatedThisFrame) updateGodGundamMeleePassive(devilAssistOwner)
     }
+    const updateWingBeam = (owner: Player) => {
+      const beam = owner.wingBeam
+      if (!beam) return
+      const { hits, explode, done } = advanceWingBeam(beam, dt)
+      if (done || owner.hp <= 0) {
+        owner.wingBeam = undefined
+        return
+      }
+      if (beam.burst && !hits && !explode) return
+
+      const ray = wingRay(owner, flight)
+      const applyBeam = (blast: boolean, count: number) => {
+        const center = blast ? beam.impact : undefined
+        let farthest = Infinity
+        const touches = (body: Vec & {radius: number}, lift: number) => {
+          if (center) return wingExplosionHits(center, body, lift)
+          if (!wingContact(beam, ray, body, lift)) return false
+          if (beam.burst && body.y < farthest) {
+            farthest = body.y
+            beam.impact = wingPoint(ray, Math.max(0, body.y))
+          }
+          return true
+        }
+        const power = beam.damage * (blast ? 6 : count)
+        for (const enemy of enemiesRef.current) {
+          if (enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
+          const lift = flight.enemyLift(enemy)
+          if (!touches(enemy, lift)) continue
+          const point = center ?? wingPoint(ray, enemy.y)
+          const x = enemy.x + clamp(point.x - enemy.x, -enemy.radius * .68, enemy.radius * .68)
+          const hit: Shot = { id: shotId++, kind: 'laser', x, y: enemy.y, vx: ray.dx, vy: -1, radius: 1, damage: power }
+          const blocked = isRaidBossShielded(enemy)
+          recordBossImpact(enemy, hit, blocked, flight.enabled ? point.lift - lift : undefined)
+          spawnSparks(x, enemy.y, blocked ? '#ffcf53' : '#66ffe0', blast ? 14 : 5, 5, undefined, lift)
+          if (blocked) continue
+          // A full, uninterrupted lock takes at least half a boss health bar
+          // before armor. The final detonation also catches nearby ships.
+          const floor = enemy.isBoss && beam.burst ? Math.ceil(enemy.maxHp * (blast ? .18 : .025 * count)) : 0
+          const damage = absorbRaidFighterShield(enemy, Math.max(power, floor))
+          if (damage <= 0) continue
+          recordMark(enemy, hit)
+          enemy.hp -= directHit(enemy, x, damage, beam.burst ? 'special' : 'energy')
+          enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, beam.burst ? .09 : .16)
+          playBossCriticalStinger(enemy)
+          if (enemy.hp <= 0) markEnemyDefeatedBySuit(enemy)
+        }
+        for (const rock of asteroidsRef.current) {
+          if (rock.hp <= 0 || !touches(rock, flight.rockLift(rock))) continue
+          rock.hp -= power
+          if (rock.hp <= 0) breakAsteroid(rock, true)
+        }
+        for (const bubble of enemyShotsRef.current) {
+          if (bubble.kind !== 'squidBubble' || (bubble.hp ?? 1) <= 0 || !touches(bubble, flight.shotLift(bubble))) continue
+          const hp = bubble.hp ?? 120
+          bubble.hp = hp - power
+          if (bubble.hp <= 0) {
+            splitSquidBubble({ ...bubble, hp })
+            bubble.life = 0
+            bubble.y = HEIGHT + 99
+          }
+        }
+      }
+      if (!beam.burst || hits) applyBeam(false, hits || 1)
+      if (explode || (beam.burst && bossDefeatedThisFrame)) {
+        const end = beam.impact ??= wingPoint(ray, Math.min(5, ray.y))
+        applyBeam(true, 1)
+        spawnSparks(end.x, end.y, '#fff8bd', 64, 11, undefined, end.lift)
+        addRipple(end.x, end.y, '#36ffc7', WING_BLAST_RADIUS, end.lift)
+        addRipple(end.x, end.y, '#fff6cd', WING_BLAST_RADIUS * .65, end.lift)
+        playGameSound('explosion_big', raidAudioPosition(end.x, end.y, landscapeRef.current, player))
+        triggerScreenShake(4.4, 430)
+      }
+    }
+    if (player.wingBeam && !bossDefeatedThisFrame) updateWingBeam(player)
+    if (remotePlayer?.wingBeam && !bossDefeatedThisFrame) updateWingBeam(remotePlayer)
     const godBarrage = godBarrageRef.current
     if (godBarrage && !bossDefeatedThisFrame) {
       const barrageTargets = godBarrageDamageTargetsScratch
@@ -7653,16 +7747,17 @@ export function GradiusRaid({
         finishBarrage()
       } else {
         godBarrage.hitTimer -= dt
-        const playerPowerScore = isGodGundamBarragePilot(player, progressRef.current) ? Math.max(0, player.rank - 1) : getPowerScore(player)
+        const playerPowerScore = getPlayerCoreLanderCombatModel(player, progressRef.current) ? Math.max(0, player.rank - 1) : getPowerScore(player)
         const remoteOwner = remotePlayerRef.current
         const remotePowerScore = remoteOwner
-          ? isGodGundamBarragePilot(remoteOwner, progressRef.current)
+          ? getPlayerCoreLanderCombatModel(remoteOwner, progressRef.current)
             ? Math.max(0, remoteOwner.rank - 1)
             : getPowerScore(remoteOwner)
           : 0
         const powerScore = playerPowerScore + (remoteOwner ? Math.round(remotePowerScore * 0.6) : 0)
+        const caster = godBarrage.casterIsGuest && remoteOwner ? remoteOwner : player
         const barrageModel = godBarrage.model ?? 'godGundam'
-        const damageMultiplier = godBarrage.damageMultiplier ?? getGodGundamBarrageDamageMultiplier(player, barrageModel)
+        const damageMultiplier = godBarrage.damageMultiplier ?? getGodGundamBarrageDamageMultiplier(caster, barrageModel)
         while (godBarrage.hitTimer <= 0 && !bossDefeatedThisFrame) {
           godBarrage.hitTimer += GOD_GUNDAM_BARRAGE_HIT_INTERVAL_SECONDS
           godBarrage.hitIndex += 1
@@ -7674,9 +7769,9 @@ export function GradiusRaid({
               ? getGodGundamBarrageBossDamage(target, stageRef.current, powerScore)
               : Math.max(46 + stageRef.current * 5 + powerScore * 3, Math.round(target.maxHp * 0.34))
             const damage = Math.max(1, Math.round(baseDamage * damageMultiplier))
-            spawnGodGundamPassiveStrike(player, target, godBarrage.hitIndex + target.id)
+            spawnGodGundamPassiveStrike(caster, target, godBarrage.hitIndex + target.id)
             target.shieldTime = 0
-            target.hp -= directHit(target,player.x,damage)
+            target.hp -= directHit(target,caster.x,damage)
             playBossCriticalStinger(target)
             target.hitFlash = Math.max(target.hitFlash ?? 0, target.isBoss ? 0.26 : target.isMiniBoss ? 0.2 : 0.14)
             hitAnyTarget = true
@@ -7684,7 +7779,7 @@ export function GradiusRaid({
             spawnSparks(target.x + side * target.radius * 0.34, target.y + ((godBarrage.hitIndex + target.id) % 3 - 1) * 4, '#facc15', target.isBoss ? 18 : target.isMiniBoss ? 12 : 7, 6)
             if ((godBarrage.hitIndex + target.id) % 3 === 0) addRipple(target.x, target.y, '#fbbf24', target.isBoss ? 10 : target.isMiniBoss ? 7 : 5)
             if (target.hp <= 0) {
-              markEnemyDefeatedByBarrage(target)
+              markEnemyDefeatedBySuit(target)
               if (target.isBoss) {
                 finishBarrage()
                 break
@@ -7703,8 +7798,8 @@ export function GradiusRaid({
               for (const target of barrageTargets) {
                 if (target.hp <= 0) continue
                 if (cloneUsedTargetIds.includes(target.id) && cloneTargetCount > 1) continue
-                const directionBias = side < 0 ? Math.max(0, target.x - player.x) : Math.max(0, player.x - target.x)
-                const score = directionBias * directionBias + Math.abs(target.y - player.y) * 1.5 + ((godBarrage.hitIndex + target.id) % 7) * 3
+                const directionBias = side < 0 ? Math.max(0, target.x - caster.x) : Math.max(0, caster.x - target.x)
+                const score = directionBias * directionBias + Math.abs(target.y - caster.y) * 1.5 + ((godBarrage.hitIndex + target.id) % 7) * 3
                 if (score < bestCloneScore) {
                   cloneTarget = target
                   bestCloneScore = score
@@ -7714,17 +7809,17 @@ export function GradiusRaid({
               const clonePower = cloneTarget.isBoss || cloneTarget.isMiniBoss
                 ? getGodGundamBarrageBossDamage(cloneTarget, stageRef.current, powerScore)
                 : Math.max(46 + stageRef.current * 5 + powerScore * 3, Math.round(cloneTarget.maxHp * 0.34))
-              const cloneDamage = Math.max(1, Math.round(clonePower * damageMultiplier * getSpiegelShadowCloneDamageMultiplier(player, barrageModel)))
-              spawnGodGundamPassiveStrike(player, cloneTarget, godBarrage.hitIndex + cloneTarget.id + side * 23, { x: player.x + side * SPIEGEL_SHADOW_CLONE_OFFSET, y: player.y + (side < 0 ? -7 : 7) }, true, side)
+              const cloneDamage = Math.max(1, Math.round(clonePower * damageMultiplier * getSpiegelShadowCloneDamageMultiplier(caster, barrageModel)))
+              spawnGodGundamPassiveStrike(caster, cloneTarget, godBarrage.hitIndex + cloneTarget.id + side * 23, { x: caster.x + side * SPIEGEL_SHADOW_CLONE_OFFSET, y: caster.y + (side < 0 ? -7 : 7) }, true, side)
               cloneTarget.shieldTime = 0
-              cloneTarget.hp -= directHit(cloneTarget,player.x + side * SPIEGEL_SHADOW_CLONE_OFFSET,cloneDamage)
+              cloneTarget.hp -= directHit(cloneTarget,caster.x + side * SPIEGEL_SHADOW_CLONE_OFFSET,cloneDamage)
               playBossCriticalStinger(cloneTarget)
               cloneTarget.hitFlash = Math.max(cloneTarget.hitFlash ?? 0, cloneTarget.isBoss ? 0.2 : cloneTarget.isMiniBoss ? 0.16 : 0.11)
               hitAnyTarget = true
               cloneUsedTargetIds.push(cloneTarget.id)
               spawnSparks(cloneTarget.x + side * cloneTarget.radius * 0.28, cloneTarget.y, '#e2e8f0', cloneTarget.isBoss ? 12 : cloneTarget.isMiniBoss ? 8 : 5, 5)
               if (cloneTarget.hp <= 0) {
-                markEnemyDefeatedByBarrage(cloneTarget)
+                markEnemyDefeatedBySuit(cloneTarget)
                 if (cloneTarget.isBoss) {
                   finishBarrage()
                   break
@@ -7735,7 +7830,7 @@ export function GradiusRaid({
           if (!bossDefeatedThisFrame && godBarrageRef.current) {
             for (const asteroid of barrageAsteroidTargets) {
               if (asteroid.hp <= 0 || asteroid.y <= -18 || asteroid.y >= HEIGHT + 16) continue
-              spawnGodGundamPassiveStrike(player, asteroid, godBarrage.hitIndex + asteroid.id)
+              spawnGodGundamPassiveStrike(caster, asteroid, godBarrage.hitIndex + asteroid.id)
               const damage = Math.max(1, Math.round(Math.max(70 + stageRef.current * 8 + powerScore * 3, asteroid.maxHp * 0.24) * damageMultiplier))
               asteroid.hp -= damage
               hitAnyTarget = true
@@ -7751,11 +7846,11 @@ export function GradiusRaid({
             }
             for (const bubble of barrageBubbleTargets) {
               if (bubble.kind !== 'squidBubble' || (bubble.hp ?? 1) <= 0 || bubble.y <= -18 || bubble.y >= HEIGHT + 16) continue
-              spawnGodGundamPassiveStrike(player, bubble, godBarrage.hitIndex + bubble.id)
+              spawnGodGundamPassiveStrike(caster, bubble, godBarrage.hitIndex + bubble.id)
               const splitHp = bubble.hp ?? 120
               const damage = Math.max(1, Math.round(Math.max(30 + stageRef.current * 4 + powerScore * 2, splitHp * 0.45) * damageMultiplier))
               bubble.hp = splitHp - damage
-              if (registerSquidBubbleHit(bubble, bubble.x - player.x, bubble.y - player.y, damage)) {
+              if (registerSquidBubbleHit(bubble, bubble.x - caster.x, bubble.y - caster.y, damage)) {
                 addRipple(bubble.x, bubble.y, '#f0abfc', 7)
               }
               hitAnyTarget = true
@@ -7919,6 +8014,8 @@ export function GradiusRaid({
     }
     compactInPlace(shotsRef.current, (shot) => shot.y > -50)
     if (bossDefeatedThisFrame) {
+      player.wingBeam = undefined
+      if (remotePlayer) remotePlayer.wingBeam = undefined
       collectPendingLevelUpRewards()
       const defeatedBoss = enemiesRef.current.find((enemy) => enemy.isBoss && enemy.hp <= 0)
       if(defeatedBoss && !isOrganicBoss(defeatedBoss))triggerScreenShake(defeatedBoss.bossKind === 'devil' || defeatedBoss.bossKind === 'final' ? 4 : 3, 520)
@@ -8210,11 +8307,11 @@ export function GradiusRaid({
               : FORCE_FIELD_ARMOR
             targetPlayer.invuln = Math.max(targetPlayer.invuln, 0.9)
           } else if (powerUp.type === 'option') {
-            if (!isGodGundamBarragePilot(targetPlayer, progressRef.current)) {
+            if (!getPlayerCoreLanderCombatModel(targetPlayer, progressRef.current)) {
               activateScoutSupportPickup(targetPlayer)
             }
           } else {
-            if (!isGodGundamBarragePilot(targetPlayer, progressRef.current)) {
+            if (!getPlayerCoreLanderCombatModel(targetPlayer, progressRef.current)) {
               targetPlayer.weapons[powerUp.type] = Math.min(WEAPON_STACK_CAPS[powerUp.type], targetPlayer.weapons[powerUp.type] + 1)
               targetPlayer.weaponTimers[powerUp.type] = 1
             }
@@ -8740,6 +8837,7 @@ export function GradiusRaid({
   const allyVisualShipKey = snapshot.allyPlayer ? getRaidPlayerVisualShipKey(snapshot.allyPlayer, progressRef.current) : ''
   const checkpointStage = getCheckpointStage()
   const stageSelectButtons = Array.from({ length: MAX_RAID_STAGE }, (_, index) => index + 1)
+  const usingWing = playerVisualShipKey === 'wingGundam'
   const usingGodBarrage = isGodGundamBarragePilot(player, progressRef.current)
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
   const carrierStop = carrierStopRef.current
@@ -8771,11 +8869,11 @@ export function GradiusRaid({
       playRaidCue('ready')
     }
   }, [snapshot.phase, snapshot.nukeCooldown, nukeReady])
-  const specialLabel = usingGodBarrage ? hudText.barrage : hudText.nuke
-  const specialLaunchLabel = usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
-  const specialLockedLabel = usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
-  const specialCoolingLabel = usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
-  const specialAvailableLabel = usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
+  const specialLabel = usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
+  const specialLaunchLabel = usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
+  const specialLockedLabel = usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
+  const specialCoolingLabel = usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
+  const specialAvailableLabel = usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
   const nukeDisplay = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
   const nukeHint = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown : hudText.space
   const bossIncoming = snapshot.bossAlert > 0 && snapshot.bossMessage === 'incoming'
@@ -8876,7 +8974,8 @@ export function GradiusRaid({
   }
   const getPilotSpecialHud = (hudPlayer: Player) => {
     const usesBarrage = isGodGundamBarragePilot(hudPlayer, progressRef.current)
-    const label = usesBarrage ? hudText.barrage : hudText.nuke
+    const label = getPlayerCoreLanderCombatModel(hudPlayer, progressRef.current) === 'wingGundam'
+      ? hudText.buster : usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0
       ? `${cooldown}s`
@@ -9071,7 +9170,12 @@ export function GradiusRaid({
           aria-label={specialLaunchLabel}
           title={specialLaunchLabel}
         >
-          <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />
+          {usingWing ? (
+            <svg className="raid__nuke-quick-icon" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#20f5cd" d="M7 43 20 7l1 29zm34 0L28 7l-1 29z"/>
+              <path fill="white" d="m24 0 3 17 12 4-12 3-3 24-3-24-12-3 12-4z"/>
+            </svg>
+          ) : <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />}
         </button>
       )}
 

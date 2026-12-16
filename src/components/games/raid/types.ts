@@ -92,6 +92,7 @@ export type Player = Vec & StructuralWear & {
   hp: number
   maxHp: number
   invuln: number
+  wingBeam?: import('./wingBeam').WingBeam
   barrageRecovery?: number
   shield: number
   forceField: number

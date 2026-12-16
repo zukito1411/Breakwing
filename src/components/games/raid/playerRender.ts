@@ -1,6 +1,7 @@
 import { updateScoutFlight } from './scoutFlight'
 import { isRaidFighterPhased } from './stageEncounters'
 import { drawRaidExhaustBloom, warmRaidWeaponGlows } from './weaponPresentation'
+import { wingFiring, WING_BURST_SECONDS } from './wingBeam'
 import { isRaidMech } from './mechArtwork'
 import { CARRIER_EXIT_SECONDS } from './carrierLaunch'
 import { chasePilotScale } from './chaseView'
@@ -769,7 +770,12 @@ export function drawRaidPlayer(
   const rotation = isDown ? 28 * DEG : 0
   const scale = isDown ? 0.88 : 1
   const alpha = isDown ? 0.3 : 1
-  const engineBoost = clamp(player.engineBoost ?? 0, 0, 1.35)
+  const burst = visualShipKey === 'wingGundam' && !isDown && !presentation?.hideCombatFx && player.wingBeam?.burst
+    ? player.wingBeam : undefined
+  const wingDrive = !!burst && wingFiring(burst)
+  const wingBrace = burst ? reducedMotion ? Number(wingDrive)
+    : clamp(Math.min(burst.age / .16, 1 - (burst.age - WING_BURST_SECONDS) / .24), 0, 1) : 0
+  const engineBoost = wingDrive ? 1.35 : clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
     ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' ? visualShipKey : 'godGundam'
@@ -916,7 +922,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true, ascent, attack, firePhase, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
+    landscape, color, { pilot: true, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
         : rigged && coreLanderBurning && sideBurningKey ? '#ffae31' : undefined,
       thrust: useJets && !isDown ? (presentation?.engine ?? (.56 + engineBoost*.34)) : 0,
