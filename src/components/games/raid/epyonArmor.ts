@@ -1,5 +1,5 @@
 import { packMech } from './mechBody'
-import { Group, MeshStandardMaterial, type Texture, type Object3D } from 'three'
+import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, type Texture, type Object3D } from 'three'
 import { Armor } from './mechArmor'
 
 // Suit coordinates are in the same frame as the flight skeleton. The armor
@@ -131,24 +131,76 @@ function fist(){
   a.block(slate,-5,-4,-4,5,7,6)
   return a
 }
+const bladeLength=198
 function sword(){
   const a=shell()
-  a.tube(dark,[0,0,19],[0,0,-24],2.2,3)
-  for(const z of [16,-12,-18])a.tube(silver,[0,0,z],[0,0,z-2],3.6,3.9)
-  a.block(blue,0,0,-16,6,21,4)
-  a.profile(blue,0,6,[[-15,-7],[-20,-9],[-52,0],[-20,9],[-15,7]])
-  a.profile(silver,0,4,[[-18,-5],[-21,-5],[-48,0],[-20,5]])
+  a.tube(dark,[0,0,20],[0,0,-27],2.6,3.9)
+  for(const z of [17,11,-10,-18])a.tube(silver,[0,0,z],[0,0,z-2],3.7,4.3)
+  a.block(blue,0,0,-15,8,24,6)
+  a.tube(green,[0,0,-19],[0,0,-24],6,7)
+  for(const s of [-1,1]){
+    a.profile(blue,s*6,5,[[-11,0],[-20,-10],[-60,-2],[-31,7],[-20,12]])
+    a.profile(slate,s*8.5,2,[[-19,8],[-26,-4],[-58,-2],[-32,3]])
+    a.tube(silver,[s*7,0,-19],[s*10,0,-20],3)
+    a.tube(green,[s*10,0,-20],[s*11,0,-20],1.8)
+  }
   return a
 }
 function blade(){
   const a=shell()
-  a.profile(0x17f433,0,4,[[-1,8],[-104,3],[-122,0],[-104,-3],[-1,-8]])
-  a.tube(0x58ff31,[0,0,0],[0,0,-119],4.4,.6,8)
-  for(const s of [-1,1])for(let i=0;i<10;i++){
-    const width=8-i*.57
-    a.spike(0x41ed1c,[0,s*width*.65,-i*10],[0,s*width*1.18,-i*10-15],3,5-i*.34)
+  // A solid tapered edge keeps its width when the wrist rolls edge-on.
+  a.tube(0x0afb38,[0,0,1],[0,0,-30],6.2,11,10)
+  a.tube(0x0bdf45,[0,0,-30],[0,0,-158],11,5.3,10)
+  a.tube(0x57ff36,[0,0,-158],[0,0,-bladeLength],5.3,.12,10)
+  for(const s of [-1,1]){
+    a.profile(0x0cca3c,0,5,[[-4,s*4],[-24,s*15],[-68,s*14],[-149,s*7],[-178,0],[-26,0]])
+    for(let i=0;i<12;i++){
+      const z=-12-i*12.3, width=15-i*.66-(i%3)*.48
+      a.spike(0x5afe28,[0,s*width*.67,z],[0,s*(width+3.4),z-18-i%3*3],5.5,12)
+    }
   }
   return a
+}
+
+// A single depth-tested strip follows the real blade from guard to point.
+// Its width axis stays perpendicular to the eye, even during a backhand.
+function plasmaSheath(){
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,side:DoubleSide,toneMapped:false,
+    vertexShader:`
+      varying vec2 beam;
+      void main(){
+        beam=vec2(position.x*2.,uv.y);
+        vec3 line=(modelViewMatrix*vec4(0.,0.,-uv.y*${bladeLength}.0,1.)).xyz;
+        vec3 across=cross(modelViewMatrix[2].xyz,line);
+        across*=inversesqrt(max(.000001,dot(across,across)));
+        line+=across*beam.x*length(modelViewMatrix[0].xyz)*39.;
+        gl_Position=projectionMatrix*vec4(line,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 beam;
+      void main(){
+        float t=beam.y;
+        float taper=(1.-.58*t)*(1.-smoothstep(.74,1.,t));
+        float r=abs(beam.x)/max(.015,taper);
+        float base=smoothstep(0.,.095,t);
+        float aura=exp(-5.4*r*r);
+        float filament=exp(-105.*r*r);
+        float flare=1.-abs(fract(t*13.7+beam.x*.47)*2.-1.);
+        float rim=1.-smoothstep(.0,.11,abs(r-.41+.083*flare));
+        vec3 color=vec3(.015,1.,.095)*aura*.68 + vec3(.54,1.,.35)*filament
+          + vec3(.68,1.,.065)*rim*.72;
+        float alpha=max(color.g,max(color.r,color.b));
+        if(alpha*base<.012)discard;
+        gl_FragColor=vec4(color/alpha,min(1.,alpha)*base);
+      }`
+  })
+  material.forceSinglePass=true
+  const glow=new Mesh(new PlaneGeometry(1,1),material)
+  glow.name='beamGlow'
+  glow.frustumCulled=false
+  glow.renderOrder=2
+  return glow
 }
 function leg(){
   const a=shell()
@@ -178,17 +230,21 @@ function shin(){
 }
 function boot(){
   const a=shell()
-  a.hull(dark,[[-18,18,45,0,-10],[-14,21,50,0,-11],[-7,19,47,0,-10],[-1,16,28]])
-  a.hull(red,[[-15,22,50,0,-11],[-10,24,54,0,-11],[-4,20,38,0,-5],[2,16,23]])
-  a.block(blue,0,-6,-20,14,10,26)
+  // The instep becomes the crown. Recess the gold rails between two red
+  // cheek plates and keep a separate charcoal jaw below the eye slit.
+  a.hull(dark,[[-18,18,50,0,-12],[-15,23,55,0,-13],[-9,24,53,0,-12],[-1,18,29]])
+  a.hull(red,[[-16,20,56,0,-13],[-13,25,59,0,-13],[-10,26,58,0,-13],[-8,21,49,0,-10]])
+  a.profile(blue,0,18,[[8,-10],[-40,-10],[-37,-6],[-27,-3],[-4,3],[9,0]])
   for(const s of [-1,1]){
-    a.spike(gold,[s*4,1,-8],[s*4,-1,-32],3.5,5)
-    a.spike(ruby,[s*8,-10,-12],[s*10,-6,15],7,8)
-    a.profile(blue,s*10.6,2,[[-35,-11],[-28,-5],[-12,-3],[-18,-11]])
-    a.tube(green,[s*11.5,-9,-30],[s*11.5,-6,-20],.8,1.8)
-    a.spike(silver,[s*9,-11,-31],[s*9,-16,-29],3,3)
+    a.profile(wine,s*10,6,[[12,-2],[4,3],[-24,-4],[-39,-12],[-7,-13]])
+    a.profile(red,s*11,5,[[13,6],[-8,1],[-23,-4],[-38,-10],[-18,-9],[8,-6]])
+    a.profile(edge,s*13.6,1,[[8,3],[-19,-4],[-29,-8],[-9,-3]])
+    a.profile(gold,s*4,3.8,[[-5,2],[-8,4],[-28,-1.8],[-35,-6],[-7,-2]])
+    a.profile(black,s*12,3,[[-32,-10],[-11,-5],[-19,-11],[-30,-12]])
+    a.tube(green,[s*13.6,-10,-31],[s*13.6,-7,-17],.65,1.75)
+    a.spike(silver,[s*9,-11,-33],[s*9,-16,-31],3,3)
   }
-  a.block(green,0,-9,-36,10,2,1)
+  a.block(green,0,-9,-40,11,2,2)
   a.tube(slate,[0,-14,0],[0,-18,0],7)
   a.tube(green,[0,-18,0],[0,-18.7,0],4)
   return a
@@ -232,13 +288,22 @@ function link(){
 }
 
 export function buildEpyon(map:Texture|null){
-  return packMech(epyonFrame(),new MeshStandardMaterial({map,vertexColors:true,metalness:.31,roughness:.42}))
+  const model=packMech(epyonFrame(),new MeshStandardMaterial({map,vertexColors:true,metalness:.31,roughness:.42}))
+  model.getObjectByName('edge')!.add(plasmaSheath())
+  return model
 }
 function epyonFrame(){
   const frame=new Group()
   frame.name='mech'
   const torso=chest().mount(frame,'chest',0,14)
   skirt().mount(frame,'waist',0,14)
+  // Flexible sword power lead. All sections share the same atlas island
+  // and the suit's single opaque draw.
+  for(let i=0;i<10;i++){
+    const cable=shell()
+    cable.tube(0x172033,[0,0,0],[0,-10.35,0],1.66,1.66,6)
+    cable.mount(torso,'lead',0,0)
+  }
   helm().mount(torso,'head',0,66)
   const pod=shell(),jets=shell()
   pod.hull(blue,[[-22,28,23],[-6,39,28],[14,33,23],[21,17,16]])

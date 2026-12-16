@@ -6,6 +6,7 @@ const RADIUS = 24
 const MUZZLE_MERGE_RADIUS = 10
 const EXHAUST_RADIUS = 48
 const ION = { color: 'rgba(56,189,248,.85)', rgb: [.18, .74, 1], size: 48, duration: 132, priority: 1 }
+const EMERALD = { color: 'rgba(80,255,67,.9)', rgb: [.16, 1, .08], size: 49, duration: 110, priority: 3 }
 const LASER = { color: 'rgba(125,249,255,.9)', rgb: [.29, .87, 1], size: 59, duration: 165, priority: 3 }
 const WARM = { color: 'rgba(251,146,60,.85)', rgb: [1, .49, .14], size: 54, duration: 148, priority: 2 }
 const EXHAUST_COLORS = ['rgba(34,211,238,.61)', 'rgba(251,146,60,.61)'] as const
@@ -13,6 +14,7 @@ const EXHAUST_COLORS = ['rgba(34,211,238,.61)', 'rgba(251,146,60,.61)'] as const
 export type RaidMuzzleFlash = { owner: Player; x: number; y: number; kind: Shot['kind']; at: number }
 
 export function getWeaponIgnition(kind: Shot['kind']) {
+  if (kind === 'epyonRay') return EMERALD
   if (kind === 'laser' || kind === 'needle' || kind === 'wingRail') return LASER
   if (kind === 'rocket' || kind === 'homing' || kind === 'coreBlast' || kind === 'spiegelKunai') return WARM
   return ION
@@ -56,7 +58,7 @@ export function sampleRaidMuzzleFlash(time: number, flash: RaidMuzzleFlash) {
 }
 
 export function warmRaidWeaponGlows() {
-  for (const style of [ION, LASER, WARM]) getCachedProjectileOrbSprite(style.color, RADIUS)
+  for (const style of [ION, LASER, WARM, EMERALD]) getCachedProjectileOrbSprite(style.color, RADIUS)
   for (const color of EXHAUST_COLORS) getCachedSpriteGlow(color, EXHAUST_RADIUS)
 }
 

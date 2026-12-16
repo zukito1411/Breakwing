@@ -101,8 +101,10 @@ export function rigMechHull(object:Object3D) {
   })
   const shield=frame.getObjectByName('shield')
   const dragon=shield && frame.getObjectByName('saber') ? {
-    shield,links:shield.children,saber:frame.getObjectByName('saber')!,edge:frame.getObjectByName('edge')!,
-    pack:frame.getObjectByName('pack')!,target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
+    shield,links:shield.children,sheath:frame.getObjectByName('beamGlow')!,saber:frame.getObjectByName('saber')!,edge:frame.getObjectByName('edge')!,
+    cable:frame.getObjectByName('chest')!.children.filter(c=>c.name==='lead'),
+    pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
+    target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
   } : undefined
   return {frame,transforms,dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
@@ -377,7 +379,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const d=rig.dragon!, state=draw.epyon
   const fold=state?.fold??0
   const f=reduced ? Number(fold>=.5) : fold
-  const tuck=ease(0,.44,f), arch=ease(.1,.81,f), hips=ease(.14,.9,f), feet=ease(.58,1,f)
+  const tuck=ease(0,.44,f), arch=ease(.1,.81,f), hips=ease(.14,.9,f), feet=ease(.37,.93,f)
   const span=ease(.25,1,f), flat=ease(0,1,f)
   const side=draw.landscape&&!chase
   const action=state?.move??-1, phase=state?.phase??0
@@ -412,8 +414,8 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   d.pack.position.set(0,42-18*arch,22-38*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
   d.saber.scale.setScalar(1-.87*tuck)
-  d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.81+.19*swing+.019*wave)))
-  d.saber.rotation.set(-.33-1.14*deck,show?-.58:-.31,0)
+  d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.96+.085*swing+.012*wave)))
+  d.sheath.visible=d.edge.scale.x>.025
   d.shield.rotation.set(-.14,.18,0)
   for(const a of rig.sides){
     const s=a.side, right=s===1
@@ -422,12 +424,15 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     a.hinge!.rotation.set(0,s*mix(-.36,chase?-.23:-.09,span),0)
     sail.rotation.set((chase?.09:-.26)*span,0,mix(show?-.16:side?-.58:-.23,.04,span)+.25*tuck*(1-span))
     vane.rotation.set(.08-.18*span,.12,-.23+.55*span)
-    a.thigh.position.set(15+12*hips,13,4*hips)
-    a.thigh.rotation.x=mix(a.thigh.rotation.x+.59*knee-.25*drive,-3.79,hips)
+    // Raise the knee caps above the hips, then angle the shins and
+    // snouts back down. The gold insteps face up in the dragon frame.
+    a.thigh.position.set(15+14*hips,13,5*hips)
+    a.thigh.rotation.x=mix(a.thigh.rotation.x+.59*knee-.25*drive,-2.52,hips)
     a.thigh.rotation.z=mix(a.thigh.rotation.z+.21*knee,-.08,hips)
     a.thigh.rotation.y*=1-hips
-    a.knee.rotation.x=mix(a.knee.rotation.x-.46*knee-.85*Math.sin(Math.PI*hips),1.11,hips)
-    a.boot.rotation.set(mix(a.boot.rotation.x,-2.03,feet),a.boot.rotation.y*(1-hips),a.boot.rotation.z*(1-hips))
+    a.knee.rotation.x=mix(a.knee.rotation.x-.46*knee-.61*Math.sin(Math.PI*hips),-.94,hips)
+    a.boot.rotation.set(mix(a.boot.rotation.x,-1.49,feet),a.boot.rotation.y*(1-hips),a.boot.rotation.z*(1-hips))
+    a.boot.scale.set(1+.16*feet,1+.12*feet,1)
     a.shoulder.rotation.set(-.15*tuck,0,.04+.27*ready+.08*drive-.26*tuck)
     const attack=right?sword:whip
     const reach=right?swing:drive
@@ -455,14 +460,52 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
       d.saber.rotation.x=mix((show?-1.38:-.9)-arm*.37-.62*deck,-1.35,tuck)+(sword?(.71*cut*ready-.30*cut*swing):0)
       d.saber.rotation.y=mix(show?-.8:-.46,-.09,tuck)+(sword?(.54*ready+.96*swing)*cut:0)
       d.saber.rotation.z=(sword?.96*(swing-ready):0)+.43
+      if(!show && deck<1 && tuck<1){
+        // Solve the grip after the shoulder twist. Keeping the cutting
+        // plane in the flight frame prevents a backhand pointing directly
+        // into the camera and collapsing to the width of the guard.
+        const wind=sword?ready:0, hit=sword?swing:0
+        const {wrist,guide,next,forward}=d
+        wrist.copy(rig.frame.quaternion).multiply(chest.quaternion)
+          .multiply(a.arm.quaternion).multiply(a.elbow.quaternion).multiply(a.hand.quaternion)
+        if(side){
+          const tilt=-.83+(high?2.21:reverse?-.49:1.49)*wind+(high?.34:reverse?1.77:.86)*hit
+          next.set(.18+(high?.15:reverse?.38:.74)*wind-(high?.25:reverse?.1:.65)*hit,
+            Math.sin(tilt),-Math.cos(tilt))
+        }else{
+          const tilt=chase ? -.74 : -.39
+          const angle=tilt+(high?1.91:reverse?-.95:.42)*wind+(high?-.36:reverse?1.42:2.96)*hit
+          next.set(Math.cos(angle),Math.sin(angle),chase?-.56-.42*hit:-.29-.43*hit)
+        }
+        guide.setFromUnitVectors(forward,next.normalize()).premultiply(wrist.invert())
+        d.saber.quaternion.slerp(guide,(1-deck)*(1-tuck))
+      }
     }
   }
+  // Run the flexible lead from the right waist socket to the pommel in
+  // chest space. Slack hangs beneath the wrist and reels in with the saber.
+  const {next,last,axis}=d
+  if(tuck<1){
+    d.saber.localToWorld(d.target.set(0,0,19))
+    chest.worldToLocal(d.target)
+    last.set(15,3,10)
+    const slack=Math.max(9,54-.32*last.distanceTo(d.target))*(1-tuck)
+    for(let i=0;i<d.cable.length;i++){
+      const u=(i+1)/d.cable.length, bend=4*u*(1-u), part=d.cable[i]
+      next.set(mix(15,d.target.x,u)+bend*21,mix(3,d.target.y,u)-slack*bend,
+        mix(10,d.target.z,u)+bend*(8+4*wave))
+      part.position.copy(last)
+      const length=last.subVectors(next,last).length()
+      if(length>.0001)part.quaternion.setFromUnitVectors(axis,last.normalize())
+      part.scale.set(1-tuck,length/10,1-tuck)
+      last.copy(next)
+    }
+  }else for(const part of d.cable)part.scale.setScalar(.0001)
   // One continuous shield-to-tip curve. Stretch each beveled link along
   // its own axis, keeping the scales interlocked during long-range casts.
   const cast=whip && tip ? (1-tuck)*ease(.17,.54,phase)*(1-ease(.59,.98,phase)) : 0
   if(tip && cast)d.shield.worldToLocal(d.target.copy(tip))
   else d.target.set(0,0,0)
-  const {next,last,axis}=d
   last.set(0,-45,0)
   for(let i=0;i<d.links.length;i++){
     const u=(i+1)/d.links.length, link=d.links[i]

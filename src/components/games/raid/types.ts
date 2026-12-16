@@ -142,6 +142,7 @@ export type Shot = Vec & {
   railSide?: -1 | 1
   epyonMini?: boolean
   epyonLift?: number
+  epyonAge?: number
   coreRound?: number
   coreVolleyDamage?: number
   pierce?: number

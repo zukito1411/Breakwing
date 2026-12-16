@@ -576,7 +576,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     const sides=node.rig.sides
     if(railSide && key==='epyon'){
       const toe=node.rig.sides[railSide<0?0:1].boot
-      const tip=this.nozzlePoint.set(0,-9,-36).applyMatrix4(toe.matrixWorld).project(this.camera)
+      toe.updateWorldMatrix(true,false)
+      const tip=this.nozzlePoint.set(0,-9,-41).applyMatrix4(toe.matrixWorld).project(this.camera)
       return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
     }
     if(railSide){

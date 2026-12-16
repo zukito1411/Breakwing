@@ -63,4 +63,29 @@ for(let i=0;i<=40;i++){
   assert(rig.transforms.every(({local})=>local.elements.every(Number.isFinite)))
 }
 assert(rig.sides.every(s=>s.boot.getWorldPosition(new Vector3()).y>70))
+// Check in flight coordinates so camera pitch cannot disguise inverted feet.
+for (const [landscape,chase] of [[true,false],[true,true],[false,false]]) {
+  draw.landscape=landscape
+  poseMechHull(rig,draw,chase,0,0)
+  body.updateMatrixWorld(true)
+  const inFrame=(bone,point=new Vector3())=>rig.frame.worldToLocal(bone.localToWorld(point))
+  for(const {thigh,knee,boot} of rig.sides) {
+    const hip=inFrame(thigh),cap=inFrame(knee),ankle=inFrame(boot)
+    const tip=inFrame(boot,new Vector3(0,-9,-41))
+    const crown=inFrame(boot,new Vector3(0,2,-20))
+    const sole=inFrame(boot,new Vector3(0,-16,-20))
+    assert(cap.z>hip.z+20 && cap.z>ankle.z+10,'dragon knee must arch above the hip and ankle')
+    assert(crown.z>sole.z+14,'gold rails must face skyward')
+    assert(tip.y>ankle.y+34 && tip.z<ankle.z-10,'snout must slope down and forward')
+  }
+}
+draw.landscape=true
+for (let move=0;move<3;move++) {
+  draw.epyon={fold:0,move,phase:.42}
+  poseMechHull(rig,draw,false,0,0)
+  const edge=rig.dragon.edge
+  const blade=edge.localToWorld(new Vector3(0,0,-198)).sub(edge.getWorldPosition(new Vector3()))
+  blade.applyAxisAngle(new Vector3(0,1,0),-1.94)
+  assert(Math.hypot(blade.x,blade.y)>158,'blade foreshortened in side view')
+}
 console.log('Epyon combo, whip contact, transform, dragon salvos and 5s lock passed')

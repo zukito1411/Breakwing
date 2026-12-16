@@ -2886,8 +2886,9 @@ export function GradiusRaid({
     const drawPlayerShot = (shot: Shot) => {
       if (shot.kind === 'epyonLash') return
       if (shot.kind === 'epyonSlash') {
-        const span = Math.min(cssWidth,cssHeight) * (shot.angle===0 ? .147 : .116)
-        drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),span*(chase ? Math.min(1.2,2/chase.depthOf(shot)) : 1))
+        const span = Math.min(cssWidth,cssHeight) * (shot.angle===0 ? .223 : .18)
+        const depth = chase ? Math.min(1,2/chase.depthOf(shot)) : 1
+        drawEpyonWave(ctx,shot,toX(shot.x),toY(shot.y),span*depth,reducedMotion)
         return
       }
       if (shot.kind === 'epyonRay') {
@@ -4193,7 +4194,9 @@ export function GradiusRaid({
       // Keep shots from the spread rifles close to the aiming lane on narrow screens.
       if (shot.railSide && !flight.chase) shot.vx = clamp((player.x - shot.x) * 2.2, -10, 10)
       flight.launch(shot,player)
-      recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
+      if (shot.kind!=='epyonSlash') {
+        recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
+      }
       pushShot(shot)
     }
     const emitMainShot = (canFireMain || followUp) && viewport
@@ -6152,6 +6155,7 @@ export function GradiusRaid({
     const shots = shotsRef.current
     let liveShotCount = 0
     for (const shot of shots) {
+      if (shot.kind==='epyonSlash') shot.epyonAge=(shot.epyonAge ?? 0)+dt
       if (shot.kind==='epyonLash') {
         if (shot.life!==1) continue
         shot.life=0
