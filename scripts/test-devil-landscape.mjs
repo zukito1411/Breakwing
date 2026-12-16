@@ -126,12 +126,20 @@ assert(normal.array.every(Number.isFinite))
 const joint=name=>palette[model.getObjectByName(name).userData.index]
 const sample=(name,time)=>pose('enemy:16',{pose:name,time,phase:0,defeat:0,rage:.9,paused:false},true)
 sample('idle',0)
-const wrist=joint('hand-1').elements[14], span=joint('wing1').clone()
+// Both faces must keep their eye lights on their own joint when the torso turns.
+const litParts=new Set()
+for(let i=0;i<devilPart.count;i++) if(devilPart.getY(i)===1) litParts.add(devilPart.getX(i))
+for(const name of ['waist','crown']) assert(litParts.has(model.getObjectByName(name).userData.index),name+' needs its own eyes')
+const wrist=joint('hand-1').elements[14]
 sample('attack',100)
 assert(joint('hand-1').elements[14]>wrist+45,'the reaching arm must advance in depth')
 sample('attack2',200)
 assert(joint('hand1').elements[12]<0 && joint('hand-1').elements[12]>0,'the guard must cross at the chest')
 sample('rage',300)
-assert(!span.equals(joint('wing1')) && shader.uniforms.devilHeat.value>0,'rage must spread the wings and light the armor')
+for(const side of [-1,1]) {
+  const outerAxisY=joint('shoulder'+side).elements[1]*side
+  assert(outerAxisY>0,'rage must raise the outboard shoulder ports on both sides')
+}
+assert(shader.uniforms.devilHeat.value>0,'rage must light the armor')
 assert(palette.every(m=>m.elements.every(Number.isFinite)))
 console.log('Devil boss 3D rig, shield transforms, reach, crossed guard and rage passed')
