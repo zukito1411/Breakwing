@@ -995,7 +995,7 @@ export function drawRaidPlayer(
   const eclipseFilter = eclipse > .65 ? 'brightness(.76)' : eclipse > .29 ? 'brightness(.88)' : eclipse > .10 ? 'brightness(.95)' : ''
   const normalSpriteFilter = damageBlink ? CRITICAL_HULL_FILTER : eclipseFilter ? (normalFilter === 'none' ? eclipseFilter : `${normalFilter} ${eclipseFilter}`) : normalFilter
   if (player.epyon && !isDown && !presentation?.hideCombatFx) {
-    drawEpyonCharge(ctx,player.epyon,x,y,renderSize,Boolean(sideSprite?.loaded))
+    drawEpyonCharge(ctx,player.epyon,x,y,renderSize,Boolean(sideSprite?.loaded),reducedMotion)
     if (player.epyon.move>=3) drawEpyonLash(ctx,player.epyon,x,y,toX(player.epyon.x),toY(player.epyon.y),renderSize)
   }
   const sprite = getShipCanvasSprite(sideVisualKey)

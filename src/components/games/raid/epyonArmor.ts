@@ -1,3 +1,4 @@
+import { bladeLength } from './epyonMotion'
 import { packMech } from './mechBody'
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, type Texture, type Object3D } from 'three'
 import { tallFrame } from './mechStance'
@@ -276,7 +277,6 @@ function fist(){
   a.block(blue,-6,-9,-3,4,4.5,6)
   return a
 }
-const bladeLength=198
 function sword(){
   const a=shell()
   a.tube(dark,[0,0,20],[0,0,-27],2.6,3.9)

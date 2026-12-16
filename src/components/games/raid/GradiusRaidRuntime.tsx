@@ -3126,7 +3126,8 @@ export function GradiusRaid({
       if (source.epyon && pilot.hp>0 && !captured && !stageClearActive) {
         const hold = source===ownShipRef ? specialPress[0] : sameScreenIdentityAura ? specialPress[1] : undefined
         drawExcalibur(ctx,source.epyon,pilotX(pilot.x),pilotY(pilot.y),cssWidth,cssHeight,
-          hold?.fraction(time)??0,reducedMotion,landscapeRef.current&&!chase)
+          hold?.fraction(time)??0,reducedMotion,landscapeRef.current&&!chase,
+          source.epyon.excaliburAge===undefined ? undefined : shipsRef.current?.epyonBlade(color))
       }
       if (source.wingBeam && pilot.hp > 0 && !captured && !stageClearActive) {
         const ray = wingRay(source, flight)

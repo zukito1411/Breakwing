@@ -1,4 +1,4 @@
-import { excaliburContact, excaliburGrowth, lashContact } from './epyonMotion'
+import { excaliburArc, excaliburContact, excaliburGrowth, lashContact, sweepHalfTime } from './epyonMotion'
 import type { Shot } from './types'
 import { sampleWave, waveSegments, waveShape } from './epyonWave'
 import type { ChaseView } from './chaseView'
@@ -12,8 +12,7 @@ export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: numb
   const shape = waveShape(shot,span,reduced,sideView)
   const drift = reduced ? 0 : age * 2.4
   ctx.save()
-  // Launch on the tangent of the wrist arc. Both tips trail the hot
-  // edge as it straightens into the lane, even in the rotated side view.
+  // Keep the wrist angle as the edge travels downrange.
   ctx.translate(x, y - shape.offset)
   ctx.rotate(shape.angle)
   ctx.scale(shape.size, shape.height)
@@ -80,32 +79,62 @@ const colors = [
 
 const ridge=new Float32Array((waveSegments+1)*3)
 
-// Looking down the firing lane exposes only the edge. Let the camera
-// foreshorten the curved front and shrink its glow toward the horizon.
+// Project before tapering the glow so even a distant vertical cut keeps
+// sharp tips. Scratch space is shared by the sequential Canvas draws.
+const maxTrace=40
+const projected=new Float32Array(Math.max(waveSegments+1,maxTrace)*2)
+const normals=new Float32Array(projected.length)
 export function drawChaseWave(ctx:CanvasRenderingContext2D,view:ChaseView,shot:Shot,
   width:number,height:number,reduced:boolean) {
   const source=view.waveSources.get(shot)
   if(!source)return
   sampleWave(ridge,source,width,height,false,reduced,view.flight)
+  const liftScale=view.flight.enabled ? 1 : view.laneWidth/.043
+  for(let i=0;i<=waveSegments;i++){
+    const station=ridge[3*i+1]
+    projected[2*i]=view.xAt(ridge[3*i],station)*width*.01
+    projected[2*i+1]=view.yAt(station,ridge[3*i+2]*liftScale)*height*.01
+  }
   ctx.save()
   ctx.globalCompositeOperation='lighter'
-  ctx.lineCap='round'
-  ctx.lineJoin='round'
-  ctx.beginPath()
-  for(let i=0;i<ridge.length;i+=3){
-    const station=ridge[i+1]
-    const x=view.xAt(ridge[i],station)*width*.01
-    const y=view.yAt(station,ridge[i+2])*height*.01
-    if(i===0)ctx.moveTo(x,y)
-    else ctx.lineTo(x,y)
-  }
-  const thickness=Math.max(.8,Math.min(width,height)*(shot.angle===0?.006:.0045)/view.range(source.y))
-  for(let i=0;i<widths.length;i++){
-    ctx.strokeStyle=colors[i]
-    ctx.lineWidth=thickness*(.53+5.8*widths[i])
-    ctx.stroke()
-  }
+  drawEdge(ctx,waveSegments,.041)
   ctx.restore()
+}
+
+// One uninterrupted strip per glow layer. Stamping short strokes at each
+// recorded tip would leave bright dots at high frame rates.
+function drawEdge(ctx:CanvasRenderingContext2D,segments:number,spread:number) {
+  if(segments<1)return
+  // A fresh sweep has just two samples. Give it a center to taper from.
+  if(segments===1){
+    projected[4]=projected[2]
+    projected[5]=projected[3]
+    projected[2]=(projected[0]+projected[4])*.5
+    projected[3]=(projected[1]+projected[5])*.5
+    segments=2
+  }
+  const end=2*segments
+  const span=Math.hypot(projected[end]-projected[0],projected[end+1]-projected[1])
+  if(span<1)return
+  for(let i=2;i<end;i+=2){
+    const dx=projected[i+2]-projected[i-2],dy=projected[i+3]-projected[i-1]
+    const taper=(1-(2*i/end-1)**2)/Math.max(.01,Math.hypot(dx,dy))
+    normals[i]=-dy*taper
+    normals[i+1]=dx*taper
+  }
+  normals[end]=normals[end+1]=0
+  for(let layer=0;layer<widths.length;layer++){
+    const radius=.56+Math.max(3,span*spread)*widths[layer]
+    ctx.beginPath()
+    ctx.moveTo(projected[0],projected[1])
+    for(let n=2;n<2*end;n+=2){
+      const i=n<=end ? n : 2*end-n
+      const scale=n<=end ? -.56*radius : radius
+      ctx.lineTo(projected[i]+normals[i]*scale,projected[i+1]+normals[i+1]*scale)
+    }
+    ctx.fillStyle=colors[layer]
+    ctx.fill()
+  }
 }
 
 // Software fallback for devices without the live Three rig.
@@ -134,21 +163,84 @@ export function drawEpyonLash(ctx:CanvasRenderingContext2D,s:{phase:number;move:
   ctx.restore()
 }
 
+type Blade = {key:object;x:number;y:number;tx:number;ty:number}
+type Trace = Blade & {time:number}
+const sweeps=new WeakMap<object,{width:number;height:number;path:Trace[]}>()
+
+// Sweep the actual projected blade between poses. History belongs to this
+// pilot's rig, and ages on the combat clock so a pause freezes the ribbon.
+function drawSweep(ctx:CanvasRenderingContext2D,blade:Blade,age:number,reduced:boolean) {
+  const t=age-excaliburContact
+  const life=reduced?.095:.23
+  if(t< -sweepHalfTime || t>sweepHalfTime+life){
+    sweeps.delete(blade.key)
+    return
+  }
+  const {width,height}=ctx.canvas
+  let history=sweeps.get(blade.key)
+  if(!history || history.width!==width || history.height!==height){
+    history={width,height,path:[]}
+    sweeps.set(blade.key,history)
+  }
+  const path=history.path
+  const last=path[path.length-1]
+  if(last && (last.time>t || t-last.time>life))path.length=0
+  if(t<=sweepHalfTime){
+    if(path.length && last.time===t)path.pop()
+    path.push({...blade,time:t})
+  }
+  while(path.length>2 && (path[1].time<t-life || path.length>maxTrace))path.shift()
+  if(path.length<2)return
+  ctx.save()
+  ctx.globalCompositeOperation='lighter'
+  projected[0]=path[0].tx
+  projected[1]=path[0].ty
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i]
+    projected[2*i]=b.tx
+    projected[2*i+1]=b.ty
+    const heat=Math.max(0,1-(t-b.time)/life)
+    if(!heat)continue
+    // Translucent fan behind the moving hand. Its outer edge is the
+    // path the tip actually took, including perspective foreshortening.
+    ctx.globalAlpha=heat*(reduced?.11:.27)
+    ctx.fillStyle='#24ff68'
+    ctx.beginPath()
+    ctx.moveTo(a.x,a.y)
+    ctx.lineTo(a.tx,a.ty)
+    ctx.lineTo(b.tx,b.ty)
+    ctx.lineTo(b.x,b.y)
+    ctx.fill()
+  }
+  ctx.globalAlpha=Math.max(0,1-(t-path[path.length-1].time)/life)*(reduced?.38:1)
+  drawEdge(ctx,path.length-1,.082)
+  ctx.restore()
+}
+
 // Extend the illuminated edge from the baked wrist when live hulls
 // are disabled. The side and rear images have different grip positions.
 export function drawEpyonCharge(ctx:CanvasRenderingContext2D,state:import('./epyon').EpyonState,
-  x:number,y:number,size:number,side:boolean) {
-  const growth=excaliburGrowth(state.excaliburCharge,state.excaliburAge)
+  x:number,y:number,size:number,side:boolean,reduced:boolean) {
+  const age=state.excaliburAge
+  const growth=excaliburGrowth(state.excaliburCharge,age)
   if(!growth || state.fold>=.5)return
+  const hx=x+size*(side?.085:.13),hy=y-size*(side?.15:0)
+  const rest=side?.82-Math.PI/2:.36
+  let angle=rest
+  if(age!==undefined){
+    const arc=excaliburArc(age)
+    const weight=Math.max(0,Math.min(1,(age-.12)/.4,(1.42-age)/.4))
+    angle+=((side?-arc:arc)-Math.PI/2-rest)*weight
+  }
+  const length=(side?.46:.22)*(1+3.3*growth)
+  if(age!==undefined)drawSweep(ctx,{key:state,x:hx,y:hy,
+    tx:hx+Math.cos(angle)*size*length,ty:hy+Math.sin(angle)*size*length},age,reduced)
   ctx.save()
-  ctx.translate(x,y)
-  if(side)ctx.rotate(-Math.PI/2)
+  ctx.translate(hx,hy)
+  ctx.rotate(angle)
   ctx.scale(size,size)
-  ctx.translate(side?.15:.13,side?.085:0)
-  ctx.rotate(side?.82:.36)
   ctx.globalCompositeOperation='lighter'
   ctx.globalAlpha=Math.min(1,growth*6)
-  const length=(side?.46:.22)*(1+3.3*growth)
   for(let i=0;i<widths.length;i++){
     const r=widths[i]*(.052+.098*growth)
     ctx.fillStyle=colors[i]
@@ -162,11 +254,8 @@ export function drawEpyonCharge(ctx:CanvasRenderingContext2D,state:import('./epy
   ctx.restore()
 }
 
-// Paint the charge at the pilot, then let a narrow wake cross the arena.
-// The blade itself is attached to the wrist in the live hull. The same
-// wake also conveys the attack if the device falls back to sprite drawing.
 export function drawExcalibur(ctx:CanvasRenderingContext2D,state:import('./epyon').EpyonState,
-  x:number,y:number,w:number,h:number,held:number,reduced:boolean,side:boolean) {
+  x:number,y:number,w:number,h:number,held:number,reduced:boolean,side:boolean,blade?:Blade) {
   const age=state.excaliburAge
   if(!held && age===undefined)return
   ctx.save()
@@ -211,40 +300,7 @@ export function drawExcalibur(ctx:CanvasRenderingContext2D,state:import('./epyon
         ctx.stroke()
       }
     }
-    if(t>-.15 && t<.48){
-      const u=Math.min(1,(t+.15)/.26)
-      const span=Math.hypot(w,h)*.61
-      ctx.translate(w*.5,h*.45)
-      ctx.rotate(-.40)
-      ctx.globalAlpha=fade*(reduced?.45:1)
-      ctx.scale(span,span)
-      if(!reduced){
-        ctx.beginPath()
-        ctx.rect(-1,-1,u*2,2)
-        ctx.clip()
-      }
-      for(let i=0;i<7;i++){
-        const thickness=widths[i]*(reduced?.04:.07+.12*fade)
-        const bend=.18+(reduced?0:t*.45)
-        ctx.beginPath()
-        ctx.moveTo(-1,-bend)
-        ctx.quadraticCurveTo(0,bend-thickness,1,-bend)
-        ctx.quadraticCurveTo(0,bend+thickness*.44,-1,-bend)
-        ctx.fillStyle=colors[i]
-        ctx.fill()
-      }
-      if(!reduced)for(let i=0;i<32;i++){
-        const px=((i*.618034)%1)*1.6-.8
-        const py=-2*px*px*(.18+t*.45)
-        const dy=(i%2?1:-1)*(.018+.17*Math.max(t,0))*(.3+(i*.37)%1)
-        ctx.beginPath()
-        ctx.moveTo(px,py)
-        ctx.lineTo(px+dy*.7,py+dy)
-        ctx.strokeStyle=i%3?'#60ff91':'#fff9ad'
-        ctx.lineWidth=.002
-        ctx.stroke()
-      }
-    }
+    if(blade)drawSweep(ctx,blade,age,reduced)
   }
   ctx.restore()
 }

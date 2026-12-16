@@ -1,6 +1,6 @@
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
-import { excaliburContact, excaliburDuration, excaliburGrowth, cutRelease, cutAngles, dragonBlend, lashContact } from './epyonMotion'
+import { excaliburContact, excaliburDuration, excaliburGrowth, cutRelease, cutAngle, excaliburArc, dragonBlend, lashContact } from './epyonMotion'
 import { plantedHalfSpan, plantedReach, stance, tallFrame } from './mechStance'
 
 // Match the existing carrier foot marks with rigid, longer legs. Resolve
@@ -557,10 +557,10 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
         // The arc is centered on the actual simulation release. In side
         // view -Z is downrange. In rear view swing across the firing lane.
         const through=2*ease(windEnd,2*contact-windEnd,phase)-1
-        const angle=sword ? cutAngles[action] : 0
+        const angle=sword ? cutAngle(action,state?.nextMove,chase) : 0
         if(ultimate){
           // Sweep the full arc from above the shoulder to the opposite hip.
-          const arc=1.34-2.68*ease(excaliburContact-.215,excaliburContact+.215,age)
+          const arc=excaliburArc(age)
           const sweep=ease(0,.42,age)*(1-ease(1.06,excaliburDuration,age))
           if(side){
             const tilt=mix(-.74,arc,sweep)

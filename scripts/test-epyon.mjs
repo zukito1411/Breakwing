@@ -14,7 +14,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {epyonWave,ChaseView,ChaseFlight,drawChaseWave,SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {epyonWave,ChaseView,ChaseFlight,drawChaseWave,drawExcalibur,waveSegments,SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
 const target=new Vector3(-542,18,23)
@@ -75,11 +75,30 @@ for(const [side,chase] of [[true,false],[false,false],[false,true]]){
   pose(1600,0)
   assert(rig.dragon.edge.scale.z<1.2)
 }
+// The wake must end at the last displayed tip, even if the second
+// player's sword crosses the screen in the opposite direction.
+{
+  const path=[]
+  const ctx={canvas:{width:800,height:400},save(){},restore(){},beginPath(){path.length=0},
+    moveTo(x,y){path.push([x,y])},lineTo(x,y){path.push([x,y])},fill(){},stroke(){}}
+  const sweep=(key,age,tx,ty)=>drawExcalibur(ctx,{excaliburAge:age},401,310,800,400,0,false,false,
+    {key,x:413,y:273,tx,ty})
+  const a={}, b={}
+  sweep(a,.78,623,103)
+  sweep(b,.78,197,228)
+  sweep(a,.81,437,184)
+  assert.deepEqual([path[0],path[path.length/2]],[[623,103],[437,184]])
+  sweep(b,.81,329,124)
+  assert.deepEqual([path[0],path[path.length/2]],[[197,228],[329,124]])
+}
+
 // Both ends, the center, a later wave and an off-axis miss. No target
 // can take another hit just because it stayed inside this slash.
 for(const [side,chase] of [[true,false],[false,false],[false,true]]){
   const shot={kind:'epyonSlash',x:50,y:60,angle:0,radius:5.4,epyonAge:.3,vx:0,vy:-113}
   const lane=chase ? new ChaseFlight() : undefined
+  const pilot={x:50,y:82}
+  lane?.begin(pilot,1,true)
   const advance=()=>epyonWave(shot).update(shot,390,844,side,false,lane)
   const arc=advance()
   const row=[28,50,72].map((x,id)=>({id,x,y:chase?60:x===50?58.5:64.5,radius:1.5}))
@@ -88,19 +107,30 @@ for(const [side,chase] of [[true,false],[false,false],[false,true]]){
   assert(!arc.hit({id:4,x:81,y:60,radius:2}))
   if(chase){
     assert(!arc.hit({id:5,x:50,y:60,radius:2},12),'respect altitude')
-    const lens=new ChaseView(lane), pilot={x:50,y:82}
-    lane.begin(pilot,1,true)
+    const lens=new ChaseView(lane)
     lens.update(10,1,pilot,false,false,false,0,undefined,undefined,844/390)
-    const extent=()=>{
-      const xs=[],ys=[]
-      const ctx={save(){},restore(){},beginPath(){},stroke(){},
-        moveTo(x,y){xs.push(x);ys.push(y)},lineTo(x,y){xs.push(x);ys.push(y)}}
-      drawChaseWave(ctx,lens,lens.list([shot],'bolt')[0],844,390,false)
-      const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys)
-      assert(w>0 && h<w*.09,'the projected slash should appear edge-on')
-      return w
+    const extent=(angle=0)=>{
+      const points=[]
+      const add=(x,y)=>points.push([x,y])
+      const ctx={save(){},restore(){},beginPath(){},fill(){},moveTo:add,lineTo:add}
+      const wave={...shot,angle}
+      drawChaseWave(ctx,lens,lens.list([wave],'bolt')[0],844,390,false)
+      const [x,y]=points[0], [tx,ty]=points[waveSegments]
+      const dx=tx-x,dy=ty-y
+      const span=Math.hypot(dx,dy)
+      const [mx,my]=points[points.length-3*waveSegments/2]
+      const sag=Math.abs((mx-x)*dy-(my-y)*dx)/(span*span)
+      assert(sag>.05 && sag<.19,'visible but foreshortened crescent')
+      assert(Math.abs(Math.atan2(dy,dx)-angle)<.15,'projected edge keeps the cut angle')
+      const arc=epyonWave(wave).update(wave,844,390,false,false,lane)
+      for(const i of [0,waveSegments/2,waveSegments]){
+        const [x,y,lift]=arc.points.slice(3*i,3*i+3)
+        assert(arc.hit({x,y,radius:1,id:i},lift),'contact follows tilted ridge')
+      }
+      return span
     }
     const near=extent()
+    for(const angle of [cutAngles[0],cutAngles[1],-Math.PI/2])extent(angle)
     shot.y=25
     assert(extent()<near*.7,'the blade must recede with distance')
   }
@@ -128,7 +158,7 @@ for(const dragon of [false,true]){
   poseMechHull(rig,{key:'epyon',epyon:p.epyon},true,0,3000)
   assert(rig.dragon.edge.scale.z>=length,'full blade must carry into release')
 }
-const flight={enabled:true,lift:1,aimUp:.02,aimX:.09,enemyLift:()=>3}
+const flight={enabled:true,chase:true,lift:1,aimUp:.02,aimX:.09,enemyLift:()=>3}
 for(const hz of [30,60,120]){
   const p={hp:6,fireCooldown:0,specialCooldown:0,x:50,y:82}
   const shots=[]
@@ -140,7 +170,8 @@ for(const hz of [30,60,120]){
   for(let i=0;i<hz*7 && shots.length<13;i++)tick()
   const wave='epyonSlash',lash='epyonLash'
   assert.deepEqual(shots.map(s=>s.kind),[wave,wave,wave,lash,lash,lash,wave,lash,wave,lash,wave,lash,wave])
-  assert.equal(new Set(shots.slice(0,3).map(s=>s.angle)).size,3)
+  assert.deepEqual(shots.slice(0,3).map(s=>s.angle),cutAngles)
+  assert.equal(shots[6].angle,-Math.PI/2,'second phrase opens with overhead cut')
   assert.deepEqual(shots.slice(6,12).map(s=>s.damage),[0,3,1,4,2,5].map(i=>shots[i].damage))
   for(const shot of shots.filter(s=>s.kind===lash))assert.deepEqual([shot.x,shot.y,shot.epyonLift],[55,12,3])
   shots.length=0
@@ -222,10 +253,10 @@ for (let move=0;move<3;move++) {
 // the landscape display. A matching pose alone can't detect a reversed cut.
 const up=new Vector3(0,1,0)
 const horizontal=new Vector3(1,0,0)
-const tipAt=(move,t,side,chase,turn)=>{
+const tipAt=(move,t,side,chase,turn,nextMove)=>{
   const yaw=chase ? .136*turn : (side ? -1.94 : 0)+.22*turn
   draw.landscape=side
-  draw.epyon={move,phase:t,fold:0}
+  draw.epyon={move,phase:t,fold:0,nextMove}
   poseMechHull(rig,draw,chase,turn,0)
   const tip=rig.dragon.edge.localToWorld(new Vector3(0,0,-198))
   tip.applyAxisAngle(up,yaw)
@@ -233,9 +264,11 @@ const tipAt=(move,t,side,chase,turn)=>{
   return tip
 }
 for(const [side,chase] of [[true,false],[false,false],[true,true]]){
-  for(const turn of [-1,0,1])for(const [move,angle] of cutAngles.entries()){
-    const tip=tipAt(move,cutRelease+.01,side,chase,turn)
-    const delta=tip.sub(tipAt(move,cutRelease-.01,side,chase,turn))
+  const cuts=[...cutAngles.entries()]
+  if(chase)cuts.push([0,-Math.PI/2,7])
+  for(const turn of [-1,0,1])for(const [move,angle,nextMove] of cuts){
+    const tip=tipAt(move,cutRelease+.01,side,chase,turn,nextMove)
+    const delta=tip.sub(tipAt(move,cutRelease-.01,side,chase,turn,nextMove))
     const sideView=side&&!chase
     const tangent=sideView ? -Math.sin(angle)*delta.x-Math.cos(angle)*delta.y
       : Math.cos(angle)*delta.x-Math.sin(angle)*delta.y

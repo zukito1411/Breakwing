@@ -17,7 +17,7 @@ import { HullInstances } from './hullInstances'
 import { hullViewYaw, ORGANIC_BOSS_VIEW_YAW, RAID_CAMERA_FOV, raidCameraFocal } from './raidView'
 import { railTip } from './wingArmor'
 import { bootPorts, poseMechHull, type MechRig } from './mechHullRig'
-import { dragonBlend } from './epyonMotion'
+import { bladeLength, dragonBlend } from './epyonMotion'
 import { bootJetGain, bootJetPower, orientSideMech, plantedHalfSpan } from './mechStance'
 import { isRaidMech } from './mechArtwork'
 import { prepareLiveProtection } from './liveProtection'
@@ -550,6 +550,20 @@ export class ThreeShipPresentation implements LiveHullSink {
     ctx.setTransform(d,0,0,d,0,0)
     ctx.clearRect(0,0,w,h)
     this.projectEngines(ctx,node,power,gold)
+  }
+
+  // The pilot has just been posed. Resolve the whole wrist chain, including
+  // its bank and the extended blade scale, before the scene-wide update.
+  epyonBlade(id:string) {
+    const node=this.hulls.get(id)
+    const edge=node?.rig?.dragon?.edge
+    if(!edge || !node.group.visible)return
+    edge.updateWorldMatrix(true,false)
+    const point=this.nozzlePoint.setFromMatrixPosition(edge.matrixWorld).project(this.camera)
+    const x=(1+point.x)*this.width*.5, y=(1-point.y)*this.height*.5
+    point.set(0,0,-bladeLength).applyMatrix4(edge.matrixWorld).project(this.camera)
+    if(point.z>1 || point.z< -1)return
+    return {key:edge,x,y,tx:(1+point.x)*this.width*.5,ty:(1-point.y)*this.height*.5}
   }
 
   submitWingBeam(id: string, beam: WingBeam, ray: WingRay) {
