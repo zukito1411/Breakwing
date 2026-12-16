@@ -1,7 +1,7 @@
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
-import { cutRelease, cutAngles, dragonBlend, lashContact } from './epyonMotion'
-import { stance } from './mechStance'
+import { cutRelease, cutAngles, dragonBlend, epyonJoints, lashContact } from './epyonMotion'
+import { plantedHalfSpan, plantedReach, stance } from './mechStance'
 
 // The mirrored hips supply the V. Point each boot relative to its shin
 // so the toe keeps the outward sweep and the heel stays behind the ankle.
@@ -377,6 +377,13 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
   }
 }
 
+// Match the existing carrier foot marks with rigid, longer legs. Resolve
+// the sideways spread first, then lower the pelvis by the remaining offset.
+const crouchReach=epyonJoints.thighLength*Math.cos(stance.thigh)+epyonJoints.shinLength*Math.cos(stance.thigh-stance.knee)
+const crouchSpread=Math.asin((plantedHalfSpan*288-14)/crouchReach)
+const spreadCorrection=stance.spread-crouchSpread
+const crouchOffset=epyonJoints.hip-stance.sole-crouchReach*Math.cos(crouchSpread)+plantedReach(288)-stance.drop
+
 // Epyon's legs pivot over the back as the upper body folds under the hips.
 // The backpack counter-rotates so each wing keeps its leading edge forward.
 function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,reduced:boolean,tip?:Vector3){
@@ -388,7 +395,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const side=draw.landscape&&!chase
   const action=state?.move??-1, phase=state?.phase??0
   const sword=action>=0 && action<3, whip=action>=3
-  const deck=draw.crouch??0
+  const deck=smooth(draw.crouch??0)
   const show=!!draw.inspection
   const fly=show ? 0 : 1-deck
   const power=(reduced?.36:1)*(1-tuck)*fly
@@ -414,6 +421,10 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   rig.frame.rotation.x=mix(rig.frame.rotation.x+(side?.21:0)*fly+.12*ready-.10*drive,chase?.43:0,flat)
   rig.frame.rotation.y*=1-flat
   rig.frame.rotation.z=rig.frame.rotation.z*(1-flat)+cut*(.11*ready-.14*follow)
+  // Keep the longer legs rigid. Retract the hip carriage as the knees
+  // arch over the torso, so the two snouts stay near the firing plane.
+  const {belt,neck,hip}=epyonJoints
+  chest.position.y=d.pelvis.position.y=mix(belt-crouchOffset*deck,12,hips)
   rig.frame.position.y-=15*flat
   chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.15*ready-.12*drive+.09*cut*follow
   chest.rotation.y=chest.rotation.y*(1-arch)+twist
@@ -421,9 +432,9 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   head.rotation.x=mix(head.rotation.x-(side?.16:0)*fly-.17*ready+.13*drive,.94,tuck)
   head.rotation.y=head.rotation.y*(1-tuck)-twist*.81
   head.rotation.z=head.rotation.z*(1-tuck)+cut*.13*drive
-  head.position.y=71-25*tuck
+  head.position.y=neck-16*tuck
   d.pack.rotation.set(-chest.rotation.x*arch,-twist*.77,-chest.rotation.z*.56)
-  d.pack.position.set(0,49-25*arch,21-37*arch)
+  d.pack.position.set(0,31-10*arch,21-37*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)
   d.saber.scale.setScalar(Math.max(.0001,1-tuck))
   d.edge.scale.setScalar(Math.max(.0001,(1-ease(0,.26,f))*(1-deck)*(.96+.085*swing+.012*wave)))
@@ -436,26 +447,26 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     // little later than the leading spar, then settles behind it.
     const sail=a.sail!,vane=a.vane!
     const flare=(.29*ready+.14*drive+.11*follow)*(attack?1:.72)
-    const sweep=show ? .018 : side ? -.04 : .16
-    a.hinge!.rotation.set(0,s*mix(show?-.965:side?-.84:-.41,chase?-.23:-.09,span),0)
+    const sweep=show ? -.15 : side ? -.04 : .16
+    a.hinge!.rotation.set(0,s*mix(show?-.94:side?-.84:-.41,chase?-.23:-.09,span),0)
     sail.scale.set(mix(1.43,1.21,span),mix(1.55,1.23,span),1)
-    sail.rotation.set((chase?.09:-.26)*span,0,mix(sweep+flare-.26*deck,.04,span)+.22*tuck*(1-span))
-    vane.rotation.set(.08-.18*span,.12,mix((show?-.40:-.36)+.21*drive-.16*ready,.32,span))
+    sail.rotation.set((chase?.09:-.26)*span,0,mix(sweep+flare+.08*deck,.04,span)+.22*tuck*(1-span))
+    vane.rotation.set(.08-.18*span,.12,mix((show?-.42:-.36+.26*deck)+.21*drive-.16*ready,.32,span))
     // The lead knee folds into the windup. Extend the other leg behind
     // the hip instead of pulling both feet under the torso on each hit.
     const knee=attack?ready:drive
     const trail=attack?drive:ready
-    a.thigh.position.set(mix(11+3*deck,29,hips),13,5*hips)
+    a.thigh.position.set(mix(12+2*deck,29,hips),mix(hip-crouchOffset*deck,-6,hips),5*hips)
     a.thigh.rotation.x=mix(a.thigh.rotation.x+.63*knee-.34*trail+(right?.05:-.09)*fly,-2.52,hips)
-    a.thigh.rotation.z=mix(a.thigh.rotation.z-(show?.15:.055*fly)+.16*knee+.06*trail,-.08,hips)
+    a.thigh.rotation.z=mix(a.thigh.rotation.z-(show?.085:.055*fly+spreadCorrection*deck)+.16*knee+.06*trail,-.08,hips)
     a.thigh.rotation.y*=1-hips
     a.knee.rotation.x=mix(a.knee.rotation.x-.38*knee+.10*trail-.61*Math.sin(Math.PI*hips),-.94,hips)
     a.boot.rotation.set(mix(a.boot.rotation.x-.24*trail,-1.49,feet),a.boot.rotation.y*(1-hips),
-      (a.boot.rotation.z+(show?.15:0))*(1-hips))
+      (a.boot.rotation.z+(show?.02:spreadCorrection*deck))*(1-hips))
     a.boot.scale.set(1+.40*feet,1+.12*feet,1)
     a.shoulder.rotation.set(-.15*tuck-.10*drive,0,.035+(attack?.34:.07)*ready+.13*drive-.26*tuck)
     const aim=(chase ? Math.PI : side ? Math.PI/2 : 2.57)-rig.frame.rotation.x-chest.rotation.x
-    let arm=show?.13:.27+.42*deck, yaw=0, roll=show?.23:.34, elbow=show?.27:.65+.59*deck
+    let arm=show?.13:.27+.42*deck, yaw=0, roll=show?.24:.34, elbow=show?.27:.65+.59*deck
     if(attack){
       arm+=ready*(high?2.18:reverse?-.82:1.06)
       roll+=ready*(high?.12:reverse?.63:1.05)
@@ -478,9 +489,9 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     a.hand.rotation.set(-.08*(1-tuck)-.94*perch,0,0)
     a.hand.scale.setScalar(1-.48*claws)
     const claw=a.talons!
-    claw.position.set(11*(1-claws),-15-18*claws,-3*claws)
-    claw.rotation.set(-.98*claws,-Math.PI*.5*(1-claws),.12*(1-claws),'YXZ')
-    claw.scale.setScalar(.72+.48*claws)
+    claw.position.set(0,-10-23*claws,-11+8*claws)
+    claw.rotation.set(-.98*claws,Math.PI*(1-claws),0,'YXZ')
+    claw.scale.setScalar(.96+.24*claws)
     if(right){
       d.saber.rotation.set(mix((show?-1.32:-.9)-arm*.37-.62*deck,-1.35,tuck),mix(show?-.24:-.46,-.09,tuck),.43)
       if(deck<1 && tuck<1){

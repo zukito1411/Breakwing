@@ -75,7 +75,7 @@ export function loadHull(key: string): Promise<HullAsset> {
     } else if (isRaidMech(key)) {
       const ninja=key==='spiegel'
       const file=key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
-      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='epyon'?'-cavity-v4.webp':key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')))
+      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='epyon'?'-cavity-v5.webp':key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')))
         .catch(()=>null)
       if(map)map.flipY=false
       object.add(key==='epyon'?buildEpyon(map):buildMechHull(ninja,map,key==='wingGundam'))

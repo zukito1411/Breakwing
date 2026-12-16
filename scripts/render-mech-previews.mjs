@@ -27,7 +27,7 @@ try {
     if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
     const file=key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'?'-cavity-v4.webp':key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')).toString('base64')
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'?'-cavity-v5.webp':key==='wingGundam'?'-cavity-v2.webp':'-cavity-v1.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
       const {T,hullViewYaw,buildMechHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
@@ -68,7 +68,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'?'-v5.webp':wing?'-v3.webp':'-v2.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'?'-v6.webp':wing?'-v3.webp':'-v2.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(wing||key==='epyon'){
         renderer.setSize(512,512)
@@ -78,16 +78,16 @@ try {
           render(true,false,dock)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/'+(wing?'wing-gundam-launch-v2.webp':'epyon-launch-v5.webp')]=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(wing?'wing-gundam-launch-v2.webp':'epyon-launch-v6.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(wing?'wing-gundam-rear-v2.webp':'epyon-rear-v5.webp')]=source.toDataURL('image/webp',.94)
+        images['sideview/'+(wing?'wing-gundam-rear-v2.webp':'epyon-rear-v6.webp')]=source.toDataURL('image/webp',.94)
         if(key==='epyon')for(const side of [false,true]){
-          camera.position.z=side?940:1000
+          camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')
           else model.rotation.set(-.14,0,0,'YXZ')
           poseMechHull(rig,{key,landscape:side,epyon:{fold:1,move:-1,phase:0}},false,0,0)
           renderer.render(scene,camera)
-          images['sideview/epyon-dragon-'+(side?'side':'rear')+'-v4.webp']=source.toDataURL('image/webp',.94)
+          images['sideview/epyon-dragon-'+(side?'side':'rear')+'-v5.webp']=source.toDataURL('image/webp',.94)
         }
       }
       model.traverse(obj=>{if(obj.isMesh){obj.geometry.dispose();obj.material.dispose()}})

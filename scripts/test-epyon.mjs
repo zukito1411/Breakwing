@@ -5,11 +5,12 @@ import {Vector3} from 'three'
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyon'
   export * from './src/components/games/raid/epyonMotion'
+  export * from './src/components/games/raid/mechStance'
   export * from './src/components/games/raid/mechBody'
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
 const target=new Vector3(-542,18,23)
@@ -154,21 +155,33 @@ function dimensions(model,key){
   for(const item of b.transforms)parts[item.bone.userData.pivot]=item
   const {position,mechPivot}=model.children.find(o=>o.isMesh).geometry.attributes
   const p=new Vector3()
-  let top=-Infinity,bottom=Infinity,waist=0,span=0
+  let top=-Infinity,bottom=Infinity,belt=-Infinity,waist=0,span=0
   for(let i=0;i<position.count;i++){
     const {bone,local}=parts[mechPivot.getX(i)]
     p.fromBufferAttribute(position,i).applyMatrix4(local)
     if(bone.name==='head')top=Math.max(top,p.y)
     if(bone.name==='boot')bottom=Math.min(bottom,p.y)
-    if(bone.name==='waist')waist=Math.max(waist,Math.abs(p.x))
+    if(bone.name==='waist'){
+      waist=Math.max(waist,Math.abs(p.x))
+      if(p.z< -10)belt=Math.max(belt,p.y) // Measure the front plates, clear of the internal pivot and rear latch.
+    }
     if(bone.name==='sail'||bone.name==='fan'||bone.name==='mantle')span=Math.max(span,Math.abs(p.x))
   }
-  return {height:top-bottom,waist,span}
+  return {height:top-bottom,waist,span,upper:(top-belt)/(top-bottom)}
 }
 const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
 const suit=dimensions(body,'epyon')
 assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
 assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
 assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')
+
+// A matching total height alone missed the old elongated upper body.
+assert(suit.upper>.27 && suit.upper<.32,'crest to belt should occupy about 29% of the suit')
+poseMechHull(rig,{key:'epyon',crouch:1},false,0,0)
+for(const {boot} of rig.sides){
+  const sole=boot.localToWorld(new Vector3(0,-18.8,0))
+  assert(Math.abs(sole.y+plantedReach(288))<.001,'boots must meet the carrier deck')
+  assert(Math.abs(Math.abs(sole.x)-288*plantedHalfSpan)<.001,'boots must match the deck shadows')
+}
 
 console.log('Epyon proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')
