@@ -1,6 +1,7 @@
 // Menus use transparent offline renders of the same rigs as the flight deck.
 // Keep flight-only assets separate so Canvas sockets retain their registration.
 export const MECH_SPECIALS_PATH = 'assets/ui/mech-skill-icons-v2.webp'
+export const FULL_BURST_ICON_PATH = 'assets/ui/strike-freedom-full-burst-v1.svg'
 export const DRAGOON_ICON_PATH = 'assets/ui/strike-freedom-special-v4.svg'
 const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam', 'epyon', 'strikeFreedom']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {

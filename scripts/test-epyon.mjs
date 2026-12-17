@@ -25,7 +25,7 @@ for(const source of ['Space','ShiftLeft','ShiftRight','pad:1','pad:2','touch:5']
   press.begin(source,501)
   press.begin(source,1000)
   assert.equal(press.poll(3500),undefined)
-  assert.equal(press.poll(3501),'excalibur')
+  assert.equal(press.poll(3501),'hold')
   assert.equal(press.poll(3600,source),undefined)
   press.begin(source,4200)
   press.cancel()

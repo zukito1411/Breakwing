@@ -1,3 +1,4 @@
+import { fullBurstPose } from './dragoons'
 import { DragoonBeams } from './dragoonBeams'
 import { freedomTip } from './freedomArmor'
 import { WingBusterFx } from './wingBusterFx'
@@ -798,7 +799,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Attacks approach along the physical screen axis in every view.
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
     } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
-      orientSideMech(group.rotation,angle,dock,draw.wingBrace)
+      orientSideMech(group.rotation,angle,dock,draw.dragoons ? fullBurstPose(draw.dragoons) : draw.wingBrace)
       // A folded dragon flies along +Y like a fighter. Transfer both
       // the view and roll to the fighter basis during the same fold.
       if (dragon) group.quaternion.slerp(this.viewTurn.copy(this.headingTurn).multiply(this.flightViewTurn),dragon)

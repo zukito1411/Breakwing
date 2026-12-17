@@ -3,10 +3,10 @@ import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
 import type { ChaseView } from './chaseView'
 import { podLength } from './freedomArmor'
-import { releasePose, undocked } from './dragoons'
+import { fullBurstPose, releasePose, undocked } from './dragoons'
 
 export type DragoonView={width:number;height:number;eye:Vector3;chase?:ChaseView}
-const shaft=new Vector3(0,1,0), direction=new Vector3(), position=new Vector3()
+const bore=new Vector3(0,-1,0), shaft=new Vector3(0,1,0), direction=new Vector3(), position=new Vector3()
 const inverse=new Matrix4(), aim=new Quaternion()
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
 
@@ -35,7 +35,17 @@ const hingeX=[9,6,1,-7], hingeY=[5,-2,-12,0]
 const foldX=[5,5,8,3], foldY=[21,15,15,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
-  const brace=draw.inspection ? draw.burning??0 : salvo ? releasePose(salvo.age) : 0
+  const guns=rig.freedom!, full=fullBurstPose(salvo)
+  const brace=draw.inspection ? draw.burning??0 : salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
+  guns.pose=full
+  guns.pulse=0
+  if(salvo?.burst && view){
+    guns.pulse=salvo.burst.guns[0].flash
+    for(let i=0;i<4;i++){
+      const g=salvo.burst.guns[i]
+      world(guns.impacts[i],view,g.tx,g.ty,g.tz)
+    }
+  }
   // The boots leave the deck before the legs uncurl. Use that same
   // contact curve in reverse on approach, independent of the camera.
   const dock=draw.inspection?.fold ?? 1-rig.airborne
@@ -46,6 +56,10 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   // Sweep the stowed tips aft to clear the floor in the low launch stance.
   const clearance=(draw.crouch??0)*(1-(1-fold)**3)
   const sideView=draw.landscape&&!chase&&!draw.inspection
+  // Swing the hip pair up from their common trunnion. The portrait
+  // camera looks down the playfield, the other two see the suit upright.
+  const pitch=chase ? 1.58 : sideView ? 1.83 : 2.59
+  if(full)rig.hipRails!.rotation.x=lerp(rig.hipRails!.rotation.x,pitch,full)
   if(brace){
     rig.frame.rotation.x=lerp(rig.frame.rotation.x,chase ? Math.PI/2 : sideView ? -.26 : .03,brace)
     rig.frame.rotation.z*=1-brace
@@ -63,7 +77,28 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       p.boot.rotation.z-=.027
     }
     if(p.rail)p.rail.rotation.z=draw.inspection ? .42*(1-brace) : 0
-    if(brace){
+    if(full){
+      // Spread both upper arms, bend the elbows forward and lift the
+      // rifles above the waist pair. The left boot trails the right.
+      p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.35,full)
+      p.arm.rotation.set(lerp(p.arm.rotation.x,pitch+.06,full),p.arm.rotation.y*(1-full),lerp(p.arm.rotation.z,1.23,full),'YXZ')
+      p.elbow.rotation.set(lerp(p.elbow.rotation.x,.24,full),0,lerp(p.elbow.rotation.z,-.88,full),'ZXY')
+      p.hand.rotation.set(0,0,0)
+      p.rail!.position.y*=1-full
+      if(view){
+        // Aim in the mirrored forearm frame, retaining the splayed grips
+        // even if all locks converge on a single point.
+        p.elbow.updateWorldMatrix(true,false)
+        inverse.copy(p.elbow.matrixWorld).invert()
+        direction.copy(guns.impacts[p.side<0?0:1]).applyMatrix4(inverse).sub(p.hand.position).normalize()
+        aim.setFromUnitVectors(bore,direction)
+        p.hand.quaternion.slerp(aim,full*.72)
+      }
+      const lead=p.side>0
+      p.thigh.rotation.set(lerp(p.thigh.rotation.x,lead?.57:.25,full),-.12*full,lerp(p.thigh.rotation.z,lead?.51:.44,full),'ZXY')
+      p.knee.rotation.x=lerp(p.knee.rotation.x,lead?-.78:-.37,full)
+      p.boot.rotation.set(lerp(p.boot.rotation.x,-.32,full),-.31,-.12*full,'XZY')
+    }else if(brace){
       // Keep both rifles visible across the spread wings as the pods leave.
       p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.28,brace)
       p.arm.rotation.set(lerp(p.arm.rotation.x,.12,brace),p.arm.rotation.y*(1-brace),lerp(p.arm.rotation.z,1.57,brace),'YXZ')
@@ -82,7 +117,8 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       const b=binders[i],idx=i+(p.side>0?4:0)
       b.separation=salvo?undocked(salvo.age,idx):0
       const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
-      const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed,folded[i],fold)
+      const fan=i%2===0?-.10:.12
+      const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed+fan*full,folded[i],fold)
       b.rail.rotation.set(lerp(-.045+.03*i,-.046+.012*i,fold),0,-angle,'ZXY')
       b.rail.position.set(lerp(hingeX[i],foldX[i],fold),lerp(hingeY[i],foldY[i],fold),
         lerp((i%2)*4-2,(i<2?-5:8)+i%2*2.5,fold))
@@ -103,7 +139,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       if(range>0)direction.divideScalar(range)
       else direction.copy(shaft)
       aim.setFromUnitVectors(shaft,direction)
-      const scale=view.chase ? .94+Math.min(.64,(view.chase.range(state.y)-1)*.20) : .53
+      const scale=view.chase ? .94+full*.62+Math.min(.64,(view.chase.range(state.y)-1)*.20) : .53+.22*full
       // Align the pod before seating its latch. The final part of the
       // return is straight down the local guide even while the pilot turns.
       // The station is the midpoint. Preserve clearance between the

@@ -1,6 +1,7 @@
 import type { Enemy, Player, Shot } from './types'
 import type { ChaseFlight } from './chaseFlight'
 
+export const DRAGOON_COOLDOWN=13
 export const HUNT_SECONDS=5
 const OPEN=.32, OUT=.42, STAGGER=.035, HOME=.55, SETTLE=.32
 export const HUNT_START=OPEN+OUT+STAGGER*3
@@ -14,10 +15,33 @@ export type Dragoon = {
   x:number; y:number; lift:number; target:number; tx:number; ty:number; tz:number
   next:number; flash:number
 }
-export type DragoonSalvo = {age:number; power:number; pods:Dragoon[]; second:boolean}
+// Only the eight pods detach. The extra four locks belong to the suit,
+// left/right rifles first, then left/right waist cannons.
+export type DragoonSalvo = {
+  age:number; power:number; pods:Dragoon[]; second:boolean
+  burst?:{guns:Dragoon[]; ticks:number}
+}
+
+export function freedomReady(p:Player,hold?:boolean){
+  if(p.hp<=0 || p.dragoons)return false
+  const tap=!p.dragoonCooldown, burst=!p.specialCooldown
+  return hold===undefined ? tap || burst : hold ? burst : tap
+}
+
+export function startFreedom(p:Player,attack:number,hold:boolean,cooldown:number,second=false){
+  if(!freedomReady(p,hold))return false
+  const s=p.dragoons=launchDragoons(p,attack,second)
+  if(hold){
+    s.burst={guns:s.pods.slice(0,4).map(pod=>({...pod})),ticks:0}
+    p.specialCooldown=cooldown
+  }else p.dragoonCooldown=DRAGOON_COOLDOWN
+  p.invuln=Math.max(p.invuln,hold?1.15:.85)
+  return true
+}
 
 // The rifles use the normal shot pipeline and never share the pods' clock.
 export function fireFreedomRifles(owner:Player,attack:number,emit:(shot:Omit<Shot,'id'>)=>void){
+  if(owner.dragoons?.burst)return
   const damage=Math.ceil((attack+9)*.32)
   for(const railSide of [-1,1] as const) {
     emit({kind:'freedomRay',railSide,x:owner.x+railSide*1.85,y:owner.y-4,vx:0,vy:-158,radius:1.65,damage})
@@ -38,6 +62,9 @@ export function releasePose(t:number){
   const open=ease(t/OPEN)*(1-ease((t-HUNT_START)/.33))
   const close=ease((t-RETURN_START+.18)/.35)*(1-ease((t-DOCKED)/SETTLE))
   return open+close
+}
+export function fullBurstPose(s?:DragoonSalvo){
+  return s?.burst ? ease(s.age/.5)*(1-ease((s.age-RETURN_START)/HOME)) : 0
 }
 export function undocked(t:number,slot:number) {
   const offset=(slot%4)*STAGGER
@@ -62,13 +89,66 @@ function acquire(s:DragoonSalvo,pod:Dragoon,enemies:readonly Enemy[]){
   return best
 }
 
+// Full Burst holds a symmetric screen around the moving pilot. The spread
+// in depth and altitude keeps all eight weapons distinct in the rear view.
+const arcX=[9,22,30,18], arcY=[29,21,9,-1], arcLift=[12,7,-1,-6]
+const BURST_PERIOD=.25
+type Hit=(enemy:Enemy,gun:Dragoon,power:number)=>void
+function advanceBurst(s:DragoonSalvo,owner:Player,flight:ChaseFlight,enemies:readonly Enemy[],hit:Hit){
+  const burst=s.burst!, t=s.age-HUNT_START
+  // A single clock for all twelve beams, including frames that cross a tick.
+  const due=Math.max(0,Math.floor((t+1e-8)/BURST_PERIOD)+1)
+  const ticks=due-burst.ticks
+  burst.ticks=due
+  const lift=flight.pilotLift(owner), chase=flight.chase
+  const cx=chase ? owner.x : clamp(owner.x,32,68)
+  const cy=chase ? owner.y : Math.max(34,owner.y)
+  const forward=chase?flight.aimX:0, up=chase?flight.aimUp:0
+  let priority:Enemy|undefined, best=Infinity
+  for(const e of enemies){
+    if(e.hp<=0 || e.y>=owner.y)continue
+    const depth=owner.y-e.y
+    const score=Math.abs(e.x-owner.x-depth*forward)+depth*.1-(e.isBoss?100:e.isMiniBoss?30:0)
+    if(score<best){priority=e;best=score}
+  }
+  // Resolve every lock before applying damage. A kill from the first beam
+  // must not steer the others elsewhere halfway through the same pulse.
+  for(let i=0;i<12;i++){
+    const pod=i<8, lane=i%4, side=(pod ? i<4 : i%2===0)?-1:1
+    const p=pod?s.pods[i]:burst.guns[i-8]
+    const depth=pod ? (chase ? 15+arcY[lane]*.55 : arcY[lane]) : 4
+    const offset=pod ? arcX[lane]*(chase?.68:1) : i<10?3.6:1.7
+    p.x=(pod?cx:owner.x)+side*offset+depth*forward
+    p.y=(pod?cy:owner.y)-depth
+    p.lift=lift+depth*up+(pod?arcLift[lane]:i<10?1:-1)
+    const target=pod ? (ticks ? undefined : enemies.find(e=>e.id===p.target && e.hp>0)) ?? acquire(s,p,enemies) : priority
+    p.target=target?.id??-1
+    const spread=pod?.22+lane*.18:i<10?.44:.13
+    p.tx=target ? target.x+side*target.radius*spread : owner.x+side*spread*55+forward*(owner.y+6)
+    p.ty=target?.y??-6
+    p.tz=target ? flight.enemyLift(target) : lift+up*(owner.y+6)+(pod?arcLift[lane]:0)
+    p.flash=due ? Math.min(.185,RETURN_START-s.age) : 0
+  }
+  if(!ticks)return
+  for(let i=0;i<12;i++){
+    const p=i<8?s.pods[i]:burst.guns[i-8]
+    const target=enemies.find(e=>e.id===p.target && e.hp>0)
+    if(target)hit(target,p,Math.ceil(s.power*(i<8?.28:i<10?.55:.44))*ticks)
+  }
+}
+
 export function advanceDragoons(s:DragoonSalvo,dt:number,owner:Player,flight:ChaseFlight,
-  enemies:readonly Enemy[],hit:(e:Enemy,pod:Dragoon,power:number)=>void) {
+  enemies:readonly Enemy[],hit:Hit) {
   s.age+=dt
   const t=s.age
   if(t>=DOCKED+SETTLE-1e-8 || owner.hp<=0)return true
   if(t>=RETURN_START-1e-8){
     for(const p of s.pods)p.flash=0
+    if(s.burst)for(const p of s.burst.guns)p.flash=0
+    return false
+  }
+  if(s.burst){
+    advanceBurst(s,owner,flight,enemies,hit)
     return false
   }
   const ownLift=flight.pilotLift(owner)

@@ -92,6 +92,7 @@ export type Player = Vec & StructuralWear & {
   hp: number
   maxHp: number
   invuln: number
+  dragoonCooldown?: number
   dragoons?: import('./dragoons').DragoonSalvo
   epyon?: import('./epyon').EpyonState
   wingBeam?: import('./wingBeam').WingBeam

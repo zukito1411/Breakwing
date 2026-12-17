@@ -1,5 +1,5 @@
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
-import { launchDragoons, advanceDragoons, fireFreedomRifles } from './dragoons'
+import { startFreedom, freedomReady, advanceDragoons, fireFreedomRifles, HUNT_START } from './dragoons'
 import { SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
 import { drawChaseWave, drawEpyonWave, drawExcalibur } from './epyonFx'
 import { epyonWave, waveSpan } from './epyonWave'
@@ -319,8 +319,8 @@ export function GradiusRaid({
   const multiplayerLastGuestInputAtRef = useRef(0)
   const multiplayerConnectionQualityRef = useRef<MultiplayerConnectionQuality>('good')
   const [specialPress] = useState(() => [new SpecialPress(),new SpecialPress()])
-  const localExcaliburRef = useRef(false)
-  const remoteExcaliburRef = useRef(false)
+  const localHeldSpecialRef = useRef(false)
+  const remoteHeldSpecialRef = useRef(false)
   const remoteChargeRef = useRef(0)
   const multiplayerLocalNukeRef = useRef(0)
   const multiplayerRemoteNukeRef = useRef(0)
@@ -578,6 +578,8 @@ export function GradiusRaid({
       specialPress[1].icon(remotePlayer?.epyon),
       Math.ceil(player.epyon?.excaliburCooldown ?? 0),
       Math.ceil(remotePlayer?.epyon?.excaliburCooldown ?? 0),
+      Math.ceil(player.dragoonCooldown ?? 0), Boolean(player.dragoons),
+      Math.ceil(remotePlayer?.dragoonCooldown ?? 0), Boolean(remotePlayer?.dragoons),
       playerSpecialCooldownBucket,
       remoteSpecialCooldownBucket,
       nukeFlashBucket,
@@ -849,6 +851,7 @@ export function GradiusRaid({
         current.weapons = { ...nextGuestPlayer.weapons }
         current.weaponTimers = { ...nextGuestPlayer.weaponTimers }
         current.specialCooldown = nextGuestPlayer.specialCooldown
+        current.dragoonCooldown = nextGuestPlayer.dragoonCooldown
         current.dragoons = nextGuestPlayer.dragoons
         current.epyon = nextGuestPlayer.epyon
         if (current.epyon) current.fireCooldown = nextGuestPlayer.fireCooldown
@@ -1091,7 +1094,8 @@ export function GradiusRaid({
         position: remotePlayerRef.current ? compactVec({x:remotePlayerRef.current.x,y:remotePlayerRef.current.y}) : null,
         keys: [...keysRef.current],
         nuke: multiplayerLocalNukeRef.current,
-        excalibur: localExcaliburRef.current || undefined,
+        // Preserve the original co-op hold bit. The host selects the move by suit.
+        excalibur: localHeldSpecialRef.current || undefined,
         excaliburCharge: specialPress[0].fraction(time) || undefined,
         shipSizeScale: shipSizeRef.current,
         at: time,
@@ -1504,7 +1508,7 @@ export function GradiusRaid({
         remoteKeysRef.current.clear()
         for (const key of input.keys as string[]) remoteKeysRef.current.add(key.toLowerCase())
         multiplayerRemoteNukeRef.current = input.nuke
-        remoteExcaliburRef.current = input.excalibur === true
+        remoteHeldSpecialRef.current = input.excalibur === true
         remoteChargeRef.current = input.excaliburCharge ?? 0
         const remotePlayer = remotePlayerRef.current
         if (remotePlayer) remotePlayer.sizeScale = clampRaidShipSize(input.shipSizeScale)
@@ -3644,21 +3648,24 @@ export function GradiusRaid({
     syncSnapshot()
   }, [addRipple, spawnSparks, scenePresentation, syncSnapshot, triggerScreenShake])
 
-  const activateNuke = useCallback((sourcePlayer = playerRef.current, excalibur = false) => {
+  const activateNuke = useCallback((sourcePlayer = playerRef.current, held = false) => {
     const session = multiplayerSessionRef.current
-    if (session && !session.isHost) {
-      const localPlayer = remotePlayerRef.current
-      if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0 || !localPlayer || localPlayer.hp <= 0 || (localPlayer.specialCooldown ?? 0) > 0) return
-      localExcaliburRef.current = excalibur
+    const guest = session && !session.isHost
+    if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0) return
+    if (guest) {
+      if (!remotePlayerRef.current) return
+      sourcePlayer = remotePlayerRef.current
+    }
+    const model = getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current)
+    if (sourcePlayer.hp <= 0 || (model==='strikeFreedom' ? !freedomReady(sourcePlayer,held) : sourcePlayer.specialCooldown > 0)) return
+    if (guest) {
+      localHeldSpecialRef.current = held
       multiplayerLocalNukeRef.current += 1
       return
     }
-
-    if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0 || (sourcePlayer.specialCooldown ?? 0) > 0) return
-    if (sourcePlayer.hp <= 0) return
-    if (getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current) === 'epyon') {
+    if (model === 'epyon') {
       if (stageEntryRef.current > 0) return
-      if (excalibur) {
+      if (held) {
         if (!startExcalibur(sourcePlayer,getNukeCooldownSeconds(stageRef.current))) return
         playGameSound('laser',raidAudioPosition(sourcePlayer.x,sourcePlayer.y,landscapeRef.current,playerRef.current))
       } else if (!switchEpyon(sourcePlayer)) return
@@ -3666,19 +3673,17 @@ export function GradiusRaid({
       syncSnapshot()
       return
     }
-    if (getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current) === 'strikeFreedom') {
-      if (sourcePlayer.dragoons || stageEntryRef.current > 0) return
+    if (model === 'strikeFreedom') {
+      if (stageEntryRef.current > 0) return
       const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
-      sourcePlayer.dragoons = launchDragoons(sourcePlayer,attack,sourcePlayer===remotePlayerRef.current)
-      sourcePlayer.specialCooldown = getNukeCooldownSeconds(stageRef.current)
-      sourcePlayer.invuln = Math.max(sourcePlayer.invuln,.85)
+      if (!startFreedom(sourcePlayer,attack,held,getNukeCooldownSeconds(stageRef.current),sourcePlayer===remotePlayerRef.current)) return
       playRaidCue('heavy',raidStereoPan(sourcePlayer.x,sourcePlayer.y,landscapeRef.current))
       playGameSound('laser',raidAudioPosition(sourcePlayer.x,sourcePlayer.y,landscapeRef.current,playerRef.current))
       syncSnapshot()
       return
     }
-    if (excalibur || nukeStrikeRef.current) return
-    if (getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current) === 'wingGundam') {
+    if (held || nukeStrikeRef.current) return
+    if (model === 'wingGundam') {
       if (sourcePlayer.wingBeam?.burst || stageEntryRef.current > 0) return
       const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
       sourcePlayer.wingBeam = startWingBeam(attack)
@@ -3812,14 +3817,18 @@ export function GradiusRaid({
     return slot===1 || (session && !session.isHost) ? remotePlayerRef.current : playerRef.current
   },[])
 
-  const canPressSpecial = useCallback((p:Player|null) => Boolean(p && p.hp>0 && !p.specialCooldown &&
-    phaseRef.current==='playing' && !document.hidden && !carrierStopRef.current?.remaining &&
-    !initialLaunchRef.current && stageEntryRef.current<=0 && stageClearRef.current<=0),[])
+  const canPressSpecial = useCallback((p:Player) => {
+    const model=getPlayerCoreLanderCombatModel(p,progressRef.current)
+    return phaseRef.current==='playing' && !document.hidden && !carrierStopRef.current?.remaining &&
+      !initialLaunchRef.current && stageEntryRef.current<=0 && stageClearRef.current<=0 &&
+      (model==='strikeFreedom' ? freedomReady(p) : model==='epyon' && p.hp>0 && !p.specialCooldown)
+  },[])
 
   const beginSpecial = useCallback((slot:number,source:string) => {
     const pilot=specialPilot(slot)
     if(!pilot)return
-    if(getPlayerCoreLanderCombatModel(pilot,progressRef.current)!=='epyon') {
+    const model=getPlayerCoreLanderCombatModel(pilot,progressRef.current)
+    if(model!=='epyon' && model!=='strikeFreedom') {
       activateNuke(pilot)
       return
     }
@@ -3830,13 +3839,12 @@ export function GradiusRaid({
     const press=specialPress[slot]
     if(!press.source)return
     const pilot=specialPilot(slot)
-    if(!pilot || !canPressSpecial(pilot) || foregroundDialog() ||
-        getPlayerCoreLanderCombatModel(pilot,progressRef.current)!=='epyon'){
+    if(!pilot || !canPressSpecial(pilot) || foregroundDialog()){
       press.cancel()
       return
     }
     const action=press.poll(performance.now(),release)
-    if(action)activateNuke(pilot,action==='excalibur')
+    if(action)activateNuke(pilot,action==='hold')
   },[specialPilot,canPressSpecial,specialPress,activateNuke])
 
   const prepareSortie = async (
@@ -4295,6 +4303,7 @@ export function GradiusRaid({
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
     if (coreLanderCombatModel === 'strikeFreedom') {
+      if (player.dragoons?.burst) return
       fireFreedomRifles(player,baseDamage,pushMainShot)
       player.fireCooldown=coreLanderFireInterval
       playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
@@ -5637,6 +5646,7 @@ export function GradiusRaid({
     const chaseCombat = flightViewRef.current === 'chase'
     flight.begin(player, sceneryRunTokenRef.current, chaseCombat && !isCoOpActive(), chaseCombat)
     const scoreMult = scoreMultRef.current
+    if(player.dragoonCooldown)player.dragoonCooldown=epyonCooldown(player.dragoonCooldown,dt)
     player.specialCooldown = player.epyon
       ? epyonCooldown(player.specialCooldown, dt)
       : Math.max(0, (player.specialCooldown ?? 0) - dt)
@@ -5649,6 +5659,8 @@ export function GradiusRaid({
     if (remotePlayerForCooldown?.fractureTime) updateFracture(remotePlayerForCooldown,dt)
     if (remotePlayerForCooldown?.bayCycle) remotePlayerForCooldown.bayCycle = Math.max(0,remotePlayerForCooldown.bayCycle-dt) || undefined
     if (remotePlayerForCooldown) {
+      if(remotePlayerForCooldown.dragoonCooldown)
+        remotePlayerForCooldown.dragoonCooldown=epyonCooldown(remotePlayerForCooldown.dragoonCooldown,dt)
       if(remotePlayerForCooldown.epyon?.excaliburCooldown)
         remotePlayerForCooldown.epyon.excaliburCooldown=epyonCooldown(remotePlayerForCooldown.epyon.excaliburCooldown,dt)
       remotePlayerForCooldown.specialCooldown = remotePlayerForCooldown.epyon
@@ -6021,7 +6033,7 @@ export function GradiusRaid({
 
     if (remotePlayer && multiplayerRemoteNukeRef.current > multiplayerHandledRemoteNukeRef.current) {
       multiplayerHandledRemoteNukeRef.current = multiplayerRemoteNukeRef.current
-      activateNuke(remotePlayer,remoteExcaliburRef.current)
+      activateNuke(remotePlayer,remoteHeldSpecialRef.current)
     }
 
     const scoutCruise = scoutCruiseRef.current
@@ -7841,20 +7853,25 @@ export function GradiusRaid({
     if((player.dragoons || remotePlayer?.dragoons) && !bossDefeatedThisFrame){
       const live=enemiesRef.current.filter(e=>e.hp>0 && e.y>=0 && e.y<HEIGHT &&
         (!flight.enabled || e.y<player.y-1) && !isRaidFighterPhased(e))
-      // A volley is resolved only by the host. Both pilots retain their
-      // own flight clock and their normal rifle cooldown throughout.
+      // The host resolves both pilots' volleys on independent clocks.
       for(const owner of [player,remotePlayer]){
         if(!owner?.dragoons || bossDefeatedThisFrame)continue
         const salvo=owner.dragoons
+        if(salvo.burst && salvo.age<HUNT_START && salvo.age+dt>=HUNT_START && owner.hp>0){
+          playGameSound('laser',raidAudioPosition(owner.x,owner.y,landscapeRef.current,player))
+          playRaidCue('heavy',raidStereoPan(owner.x,owner.y,landscapeRef.current))
+          triggerScreenShake(2.6,240)
+        }
         const done=advanceDragoons(salvo,dt,owner,flight,live,(enemy,pod,power)=>{
           if(bossDefeatedThisFrame)return
           const x=pod.tx, y=pod.ty
           const hit:Shot={id:shotId++,kind:'freedomRay',x,y,vx:x-pod.x,vy:y-pod.y,radius:1,damage:power}
           const blocked=isRaidBossShielded(enemy)
           recordBossImpact(enemy,hit,blocked,flight.enabled?0:undefined)
-          spawnSparks(x,y,blocked?'#ffcf53':'#79ffb3',4,4,undefined,pod.tz)
+          const weapon=salvo.burst?.guns.indexOf(pod)??-1
+          spawnSparks(x,y,blocked?'#ffcf53':weapon<0?'#79ffb3':weapon<2?'#ff4659':'#54bfff',salvo.burst?2:4,4,undefined,pod.tz)
           if(blocked)return
-          const damage=absorbRaidFighterShield(enemy,Math.max(power,enemy.isBoss?Math.ceil(enemy.maxHp*.006):0))
+          const damage=absorbRaidFighterShield(enemy,Math.max(power,enemy.isBoss?Math.ceil(enemy.maxHp*(salvo.burst?.0025:.006)):0))
           if(damage<=0)return
           recordMark(enemy,hit)
           enemy.hp-=directHit(enemy,x,damage,'special')
@@ -9102,6 +9119,17 @@ export function GradiusRaid({
   const usingEpyon = specialModel === 'epyon'
   const epyonAction = usingEpyon ? specialPress[0].icon(player.epyon) : undefined
   const usingFreedom = specialModel === 'strikeFreedom'
+  const freedomHud = (pilot:Player,slot:number) => {
+    const tap=Math.ceil(pilot.dragoonCooldown??0), hold=Math.ceil(pilot.specialCooldown)
+    const charging=Boolean(specialPress[slot]?.source && !hold)
+    const burst=charging || (pilot.dragoons ? !!pilot.dragoons.burst : tap>0 && !hold)
+    const hint=hold ? '✦ '+hold+'s' : hudText.holdExcalibur
+    const tapText=tap ? 'DRG '+tap+'s' : 'DRAGOON'
+    const holdText=hold ? 'Burst '+hold+'s' : charging ? 'Full Burst' : hint
+    const title=(tap ? 'DRAGOON '+tap+'s' : hudText.launchDragoons)+' · Full Burst '+(hold ? hold+'s' : hudText.holdExcalibur)
+    return {ready:freedomReady(pilot),action:burst?'burst':'tap',charging,hint,tapText,holdText,title}
+  }
+  const freedom=usingFreedom ? freedomHud(player,0) : undefined
   const usingWing = specialModel === 'wingGundam'
   const usingGodBarrage = specialModel === 'godGundam' || specialModel === 'spiegel'
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
@@ -9124,10 +9152,10 @@ export function GradiusRaid({
       document.removeEventListener('visibilitychange', cancel)
     }
   }, [showFlightStick, clearPointer])
-  const nukeReady = snapshot.phase === 'playing' && !nukeStageLocked && snapshot.nukeCooldown <= 0
+  const nukeReady = snapshot.phase === 'playing' && !nukeStageLocked && (freedom?.ready ?? (snapshot.nukeCooldown <= 0))
   useEffect(() => {
     if (snapshot.phase !== 'playing') return
-    if (snapshot.nukeCooldown > 0) {
+    if (snapshot.nukeCooldown > 0 && !nukeReady) {
       specialWasCoolingRef.current = true
     } else if (nukeReady && specialWasCoolingRef.current) {
       specialWasCoolingRef.current = false
@@ -9167,12 +9195,12 @@ export function GradiusRaid({
   }
   const specialLabel = epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
     : epyonAction === 'dragon' ? hudText.dragon : usingFreedom ? 'DRAGOON' : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
-  const specialLaunchLabel = usingFreedom ? hudText.launchDragoons : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
+  const specialLaunchLabel = freedom ? freedom.title : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
   const specialLockedLabel = usingFreedom ? hudText.dragoonLocked : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
-  const specialCoolingLabel = usingFreedom ? 'DRAGOON '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
+  const specialCoolingLabel = usingFreedom ? 'Full Burst '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
   const specialAvailableLabel = usingFreedom || usingEpyon ? specialLaunchLabel : usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
-  const nukeDisplay = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
-  const nukeHint = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown
+  const nukeDisplay = freedom ? freedom.tapText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
+  const nukeHint = freedom ? freedom.holdText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown
     : usingEpyon ? bladeHint : controllerActive ? 'RB / R1' : hudText.space
   const bossIncoming = snapshot.bossAlert > 0 && snapshot.bossMessage === 'incoming'
   const contact = bossIncoming && snapshot.enemies.find(e => e.isBoss)?.bossKind !== 'devil'
@@ -9273,9 +9301,13 @@ export function GradiusRaid({
   const getPilotSpecialHud = (hudPlayer: Player) => {
     const usesBarrage = isGodGundamBarragePilot(hudPlayer, progressRef.current)
     const model = getPlayerCoreLanderCombatModel(hudPlayer, progressRef.current)
+    if(model==='strikeFreedom'){
+      const hud=freedomHud(hudPlayer,hudPlayer===player?0:sameScreenCoop?1:-1)
+      return {label:hud.title,hint:hud.tapText+' · '+hud.holdText,ready:snapshot.phase==='playing' && !nukeStageLocked && hud.ready}
+    }
     const charging = hudPlayer === player ? epyonAction === 'excalibur'
       : sameScreenCoop ? specialPress[1].icon(hudPlayer.epyon) === 'excalibur' : Boolean(hudPlayer.epyon?.excaliburCharge)
-    const label = model==='strikeFreedom' ? 'DRAGOON' : model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
+    const label = model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
       ? hudText.buster : usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0
@@ -9287,8 +9319,9 @@ export function GradiusRaid({
   }
   const ownPilotKey: 'p1' | 'p2' = isNetworkMultiplayer && !multiplayerSession?.isHost ? 'p2' : 'p1'
   const coopAlly = isMultiplayer ? snapshot.allyPlayer : null
+  const secondFreedom=sameScreenCoop && coopAlly?.visualShipKey==='strikeFreedom' ? freedomHud(coopAlly,1) : undefined
   const secondSpecial = sameScreenCoop && (coopAlly?.visualShipKey==='epyon' || coopAlly?.visualShipKey==='strikeFreedom') && coopAlly.hp>0 &&
-    !coopAlly.specialCooldown && snapshot.phase==='playing' && !nukeStageLocked
+    (secondFreedom?.ready ?? !coopAlly.specialCooldown) && snapshot.phase==='playing' && !nukeStageLocked
   const secondCooldown=Math.ceil(coopAlly?.epyon?.excaliburCooldown??0)
   const renderPilotHud = (hudPlayer: Player, pilotKey: 'p1' | 'p2') => {
     const specialHud = getPilotSpecialHud(hudPlayer)
@@ -9402,9 +9435,10 @@ export function GradiusRaid({
             data-mech-skill={specialModel}
             data-epyon-action={epyonAction}
             type="button"
-            {...(usingEpyon ? specialControls(0) : {onClick:()=>activateNuke()})}
+            data-freedom-action={freedom?.action} data-charging={freedom?.charging || undefined}
+            {...(usingEpyon || usingFreedom ? specialControls(0) : {onClick:()=>activateNuke()})}
             disabled={!nukeReady}
-            aria-label={nukeReady ? specialLaunchLabel : nukeStageLocked ? specialLockedLabel : snapshot.phase === 'playing' ? `${specialCoolingLabel} ${nukeCooldown} ${hudText.seconds}` : specialAvailableLabel}
+            aria-label={freedom && !nukeStageLocked ? freedom.title : nukeReady ? specialLaunchLabel : nukeStageLocked ? specialLockedLabel : snapshot.phase === 'playing' ? `${specialCoolingLabel} ${nukeCooldown} ${hudText.seconds}` : specialAvailableLabel}
           >
             <span className="raid__nuke-text">
               <b>{nukeDisplay}</b>
@@ -9459,8 +9493,10 @@ export function GradiusRaid({
 
       {secondSpecial && (
         <button className="raid__nuke-quick raid__blade-p2" data-mech-skill={coopAlly.visualShipKey}
+          data-freedom-action={secondFreedom?.action} data-charging={secondFreedom?.charging || undefined}
           data-epyon-action={coopAlly.visualShipKey==='epyon' ? specialPress[1].icon(coopAlly.epyon) : undefined} type="button" {...specialControls(1)}
-          aria-label={coopAlly.visualShipKey==='strikeFreedom' ? 'P2 '+hudText.launchDragoons : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
+          aria-label={secondFreedom ? 'P2 '+secondFreedom.title : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
+          {secondFreedom && <small className="raid__blade-hint">{secondFreedom.hint}</small>}
           {coopAlly.visualShipKey==='epyon' && <small className="raid__blade-hint">{secondCooldown ? '⚔ '+secondCooldown+'s' : hudText.holdExcalibur}</small>}
           <b>P2</b>
         </button>
@@ -9470,11 +9506,13 @@ export function GradiusRaid({
           className="raid__nuke-quick"
           data-mech-skill={specialModel}
           data-epyon-action={epyonAction}
+          data-freedom-action={freedom?.action} data-charging={freedom?.charging || undefined}
           type="button"
           {...specialControls(0)}
           aria-label={specialLaunchLabel}
           title={specialLaunchLabel}
         >
+          {freedom && <small className="raid__blade-hint">{freedom.hint}</small>}
           {usingEpyon && <small className="raid__blade-hint">{bladeHint}</small>}
           {!specialModel && (
             <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />

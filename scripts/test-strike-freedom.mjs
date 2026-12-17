@@ -8,9 +8,11 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export * from './mechBody'
   export * from './mechHullRig'
   export * from './dragoonBeams'
+  export { SpecialPress, epyonCooldown } from './epyon'
+  export { freedomTip, podLength } from './freedomArmor'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {ChaseFlight,ChaseView,launchDragoons,advanceDragoons,fireFreedomRifles,HUNT_START,RETURN_START,
-  DOCKED,releasePose,buildMechHull,rigMechHull,poseMechHull,DragoonBeams}=
+  SpecialPress,epyonCooldown,startFreedom,freedomReady,freedomTip,podLength,DOCKED,releasePose,buildMechHull,rigMechHull,poseMechHull,DragoonBeams}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const owner={x:50,y:82,hp:5}, flight=new ChaseFlight()
 const boss={id:12,hp:1e6,x:50,y:16,radius:9,isBoss:true}
@@ -147,5 +149,95 @@ for(const chase of [false,true]){
     assert.deepEqual(p.scale.toArray(),[1,1,1])
   }
 }
+
+// Both casts share the physical pods, with independent recharge times.
+for(const hz of [30,60,120]){
+  const pilot={x:50,y:82,hp:5,invuln:0,specialCooldown:0}
+  const press=new SpecialPress()
+  press.begin('touch:1',0)
+  assert.equal(press.poll(120,'touch:1'),'tap')
+  assert.ok(startFreedom(pilot,40,false,50))
+  assert.equal(pilot.dragoonCooldown,13)
+  assert.equal(pilot.specialCooldown,0)
+  assert.equal(freedomReady(pilot,true),false)
+  flight.begin(pilot,hz,false)
+  for(let i=0;i<hz*7;i++){
+    pilot.dragoonCooldown=epyonCooldown(pilot.dragoonCooldown,1/hz)
+    if(pilot.dragoons && advanceDragoons(pilot.dragoons,1/hz,pilot,flight,[],()=>{}))pilot.dragoons=undefined
+  }
+  assert.ok(!freedomReady(pilot,false) && freedomReady(pilot,true))
+  press.begin('pad:0',100)
+  assert.equal(press.poll(3099),undefined)
+  assert.equal(press.poll(3100),'hold')
+  assert.equal(press.poll(3101,'pad:0'),undefined)
+  const cooldown=hz===30?25:50
+  assert.ok(startFreedom(pilot,40,true,cooldown))
+  assert.equal(pilot.specialCooldown,cooldown)
+  const s=pilot.dragoons, weapons=[...s.pods,...s.burst.guns]
+  assert.equal(new Set(weapons).size,12)
+  fireFreedomRifles(pilot,40,()=>assert.fail('ordinary rifle fire during Full Burst'))
+  const pulses=[]
+  for(let frame=0;frame<hz*7;frame++){
+    pilot.dragoonCooldown=epyonCooldown(pilot.dragoonCooldown,1/hz)
+    if(frame+1===hz*6)assert.equal(pilot.dragoonCooldown,0)
+    if(!pilot.dragoons)continue
+    const fired=new Set()
+    const done=advanceDragoons(s,1/hz,pilot,flight,[boss],(e,p,power)=>{
+      assert.equal(e,boss)
+      assert.ok(weapons.includes(p) && s.age>=HUNT_START && s.age<RETURN_START && power>0)
+      fired.add(p)
+    })
+    if(fired.size)pulses.push(fired.size)
+    if(s.age>=HUNT_START && s.age<RETURN_START)assert.ok(weapons.every(p=>p.flash>0))
+    else assert.ok(weapons.every(p=>!p.flash))
+    if(done)pilot.dragoons=undefined
+  }
+  assert.deepEqual(pulses,Array(20).fill(12))
+  assert.ok(freedomReady(pilot,false) && !freedomReady(pilot,true))
+  assert.ok(!startFreedom(pilot,40,true,50))
+  assert.ok(startFreedom(pilot,40,false,50))
+  assert.equal(pilot.specialCooldown,cooldown)
+}
+
+// Test all projections at full extension, including two simultaneous pilots.
+for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
+  const pilot={x:50,y:82,hp:5,invuln:0,specialCooldown:0}
+  flight.begin(pilot,11,chase)
+  view.chase=chase?new ChaseView(flight):undefined
+  view.chase?.update(0,11,pilot,false,false,false,0,undefined,undefined,1.8)
+  startFreedom(pilot,40,true,25)
+  const s=pilot.dragoons
+  draw.dragoons=s
+  draw.landscape=landscape
+  for(let i=0;i<90;i++)advanceDragoons(s,1/60,pilot,flight,[],()=>assert.fail('empty field hit'))
+  pose(.4)
+  model.updateMatrixWorld(true)
+  assert.ok(rig.hipRails.rotation.x>1.5 && rig.sides.every(p=>p.thigh.rotation.z>.4))
+  assert.ok(bindings.every(b=>b.separation===1))
+  beams.begin()
+  for(let crew=0;crew<2;crew++)beams.add(rig,exhaust,0,1)
+  beams.present()
+  const {attributes,drawRange}=beams.mesh.geometry
+  assert.equal(drawRange.count,24*6)
+  const v=model.position.clone()
+  for(const [index,side] of rig.sides.entries()){
+    const emitters=[...side.binders.map(b=>[b.pod,[0,podLength,0],1]),
+      [side.rail,freedomTip,2],[rig.hipRails,[side.side*54.9*.925,-98,3.6],3]]
+    for(const [i,[bone,port,kind]] of emitters.entries()){
+      const k=(index*6+i)*4
+      const expected=v.clone().set(...port).applyMatrix4(bone.matrixWorld)
+      assert.equal(attributes.weapon.getX(k),kind)
+      assert.ok(v.fromBufferAttribute(attributes.position,k).distanceTo(expected)<.001)
+      assert.ok(v.fromBufferAttribute(attributes.tip,k).toArray().every(Number.isFinite))
+    }
+  }
+  pilot.hp=0
+  assert.ok(advanceDragoons(s,1/60,pilot,flight,[boss],()=>assert.fail('dead pilot hit')))
+  draw.dragoons=undefined
+  pose(0)
+  effects()
+  assert.equal(beams.mesh.visible,false)
+  assert.ok(rig.hipRails.rotation.x===0)
+}
 beams.dispose()
-console.log('Strike Freedom: paired fire, targeting, 80 pulses, separation, deck clearance, liftoff and docking passed')
+console.log('Strike Freedom: tap, hold, cooldowns, 12 synchronized weapons, co-op, targeting, flight and docking passed')

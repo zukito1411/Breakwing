@@ -178,7 +178,10 @@ export function clonePlayer(player: Player): Player {
   return {
     ...player,
     ship: { ...player.ship },
-    dragoons: player.dragoons && { ...player.dragoons, pods: player.dragoons.pods.map(p=>({...p})) },
+    dragoons: player.dragoons && {
+      ...player.dragoons, pods: player.dragoons.pods.map(p=>({...p})),
+      burst: player.dragoons.burst && { ...player.dragoons.burst, guns: player.dragoons.burst.guns.map(g=>({...g})) },
+    },
     epyon: player.epyon && { ...player.epyon },
     wingBeam: player.wingBeam && { ...player.wingBeam },
     visualShipKey: sanitizePlayerVisualShipKey(player.ship.key, player.visualShipKey),

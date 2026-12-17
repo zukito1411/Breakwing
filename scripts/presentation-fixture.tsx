@@ -1,3 +1,4 @@
+import { DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH } from '../src/components/games/raid/mechArtwork'
 import { createEmptyProgress, saveProgress } from '../src/progression'
 import ReactDOM from 'react-dom/client'
 import { GradiusRaid } from '../src/components/games/GradiusRaid'
@@ -18,6 +19,8 @@ if (previewModel === 'godGundam' || previewModel === 'spiegel' || previewModel =
   saveProgress(progress, false)
 }
 const root = document.getElementById('root')!
+root.style.setProperty('--ui-dragoons', 'url("/' + DRAGOON_ICON_PATH + '")')
+root.style.setProperty('--ui-full-burst', 'url("/' + FULL_BURST_ICON_PATH + '")')
 root.style.setProperty('--ui-hangar-art', 'url("/assets/ui/orbital-hangar-v1.png")')
 root.style.setProperty('--ui-console-texture', 'url("/assets/ui/console-plate-v1.png")')
 const briefing = params.get('briefing')

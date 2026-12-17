@@ -147,7 +147,7 @@ export class SpecialPress {
     const full=this.fraction(now)>=1
     if(!full && !release)return
     this.cancel()
-    return full?'excalibur':'tap'
+    return full?'hold':'tap'
   }
 }
 

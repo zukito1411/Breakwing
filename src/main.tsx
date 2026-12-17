@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import { markTouchInput } from './controllers'
 import { SpaceDoorProvider } from './components/ui/SpaceDoor'
-import { DRAGOON_ICON_PATH, MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
+import { DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
 import { getPublicAssetUrl } from './components/games/sound'
 import { prepareAndroidAssets } from './androidAssetDownload'
 
@@ -37,6 +37,7 @@ function getUiArtworkCssUrl(path: string) {
 }
 
 root.style.setProperty('--ui-hangar-art', getUiArtworkCssUrl('assets/ui/orbital-hangar-v1.png'))
+root.style.setProperty('--ui-full-burst', getUiArtworkCssUrl(FULL_BURST_ICON_PATH))
 root.style.setProperty('--ui-dragoons', getUiArtworkCssUrl(DRAGOON_ICON_PATH))
 root.style.setProperty('--ui-mech-specials', getUiArtworkCssUrl(MECH_SPECIALS_PATH))
 root.style.setProperty('--ui-console-texture', getUiArtworkCssUrl('assets/ui/console-plate-v1.png'))

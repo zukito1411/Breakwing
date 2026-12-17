@@ -98,6 +98,7 @@ const required = [
   'assets/ui/space-door-v1.webp',
   'assets/ui/mech-skill-icons-v2.webp',
   'assets/ui/strike-freedom-special-v4.svg',
+  'assets/ui/strike-freedom-full-burst-v1.svg',
   'assets/ui/orbital-hangar-v1.png',
   'assets/ui/console-plate-v1.png',
   'assets/raid-fx/combat-atlas-v2.png',

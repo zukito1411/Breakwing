@@ -6,6 +6,29 @@ import { undocked, type DragoonSalvo } from './dragoons'
 export function drawDragoonFallback(ctx:CanvasRenderingContext2D,s:DragoonSalvo,chase:ChaseView|undefined,
   width:number,height:number,ox:number,oy:number){
   const size=Math.min(width,height)/480
+  if(s.burst){
+    for(const [i,g] of s.burst.guns.entries()){
+      if(!g.flash)continue
+      const rifle=i<2, side=i%2===0?-1:1
+      const tx=(chase?chase.xAt(g.tx,g.ty):g.tx)*width*.01
+      const ty=(chase?chase.yAt(g.ty,g.tz):g.ty)*height*.01
+      ctx.save()
+      ctx.globalAlpha*=Math.min(1,g.flash*15)
+      ctx.beginPath()
+      ctx.moveTo(ox+side*(rifle?16:7)*size,oy-(rifle?21:8)*size)
+      ctx.lineTo(tx,ty)
+      ctx.strokeStyle=rifle?'#ff214555':'#1577ff66'
+      ctx.lineWidth=12*size
+      ctx.stroke()
+      ctx.strokeStyle=rifle?'#ff2548':'#149dff'
+      ctx.lineWidth=5*size
+      ctx.stroke()
+      ctx.strokeStyle=rifle?'#ffe1de':'#d4f6ff'
+      ctx.lineWidth=1.6*size
+      ctx.stroke()
+      ctx.restore()
+    }
+  }
   for(let i=0;i<s.pods.length;i++){
     const p=s.pods[i], u=undocked(s.age,i)
     if(u<=0)continue

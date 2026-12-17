@@ -614,10 +614,46 @@
 .raid [data-mech-skill="strikeFreedom"]::before {
   background: var(--ui-dragoons) center / contain no-repeat;
 }
+.raid [data-freedom-action="burst"] { --skill-rim: #7ee5ff; }
+.raid [data-freedom-action="burst"]::before {
+  background: var(--ui-full-burst) center / contain no-repeat;
+}
+.raid [data-freedom-action="burst"] .raid__blade-hint { color: #c8f6ff; }
+.raid [data-freedom-action][data-charging]::before {
+  filter: drop-shadow(0 0 3px #27beff);
+  animation: raid-freedom-charge 3s linear forwards;
+}
+@keyframes raid-freedom-charge {
+  from { transform: scale(.82); filter: drop-shadow(0 0 2px #27beff); }
+  to { transform: scale(1.12); filter: drop-shadow(0 0 6px #71eeff); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .raid [data-freedom-action][data-charging]::before { animation: none; }
+}
+/* Keep both timers legible in the compact phone HUD. */
+#root .raid__nuke[data-freedom-action] .raid__nuke-text {
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+#root .raid__nuke[data-freedom-action] .raid__nuke-text small {
+  display: block;
+  margin: 0;
+  font: 700 8px/1 system-ui, sans-serif;
+  letter-spacing: 0;
+  color: #96eaff;
+}
+#root .raid[data-controller-active] .raid__nuke[data-freedom-action][data-charging]::before {
+  display: block;
+  height: 24px;
+}
+#root .raid[data-controller-active] .raid__nuke[data-freedom-action][data-charging] .raid__nuke-text {
+  display: none;
+}
 #root .raid .raid__nuke-quick[data-mech-skill="wingGundam"] {
   padding: 7px;
 }
-#root .raid .raid__nuke-quick[data-mech-skill="epyon"] {
+#root .raid .raid__nuke-quick:is([data-mech-skill="epyon"],[data-mech-skill="strikeFreedom"]) {
   padding: 4px 4px 12px;
   overflow: visible;
 }
