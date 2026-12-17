@@ -80,7 +80,7 @@ export function getRaidPersistentImageUrls() {
     ...Object.values(MECH_REAR_PATHS), ...Object.values(MECH_SIDE_PATHS),
     ...Object.values(MECH_ACTION_PATHS), ...Object.values(MECH_DOCK_PATHS),
     ...Object.values(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS).flatMap(paths => Object.values(paths))]) urls.add(getPublicAssetUrl(path))
-  urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v6.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v7.webp'))
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v4.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v8.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v8.webp'))
