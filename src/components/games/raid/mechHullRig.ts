@@ -198,6 +198,8 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   // before their tips reach the pack on steep dives.
   if(draw.key==='wingGundam'){
     rig.head.rotation.x=Math.min(.42-.19*Math.abs(bank),rig.head.rotation.x)
+    // Seat the helmet just above the collar. Extend for the deep Buster chin tuck.
+    rig.head.position.y=tallFit.neck-3*(1-brace)
     rig.head.position.z=-2.25*ease(.12,.31,rig.head.rotation.x)*(1-brace)
   }
   if(brace) {

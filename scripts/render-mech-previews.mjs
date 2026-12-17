@@ -71,7 +71,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'||key==='wingGundam'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v7.webp':'-v6.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='wingGundam'?'-v11.webp':key==='epyon'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v7.webp':'-v6.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
@@ -82,9 +82,9 @@ try {
           render(true,false,dock,freedom ? Number(i===1) : undefined)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/'+(freedom?'strike-freedom-launch-v6.webp':wing?'wing-gundam-launch-v9.webp':'epyon-launch-v10.webp')]=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(freedom?'strike-freedom-launch-v6.webp':wing?'wing-gundam-launch-v10.webp':'epyon-launch-v10.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v9.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
+        images['sideview/'+(freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v10.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
         if(key==='epyon')for(const side of [false,true]){
           camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')
