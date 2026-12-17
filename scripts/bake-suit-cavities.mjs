@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
+  if(!['./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -45,8 +45,9 @@ function raster(x,y,indices,res,plot){
 }
 
 function bake(ninja,wing=false,epyon=false){
+  const freedom=wing==='strikeFreedom'
   const model=epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing),rig=rigMechHull(model)
-  poseMechHull(rig,{key:epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+  poseMechHull(rig,{key:freedom?'strikeFreedom':epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
   const geom=model.children.find(item=>item.isMesh).geometry
   const {position,normal,uv,mechPivot}=geom.attributes
   const pivots=[]
@@ -147,11 +148,12 @@ function bake(ninja,wing=false,epyon=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v5.webp':wing?'-cavity-v3.webp':'-cavity-v2.webp')
+  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v1.webp':epyon?'-cavity-v5.webp':wing?'-cavity-v3.webp':'-cavity-v2.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
-if(process.argv.includes('--spiegel'))bake(true)
+if(process.argv.includes('--freedom'))bake(false,'strikeFreedom')
+else if(process.argv.includes('--spiegel'))bake(true)
 else if(process.argv.includes('--god'))bake(false)
 else if(process.argv.includes('--epyon'))bake(false,false,true)
 else {

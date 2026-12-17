@@ -589,6 +589,7 @@
 .raid [data-mech-skill="godGundam"] { --skill-tile: 0 0; --skill-rim: #ffbc65; }
 .raid [data-mech-skill="spiegel"] { --skill-tile: 50% 0; --skill-rim: #ff8199; }
 .raid [data-mech-skill="wingGundam"] { --skill-tile: 100% 0; --skill-rim: #77edff; }
+.raid [data-mech-skill="strikeFreedom"] { --skill-rim: #7cffbe; }
 .raid [data-mech-skill="epyon"] { --skill-rim: #86f6ab; }
 .raid [data-epyon-action="dragon"] { --skill-tile: 0 100%; }
 .raid [data-epyon-action="suit"] { --skill-tile: 50% 100%; }
@@ -609,6 +610,9 @@
   aspect-ratio: 1;
   background: var(--ui-mech-specials) var(--skill-tile) / 300% 200% no-repeat;
   pointer-events: none;
+}
+.raid [data-mech-skill="strikeFreedom"]::before {
+  background: var(--ui-dragoons) center / contain no-repeat;
 }
 #root .raid .raid__nuke-quick[data-mech-skill="wingGundam"] {
   padding: 7px;

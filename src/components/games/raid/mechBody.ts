@@ -1,5 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
+import { freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
 import { tallFrame } from './mechStance'
 import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
   wingArm, wingCuff, wingThigh, wingShin, wingBoot } from './wingArmor'
@@ -572,7 +573,8 @@ function forearm(ninja:boolean) {
   return a
 }
 
-function hand(){
+function hand(gilded=false){
+  const graphite=gilded?gold:0x505a70, joint=gilded?brass:0x303e52
   const a=new Armor()
   a.tube(gap,[0,1,0],[0,-5,0],5.4)
   a.curve(joint,[[-10,10,12],[-6,12,14],[-2,10,12]],.55,12)
@@ -930,6 +932,11 @@ const spiegelFit: ArmorFit = {
   thigh:[1.08,1.02,tallFrame.thighLength/48], knee:[1.11,1.04,tallFrame.shinLength/55],
   boot:[1.08,1.06],
 }
+const freedomFit: ArmorFit = {
+  head:[.89,.87,.88], chest:[.97,.94,.96], waist:[.9,.9], pack:[.95,.96],
+  arm:[.88,.89], elbow:[.83,.83], hand:[.90,.92], shoulder:[.99,.9,.95],
+  thigh:[.91,.93], knee:[.86,.89], boot:[.86,.92],
+}
 const wingFit: ArmorFit = {
   waist:[.90,.87], chest:[.93,.90,.96], pack:[.87,.83], shoulder:[.91,.77,.94],
   arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.93,.9],
@@ -941,18 +948,19 @@ export function mechPorts(ninja:boolean) {
   return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
 }
 
-export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=false) {
+export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:boolean|'strikeFreedom'=false) {
+  const freedom=variant==='strikeFreedom', wing=!!variant
   const material=new MeshStandardMaterial({map:surface,transparent:true,vertexColors:true,metalness:.22,roughness:.52})
   const frame=new Group()
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   const god=!ninja && !wing
   const belt=tallFrame.belt
-  part(wing ? wingWaist() : hips(ninja),'waist',frame,0,wing?belt:tallFrame.hip)
-  const chest=part(wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
+  part(freedom ? freedomWaist() : wing ? wingWaist() : hips(ninja),'waist',frame,0,wing?belt:tallFrame.hip)
+  const chest=part(freedom ? freedomChest() : wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
   if(god)part(breastplate(),'hatch',chest,0,22.5,-24.7)
-  part(wing ? wingHelmet() : helmet(ninja),'head',chest,0,tallFrame.neck)
-  const pack=part(backpack(ninja),'pack',chest,0,30,19)
+  part(freedom ? freedomHead() : wing ? wingHelmet() : helmet(ninja),'head',chest,0,tallFrame.neck)
+  const pack=part(freedom ? freedomPack() : backpack(ninja),'pack',chest,0,30,19)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -981,19 +989,20 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
     chest.add(side)
     const shoulderX=wing ? 30 : ninja ? 32 : 33
     const shoulderY=34
-    part(wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
-    const arm=part(wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
-    const elbow=part(wing ? wingCuff() : forearm(ninja),'elbow',arm,0,-32)
-    const fist=part(hand(),'hand',elbow,0,-32)
-    if(wing)part(wingRail(),'rail',fist)
+    part(freedom ? freedomShoulder() : wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
+    const arm=part(freedom ? freedomArm() : wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
+    const elbow=part(freedom ? freedomArm(true) : wing ? wingCuff() : forearm(ninja),'elbow',arm,0,-32)
+    const fist=part(hand(freedom),'hand',elbow,0,-32)
+    if(wing)part(freedom ? freedomRifle() : wingRail(),'rail',fist)
     const hip=new Group()
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,tallFrame.hip)
-    const knee=part(wing ? wingShin() : shin(ninja),'knee',leg,0,-tallFrame.thighLength)
-    part(wing ? wingBoot() : foot(ninja),'boot',knee,0,-tallFrame.shinLength)
-    if(!ninja){
+    const leg=part(wing ? wingThigh(freedom) : thigh(ninja),'thigh',hip,wing?11:14,tallFrame.hip)
+    const knee=part(wing ? wingShin(freedom) : shin(ninja),'knee',leg,0,-tallFrame.thighLength)
+    part(wing ? wingBoot(freedom) : foot(ninja),'boot',knee,0,-tallFrame.shinLength)
+    if(freedom)freedomWings(pack,s)
+    else if(!ninja){
       const root=new Group()
       root.name='hinge'+s
       root.scale.x=s
@@ -1010,7 +1019,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, wing=fal
       }
     }
   }
-  return packMech(frame,material,wing ? wingFit : god ? godFit : spiegelFit)
+  return packMech(frame,material,freedom ? freedomFit : wing ? wingFit : god ? godFit : spiegelFit)
 }
 
 export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:ArmorFit) {

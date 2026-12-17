@@ -115,7 +115,7 @@ export function createChaseTracers() {
       if (index>=count*4 || (!b && !isFlightBolt(kind,hostile))) return
       const missile=kind==='homing'||kind==='rocket'
       const pink=hostile && (kind==='blade'||kind==='scatterBoss'||kind==='needle')
-      const emerald=kind==='epyonRay', rail=emerald || kind==='wingRail', core=kind==='coreBlast', dart=kind==='spiegelKunai'
+      const emerald=kind==='epyonRay'||kind==='freedomRay', rail=emerald || kind==='wingRail', core=kind==='coreBlast', dart=kind==='spiegelKunai'
       const rapid=core && shot.coreRound!==undefined
       const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'

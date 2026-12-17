@@ -1111,8 +1111,8 @@ function App() {
     const previewSize = selectedShip.key === 'mesiah' ? 136 : selectedShip.key === 'coreLander' ? 122 : 106
     const trailClass = selectedCosmetics.trail ? 'raid-hangar__trail raid-hangar__trail--active' : 'raid-hangar__trail'
     const selectedAttackClass = getHangarAttackClass(selectedShip.key)
-    const attackCopy = text.raidHangar.attacks[selectedShip.key as keyof typeof text.raidHangar.attacks] ?? text.raidHangar.attacks.rocket
-    const specialCopy = text.raidHangar.specials[selectedShip.key as keyof typeof text.raidHangar.specials] ?? text.raidHangar.specials.rocket
+    const attackCopy = selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomAttack : text.raidHangar.attacks[selectedShip.key as keyof typeof text.raidHangar.attacks] ?? text.raidHangar.attacks.rocket
+    const specialCopy = selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomSpecial : text.raidHangar.specials[selectedShip.key as keyof typeof text.raidHangar.specials] ?? text.raidHangar.specials.rocket
     const isSelectedUnlocked = selectedShip.key === 'mesiah'
       ? canPlayGradiusEndless
       : selectedShip.key === 'coreLander'
@@ -1144,7 +1144,7 @@ function App() {
 
             <div className="raid-hangar__layout">
               <div className="raid-hangar__preview">
-                <FlightDeck ship={selectedSpriteKey} language={language} name={selectedShipCopy.name}
+                <FlightDeck ship={selectedSpriteKey} language={language} name={selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}
                   cosmetics={selectedCosmetics} unlocked={isSelectedUnlocked}>
                   <div className={isSelectedUnlocked ? 'raid-hangar__display' : 'raid-hangar__display raid-hangar__display--locked'}>
                     <div className={selectedCosmetics.aura ? 'raid-hangar__aura raid-hangar__aura--active' : 'raid-hangar__aura'} />
@@ -1184,7 +1184,7 @@ function App() {
                     <h2>{selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}</h2>
                     <span className={isSelectedUnlocked ? 'raid-hangar__status raid-hangar__status--ready' : 'raid-hangar__status'}>{unlockCopy}</span>
                   </div>
-                  <p>{selectedSpriteKey === 'epyon' ? text.raidHangar.epyonRole : selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
+                  <p>{selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomRole : selectedSpriteKey === 'epyon' ? text.raidHangar.epyonRole : selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
 
                   <div className="raid-hangar__stats">
                     <span>

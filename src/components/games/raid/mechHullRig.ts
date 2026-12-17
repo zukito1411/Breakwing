@@ -1,3 +1,4 @@
+import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
 import { excaliburContact, excaliburDuration, excaliburGrowth, cutRelease, cutAngle, excaliburArc, dragonBlend, lashContact } from './epyonMotion'
@@ -28,7 +29,7 @@ const limb = (root:Object3D,side:number) => {
     rail:arm.getObjectByName('rail'), arch:hinge?.getObjectByName('arch'),
     fan:hinge?.getObjectByName('fan'), mantle:hinge?.getObjectByName('mantle'),
     sail:hinge?.getObjectByName('sail'), vane:hinge?.getObjectByName('vane'),
-    hinge, upper:hinge?.getObjectByName('upper'), middle:hinge?.getObjectByName('middle'), lower:hinge?.getObjectByName('lower'),
+    hinge, binders:freedomJoints(hinge), upper:hinge?.getObjectByName('upper'), middle:hinge?.getObjectByName('middle'), lower:hinge?.getObjectByName('lower'),
   }
 }
 
@@ -151,7 +152,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const pitch=chase ? .89 : view ? -.79 : -.08
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
-  const wing=draw.key==='wingGundam'
+  const wing=draw.key==='wingGundam' || draw.key==='strikeFreedom'
   // The folding rig sets its own hip, waist and chest positions in poseDragon.
   if(!rig.dragon) {
     rig.chest.position.y=tallFrame.belt-crouchOffset*dock
@@ -165,7 +166,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     ? .035*(1-Math.abs(lateral))*(1-Math.abs(lift)) : 0
   // Wing straightens into a glide. Lateral steering takes precedence
   // so a diagonal dive still lifts the knee on the inside of a turn.
-  const glide=wing ? smooth(dive)*(1-Math.abs(lateral)) : 0
+  const glide=draw.key==='wingGundam' ? smooth(dive)*(1-Math.abs(lateral)) : 0
   const brace=wing ? smooth(draw.wingBrace??0) : 0
   const bodyPitch=mix(mix(travelPitch,chase ? 1.83 : view ? -.29 : .04,glide),
     (chase ? Math.PI/2-.45*climb : 0)+.12,brace)
@@ -346,7 +347,7 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   }
 }
 
-export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0, lashTarget?:Vector3) {
+export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0, lashTarget?:Vector3, dragoonView?:DragoonView) {
   const burn=smooth(draw.burning??(draw.key==='godGundamBurning'?1:0))
   rig.lift=rig.airborne=0
   rig.engines.rotation.x=-.71
@@ -400,6 +401,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79
     }
   }
+  if(draw.key==='strikeFreedom')poseFreedom(rig,draw,chase,dragoonView)
   if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lift,lashTarget)
   for(const {bone,parent,local} of rig.transforms) {
     bone.updateMatrix()

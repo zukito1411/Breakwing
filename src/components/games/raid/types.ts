@@ -92,6 +92,7 @@ export type Player = Vec & StructuralWear & {
   hp: number
   maxHp: number
   invuln: number
+  dragoons?: import('./dragoons').DragoonSalvo
   epyon?: import('./epyon').EpyonState
   wingBeam?: import('./wingBeam').WingBeam
   barrageRecovery?: number
@@ -137,7 +138,7 @@ export type Shot = Vec & {
   vx: number
   vy: number
   damage: number
-  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'epyonSlash' | 'epyonRay' | 'epyonLash' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'venomSpit'
+  kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'epyonSlash' | 'epyonRay' | 'freedomRay' | 'epyonLash' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'venomSpit'
   radius: number
   railSide?: -1 | 1
   epyonMini?: boolean

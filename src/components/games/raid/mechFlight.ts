@@ -22,6 +22,10 @@ export const MECH_FLIGHT_ANCHORS = {
     shoulders: [[.06,-.12],[.25,-.05]],
     nozzles: [[-.14,-.13,.022],[-.17,-.08,.022]],
   },
+  strikeFreedom: {
+    head: [.22,-.13], hand: [.42,.04], shoulders: [[.08,-.08],[.26,-.06]],
+    nozzles: [[-.1,-.11,.024],[-.15,-.08,.024]],
+  },
   wingGundam: {
     head: [.18, -.14], hand: [.43, .04],
     shoulders: [[.10, -.08], [.26, -.06]],
@@ -37,7 +41,7 @@ export const MECH_FLIGHT_ANCHORS = {
 /** Shoulder ballistics, head pickups and hand techniques have separate origins. */
 export function getMechShotAnchor(model: CoreLanderCombatModel, kind: Shot['kind'], lane: number, landscape: boolean, burning = false): Point {
   const side = lane < 0 ? 0 : 1
-  if (kind === 'wingRail' || (model === 'wingGundam' && kind === 'laser')) {
+  if (kind === 'freedomRay' || kind === 'wingRail' || (model === 'wingGundam' && kind === 'laser')) {
     // Fallback until both rendered hand sockets are available.
     return landscape ? [side ? .055 : -.025, -.44] : [side ? .14 : -.14, -.46]
   }

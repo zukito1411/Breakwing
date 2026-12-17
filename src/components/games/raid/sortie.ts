@@ -19,6 +19,7 @@ export type Rescue = {
 }
 export function damageSource(kind: Shot['kind']): DamageSource {
   switch (kind) {
+    case 'freedomRay':
     case 'epyonRay':
     case 'epyonSlash':
     case 'laser':

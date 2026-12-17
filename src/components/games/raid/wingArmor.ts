@@ -106,7 +106,8 @@ function half(a:Armor,s:number){
   return (color:number,z:number,d:number,path:Outline,slope=0,tilt=0)=>
     a.plate(color,z,d,path.map(([x,y])=>[x*s,y]),.085,s*slope,tilt)
 }
-function journal(a:Armor,y:number,z:number,r:number){
+function journal(a:Armor,y:number,z:number,r:number,gilded=false){
+  const alloy=gilded?gold:0x8295ad, steel=gilded?amber:0x465677
   a.tube(dark,[-r,y,z],[r,y,z],r,r,12)
   for(const s of [-1,1]){
     a.tube(alloy,[s*r,y,z],[s*r*1.11,y,z],r*.81,r*.78,12)
@@ -283,7 +284,8 @@ export function wingCuff(){
   return a
 }
 
-export function wingThigh(){
+export function wingThigh(freedom=false){
+  const steel=freedom?brass:0x465677, alloy=freedom?gold:0x8295ad
   const a=new Armor(1.36)
   a.hull(dark,[[-58,15,18],[-46,21,23],[-8,19,20],[0,13,15]])
   a.curve(ice,[[-53,15,17],[-47,22,23],[-33,27,29],[-13,25,25],[-5,19,20]],.5,12)
@@ -303,9 +305,10 @@ export function wingThigh(){
   return a
 }
 
-export function wingShin(){
+export function wingShin(freedom=false){
+  const alloy=freedom?gold:0x8295ad
   const a=new Armor(1.28)
-  journal(a,0,0,9)
+  journal(a,0,0,9,freedom)
   // A tapered greave and a separate swept calf leave the ankle joint exposed.
   a.hull(dark,[[-70,13,15],[-58,17,19],[-41,18,24],[-19,24,26],[-5,17,19]])
   a.curve(ice,[[-62,15,17],[-50,19,23],[-39,21,26],[-24,27,33,0,3],[-12,22,29,0,4],[-4,16,20]],.62,12)
@@ -336,6 +339,16 @@ export function wingShin(){
     a.tube(steel,[s*5,-40,9],[s*5,-67,7],2.2,1.9,8)
     a.tube(alloy,[s*5,-55,8],[s*5,-65,7],1.6,1.5,8)
   }
+  if(freedom){
+    a.tube(brass,[-11,0,0],[11,0,0],7,7,12)
+    for(const s of [-1,1]){
+      a.tube(gold,[10*s,0,0],[12*s,0,0],5.8,5.2,10)
+      a.tube(steel,[12*s,0,0],[12.7*s,0,0],3.2,3,10)
+    }
+    a.hull(brass,[[-64,11,5,0,7],[-55,14,6,0,9],[-41,12,6,0,12]])
+    a.plate(gold,15,2,[[-5,-42],[5,-42],[4,-54],[0,-61],[-4,-54]],.1,0,.07)
+    a.plate(blue,19,4,[[-8,-9],[8,-9],[9,-17],[0,-23],[-9,-17]])
+  }
   a.plate(navy,21,5,[[-9,-15],[9,-15],[10,-28],[0,-35],[-10,-28]])
   a.plate(gap,24,2,[[-7,-17],[7,-17],[7,-28],[0,-31],[-7,-28]])
   for(let j=0;j<3;j++)a.block(alloy,0,-20-j*3.4,25.4,12-j,1.6,2)
@@ -343,9 +356,10 @@ export function wingShin(){
   return a
 }
 
-export function wingBoot(){
+export function wingBoot(freedom=false){
+  const scarlet=freedom?navy:0xa3112b, vermilion=freedom?blue:0xe01e36
   const a=new Armor(1.24)
-  journal(a,0,0,8.5)
+  journal(a,0,0,8.5,freedom)
   a.hull(scarlet,[[-17,18,49,0,-10],[-14,22,51,0,-10],[-10,21,44,0,-10]],.39)
   a.hull(vermilion,[[-15.5,21,36,0,-19],[-12,22,36,0,-18],[-8,21,31,0,-16],[-4,18,22,0,-11],[0,14,15,0,-7]],.4)
   a.hull(vermilion,[[-16,20,15,0,7],[-11,22,17,0,7],[-5,19,13,0,8]])
@@ -367,7 +381,7 @@ export function wingBoot(){
   a.plate(dark,-28.5,1.7,[[-5,-9],[5,-9],[4,-7],[-4,-7]],.1,0,.24)
   a.plate(ice,-30,1.2,[[-5,-10],[5,-10],[4,-8],[-4,-8]])
   a.plate(scarlet,-36,1.5,[[-5,-15],[5,-15],[3,-12],[-3,-12]])
-  a.plate(0xfb3848,-36.9,.7,[[-4,-14.6],[4,-14.6],[2,-12.6],[-2,-12.6]])
+  a.plate(freedom?0x318aff:0xfb3848,-36.9,.7,[[-4,-14.6],[4,-14.6],[2,-12.6],[-2,-12.6]])
   a.block(dark,0,-16.6,0,18,2.5,23)
   for(const [r,y,c] of [[6.8,-18.3,alloy],[5.8,-18.6,dark],[4.9,-18.85,gap],[3.8,-18.9,cyan]])
     a.tube(c,[0,-17,0],[0,y,0],r,r,12)

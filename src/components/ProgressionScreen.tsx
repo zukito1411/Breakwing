@@ -382,7 +382,7 @@ export function ProgressionScreen({
                         <span>{text.coreLanderModel}</span>
                         {CORE_LANDER_MODELS.map((model) => {
                           const lockedModel = !isCoreLanderModelUnlocked(progress, model)
-                          const score = (model === 'wingGundam' || model === 'epyon') ? WING_GUNDAM_UNLOCK_SCORE : CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE
+                          const score = (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom') ? WING_GUNDAM_UNLOCK_SCORE : CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE
                           return (
                             <button
                               key={model}

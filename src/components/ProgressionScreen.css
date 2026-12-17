@@ -275,6 +275,10 @@
   background: linear-gradient(135deg, #facc15, #2563eb 38%, #ef4444 72%, #f8fafc);
 }
 
+.progress-ship-color__swatch--strikeFreedom {
+  background: linear-gradient(125deg, #1a62ff 0 35%, #101934 35% 48%, #ffc433 48% 58%, #f8fdff 58%);
+}
+
 .progress-ship-color__swatch--epyon {
   background: linear-gradient(135deg, #dc2343 0 44%, #74ff7a 45% 55%, #242339 56% 77%, #8c1430 78%);
 }

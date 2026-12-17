@@ -6,13 +6,16 @@ import { join } from 'node:path'
 const campaignBossAssets = JSON.parse(readFileSync('docs/campaign-boss-art-manifest.json', 'utf8')).assets
 const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/bankingAnchors.json', 'utf8'))
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
-const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon']
+const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom']
 const required = [
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='epyon'?6:key==='wingGundam'?4:3}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='strikeFreedom'?1:key==='epyon'?6:key==='wingGundam'?4:3}.webp`)),
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v1.webp`),
   'assets/ships/wing-gundam-cavity-v3.webp',
   ...['epyon-launch-v6','epyon-rear-v6','epyon-dragon-side-v5','epyon-dragon-rear-v5'].map(name=>`assets/ships/sideview/${name}.webp`),
   'assets/ships/epyon-cavity-v5.webp',
+  'assets/ships/strike-freedom-cavity-v1.webp',
+  'assets/ships/sideview/strike-freedom-launch-v1.webp',
+  'assets/ships/sideview/strike-freedom-rear-v1.webp',
   'assets/ships/god-gundam-cavity-v2.webp',
   'assets/ships/spiegel-cavity-v2.webp',
   'assets/ships/sideview/wing-gundam-launch-v3.webp',
@@ -93,6 +96,7 @@ const required = [
   'assets/raid-fx/nuke-missile-v1.webp',
   'assets/ui/space-door-v1.webp',
   'assets/ui/mech-skill-icons-v2.webp',
+  'assets/ui/strike-freedom-special-v1.webp',
   'assets/ui/orbital-hangar-v1.png',
   'assets/ui/console-plate-v1.png',
   'assets/raid-fx/combat-atlas-v2.png',

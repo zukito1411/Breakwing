@@ -1,3 +1,5 @@
+import { DragoonBeams } from './dragoonBeams'
+import { freedomTip } from './freedomArmor'
 import { WingBusterFx } from './wingBusterFx'
 import type { WingBeam, WingRay } from './wingBeam'
 import { ChaseScenery, FlightEffects, type FlightEnvironment } from './chaseScenery'
@@ -106,6 +108,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
   private effects?: FlightEffects
+  private dragoons?: DragoonBeams
   private busters?: WingBusterFx
   get spatialShots() { return this.effects?.submitted }
   private readonly nozzlePoint = new Vector3()
@@ -372,6 +375,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       // loading pass, before the first volley or environmental encounter.
       this.effects = new FlightEffects()
       this.effects.root.visible=false
+      this.dragoons = new DragoonBeams()
+      this.world.add(this.dragoons.mesh)
       this.busters = new WingBusterFx()
       this.world.add(this.effects.root, this.busters.root)
       await this.bossForceField.prepare(renderer)
@@ -598,7 +603,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if(railSide){
       const rail=sides[railSide<0 ? 0 : 1].rail
       if(!rail)return
-      const tip=this.nozzlePoint.set(...railTip).applyMatrix4(rail.matrixWorld).project(this.camera)
+      const muzzle=key==='strikeFreedom'?freedomTip:railTip
+      const tip=this.nozzlePoint.set(muzzle[0],muzzle[1],muzzle[2]).applyMatrix4(rail.matrixWorld).project(this.camera)
       return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
     }
     for(const {side,hand,shoulder} of sides) {
@@ -846,7 +852,8 @@ export class ThreeShipPresentation implements LiveHullSink {
         tip=this.bitePoint.set(eye.x+(x-eye.x)*range,eye.y+(this.height-y-eye.y)*range,focal*(1-range))
       }
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
-        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip)
+        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip,
+        draw.dragoons ? {width:this.width,height:this.height,eye,chase} : undefined)
     }
     if (node.devil && draw.devilPose) {
       const bite=draw.devilPose.bite
@@ -991,6 +998,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     for (const batch of this.batches.values()) { batch.count = 0; batch.instances.reset() }
     this.lamps.clear()
     this.exhaust.begin()
+    this.dragoons?.begin()
     for(const batch of this.destruction.values())batch.present()
     this.shieldedHulls.length = 0
     this.protectedPilots.length = 0
@@ -1014,6 +1022,9 @@ export class ThreeShipPresentation implements LiveHullSink {
       for (const node of this.hulls.values()) {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
+        if (node.key==='strikeFreedom' && node.rig && !node.transient) {
+          this.dragoons?.add(node.rig,this.exhaust,this.fieldTime,node.lampOpacity)
+        }
         if (node.thrust && !node.transient) {
           const rig=node.rig
           const lift=rig?.lift ?? 0
@@ -1049,6 +1060,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.lamps.addFlashes(this.combatLights.worldPositions,this.combatLights.colors.value)
       this.lamps.present()
       this.exhaust.present()
+      this.dragoons?.present()
       this.feathers?.present(this.fieldTime,wingFlying)
       for (const batch of this.batches.values()) batch.instances.present()
       this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
@@ -1095,6 +1107,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.disposed) return
     this.disposed = true
     unbindLiveHulls(this)
+    this.dragoons?.dispose()
+    this.dragoons = undefined
     this.busters?.dispose()
     this.busters = undefined
     this.effects?.dispose()

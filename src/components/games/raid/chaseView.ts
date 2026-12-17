@@ -18,7 +18,7 @@ export function isFlightBolt(kind:Shot['kind'],hostile:boolean) {
     ? kind==='enemy'||kind==='blade'||kind==='needle'||kind==='scatterBoss'||
       kind==='boss'||kind==='plasma'||kind==='orbShot'||kind==='voidShot'||kind==='superShot'||
       kind==='squidBubble'||kind==='squidInk'||kind==='squidSpine'||kind==='snakeFang'||kind==='venomSpit'||kind==='poisonCloud'
-    : kind==='epyonRay'||kind==='wingRail'||kind==='coreBlast'||kind==='spiegelKunai'||kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
+    : kind==='epyonRay'||kind==='freedomRay'||kind==='wingRail'||kind==='coreBlast'||kind==='spiegelKunai'||kind==='pulse'||kind==='laser'||kind==='needle'||kind==='spread'||kind==='scatter'||
       kind==='rocket'||kind==='homing'
 }
 export type FlightBolt = Projected & Shot & {
@@ -389,7 +389,9 @@ export class ChaseView {
         s.tracer=this.bolts.length<MAX_FLIGHT_BOLTS && isFlightBolt(shot.kind,s.hostile)
         if (s.tracer) {
           const exposure = shot.kind==='laser' ? .105 : s.hostile ? .095 : .071
-          const t=shot.vy<0 && !s.hostile ? Math.max(0,Math.min(exposure,(this.station-shot.y)/(-shot.vy))) : exposure
+          // Stop the trace at the twin rifles' launch plane, above the pilot's hips.
+          const start=shot.kind==='freedomRay' && this.flight.enabled ? this.station-3.5 : this.station
+          const t=shot.vy<0 && !s.hostile ? Math.max(0,Math.min(exposure,(start-shot.y)/(-shot.vy))) : exposure
           const back=shot.y-shot.vy*t
           s.tailX=(shot.x-shot.vx*t-this.center)*this.ux
           s.tailY=this.altitude-this.flight.shotLift(shot,back)*.043

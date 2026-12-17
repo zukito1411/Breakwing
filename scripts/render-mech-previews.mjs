@@ -23,21 +23,22 @@ try {
   const errors=[]
   page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
   await page.addScriptTag({content:script.outputFiles[0].text})
-  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon']){
+  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom']){
+    if(process.argv.includes('--freedom') && key!=='strikeFreedom')continue
     if(process.argv.includes('--spiegel') && key!=='spiegel')continue
     if(process.argv.includes('--god') && !key.startsWith('godGundam'))continue
     if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
-    const file=key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'?'-cavity-v5.webp':key==='wingGundam'?'-cavity-v3.webp':'-cavity-v2.webp')).toString('base64')
+    const file=key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='strikeFreedom'?'-cavity-v1.webp':key==='epyon'?'-cavity-v5.webp':key==='wingGundam'?'-cavity-v3.webp':'-cavity-v2.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
       const {T,hullViewYaw,buildMechHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
       const scene=new T.Scene(), camera=new T.PerspectiveCamera(26,1,1,3000)
       const texture=await new T.TextureLoader().loadAsync(map)
       texture.flipY=false
-      const wing=key==='wingGundam', burning=key==='godGundamBurning'?1:0
-      const model=key==='epyon'?buildEpyon(texture):buildMechHull(key==='spiegel',texture,wing)
+      const freedom=key==='strikeFreedom', wing=key==='wingGundam', burning=key==='godGundamBurning'?1:0
+      const model=key==='epyon'?buildEpyon(texture):buildMechHull(key==='spiegel',texture,freedom?'strikeFreedom':wing)
       const rig=rigMechHull(model)
       scene.add(model,new T.HemisphereLight(0xeaf6ff,0x92adf4,1.15))
       for(const [x,y,z,color,intensity] of [[-4,7,5,0xffefd9,3.05],[4,2,-4,0x83caff,4.1],[5,2,3,0xadcfff,1.12]]){
@@ -55,7 +56,7 @@ try {
       const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true})
       const source=renderer.domElement, n=1536
       renderer.setSize(n,n)
-      camera.position.z=key==='epyon'?1570:1160
+      camera.position.z=freedom?1200:key==='epyon'?1570:1160
       for(const side of [false,true]){
         render(side,!side)
         canvas.width=canvas.height=n
@@ -70,19 +71,30 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'?'-v6.webp':wing?'-v4.webp':'-v3.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(freedom?'-v1.webp':key==='epyon'?'-v6.webp':wing?'-v4.webp':'-v3.webp')]=canvas.toDataURL('image/webp',.965)
       }
-      if(wing||key==='epyon'){
+      if(freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
         canvas.width=canvas.height=1024
-        camera.position.z=wing?850:1280
+        camera.position.z=freedom?935:wing?850:1280
         for(const [i,dock] of [1,1,.56,0].entries()){
           render(true,false,dock)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/'+(wing?'wing-gundam-launch-v3.webp':'epyon-launch-v6.webp')]=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(freedom?'strike-freedom-launch-v1.webp':wing?'wing-gundam-launch-v3.webp':'epyon-launch-v6.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(wing?'wing-gundam-rear-v3.webp':'epyon-rear-v6.webp')]=source.toDataURL('image/webp',.94)
+        images['sideview/'+(freedom?'strike-freedom-rear-v1.webp':wing?'wing-gundam-rear-v3.webp':'epyon-rear-v6.webp')]=source.toDataURL('image/webp',.94)
+        if(freedom){
+          // Use the actual launch pose for the action silhouette.
+          camera.position.z=985
+          model.rotation.set(.05,Math.PI,0,'YXZ')
+          poseMechHull(rig,{key,landscape:false,inspection:{pitch:0,focus:0},burning:1},false,0,0)
+          renderer.render(scene,camera)
+          canvas.width=canvas.height=256
+          ctx.filter='grayscale(1) brightness(2.8) contrast(1.4)'
+          ctx.drawImage(source,0,0,256,256)
+          images['../ui/strike-freedom-special-v1.webp']=canvas.toDataURL('image/webp',.94)
+        }
         if(key==='epyon')for(const side of [false,true]){
           camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')
