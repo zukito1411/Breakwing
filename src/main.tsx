@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 
 import App from './App.tsx'
+import { markTouchInput } from './controllers'
 import { SpaceDoorProvider } from './components/ui/SpaceDoor'
 import { MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
 import { getPublicAssetUrl } from './components/games/sound'
@@ -17,6 +18,7 @@ const root = document.getElementById('root')!
 
 // Keep keyboard and controller focus visible through programmatic focus changes.
 document.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'touch' || event.pointerType === 'pen') markTouchInput()
   if (event.isTrusted) document.documentElement.dataset.menuInput = 'pointer'
 }, true)
 document.addEventListener('keydown', (event) => {

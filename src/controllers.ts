@@ -14,11 +14,13 @@ const NativeControllers = registerPlugin<{
 }>('GameControllers')
 
 const android = Capacitor.getPlatform() === 'android'
+const STICK_DEADZONE = .18
 const nativePresses = new Map<string, number>()
 let nativeState: RaidController[] | undefined
 let nativeStarted = false
 let browserGamepadBlocked = false
 let connected = false
+let activeController: string | undefined
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -27,6 +29,27 @@ const subscribe = (listener: () => void) => {
 
 export function useControllerConnected() {
   return useSyncExternalStore(subscribe, () => connected, () => false)
+}
+
+// Share the last input across the menu and flight pollers. Pairing a pad
+// alone doesn't mean the player wants to give up the touchscreen.
+function setActiveController(id?: string) {
+  if (activeController === id) return
+  const changedMode = Boolean(activeController) !== Boolean(id)
+  activeController = id
+  if (changedMode) for (const listener of listeners) listener()
+}
+
+export function markTouchInput() {
+  setActiveController(undefined)
+}
+
+export function isControllerActive() {
+  return activeController !== undefined
+}
+
+export function useControllerActive() {
+  return useSyncExternalStore(subscribe, isControllerActive, () => false)
 }
 
 function acceptNativeState(state: NativeState, capturePresses: boolean) {
@@ -93,48 +116,63 @@ export function readRaidControllers(): readonly RaidController[] {
 export class RaidControllerInput {
   private first: string | undefined
   private second: string | undefined
-  private previous = new Map<string, number>()
+  private previous = new Map<string, RaidController>()
 
   poll(sharedScreen = false) {
     const pads = readRaidControllers()
     if (!pads.length) {
       this.first = this.second = undefined
       this.previous.clear()
+      setActiveController(undefined)
       return { primary: undefined, secondary: undefined }
     }
     const connected = new Set(pads.map(pad => pad.id))
+    for (const id of this.previous.keys()) {
+      if (!connected.has(id)) this.previous.delete(id)
+    }
     if (!this.first || !connected.has(this.first)) this.first = undefined
     if (!sharedScreen || !this.second || !connected.has(this.second)) this.second = undefined
     for (const pad of pads) {
       if (pad.id === this.first || pad.id === this.second) continue
       // Some Bluetooth drivers expose extra idle logical devices. Assign a
       // native pad when it actually sends input, then keep the pilot slot.
-      const active = Math.hypot(pad.x, pad.y) > .18 || pad.buttons || nativePresses.has(pad.id)
+      const active = Math.hypot(pad.x, pad.y) > STICK_DEADZONE || pad.buttons || nativePresses.has(pad.id)
       if (pad.id.startsWith('android:') && !active) continue
       if (!this.first) this.first = pad.id
       else if (sharedScreen && !this.second) this.second = pad.id
     }
+    if (activeController !== this.first && activeController !== this.second) setActiveController(undefined)
     const snapshot = (id: string | undefined) => {
       const pad = pads.find(item => item.id === id)
       if (!pad) return undefined
-      if (pad.id.startsWith('android:')) {
-        const pressed = nativePresses.get(pad.id) ?? 0
+      const last = this.previous.get(pad.id)
+      const native = pad.id.startsWith('android:')
+      const pressed = native ? nativePresses.get(pad.id) ?? 0 : pad.buttons & ~(last?.buttons ?? pad.buttons)
+      // A held button or a steady stick must not immediately undo a touch.
+      // Compare against the last intentional deflection so slow turns count.
+      const strength = Math.hypot(pad.x, pad.y)
+      const steering = strength > STICK_DEADZONE
+      // Letting a held stick spring back to center isn't a new command.
+      const moved = steering && (!last || Math.hypot(last.x, last.y) <= STICK_DEADZONE ||
+        (Math.hypot(pad.x - last.x, pad.y - last.y) > STICK_DEADZONE &&
+          pad.x * last.x + pad.y * last.y < strength * strength))
+      if (pressed || (!last && pad.buttons) || moved) setActiveController(pad.id)
+      if (!last || !steering || moved || last.buttons !== pad.buttons) this.previous.set(pad.id, pad)
+      if (native) {
         // Preserve a D-pad tap for one frame even if it has already released.
         const directions = ControllerButton.Up | ControllerButton.Down | ControllerButton.Left | ControllerButton.Right
         return { ...pad, buttons: pad.buttons | (pressed & directions), pressed }
       }
-      return { ...pad, pressed: pad.buttons & ~(this.previous.get(pad.id) ?? pad.buttons) }
+      return { ...pad, pressed }
     }
     const primary = snapshot(this.first)
     const secondary = snapshot(this.second)
     nativePresses.clear()
-    this.previous.clear()
-    for (const pad of pads) this.previous.set(pad.id, pad.buttons)
     return { primary, secondary }
   }
 }
 
-export function controllerDirection(pad: RaidController, deadzone = .18) {
+export function controllerDirection(pad: RaidController, deadzone = STICK_DEADZONE) {
   const x = Number(Boolean(pad.buttons & ControllerButton.Right)) - Number(Boolean(pad.buttons & ControllerButton.Left))
   const y = Number(Boolean(pad.buttons & ControllerButton.Down)) - Number(Boolean(pad.buttons & ControllerButton.Up))
   if (x || y) {

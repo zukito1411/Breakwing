@@ -585,11 +585,14 @@
 }
 
 
-/* Four 64-unit helmet silhouettes, in reading order on the SVG sheet. */
+/* The upper row shows the attacks. Epyon's row shows the next action. */
 .raid [data-mech-skill="godGundam"] { --skill-tile: 0 0; --skill-rim: #ffbc65; }
-.raid [data-mech-skill="spiegel"] { --skill-tile: 100% 0; --skill-rim: #ff8199; }
-.raid [data-mech-skill="wingGundam"] { --skill-tile: 0 100%; --skill-rim: #77edff; }
-.raid [data-mech-skill="epyon"] { --skill-tile: 100% 100%; --skill-rim: #86f6ab; }
+.raid [data-mech-skill="spiegel"] { --skill-tile: 50% 0; --skill-rim: #ff8199; }
+.raid [data-mech-skill="wingGundam"] { --skill-tile: 100% 0; --skill-rim: #77edff; }
+.raid [data-mech-skill="epyon"] { --skill-rim: #86f6ab; }
+.raid [data-epyon-action="dragon"] { --skill-tile: 0 100%; }
+.raid [data-epyon-action="suit"] { --skill-tile: 50% 100%; }
+.raid [data-epyon-action="excalibur"] { --skill-tile: 100% 100%; }
 
 #root .raid .raid__nuke-quick[data-mech-skill] {
   --control-accent: var(--skill-rim);
@@ -604,11 +607,14 @@
   flex: none;
   height: 100%;
   aspect-ratio: 1;
-  background: var(--ui-mech-specials) var(--skill-tile) / 200% 200% no-repeat;
+  background: var(--ui-mech-specials) var(--skill-tile) / 300% 200% no-repeat;
   pointer-events: none;
 }
+#root .raid .raid__nuke-quick[data-mech-skill="wingGundam"] {
+  padding: 7px;
+}
 #root .raid .raid__nuke-quick[data-mech-skill="epyon"] {
-  padding: 2px 4px 12px;
+  padding: 4px 4px 12px;
   overflow: visible;
 }
 #root .raid .raid__nuke-quick[data-mech-skill]:active {
@@ -616,8 +622,25 @@
   border-color: #fff;
 }
 
+/* Keep the stick measurable so the very first touch can steer again. */
+#root .raid[data-controller-active] > :is(.raid__flight-stick, .raid__nuke-quick) {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (any-pointer: coarse) {
+  #root .raid[data-controller-active] .raid__hud .raid__pause { visibility: hidden; }
+  /* The cooldown stays readable as a status alongside hull and score. */
+  #root .raid[data-controller-active] .raid__hud .raid__nuke {
+    pointer-events: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+}
+
 /* Keep the compact HUD text intact where a separate thumb button is shown. */
 .raid__nuke[data-mech-skill]::before { display: none; }
+.raid__nuke[data-epyon-action="excalibur"]::before { display: block; height: 24px; }
+.raid__nuke[data-epyon-action="excalibur"] .raid__nuke-text { display: none; }
 @media (min-width: 861px) {
   .raid:not(.raid--landscape) .raid__nuke[data-mech-skill]::before {
     display: block;

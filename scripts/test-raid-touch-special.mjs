@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { build } from 'esbuild'
 import ts from 'typescript'
 
 const sourceText = readFileSync(new URL('../src/components/games/raid/GradiusRaidRuntime.tsx', import.meta.url), 'utf8')
@@ -42,6 +43,7 @@ const carrierStopRef=phase, stageClearRef=phase,initialLaunchRef=phase
 export const playerRef={current:{hp:5}},remotePlayerRef={current:{hp:5}},actions=[]
 const getPlayerCoreLanderCombatModel=p=>p.model
 const specialPress=[new SpecialPress(),new SpecialPress()]
+export const icon=(slot,state)=>specialPress[slot].icon(state)
 let now=0
 const performance={now:()=>now}
 const activateNuke=(who,slash=false)=>{launches++;actions.push([who,slash])}
@@ -87,8 +89,12 @@ assert.equal(h.clears,1)
 h.raid.onLostPointerCapture(first)
 assert.equal(h.clears,1,'capture loss cleared twice')
 h.playerRef.current.model='epyon'
+assert.equal(h.icon(0),'dragon')
+assert.equal(h.icon(0,{dragon:true}),'suit')
 h.quick.onPointerDown(second)
 h.step(2999)
+assert.equal(h.icon(0),'excalibur')
+assert.equal(h.icon(0,{dragon:true,excaliburCooldown:5}),'suit')
 assert.equal(h.launches,2)
 h.quick.onPointerUp(second)
 assert.deepEqual(h.actions.at(-1),[h.playerRef.current,false])
@@ -101,11 +107,14 @@ h.quick.onClick(second)
 assert.equal(h.launches,4,'one hold must not transform on release or repeat')
 h.quick.onPointerDown(second)
 h.quick.onPointerCancel(second)
+assert.equal(h.icon(0),'dragon')
 h.step(3100)
 assert.equal(h.launches,4)
 h.sameScreenCoopRef.current=true
 h.remotePlayerRef.current.model='epyon'
 h.secondPilot.onPointerDown(second)
+assert.equal(h.icon(1,{dragon:true}),'excalibur')
+assert.equal(h.icon(0),'dragon')
 h.quick.onPointerDown(first)
 h.step(250)
 h.quick.onPointerUp(first)
@@ -155,3 +164,31 @@ assert.equal(stick.begin(ring,rect,19,425),true)
 assert.deepEqual(stick.targetFor(center,12),center)
 stick.reset()
 console.log('Chase stick zone, response, held input, cancellation and edge limits passed')
+
+// Exercise the actual browser poller, including a touch while the stick is held.
+const bundle=await build({entryPoints:['src/controllers.ts'],bundle:true,write:false,format:'esm',
+  banner:{js:`const document={hidden:false,hasFocus:()=>true}
+    export const pads=[]
+    const navigator={getGamepads:()=>pads}`}})
+const controls=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const input=new controls.RaidControllerInput()
+const pad={connected:true,mapping:'standard',index:0,axes:[.12,0],buttons:[{pressed:false}]}
+controls.pads.push(pad)
+const usingPad=()=>{input.poll();return controls.isControllerActive()}
+assert.equal(usingPad(),false,'connection and drift must not hide controls')
+pad.axes[0]=.8
+assert.equal(usingPad(),true)
+controls.markTouchInput()
+assert.equal(usingPad(),false,'steady stick reclaimed touch')
+pad.axes[0]=.4
+assert.equal(usingPad(),false,'return to center reclaimed touch')
+pad.axes[0]=0
+pad.buttons[0].pressed=true
+assert.equal(usingPad(),true)
+controls.markTouchInput()
+assert.equal(usingPad(),false,'held button reclaimed touch')
+pad.axes[1]=-.8
+assert.equal(usingPad(),true)
+controls.pads.pop()
+assert.equal(usingPad(),false,'disconnect must restore controls')
+console.log('Controller activity, touch takeover and disconnect checks passed')

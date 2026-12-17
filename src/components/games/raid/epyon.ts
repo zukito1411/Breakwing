@@ -137,6 +137,10 @@ export class SpecialPress {
   fraction(now:number) {
     return this.source ? Math.min(1,Math.max(0,(now-this.started)/EXCALIBUR_HOLD_MS)) : 0
   }
+  icon(state?:EpyonState) {
+    if(this.source && !state?.excaliburCooldown)return 'excalibur'
+    return state?.dragon ? 'suit' : 'dragon'
+  }
   cancel() {this.source=''}
   poll(now:number,release?:string) {
     if(!this.source || (release && release!==this.source))return

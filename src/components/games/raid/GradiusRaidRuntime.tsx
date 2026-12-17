@@ -86,7 +86,7 @@ import { GameDialog } from '../../ui/GameDialog'
 import { GameButton } from '../../ui/GameButton'
 import { ExitConfirmationDialog } from '../../ui/ExitConfirmationDialog'
 import { ControllerFlightHints } from '../../ui/GameMenuHints'
-import { ControllerButton, RaidControllerInput, controllerDirection, type RaidController } from '../../../controllers'
+import { ControllerButton, RaidControllerInput, controllerDirection, isControllerActive, useControllerActive, type RaidController } from '../../../controllers'
 import { ControllerMenuNavigation, confirmControllerControl, dismissControllerDialog, foregroundDialog, getMenuControls, markControllerMenuInput } from '../../ui/controllerMenu'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { RAID_OTHER_ASSET_PATHS, RAID_PLAYER_LASER_HEAD_STOPS, RAID_SNAKE_FANG_GLOW_STOPS, RAID_SQUID_BUBBLE_STOPS, RAID_SQUID_INK_STOPS, RAID_VENOM_SPIT_STOPS, getEnemyCanvasSize, getDerelictWreckVariantData } from './assets'
@@ -233,6 +233,7 @@ export function GradiusRaid({
   const landscape = flightView !== 'vertical'
   const flightViewRef = useRef(flightView)
   flightViewRef.current = flightView
+  const controllerActive = useControllerActive()
   const [touchStick] = useState(() => new ChaseTouchStick())
   const stickRingRef = useRef<HTMLDivElement | null>(null)
   const [flight] = useState(() => new ChaseFlight())
@@ -570,6 +571,8 @@ export function GradiusRaid({
       highScoreRef.current,
       selectedShipRef.current.key,
       stageClearBucket,
+      specialPress[0].icon(player.epyon),
+      specialPress[1].icon(remotePlayer?.epyon),
       Math.ceil(player.epyon?.excaliburCooldown ?? 0),
       Math.ceil(remotePlayer?.epyon?.excaliburCooldown ?? 0),
       playerSpecialCooldownBucket,
@@ -632,7 +635,7 @@ export function GradiusRaid({
       randomEvent: cloneRaidRandomEvent(randomEventsRef.current[0] ?? null),
       raidMode: raidModeRef.current,
     })
-  }, [])
+  }, [specialPress])
 
   useEffect(() => {
     const session = multiplayerSessionRef.current
@@ -8519,14 +8522,26 @@ export function GradiusRaid({
     if (phaseRef.current !== 'gameover') exitRaid()
   }, [exitRaid, pauseGame, resumeGame, syncSnapshot])
 
+  const clearPointer = useCallback(() => {
+    const id = steeringPointerIdRef.current
+    pointerTargetRef.current = null
+    pointerVisualRef.current = null
+    steeringPointerIdRef.current = null
+    touchStick.reset()
+    const root = rootRef.current
+    if (id !== null && root?.hasPointerCapture(id)) root.releasePointerCapture(id)
+  }, [touchStick])
+
   const pollRaidGamepads = useCallback((time: number, transitionBusy = false) => {
     const { primary, secondary } = controllerInputRef.current.poll(sameScreenCoopRef.current)
     const menuPad = primary ?? secondary
+    const padActive = isControllerActive()
+    if (padActive && steeringPointerIdRef.current !== null) clearPointer()
     const applyPilotMovement = (pilot: 'p1' | 'p2', pilotPlayer: Player | null, pad: RaidController | undefined) => {
       const targets = controllerTargetsRef.current
       const targetRef = pilot === 'p1' ? pointerTargetRef : remotePointerTargetRef
       const visualRef = pilot === 'p1' ? pointerVisualRef : remotePointerVisualRef
-      if (pad && pilotPlayer && pilotPlayer.hp > 0) {
+      if (pad && pilotPlayer && pilotPlayer.hp > 0 && (pilot === 'p2' || steeringPointerIdRef.current === null)) {
         const { x, y } = controllerDirection(pad)
         if (x || y) {
           const target = {
@@ -8547,6 +8562,7 @@ export function GradiusRaid({
     for(let slot=0;slot<2;slot++){
       const pad=slot===0?primary:secondary
       const press=specialPress[slot]
+      if(padActive && press.source.startsWith('touch:'))press.cancel()
       if(press.source.startsWith('pad:') && (!pad || press.source!=='pad:'+pad.id))press.cancel()
       if(transitionBusy || phaseRef.current!=='playing')press.cancel()
     }
@@ -8594,7 +8610,7 @@ export function GradiusRaid({
     } else if (pressed & (ControllerButton.Confirm | ControllerButton.Start)) {
       confirmControllerControl(scope, '[data-dialog-initial-focus], .raid__launch-primary, .raid__carrier-advance, .raid__carrier-skip')
     }
-  }, [beginSpecial, pollSpecial, specialPress, activateRaidBackControl, getRaidMenuScope, pauseGame, resumeGame])
+  }, [beginSpecial, pollSpecial, specialPress, clearPointer, activateRaidBackControl, getRaidMenuScope, pauseGame, resumeGame])
 
   useEffect(() => {
     let frameStep: 'update' | 'draw' | 'snapshot' = 'update'
@@ -8969,16 +8985,6 @@ export function GradiusRaid({
     }
   }
 
-  const clearPointer = useCallback(() => {
-    const id = steeringPointerIdRef.current
-    pointerTargetRef.current = null
-    pointerVisualRef.current = null
-    steeringPointerIdRef.current = null
-    touchStick.reset()
-    const root = rootRef.current
-    if (id !== null && root?.hasPointerCapture(id)) root.releasePointerCapture(id)
-  }, [touchStick])
-
   const isUiPointerTarget = (target: EventTarget | null) => (
     target instanceof HTMLElement && Boolean(target.closest('button'))
   )
@@ -9007,6 +9013,7 @@ export function GradiusRaid({
   const stageSelectButtons = Array.from({ length: MAX_RAID_STAGE }, (_, index) => index + 1)
   const specialModel = getPlayerCoreLanderCombatModel(player, progressRef.current)
   const usingEpyon = specialModel === 'epyon'
+  const epyonAction = usingEpyon ? specialPress[0].icon(player.epyon) : undefined
   const usingWing = specialModel === 'wingGundam'
   const usingGodBarrage = specialModel === 'godGundam' || specialModel === 'spiegel'
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
@@ -9070,13 +9077,15 @@ export function GradiusRaid({
       },
     }
   }
-  const specialLabel = usingEpyon ? (player.epyon?.dragon ? hudText.suit : hudText.dragon) : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
+  const specialLabel = epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
+    : epyonAction === 'dragon' ? hudText.dragon : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
   const specialLaunchLabel = usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
   const specialLockedLabel = usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
   const specialCoolingLabel = usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
   const specialAvailableLabel = usingEpyon ? specialLaunchLabel : usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
   const nukeDisplay = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
-  const nukeHint = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown : usingEpyon ? bladeHint : hudText.space
+  const nukeHint = snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown
+    : usingEpyon ? bladeHint : controllerActive ? 'RB / R1' : hudText.space
   const bossIncoming = snapshot.bossAlert > 0 && snapshot.bossMessage === 'incoming'
   const contact = bossIncoming && snapshot.enemies.find(e => e.isBoss)?.bossKind !== 'devil'
     ? campaignContact(snapshot.stageTheme) : undefined
@@ -9176,7 +9185,9 @@ export function GradiusRaid({
   const getPilotSpecialHud = (hudPlayer: Player) => {
     const usesBarrage = isGodGundamBarragePilot(hudPlayer, progressRef.current)
     const model = getPlayerCoreLanderCombatModel(hudPlayer, progressRef.current)
-    const label = model==='epyon' ? hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
+    const charging = hudPlayer === player ? epyonAction === 'excalibur'
+      : sameScreenCoop ? specialPress[1].icon(hudPlayer.epyon) === 'excalibur' : Boolean(hudPlayer.epyon?.excaliburCharge)
+    const label = model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
       ? hudText.buster : usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0
@@ -9220,6 +9231,7 @@ export function GradiusRaid({
     <div
       className={`raid raid--theme-${((snapshot.stageTheme - 1) % RAID_BACKGROUND_THEME_COUNT) + 1}${sameScreenCoop ? ' raid--same-screen' : ''}${isMultiplayer ? ' raid--coop' : ''}${landscape ? ' raid--landscape' : ''}`}
       data-launch-menu={showLaunchMenu || undefined}
+      data-controller-active={controllerActive || undefined}
       ref={rootRef}
       onPointerDown={(event) => {
         if (sameScreenCoopRef.current) return
@@ -9300,6 +9312,7 @@ export function GradiusRaid({
           <button
             className={nukeReady ? 'raid__nuke raid__nuke--ready' : 'raid__nuke'}
             data-mech-skill={specialModel}
+            data-epyon-action={epyonAction}
             type="button"
             {...(usingEpyon ? specialControls(0) : {onClick:()=>activateNuke()})}
             disabled={!nukeReady}
@@ -9357,7 +9370,8 @@ export function GradiusRaid({
       )}
 
       {secondBlade && (
-        <button className="raid__nuke-quick raid__blade-p2" data-mech-skill="epyon" type="button" {...specialControls(1)}
+        <button className="raid__nuke-quick raid__blade-p2" data-mech-skill="epyon"
+          data-epyon-action={specialPress[1].icon(coopAlly.epyon)} type="button" {...specialControls(1)}
           aria-label={'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
           <small className="raid__blade-hint">{secondCooldown ? '⚔ '+secondCooldown+'s' : hudText.holdExcalibur}</small>
           <b>P2</b>
@@ -9367,6 +9381,7 @@ export function GradiusRaid({
         <button
           className="raid__nuke-quick"
           data-mech-skill={specialModel}
+          data-epyon-action={epyonAction}
           type="button"
           {...specialControls(0)}
           aria-label={specialLaunchLabel}
@@ -9383,7 +9398,7 @@ export function GradiusRaid({
         <div className="raid__fleet-radio">
           <FleetRadio>
             {command[openingCue]}
-            {openingCue === 'steer' && <small>{window.matchMedia('(pointer: coarse)').matches
+            {openingCue === 'steer' && <small>{!controllerActive && window.matchMedia('(pointer: coarse)').matches
               ? showFlightStick ? command.steerStick : command.steerTouch
               : command.steerKeys}</small>}
           </FleetRadio>
