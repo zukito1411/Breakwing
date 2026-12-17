@@ -15,7 +15,7 @@ type LiveHullPose = {
   bossForceField?: number; pilotProtection?: PilotHullProtection
   burning?: number; strike?: { side: number; move: string; progress: number }
   dragoons?: import('./dragoons').DragoonSalvo
-  epyon?: import('./epyon').EpyonState
+  epyon?: import('./epyon').EpyonState; swordWindup?: number
   climb?: number; firePhase?: number; wingBrace?: number; wingDrive?: boolean
   attack?: number; crouch?: number; deckContact?: number; hit?: number; bossPose?: OrganicBossPose; devilPose?: DevilMotion
   engineBoost?: number; spin?: number; enemyBank?: EnemyBankMotion; dock?: number; depth?: number; damageBlink?: boolean

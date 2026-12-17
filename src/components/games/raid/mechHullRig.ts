@@ -436,6 +436,11 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     }
   }
   if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lift,lashTarget)
+  syncMechJoints(rig)
+}
+
+// Cinematic poses adjust individual joints after the flight pose is sampled.
+export function syncMechJoints(rig:MechRig){
   for(const {bone,parent,local} of rig.transforms) {
     bone.updateMatrix()
     local.multiplyMatrices(parent,bone.matrix)
@@ -456,6 +461,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   const action=ultimate ? 0 : state?.move??-1
   const phase=ultimate ? age/excaliburDuration : state?.phase??0
   const charge=draw.inspection ? 0 : state?.excaliburCharge ?? 0
+  const wind=draw.swordWindup??0
   const growth=draw.inspection ? 0 : excaliburGrowth(charge,age)
   const raised=ultimate ? 1-ease(.04,.42,age) : ease(0,.19,charge)
   // The primary spars lead the downstroke, with the trailing vanes lagging
@@ -499,12 +505,12 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   chest.position.y=d.pelvis.position.y=mix(belt-crouchOffset*deck,12,hips)
   rig.frame.position.y-=15*flat
   chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.15*ready-.12*drive+.09*cut*follow
-  chest.rotation.y=chest.rotation.y*(1-arch)+twist
+  chest.rotation.y=chest.rotation.y*(1-arch)+twist-.32*wind
   chest.rotation.z=chest.rotation.z*(1-arch)+cut*(.13*ready-.18*drive)
   // Lower the crest as the backpack swings past the neck.
   const aim=Math.min(.06,head.rotation.x-(side?.16:0)*fly)-.17*ready+.052*drive
   head.rotation.x=mix(aim,-.33,ease(.02,.255,f))
-  head.rotation.y=head.rotation.y*(1-tuck)-twist*.81
+  head.rotation.y=head.rotation.y*(1-tuck)-twist*.81+.27*wind
   head.rotation.z=head.rotation.z*(1-tuck)+cut*.13*drive
   // Bring the jaw forward as the upper body twists, then slide the
   // helmet inside the collar before the pod rotates into its place.
@@ -572,10 +578,16 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     }
     // Brace the sword independently of the left arm's whip cycle.
     if(right && raised){
-      arm=mix(arm,.74,raised)
+      arm=mix(arm,.74+.42*wind,raised)
       yaw=mix(yaw,-.24,raised)
-      roll=mix(roll,.57,raised)
+      roll=mix(roll,.57+.31*wind,raised)
       elbow=mix(elbow,.93,raised)
+    }
+    // Draw the whip back for counterweight before the sword falls.
+    if(!right && wind){
+      arm-=.63*wind
+      elbow+=.46*wind
+      roll+=.22*wind
     }
     // Fold the upper arms with the rotating torso. A second hinge
     // brings the wrists forward underneath the wings, clear of the tail.
@@ -631,6 +643,12 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
           next.x=mix(next.x,side?.12:.55,raised)
           next.y=mix(next.y,side?.79:.86,raised)
           next.z=mix(next.z,side?-.61:chase?.21:-.21,raised)
+        }
+        if(wind){
+          // Lift the blade diagonally out of the eyeline. Guide and cable
+          // still follow the wrist all the way back into the live slash.
+          d.target.set(.66,.84,-.13).applyQuaternion(rig.frame.quaternion)
+          next.lerp(d.target,wind)
         }
         guide.setFromUnitVectors(forward,next.normalize()).premultiply(wrist.invert())
         d.saber.quaternion.slerp(guide,(1-deck)*(1-tuck))

@@ -13,7 +13,7 @@ export type EpyonState = {
   nextMove:number; target:number; x:number; y:number; lift:number
   excaliburAge?:number; excaliburCooldown?:number; excaliburCharge?:number
 }
-const ready = ():EpyonState => ({dragon:false,fold:0,move:-1,nextMove:0,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
+export const createEpyonState = ():EpyonState => ({dragon:false,fold:0,move:-1,nextMove:0,phase:0,fired:false,volley:0,target:-1,x:0,y:0,lift:0})
 type Emit=(s:Omit<Shot,'id'>)=>void
 
 // Snap sub-nanosecond residue at the final simulation step so the button
@@ -24,7 +24,7 @@ export function epyonCooldown(remaining:number,dt:number) {
 
 export function switchEpyon(p:Player) {
   if(p.hp<=0 || p.specialCooldown>0)return false
-  const s=p.epyon??=ready()
+  const s=p.epyon??=createEpyonState()
   s.excaliburCharge=undefined
   s.dragon=!s.dragon
   // Keep the current strike while the arms retract. Its pose fades into the
@@ -70,7 +70,7 @@ function aim(s:EpyonState,p:Player,enemies:readonly Enemy[],flight:ChaseFlight,l
 // Reuse the pilot's simulation countdown, including co-op prediction.
 // The same move index and phase drive the wrist, whip and hit timestamps.
 export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,attack:number,emit:Emit,held=0) {
-  const s=p.epyon??=ready()
+  const s=p.epyon??=createEpyonState()
   if(s.excaliburAge!==undefined)return
   const progress=Math.max(0,Math.min(1,(EPYON_SWITCH_SECONDS-p.specialCooldown)/EPYON_FOLD_SECONDS))
   const charge=held>0 && !p.specialCooldown && !s.excaliburCooldown ? Math.min(1,held) : 0
@@ -153,7 +153,7 @@ export class SpecialPress {
 
 export function startExcalibur(p:Player,cooldown:number) {
   if(p.hp<=0 || p.specialCooldown>0 || (p.epyon?.excaliburCooldown??0)>0)return false
-  const s=p.epyon??=ready()
+  const s=p.epyon??=createEpyonState()
   s.excaliburCharge=undefined
   s.excaliburAge=0
   s.excaliburCooldown=cooldown

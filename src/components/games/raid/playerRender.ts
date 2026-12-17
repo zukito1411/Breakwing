@@ -775,7 +775,7 @@ export function drawRaidPlayer(
     ? player.wingBeam : undefined
   const wingDrive = !!burst && wingFiring(burst)
   const wingBrace = burst ? reducedMotion ? Number(wingDrive)
-    : clamp(Math.min(burst.age / .16, 1 - (burst.age - WING_BURST_SECONDS) / .24), 0, 1) : 0
+    : clamp(1 - (burst.age - WING_BURST_SECONDS) / .24, 0, 1) : 0
   const engineBoost = wingDrive ? 1.35 : clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'

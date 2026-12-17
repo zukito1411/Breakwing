@@ -517,6 +517,7 @@ export type MultiplayerHostState = {
   nukeFlash: number
   nukeStrike: NukeStrike | null
   nukeBlastOrigin: NukeImpact
+  burstIntro?: import('./burstIntro').BurstIntro
   godBarrage: GodGundamBarrage | null
   asteroids: AsteroidHazard[]
   incomingAsteroids?: AsteroidHazard[]

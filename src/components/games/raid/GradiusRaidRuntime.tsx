@@ -1,3 +1,4 @@
+import { advanceBurstIntro, burstModel, burstSeconds, burstFocus, type BurstIntro } from './burstIntro'
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
 import { startFreedom, freedomReady, advanceDragoons, fireFreedomRifles, HUNT_START } from './dragoons'
 import { SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
@@ -425,6 +426,8 @@ export function GradiusRaid({
   const nukeFlashRef = useRef(0)
   const nukeStrikeRef = useRef<NukeStrike | null>(null)
   const nukeBlastOriginRef = useRef<NukeImpact>({ x: 50, y: 46 })
+  const burstIntroRef = useRef<BurstIntro|null>(null)
+  const burstCueRef = useRef(-1)
   const godBarrageRef = useRef<GodGundamBarrage | null>(null)
   const godMeleeStrikesRef = useRef<GodGundamPassiveStrike[]>([])
   const asteroidClusterTimerRef = useRef(34 + Math.random() * 18)
@@ -741,6 +744,7 @@ export function GradiusRaid({
     nukeFlash: nukeFlashRef.current,
     nukeStrike: nukeStrikeRef.current ? { ...nukeStrikeRef.current } : null,
     nukeBlastOrigin: { ...nukeBlastOriginRef.current },
+    burstIntro: burstIntroRef.current ?? undefined,
     godBarrage: godBarrageRef.current ? { ...godBarrageRef.current } : null,
     asteroidWarning: asteroidWarningRef.current,
     randomEvent: cloneRaidRandomEvent(randomEventsRef.current[0] ?? null),
@@ -951,6 +955,12 @@ export function GradiusRaid({
     nukeFlashRef.current = state.nukeFlash
     nukeStrikeRef.current = state.nukeStrike ? { ...state.nukeStrike } : null
     nukeBlastOriginRef.current = { ...state.nukeBlastOrigin }
+    // Interpolate the guest's lens between snapshots. Only the host can
+    // release the skill, even if the last packet arrives a little late.
+    const nextIntro=state.burstIntro, prior=burstIntroRef.current
+    const sameIntro=prior && nextIntro && prior.model===nextIntro.model && prior.second===nextIntro.second
+    burstIntroRef.current=nextIntro ? {...nextIntro,age:sameIntro
+      ? Math.max(nextIntro.age,Math.min(prior.age,nextIntro.age+.1)) : nextIntro.age} : null
     godBarrageRef.current = state.godBarrage ? { ...state.godBarrage } : null
     asteroidWarningRef.current = state.asteroidWarning ?? 0
     const primaryEvent = cloneRaidRandomEvent(state.randomEvent ?? null)
@@ -1926,6 +1936,30 @@ export function GradiusRaid({
     const ionEvent = events.find(event => event.kind === 'ion')
     const solarEvent = events.find(event => event.kind === 'solar')
     const reducedMotion = prefersRaidReducedMotion()
+    const shotIntro=playing || phaseRef.current==='paused' ? burstIntroRef.current : null
+    const focusOwnPilot=shotIntro?.second===isGuestView
+    if (shotIntro) {
+      const t=shotIntro.age/burstSeconds[shotIntro.model]
+      const previous=burstCueRef.current
+      if (playing) {
+        if (previous<0) playRaidCue('flyby',-.32)
+        if (previous<.38 && t>=.38) playRaidCue(shotIntro.model==='spiegel' ? 'shield' : 'beamCharge')
+        if (previous<.83 && t>=.83) playRaidCue('core',.18)
+      }
+      burstCueRef.current=t
+      if (root.dataset.burst!==shotIntro.model) root.dataset.burst=shotIntro.model
+      const focus=burstFocus(t)
+      const pan=reducedMotion ? 0 : (shotIntro.model==='strikeFreedom' ? -1 : 1)*focus*(.54-t)*20
+      root.style.setProperty('--burst-focus',String(focus))
+      root.style.setProperty('--burst-pan',pan+'%')
+    } else {
+      if (root.dataset.burst) {
+        delete root.dataset.burst
+        root.style.removeProperty('--burst-focus')
+        root.style.removeProperty('--burst-pan')
+      }
+      burstCueRef.current=-1
+    }
     const startWarp = (body: Vec, target = ctx) => {
       if (!gravityField) return false
       return beginCanvasGravityWarp(target, gravityWarp(gravityField, body),
@@ -2105,6 +2139,7 @@ export function GradiusRaid({
     const visibleWrecks = chase && !carrier ? chase.list(wrecksRef.current,'debris') : wrecksRef.current
     const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive,chase)
     const spatialHazards = shipsRef.current?.render({ chase,
+      burst:shotIntro, burstPilot:focusOwnPilot ? PLAYER_COLOR : ALLY_PLAYER_COLOR,
       environment:!carrierActive ? {
         reduced:reducedMotion, landscape:landscapeRef.current,
         landmarks:chase ? undefined : pixiBackground?.getSpatialWrecks(),
@@ -3068,7 +3103,9 @@ export function GradiusRaid({
     costs.bossMs = measured ? performance.now() - bossCanvasStart : 0
 
     if (godMeleeStrikesRef.current.length > 0) {
-      drawGodGundamPassiveStrikes(ctx, godMeleeStrikesRef.current, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current, chase)
+      const strikes=godMeleeStrikesRef.current
+      const visible=shotIntro ? strikes.filter(strike=>strike.model!==shotIntro.model) : strikes
+      drawGodGundamPassiveStrikes(ctx, visible, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current, chase)
     }
     if (godBarrageRef.current) {
       drawGodGundamBarrage(ctx, godBarrageRef.current, visibleEnemies, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current, chase)
@@ -3111,8 +3148,8 @@ export function GradiusRaid({
     const pilotX = pitch && landscapeRef.current ? (x: number) => toX(x-12*pitch) : toX
     const pilotY = pitch && !landscapeRef.current && !chase ? (y: number) => toY(y-12*pitch) : toY
     const showEscorts = stageEntryRef.current <= 0 || (orbitEntryRef.current && !carrierActive)
-    const hideOwnShipForBarrage = Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
-    const hideAllyShipForBarrage = Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
+    const hideOwnShipForBarrage = !focusOwnPilot && Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
+    const hideAllyShipForBarrage = (!shotIntro || focusOwnPilot) && Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
     const hideDevilAssistForBarrage = Boolean(devilAssistShipRef && !stageClearActive && isGodGundamBarragePilot(devilAssistShipRef, progressRef.current) && (devilAssistShipRef.godMeleeCloak ?? 0) > 0)
     if (showEscorts && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, pilotX, pilotY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, ownShipRef)
     if (showEscorts && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, pilotX, pilotY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, allyShipRef)
@@ -3137,7 +3174,7 @@ export function GradiusRaid({
         pixiBackground?.getEclipseAt(pilotX(pilot.x), pilotY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
         chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
-      if (source.epyon && pilot.hp>0 && !captured && !stageClearActive) {
+      if (!shotIntro && source.epyon && pilot.hp>0 && !captured && !stageClearActive) {
         const hold = source===ownShipRef ? specialPress[0] : sameScreenIdentityAura ? specialPress[1] : undefined
         drawExcalibur(ctx,source.epyon,pilotX(pilot.x),pilotY(pilot.y),cssWidth,cssHeight,
           hold?.fraction(time)??0,reducedMotion,landscapeRef.current&&!chase,
@@ -3648,7 +3685,8 @@ export function GradiusRaid({
     syncSnapshot()
   }, [addRipple, spawnSparks, scenePresentation, syncSnapshot, triggerScreenShake])
 
-  const activateNuke = useCallback((sourcePlayer = playerRef.current, held = false) => {
+  const activateNuke = useCallback((sourcePlayer = playerRef.current, held = false, release = false) => {
+    if (burstIntroRef.current) return
     const session = multiplayerSessionRef.current
     const guest = session && !session.isHost
     if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0) return
@@ -3663,9 +3701,20 @@ export function GradiusRaid({
       multiplayerLocalNukeRef.current += 1
       return
     }
+    // Check cooldowns and targets before starting the orbit. Combat stays
+    // suspended, so the same pilot and targets are valid on release.
+    const windUp = () => {
+      const suit = burstModel(model,held)
+      if (!suit || release) return false
+      burstIntroRef.current = { model:suit, second:sourcePlayer===remotePlayerRef.current, age:0 }
+      specialPress[0].cancel()
+      specialPress[1].cancel()
+      return true
+    }
     if (model === 'epyon') {
       if (stageEntryRef.current > 0) return
       if (held) {
+        if (sourcePlayer.epyon?.excaliburCooldown || windUp()) return
         if (!startExcalibur(sourcePlayer,getNukeCooldownSeconds(stageRef.current))) return
         playGameSound('laser',raidAudioPosition(sourcePlayer.x,sourcePlayer.y,landscapeRef.current,playerRef.current))
       } else if (!switchEpyon(sourcePlayer)) return
@@ -3677,6 +3726,8 @@ export function GradiusRaid({
       if (stageEntryRef.current > 0) return
       const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
       if (!startFreedom(sourcePlayer,attack,held,getNukeCooldownSeconds(stageRef.current),sourcePlayer===remotePlayerRef.current)) return
+      // Use the actual launch and its eight flight stations during the orbit.
+      if (windUp()) return
       playRaidCue('heavy',raidStereoPan(sourcePlayer.x,sourcePlayer.y,landscapeRef.current))
       playGameSound('laser',raidAudioPosition(sourcePlayer.x,sourcePlayer.y,landscapeRef.current,playerRef.current))
       syncSnapshot()
@@ -3684,7 +3735,7 @@ export function GradiusRaid({
     }
     if (held || nukeStrikeRef.current) return
     if (model === 'wingGundam') {
-      if (sourcePlayer.wingBeam?.burst || stageEntryRef.current > 0) return
+      if (sourcePlayer.wingBeam?.burst || stageEntryRef.current > 0 || windUp()) return
       const attack = getPlayerBaseAttack(sourcePlayer) + getGodGundamStageAttackBonus(stageRef.current)
       sourcePlayer.wingBeam = startWingBeam(attack)
       sourcePlayer.fireCooldown = WING_BURST_SECONDS
@@ -3744,7 +3795,7 @@ export function GradiusRaid({
     }
     if (isGodGundamBarragePilot(player, progressRef.current)) {
       if (!barrageTarget) return
-      if (godBarrageRef.current) return
+      if (godBarrageRef.current || stageEntryRef.current > 0 || windUp()) return
       const barrageModel = getPlayerCoreLanderCombatModel(player, progressRef.current) ?? 'godGundam'
       player.specialCooldown = getNukeCooldownSeconds(stageRef.current)
       player.invuln = Math.max(player.invuln, 0.16)
@@ -3808,7 +3859,7 @@ export function GradiusRaid({
     playGameSound('rocket')
     nukesUsedRef.current += 1
     syncSnapshot()
-  }, [addRipple, spawnSparks, syncSnapshot, triggerScreenShake])
+  }, [addRipple, spawnSparks, specialPress, syncSnapshot, triggerScreenShake])
 
   // On a guest the screen's first control belongs to the remote Player.
   const specialPilot = useCallback((slot:number) => {
@@ -3819,7 +3870,7 @@ export function GradiusRaid({
 
   const canPressSpecial = useCallback((p:Player) => {
     const model=getPlayerCoreLanderCombatModel(p,progressRef.current)
-    return phaseRef.current==='playing' && !document.hidden && !carrierStopRef.current?.remaining &&
+    return !burstIntroRef.current && phaseRef.current==='playing' && !document.hidden && !carrierStopRef.current?.remaining &&
       !initialLaunchRef.current && stageEntryRef.current<=0 && stageClearRef.current<=0 &&
       (model==='strikeFreedom' ? freedomReady(p) : model==='epyon' && p.hp>0 && !p.specialCooldown)
   },[])
@@ -4084,6 +4135,7 @@ export function GradiusRaid({
     if (!playerRef.current.epyon) playerRef.current.specialCooldown = 0
     if (remotePlayerRef.current && !remotePlayerRef.current.epyon) remotePlayerRef.current.specialCooldown = 0
     nukeFlashRef.current = 0
+    burstIntroRef.current = null
     nukeStrikeRef.current = null
     nukeBlastOriginRef.current = { x: 50, y: 46 }
     godBarrageRef.current = null
@@ -5351,7 +5403,7 @@ export function GradiusRaid({
 
   const damagePlayer = useCallback((amount: number, targetPlayer = playerRef.current, contact?: Vec) => {
     const player = targetPlayer
-    if (player.hp <= 0 || player.invuln > 0) return
+    if (burstIntroRef.current || player.hp <= 0 || player.invuln > 0) return
     const scaledAmount = Math.max(1, Math.round(amount * enemyDamageMultRef.current))
     if(player.forceField>0 || player.shield>0) {
       player.waveTime=.38
@@ -5430,7 +5482,7 @@ export function GradiusRaid({
 
   const destroyPlayer = useCallback((targetPlayer: Player, horizon?: Vec) => {
     const player = targetPlayer
-    if (player.hp <= 0) return
+    if (burstIntroRef.current || player.hp <= 0) return
     player.hp = 0
     player.dragoons = undefined
     player.wingBeam = undefined
@@ -5599,6 +5651,7 @@ export function GradiusRaid({
     powerUpsRef.current = []
     recycleSparkList(sparksRef.current)
     recycleRippleList(ripplesRef.current)
+    burstIntroRef.current = null
     nukeStrikeRef.current = null
     godBarrageRef.current = null
     godMeleeStrikesRef.current = []
@@ -5622,6 +5675,34 @@ export function GradiusRaid({
 
   const updateGame = useCallback((dt: number) => {
     if (phaseRef.current !== 'playing') return
+    const guestPilot=remotePlayerRef.current
+    if (!burstIntroRef.current && guestPilot && multiplayerRemoteNukeRef.current > multiplayerHandledRemoteNukeRef.current) {
+      multiplayerHandledRemoteNukeRef.current = multiplayerRemoteNukeRef.current
+      activateNuke(guestPilot,remoteHeldSpecialRef.current)
+    }
+    const intro=burstIntroRef.current
+    if (intro) {
+      // No movement, weapons, countdowns, collisions or event-horizon
+      // captures while the camera is off the field, for either pilot.
+      const pilot=intro.second ? guestPilot : playerRef.current
+      const finished=advanceBurstIntro(intro,dt)
+      if (intro.model==='strikeFreedom' && pilot?.dragoons?.burst) {
+        // Stay just short of the common damage tick until the lens is home.
+        // Only deployment and aiming move while combat is suspended.
+        const salvo=pilot.dragoons
+        salvo.age=Math.min(HUNT_START-1e-4,intro.age)
+        if (!finished) {
+          const live=enemiesRef.current.filter(e=>e.hp>0 && e.y>=0 && e.y<HEIGHT &&
+            (!flight.enabled || e.y<pilot.y-1) && !isRaidFighterPhased(e))
+          advanceDragoons(salvo,0,pilot,flight,live,()=>{})
+        }
+      }
+      if (!finished) return
+      burstIntroRef.current=null
+      if (pilot && intro.model!=='strikeFreedom' && getPlayerCoreLanderCombatModel(pilot,progressRef.current)===intro.model) {
+        activateNuke(pilot,intro.model==='epyon',true)
+      }
+    }
     const stop = carrierStopRef.current
     if (stop?.remaining) {
       stop.remaining = Math.max(0, stop.remaining - dt)
@@ -6029,11 +6110,6 @@ export function GradiusRaid({
         }
       }
       return nearest ?? player
-    }
-
-    if (remotePlayer && multiplayerRemoteNukeRef.current > multiplayerHandledRemoteNukeRef.current) {
-      multiplayerHandledRemoteNukeRef.current = multiplayerRemoteNukeRef.current
-      activateNuke(remotePlayer,remoteHeldSpecialRef.current)
     }
 
     const scoutCruise = scoutCruiseRef.current
@@ -8732,10 +8808,10 @@ export function GradiusRaid({
       const simulationStart = measured ? performance.now() : 0
       if (doorSequence?.busy) keysRef.current.clear()
       const entranceSlamActive = phaseRef.current === 'playing' && bossEntranceSlamRef.current > 0
-      if (bossEntranceSlamRef.current > 0) {
+      if (!burstIntroRef.current && bossEntranceSlamRef.current > 0) {
         bossEntranceSlamRef.current = Math.max(0, bossEntranceSlamRef.current - dt)
       }
-      const gameplayDt = entranceSlamActive ? dt * BOSS_ENTRANCE_SLOWMO_SCALE : dt
+      const gameplayDt = entranceSlamActive && !burstIntroRef.current ? dt * BOSS_ENTRANCE_SLOWMO_SCALE : dt
       if (!doorSequence?.busy && !document.hidden && (phaseRef.current === 'briefing' || (phaseRef.current === 'playing' && (initialLaunchRef.current || carrierStopRef.current?.remaining)))) carrierDeckAgeRef.current += dt
       const session = multiplayerSessionRef.current
       if(session && !session.isHost && pendingCoopStateRef.current){
@@ -8757,8 +8833,13 @@ export function GradiusRaid({
       }
       if (session?.isHost) sendMultiplayerState(time)
       else if (session) {
-        predictGuestPlayer(gameplayDt)
-        advanceGuestVisuals(gameplayDt)
+        const intro=burstIntroRef.current
+        if (intro && phaseRef.current==='playing') {
+          intro.age=Math.min(burstSeconds[intro.model],intro.age+gameplayDt)
+        } else if (!intro) {
+          predictGuestPlayer(gameplayDt)
+          advanceGuestVisuals(gameplayDt)
+        }
         sendMultiplayerInput(time)
       }
       if (session) updateMultiplayerConnection(time)

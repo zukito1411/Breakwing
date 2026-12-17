@@ -4792,3 +4792,32 @@
   letter-spacing: 0;
   pointer-events: none;
 }
+
+/* Keep pause and the foreground dialogs reachable during the burst orbit. */
+.raid[data-burst] .raid__ships-3d { transform: none; }
+.raid[data-burst] .raid__playfield { z-index: 16; pointer-events: none; }
+#root .raid[data-burst] > .raid__hud { z-index: 17; pointer-events: none; background: none; border: 0; box-shadow: none; }
+#root .raid[data-burst] > .raid__hud > :not(.raid__pause),
+#root .raid[data-burst] > :is(.raid__nuke-quick,.raid__fleet-radio,.raid__flight-stick,.raid__boss-alert,.raid__boss-slam) {
+  visibility: hidden;
+  pointer-events: none;
+}
+#root .raid[data-burst] > .raid__hud .raid__pause { opacity: .38; pointer-events: auto; }
+/* The 2D layers share the flight view. Keep the original sector behind
+   the moving lens and soften its screen-space effects as focus moves in. */
+.raid[data-burst] .raid__pixi-background {
+  transform: translateX(var(--burst-pan)) scale(calc(1 + var(--burst-focus) * .22));
+  opacity: calc(1 - var(--burst-focus) * .54);
+}
+.raid--landscape[data-burst]:not([data-camera="chase"]) .raid__pixi-background {
+  transform: translateY(calc(-1 * var(--burst-pan))) scale(calc(1 + var(--burst-focus) * .22));
+}
+@media (prefers-reduced-motion: reduce) {
+  .raid[data-burst] .raid__pixi-background { transform: none !important; }
+}
+.raid[data-burst] :is(.raid__exhaust-canvas,.raid__fx-canvas) {
+  opacity: max(0, calc(1 - var(--burst-focus) * 5));
+}
+.raid[data-burst] > :is(.raid__sector-arrival,.raid__boss-warning,.raid__carrier-flight-status) {
+  opacity: 0 !important;
+}

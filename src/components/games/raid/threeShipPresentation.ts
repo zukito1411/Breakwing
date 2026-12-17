@@ -1,3 +1,5 @@
+import { BurstCamera } from './burstCamera'
+import type { BurstIntro } from './burstIntro'
 import { fullBurstPose } from './dragoons'
 import { DragoonBeams } from './dragoonBeams'
 import { freedomTip } from './freedomArmor'
@@ -56,6 +58,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly drawWorld = () => {
     const renderer = this.renderer!
     renderer.render(this.world, this.camera)
+    if (this.burst) return // shield masks use gameplay screen coordinates
     for (const node of this.protectedPilots) {
       const protection = node.pilotProtection!
       node.object.traverse(child => child.layers.enable(PILOT_FORCE_FIELD_LAYER))
@@ -136,6 +139,10 @@ export class ThreeShipPresentation implements LiveHullSink {
   private dockBlend = 0
   private previousDock = -1
   private previousProbe = -1
+  private burst?: BurstIntro | null
+  private burstPilot?: string
+  private sideView=false
+  private orbit?: BurstCamera
   private readonly camera = new PerspectiveCamera(RAID_CAMERA_FOV, 1, 1, 20000)
   private readonly hulls = new Map<string, HullNode>()
   private readonly batches = new Map<string, { instances: HullInstances; owner: HullNode; count: number }>()
@@ -219,6 +226,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     warmup.add(asset.object)
     let compiled = false
     try {
+      if (!this.inspection && isRaidMech(key) && !this.orbit) {
+        this.orbit=new BurstCamera()
+        this.world.add(this.orbit.charge.mesh)
+        await renderer.compileAsync(this.orbit.charge.mesh,this.camera,this.world)
+      }
       await Promise.all([
         renderer.compileAsync(warmup, this.camera, this.world),
         !this.inspection && needsProtectionContour(key) ? prepareLiveProtection(key, source) : undefined,
@@ -421,9 +433,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
-  render(frame: { width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: FlightEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
+  render(frame: { burst?: BurstIntro | null; burstPilot?: string; width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: FlightEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
     const renderer = this.renderer
     if (!renderer || this.disposed || this.contextLost) return false
+    this.burst=frame.burst
+    this.burstPilot=frame.burstPilot
+    this.sideView=!!frame.landscape && !frame.chase
+    if (this.orbit) this.orbit.charge.mesh.visible=false
     this.frame++
     this.bossForceField.resetBounds()
     if (!this.reduced.matches && !frame.combat?.paused) this.fieldTime = frame.combat?.time ?? 0
@@ -675,6 +691,8 @@ export class ThreeShipPresentation implements LiveHullSink {
   submitHull(draw: LiveHullDraw) {
     if (!this.renderer || this.disposed || this.contextLost) return false
     const key=hullKey(draw.key)
+    const intro=this.burst?.model===key && this.burstPilot===draw.id ? this.burst : null
+    if(intro)this.orbit?.prepare(draw,intro)
     let node = this.hulls.get(draw.id)
     if (node && node.key !== key) {
       this.releaseNode(node)
@@ -861,6 +879,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
         this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip,
         draw.dragoons ? {width:this.width,height:this.height,eye,chase} : undefined)
+      if(intro)this.orbit?.pose(node.rig,intro)
     }
     if (node.devil && draw.devilPose) {
       const bite=draw.devilPose.bite
@@ -1079,7 +1098,18 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.dragoons?.present()
       this.feathers?.present(this.fieldTime,wingFlying)
       for (const batch of this.batches.values()) batch.instances.present()
-      this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
+      const pilot=this.burst && this.burstPilot ? this.hulls.get(this.burstPilot) : undefined
+      const orbit=this.orbit
+      const focus=pilot?.group.visible && pilot.key===this.burst?.model ? pilot.rig : undefined
+      if (orbit && focus && this.burst) {
+        orbit.enter(this.camera,focus,this.burst,this.sideView,this.reduced.matches,
+          this.keyLight,this.fillLight,this.ambientLight)
+      }
+      try {
+        this.gpuTimer.render(this.renderer.getContext() as WebGL2RenderingContext,this.measureGpu,this.drawWorld)
+      } finally {
+        if (focus) orbit?.restore(this.camera,this.keyLight,this.fillLight,this.ambientLight)
+      }
     }
     else if (this.hadVisibleHulls) this.renderer.clear()
     else this.renderer.info.reset()
@@ -1147,6 +1177,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     for (const target of this.reflectionTargets) target.dispose()
     this.reflectionTargets.length = 0
     this.radiance.clear()
+    this.orbit?.charge.dispose()
     this.lamps.destroy()
     this.feathers?.dispose()
     this.exhaust.dispose()
