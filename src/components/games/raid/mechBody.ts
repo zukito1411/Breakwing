@@ -1404,7 +1404,7 @@ const spiegelFit: ArmorFit = {
 const freedomFit: ArmorFit = {
   // Keep the guide axes unscaled so detached pods still aim in world space.
   yoke:[1,.64], binder:[.91,.62], spar:[.92,.55], dragoon:[.99,.66], pack:[.95,.64],
-  head:[.87,.87,.85], chest:[.94,.91,.96], waist:[.925,.9],
+  head:[.81,.83,.85], chest:[.94,.91,.96], waist:[.925,.9],
   arm:[.85,.86,.895], elbow:[.84,.85,.905], hand:[.94,.94], shoulder:[.96,.82,.93],
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
