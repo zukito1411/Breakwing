@@ -23,7 +23,7 @@ type LiveHullPose = {
 export type LiveHullDraw = LiveHullPose & {
   id: string; key: string; x: number; y: number; size: number; bank: number
   angle: number; alpha: number; landscape: boolean
-  inspection?: {pitch:number; focus:number}
+  inspection?: {pitch:number; focus:number; fold?:number}
   warp?: GravityWarp
 }
 export type LiveHullDestruction = { distance?: number; id: string; sourceId: string; key: string; x: number; y: number; size: number;

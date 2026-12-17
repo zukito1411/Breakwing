@@ -88,7 +88,7 @@ export function FlightDeck({
     const ignitionLayer = document.createElement('canvas')
     ignitionLayer.setAttribute('aria-hidden', 'true')
     const light = ignitionLayer.getContext('2d')
-    const pose = { ...views[0], deployment: 0 },
+    const pose = { ...views[0], deployment: 0, fold: 0 },
       goal = { ...pose }
     const pointers = new Map<number, [number, number]>()
     let focus = 0,
@@ -107,7 +107,7 @@ export function FlightDeck({
       const k = reduced ? 1 : 1 - Math.exp(-Math.min(64, now - previous) * 0.014)
       previous = now
       let moving = false
-      for (const axis of ['yaw', 'pitch', 'focus', 'zoom', 'deployment'] as const) {
+      for (const axis of ['yaw', 'pitch', 'focus', 'zoom', 'deployment', 'fold'] as const) {
         const diff = goal[axis] - pose[axis]
         if (Math.abs(diff) > 0.0005) moving = true
         pose[axis] += diff * k
@@ -122,7 +122,7 @@ export function FlightDeck({
         y: h * 0.5,
         size,
         angle: pose.yaw - 0.38 * (1 - ignition) ** 3,
-        inspection: { pitch: pose.pitch, focus: pose.focus },
+        inspection: { pitch: pose.pitch, focus: pose.focus, fold: pose.fold },
         alpha: 1,
         landscape: false,
         bank: 0,
@@ -142,7 +142,11 @@ export function FlightDeck({
       focus = i
       select(i)
       Object.assign(goal, isRaidMech(key) ? suitViews[i] : views[i], {deployment:i===3 ? 1 : 0})
-      if(key==='strikeFreedom' && (i===0 || i===3))Object.assign(goal,{yaw:i===3?3.04:2.91,zoom:.77})
+      goal.fold=key==='strikeFreedom' && (i===1 || i===2) ? 1 : 0
+      if(key==='strikeFreedom'){
+        if(i===0 || i===3)Object.assign(goal,{yaw:i===3?3.04:2.91,zoom:.65,focus:.13})
+        if(i===2)Object.assign(goal,{yaw:-.19,pitch:.04,zoom:.9,focus:.04})
+      }
       if (key==='epyon' && i===0) goal.yaw=-2.90
       pose.yaw -= Math.round((pose.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI
       redraw()

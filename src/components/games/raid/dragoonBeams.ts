@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3 } from 'three'
+import { DragoonWings } from './dragoonWings'
 import { podLength, podPorts } from './freedomArmor'
 import type { MechRig } from './mechHullRig'
 import type { HullExhaust } from './hullExhaust'
@@ -12,6 +13,7 @@ export class DragoonBeams {
   private readonly end=new Float32BufferAttribute(new Float32Array(count*12),3).setUsage(DynamicDrawUsage)
   private readonly pulse=new Float32BufferAttribute(new Float32Array(count*4),1).setUsage(DynamicDrawUsage)
   private readonly muzzle=new Vector3()
+  private wings?:DragoonWings
   private used=0
   readonly mesh:Mesh<BufferGeometry,ShaderMaterial>
   constructor(){
@@ -61,8 +63,14 @@ export class DragoonBeams {
     this.mesh.renderOrder=3
     this.mesh.visible=false
   }
-  begin(){this.used=0;this.mesh.visible=false}
+  begin(){this.used=0;this.mesh.visible=false;this.wings?.begin()}
   add(rig:MechRig,exhaust:HullExhaust,time:number,alpha:number){
+    if(!rig.sides.some(side=>side.binders?.some(b=>b.separation>0)))return
+    if(!this.wings){
+      this.wings=new DragoonWings()
+      this.mesh.add(this.wings.mesh)
+    }
+    this.wings.add(rig,alpha)
     for(const side of rig.sides)for(const b of side.binders!){
       if(b.separation<.01)continue
       const matrix=b.pod.matrixWorld
@@ -80,12 +88,14 @@ export class DragoonBeams {
     }
   }
   present(){
-    if(!this.used)return
-    this.mesh.visible=true
+    this.wings?.present()
+    this.mesh.visible=this.used>0 || !!this.wings?.mesh.visible
     this.mesh.geometry.setDrawRange(0,this.used*6)
+    if(!this.used)return
     this.start.needsUpdate=this.end.needsUpdate=this.pulse.needsUpdate=true
   }
   dispose(){
+    this.wings?.dispose()
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()

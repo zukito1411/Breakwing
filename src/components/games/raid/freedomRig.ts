@@ -11,8 +11,11 @@ const inverse=new Matrix4(), aim=new Quaternion()
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
 
 export function freedomJoints(hinge?:Object3D){
-  if(hinge?.children[0]?.name!=='binder')return
-  return hinge.children.map(rail=>({rail,pod:rail.children[0],separation:0,pulse:0,impact:new Vector3()}))
+  if(hinge?.children[0]?.name!=='yoke')return
+  return hinge.children.filter(item=>item.name==='binder').map(rail=>({
+    rail,pod:rail.getObjectByName('dragoon')!,blade:rail.getObjectByName('spar')!,
+    separation:0,pulse:0,impact:new Vector3(),
+  }))
 }
 
 // Invert the same perspective used for ships and tracers. The joint's inverse
@@ -25,13 +28,19 @@ function world(out:Vector3,view:DragoonView,x:number,y:number,lift:number){
   return out.set(eye.x+(u-eye.x)*depth,eye.y+(height-eye.y-v)*depth,eye.z*(1-depth))
 }
 
-const spread=[.62,1.39,1.98,2.78], burst=[.62,1.04,2.21,2.65], folded=[2.78,2.87,2.99,3.12]
+// Four sockets per yoke. The top and bottom pairs fold at different depths.
+const spread=[.65,1.39,1.99,2.76], burst=[.56,1.01,2.13,2.62]
+const folded=[2.744,3.018,2.753,3.04]
+const hingeX=[9,6,1,-7], hingeY=[5,-2,-12,0]
+const foldX=[5,5,8,3], foldY=[21,15,15,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
   const brace=draw.inspection ? draw.burning??0 : salvo ? releasePose(salvo.age) : 0
-  const dock=draw.crouch??0
-  const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-brace)
-  const dive=Math.max(0,-rig.lift)*(1-brace)
+  const dock=draw.inspection?.fold??draw.crouch??0
+  const deployed=salvo ? Math.max(undocked(salvo.age,0),undocked(salvo.age,3)) : 0
+  const lock=Math.max(brace,deployed)
+  const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-lock)
+  const dive=Math.max(0,-rig.lift)*(1-lock)
   const sideView=draw.landscape&&!chase&&!draw.inspection
   if(brace){
     rig.frame.rotation.x=lerp(rig.frame.rotation.x,chase ? Math.PI/2 : sideView ? -.26 : .03,brace)
@@ -42,7 +51,11 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   }
   for(const p of rig.sides){
     const hinge=p.hinge!, binders=p.binders!
-    if(draw.inspection)p.arm.rotation.z+=.16
+    if(draw.inspection){
+      p.arm.rotation.z+=.045
+      p.elbow.rotation.z=-.095
+      p.hand.rotation.z=.22
+    }
     if(brace){
       // Keep both rifles visible across the spread wings as the pods leave.
       p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.28,brace)
@@ -53,18 +66,23 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       p.knee.rotation.x=lerp(p.knee.rotation.x,-.14,brace)
       p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
     }
-    hinge.rotation.set(-.09-.29*fold+.17*dive,-p.side*(.13+.36*fold+(sideView?.37:0)),0,'YXZ')
+    hinge.rotation.set(-.04-.13*fold+.09*dive,-p.side*(.13-.035*fold+(sideView?.45:0)),0,'YXZ')
+    hinge.children[0].rotation.z=.065-1.03*fold
+    hinge.children[0].position.set(3-7*fold,2+11*fold,7+5*fold)
     if(salvo && view)hinge.updateWorldMatrix(true,false)
     for(let i=0;i<4;i++){
       const b=binders[i],idx=i+(p.side>0?4:0)
-      const angle=lerp(lerp(spread[i],burst[i],brace)+(i<2?-.12:.085)*dive,folded[i],fold)
-      b.rail.rotation.set(-.05+.034*i-.16*fold,0,-angle,'ZXY')
-      b.rail.position.set((1.5-i)*4.7*fold,7-i*5,6+i*(3+5*fold))
+      b.separation=salvo?undocked(salvo.age,idx):0
+      const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
+      const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed,folded[i],fold)
+      b.rail.rotation.set(-.045+.03*i-.105*fold,0,-angle,'ZXY')
+      b.rail.position.set(lerp(hingeX[i],foldX[i],fold),lerp(hingeY[i],foldY[i],fold),
+        lerp((i%2)*6-3,(i<2?-8:12)+i%2*4,fold))
+      b.blade.rotation.z=(i%2?-1:1)*.21*b.separation
       const pod=b.pod
       pod.position.set(0,52,0)
       pod.quaternion.identity()
       pod.scale.setScalar(1)
-      b.separation=salvo?undocked(salvo.age,idx):0
       b.pulse=0
       if(!salvo || !view || !b.separation)continue
       const state=salvo.pods[idx], u=b.separation

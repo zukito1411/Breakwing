@@ -1,6 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
-import { freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
+import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
 import { tallFrame } from './mechStance'
 import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
   wingArm, wingCuff, wingThigh, wingShin, wingBoot } from './wingArmor'
@@ -933,9 +933,9 @@ const spiegelFit: ArmorFit = {
   boot:[1.08,1.06],
 }
 const freedomFit: ArmorFit = {
-  head:[.89,.87,.88], chest:[.97,.94,.96], waist:[.9,.9], pack:[.95,.96],
-  arm:[.88,.89], elbow:[.83,.83], hand:[.90,.92], shoulder:[.99,.9,.95],
-  thigh:[.91,.93], knee:[.86,.89], boot:[.86,.92],
+  dragoon:[1.12,1.02], head:[.87,.87,.85], chest:[.94,.91,.96], waist:[.925,.9], pack:[.95,.96],
+  arm:[.85,.86], elbow:[.84,.85], hand:[.94,.94], shoulder:[.96,.89,.93],
+  thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
 const wingFit: ArmorFit = {
   waist:[.90,.87], chest:[.93,.90,.96], pack:[.87,.83], shoulder:[.91,.77,.94],
@@ -976,7 +976,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     jets.tube(0x51edff,[x,y-.3,z],[x,y-.5,z],d*.43,d*.42,16)
     jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
   }
-  part(jets,'engines',pack,0,ninja?-11:-6,ninja?16:21).rotation.x=-.71
+  part(jets,'engines',pack,0,freedom?-16:ninja?-11:-6,ninja?16:21).rotation.x=-.71
   if(!ninja && !wing) {
     const halo=new Armor()
     halo.corona(amber)
@@ -998,9 +998,9 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(wing ? wingThigh(freedom) : thigh(ninja),'thigh',hip,wing?11:14,tallFrame.hip)
-    const knee=part(wing ? wingShin(freedom) : shin(ninja),'knee',leg,0,-tallFrame.thighLength)
-    part(wing ? wingBoot(freedom) : foot(ninja),'boot',knee,0,-tallFrame.shinLength)
+    const leg=part(freedom ? freedomThigh() : wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,tallFrame.hip)
+    const knee=part(freedom ? freedomShin() : wing ? wingShin() : shin(ninja),'knee',leg,0,-tallFrame.thighLength)
+    part(freedom ? freedomBoot() : wing ? wingBoot() : foot(ninja),'boot',knee,0,-tallFrame.shinLength)
     if(freedom)freedomWings(pack,s)
     else if(!ninja){
       const root=new Group()

@@ -7,9 +7,10 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export * from './chaseView'
   export * from './mechBody'
   export * from './mechHullRig'
+  export * from './dragoonBeams'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {ChaseFlight,ChaseView,launchDragoons,advanceDragoons,fireFreedomRifles,HUNT_START,RETURN_START,
-  DOCKED,releasePose,buildMechHull,rigMechHull,poseMechHull}=
+  DOCKED,releasePose,buildMechHull,rigMechHull,poseMechHull,DragoonBeams}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const owner={x:50,y:82,hp:5}, flight=new ChaseFlight()
 const boss={id:12,hp:1e6,x:50,y:16,radius:9,isBoss:true}
@@ -60,6 +61,15 @@ const model=buildMechHull(false,null,'strikeFreedom'), rig=rigMechHull(model)
 const bindings=rig.sides.flatMap(s=>s.binders)
 const pods=bindings.map(b=>b.pod)
 assert.equal(new Set(pods).size,8)
+assert.equal(new Set(bindings.map(b=>b.blade)).size,8)
+const beams=new DragoonBeams()
+const exhaust={add(){}}
+function effects(){
+  model.updateMatrixWorld(true)
+  beams.begin()
+  beams.add(rig,exhaust,0,1)
+  beams.present()
+}
 const view={width:900,height:500,eye:model.position.clone().set(450,335,548)}
 const draw={key:'strikeFreedom',landscape:false}
 const pose=(lift)=>poseMechHull(rig,draw,!!view.chase,0,0,lift,false,0,undefined,view)
@@ -67,6 +77,10 @@ pose(0)
 const open=bindings[0].rail.rotation.z
 pose(1)
 assert.ok(bindings.every(b=>b.rail.rotation.z < -2.7))
+for(const side of rig.sides){
+  const [a,b,c,d]=side.binders.map(b=>b.rail.rotation.z)
+  assert.ok(Math.abs(a-c)<.05 && Math.abs(b-d)<.05 && a-b>.2)
+}
 pose(-1)
 assert.ok(bindings[0].rail.rotation.z>open)
 for(const chase of [false,true]){
@@ -77,10 +91,19 @@ for(const chase of [false,true]){
   salvo.age=2
   pose(0)
   assert.ok(pods.every(p=>p.position.length()>60))
+  effects()
+  assert.ok(beams.mesh.visible)
+  assert.ok(bindings.every(b=>b.blade.parent===b.rail && Math.abs(b.blade.rotation.z)>.15))
+  // Pulling up with the pods away must leave the guides open for recovery.
+  pose(1)
+  assert.ok(bindings[0].rail.rotation.z > -1)
   model.rotation.set(.4,.2,-.3)
   model.position.set(530,166,0)
   salvo.age=DOCKED
   pose(1)
+  effects()
+  assert.ok(!beams.mesh.visible)
+  assert.ok(bindings.every(b=>b.blade.rotation.z===0))
   for(const [i,p] of pods.entries()){
     assert.equal(p.parent,bindings[i].rail)
     assert.deepEqual(p.position.toArray(),[0,52,0])
@@ -88,4 +111,5 @@ for(const chase of [false,true]){
     assert.deepEqual(p.scale.toArray(),[1,1,1])
   }
 }
+beams.dispose()
 console.log('Strike Freedom: paired fire, targeting, 80 pulses, separation, fold and docking passed')
