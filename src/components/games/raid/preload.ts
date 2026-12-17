@@ -32,7 +32,7 @@ export const RAID_IMAGE_CACHE_NAME = 'space-defender-raid-images-v1'
 
 export const RAID_AUDIO_CACHE_NAME = 'space-defender-audio-v1'
 
-export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v34'
+export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v35'
 
 export const RAID_PERSISTENT_CACHE_STORAGE_KEY = 'gradiusRaidPersistentAssetCache'
 
@@ -83,7 +83,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v3.webp'))
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v4.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v6.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v5.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v6.webp'))
   urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v3.webp'))
   urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
   urls.add(getPublicAssetUrl(DRAGOON_ICON_PATH))

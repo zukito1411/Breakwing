@@ -237,6 +237,7 @@ for (const ninja of [false,true]) {
   const pivot=a.body.sides[0].thigh.userData.pivot
   for(let i=0;i<position.count;i++)if(mechPivot.getX(i)===pivot){
     assert.ok(position.getZ(i)>-30,'boot trim must follow the ankle')
+    if(!ninja)assert.ok(position.getZ(i)>-20,'blue skirt must stay close to the thigh')
   }
   assert.equal(mechFinish.count,position.count)
   assert.ok(mechFinish.array.includes(1) && mechFinish.array.includes(0))
@@ -255,8 +256,8 @@ for (const ninja of [false,true]) {
   assert(projected(a.body.head).y-lowestAnkle>166,'full silhouette with one knee leading')
   poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
   if(!ninja){
-    near(projected(a.body.chest).distanceTo(projected(a.body.waist)),21)
-    near(a.body.sides[0].thigh.position.y,14)
+    near(projected(a.body.chest).distanceTo(projected(a.body.waist)),16)
+    near(a.body.sides[0].thigh.position.y,22)
   }
   const stowed=a.body.sides[0].upper?.rotation.z
   for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
@@ -292,8 +293,8 @@ for (const ninja of [false,true]) {
           }
           if(burning===1)assert(upper.rotation.z>middle.rotation.z && middle.rotation.z>lower.rotation.z)
         }
-        near(projected(part.knee).distanceTo(projected(part.thigh)),ninja?58:49)
-        near(projected(part.boot).distanceTo(projected(part.knee)),ninja?70:59)
+        near(projected(part.knee).distanceTo(projected(part.thigh)),ninja?58:52)
+        near(projected(part.boot).distanceTo(projected(part.knee)),ninja?70:64)
         near(projected(part.hand).distanceTo(projected(part.elbow)),32)
       }
     }

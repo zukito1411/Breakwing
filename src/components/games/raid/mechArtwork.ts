@@ -4,7 +4,7 @@ export const MECH_SPECIALS_PATH = 'assets/ui/mech-skill-icons-v2.webp'
 export const DRAGOON_ICON_PATH = 'assets/ui/strike-freedom-special-v4.svg'
 const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam', 'epyon', 'strikeFreedom']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {
-  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key==='epyon'?7:key.startsWith('godGundam')?6:4}.webp`]))
+  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key==='epyon'||key.startsWith('godGundam')?7:4}.webp`]))
 }
 export const MECH_PORTRAIT_PATHS = suitPreviews('portrait')
 export const MECH_LANDSCAPE_PATHS = suitPreviews('landscape')

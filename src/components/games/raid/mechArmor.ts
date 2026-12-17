@@ -103,6 +103,34 @@ export class Armor {
     for (let i=2; i<vertices.length; i++) this.indices.push(offset,offset+i-1,offset+i)
   }
 
+  // A folded sheet with a closed back. Rows run from the mount to the tip
+  // (y, left/right x, left/right z, signed depth). Each crease specifies
+  // its fractional width, height and the colour of the strip after it.
+  foldedPanel(rows:[number,number,number,number,number,number][], creases:Point[], edgeColor:number) {
+    const reverse=(rows[0][2]-rows[0][1])*rows[0][5]>0
+    const quad=(a:Vector3,b:Vector3,c:Vector3,d:Vector3,paint:number)=>
+      this.face(reverse?[d,c,b,a]:[a,b,c,d],paint)
+    const last=creases.length-1
+    const sections=rows.map(([y,x0,x1,z0,z1,depth])=>{
+      const point=(u:number,h:number)=>new Vector3(x0+(x1-x0)*u,y,z0+(z1-z0)*u+depth*h)
+      return {face:creases.map(([u,h])=>point(u,h)),back:creases.map(([u])=>point(u,0))}
+    })
+    const top=sections[0], tip=sections[sections.length-1]
+    for(let i=0;i<last;i++){
+      quad(top.back[i],top.back[i+1],top.face[i+1],top.face[i],edgeColor)
+      quad(tip.face[i],tip.face[i+1],tip.back[i+1],tip.back[i],edgeColor)
+    }
+    for(let j=1;j<sections.length;j++){
+      const a=sections[j-1], b=sections[j]
+      for(let i=0;i<last;i++){
+        quad(a.face[i],a.face[i+1],b.face[i+1],b.face[i],creases[i][2])
+        quad(a.back[i+1],a.back[i],b.back[i],b.back[i+1],edgeColor)
+      }
+      quad(a.back[0],a.face[0],b.face[0],b.back[0],edgeColor)
+      quad(a.face[last],a.back[last],b.back[last],b.face[last],edgeColor)
+    }
+  }
+
   private shell(rings: Vector3[][], tint: number) {
     this.face([...rings[0]].reverse(),tint,.81)
     for (let j=1; j<rings.length; j++) {
@@ -260,6 +288,22 @@ export class Armor {
   // Outer flank in (back, up) coordinates, rotated onto the mirrored limb.
   profile(tint:number,x:number,depth:number,path:Outline,rake=0,lean=0){
     this.plate(tint,-x,depth,path,.1,-rake,-lean,true)
+  }
+
+  // Taper both sides toward the local XY plane, including surface markings
+  // and hardware. Transform the shading normals with the inverse transpose.
+  taperDepth(rate:number) {
+    for(let i=0,j=0;i<this.xyz.length;i+=3,j+=4){
+      const k=1-rate*this.xyz[i], z=this.xyz[i+2]
+      this.xyz[i+2]=z*k
+      normal.fromArray(this.normals,i)
+      normal.z/=k
+      normal.x+=rate*z*normal.z
+      normal.normalize().toArray(this.normals,i)
+      this.light[j+1]=.502+normal.x*.49
+      this.light[j+2]=.502+normal.y*.49
+      this.light[j+3]=.502+normal.z*.49
+    }
   }
 
   // Bake a soft contact shadow around an adjacent socket once, in local

@@ -205,7 +205,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       -.27*dock+(rig.hatch ? -.11 : -.16)*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
       +1.89*dock+display*((rig.hatch ? .395 : .405)+s*.075)
-    const spread=.18+((rig.hatch ? .18 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+    const spread=.18+((rig.hatch ? .114 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
     const reach=lead ? release : 0
     const cock=lead ? load : 0
     const counter=lead ? 0 : load-release-follow
@@ -251,7 +251,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const flex=(view ? .52 : chase ? .32 : .22)-.24*rise+.88*dive+.58*leadKnee
     const tuck=mix(mix(neutral,-.10-.24*rise,outside),(chase ? 2.22 : 2.03)+.10*dive,inside)
     const bend=mix(mix(flex,.045,outside),chase ? 2.50 : 1.86,inside)
-    const split=display*(wing ? .15 : ninja ? .126 : rig.hatch ? .154 : .183)
+    const split=display*(wing ? .15 : ninja ? .126 : rig.hatch ? .172 : .183)
     const splay=flight*(mix(cruise,.4,inside)+opening-.04*outside+.13*dive)+stance.spread*dock
     // Stagger the boots in depth so the pointed toes can draw together
     // in silhouette without the ankles intersecting.

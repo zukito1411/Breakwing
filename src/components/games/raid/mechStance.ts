@@ -1,8 +1,8 @@
 import type { Euler } from 'three'
 
-// God carries the hip 20 units lower. The shorter thigh and shin keep
-// its standing ankle at the same height as the other pilots.
-export const godFrame = { belt:35, neck:49, hip:14, thighLength:49, shinLength:59 } as const
+// Keep the chin at 84 and the standing ankle at -94 as the belt and hip
+// move up. The leg lengths also drive the planted and kicking poses.
+export const godFrame = { belt:38, neck:46, hip:22, thighLength:52, shinLength:64 } as const
 export const tallFrame = { belt:42, neck:45, hip:34, thighLength:58, shinLength:70 } as const
 
 // The crouch is measured from the hip pivot to the underside of the boots.
