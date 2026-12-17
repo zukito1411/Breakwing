@@ -32,7 +32,7 @@ export const RAID_IMAGE_CACHE_NAME = 'space-defender-raid-images-v1'
 
 export const RAID_AUDIO_CACHE_NAME = 'space-defender-audio-v1'
 
-export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v31'
+export const RAID_PERSISTENT_CACHE_VERSION = 'gradius-raid-assets-v32'
 
 export const RAID_PERSISTENT_CACHE_STORAGE_KEY = 'gradiusRaidPersistentAssetCache'
 
@@ -82,9 +82,9 @@ export function getRaidPersistentImageUrls() {
     ...Object.values(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS).flatMap(paths => Object.values(paths))]) urls.add(getPublicAssetUrl(path))
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v3.webp'))
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v4.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v5.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v2.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v2.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v6.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v3.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v3.webp'))
   urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
   urls.add(getPublicAssetUrl(DRAGOON_ICON_PATH))
   urls.add(HOSTILE_HOLOGRAM_URL)

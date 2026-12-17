@@ -516,17 +516,19 @@ function forearm(ninja:boolean) {
     a.profile(black,18.7,1.7,[[-5,-12],[-6,3],[5,3],[4,-10],[0,-15]],0,.11)
     a.profile(carbon,19.6,1.3,[[-3,-8],[-4,1],[4,1],[3,-8],[0,-11]],0,.11)
     for(let j=0;j<3;j++)a.block(bevel,19.9-j*.23,-1.4-j*2.5,0,1.6,1.1,6)
-    // Each upward blade has a thick spine, a recessed root and two
-    // flattened bevels. Keep the edge outside the shoulder on the throw.
-    a.plate(alloy,1,5.1,[[10,4],[21,5],[32,30],[48,76],[30,45],[15,22]])
-    a.plate(satin,1,4.8,[[11,7],[20,6],[32,33],[48,76],[29,42],[15,22]])
+    // The raised blade shares the forearm mesh. Keep its bevels centered
+    // on the socket at z=1 without compressing the cuff or the wrist.
+    const bladeDepth=.5
+    a.plate(alloy,1,5.1*bladeDepth,[[10,4],[21,5],[32,30],[48,76],[30,45],[15,22]])
+    a.plate(satin,1,4.8*bladeDepth,[[11,7],[20,6],[32,33],[48,76],[29,42],[15,22]])
     for(const s of [-1,1]){
       const face=(tint:number,z:number,d:number,path:[number,number][])=>a.plate(tint,1+s*z,d,path,.06)
-      face(ice,2.6,.9,[[11,7],[18,6],[29,28],[48,76],[29,42],[15,22]])
-      face(pearl,2.8,.9,[[18,6],[21,6],[33,34],[48,76],[31,36]])
-      face(satin,3.1,.9,[[13,12],[18,16],[29,35],[46,71],[29,42]])
-      face(graphite,3.4,.9,[[13,7],[18,7],[21,20],[16,15]])
-      face(ice,3.9,.6,[[15,9],[17,9],[20,17],[16,14]])
+      const bladeFace=(tint:number,z:number,d:number,path:[number,number][])=>face(tint,z*bladeDepth,d*bladeDepth,path)
+      bladeFace(ice,2.6,.9,[[11,7],[18,6],[29,28],[48,76],[29,42],[15,22]])
+      bladeFace(pearl,2.8,.9,[[18,6],[21,6],[33,34],[48,76],[31,36]])
+      bladeFace(satin,3.1,.9,[[13,12],[18,16],[29,35],[46,71],[29,42]])
+      bladeFace(graphite,3.4,.9,[[13,7],[18,7],[21,20],[16,15]])
+      bladeFace(ice,3.9,.6,[[15,9],[17,9],[20,17],[16,14]])
       face(black,8.1,2.9,[[7,-17],[14,-14],[19,5],[15,9],[9,6]])
       face(gunmetal,10.2,2.1,[[-6,-9],[-3,-4],[4,-7],[6,-19],[-1,-23],[-7,-18]])
       face(black,11.6,1.6,[[-5,-11],[-2,-6],[3,-8],[5,-18],[0,-21],[-5,-17]])
@@ -926,6 +928,8 @@ type ArmorFit = Record<string, readonly [number, number, number?]>
 // Match its shorter breastplate to the long thigh and shin pivots.
 const godFit: ArmorFit = {
   head:[.79,.83,.81], chest:[.94,.89,tallFrame.neck/66], hatch:[.93,.88,.76],
+  // Thin each folded or deployed fin in its own plane, keeping the hinge spacing.
+  upper:[1,.62], middle:[1,.62], lower:[1,.62],
   waist:[.94,.89], shoulder:[1.09,.89,1.08], pack:[.87,.85,.84],
   arm:[.87,.84], elbow:[.88,.85], hand:[.92,.94],
   thigh:[1.03,.92,tallFrame.thighLength/48], knee:[1.04,.93,tallFrame.shinLength/55],

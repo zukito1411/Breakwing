@@ -542,6 +542,8 @@ const epyonFit = {
   waist:[.77,.82,.97], chest:[.87,.85,.96], pack:[.85,.85],
   shoulder:[.89,.74,.88], arm:[.87,.87], elbow:[.87,.85], hand:[.97,.93],
   thigh:[.91,.87], knee:[.89,.88], boot:[.91,1], head:[.61,.71,.73],
+  // Scale the two shells separately so the folding vane keeps its travel in dragon form.
+  sail:[1,.62], vane:[1,.55],
   talons:[.92,.92], shield:[.88,.84,.94],
 } as const
 
