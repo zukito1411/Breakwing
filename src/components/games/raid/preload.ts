@@ -1,6 +1,6 @@
 import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
-import { isRaidMech, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
+import { isRaidMech, MECH_SPECIALS_PATH, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
 import { MECH_ACTION_PATHS } from './mechAttack'
 import { MECH_DOCK_PATHS } from './mechDock'
 import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
@@ -84,6 +84,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v5.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v2.webp'))
   urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v2.webp'))
+  urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
   urls.add(HOSTILE_HOLOGRAM_URL)
   urls.add(COMMANDER_HOLOGRAM_URL)
   urls.add(GENERAL_HOLOGRAM_URL)

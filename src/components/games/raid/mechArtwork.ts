@@ -1,5 +1,6 @@
 // Menus use transparent offline renders of the same rigs as the flight deck.
 // Keep flight-only assets separate so Canvas sockets retain their registration.
+export const MECH_SPECIALS_PATH = 'assets/ui/mech-specials-v1.webp'
 const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam', 'epyon']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {
   return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key==='epyon'?6:key==='wingGundam'?4:3}.webp`]))

@@ -9005,9 +9005,10 @@ export function GradiusRaid({
   const allyVisualShipKey = snapshot.allyPlayer ? getRaidPlayerVisualShipKey(snapshot.allyPlayer, progressRef.current) : ''
   const checkpointStage = getCheckpointStage()
   const stageSelectButtons = Array.from({ length: MAX_RAID_STAGE }, (_, index) => index + 1)
-  const usingEpyon = playerVisualShipKey === 'epyon'
-  const usingWing = playerVisualShipKey === 'wingGundam'
-  const usingGodBarrage = isGodGundamBarragePilot(player, progressRef.current)
+  const specialModel = getPlayerCoreLanderCombatModel(player, progressRef.current)
+  const usingEpyon = specialModel === 'epyon'
+  const usingWing = specialModel === 'wingGundam'
+  const usingGodBarrage = specialModel === 'godGundam' || specialModel === 'spiegel'
   const nukeCooldown = Math.ceil(snapshot.nukeCooldown)
   const carrierStop = carrierStopRef.current
   const nukeStageLocked = snapshot.phase === 'playing' && (snapshot.stageClear > 0 || stageEntryRef.current > 0 || Boolean(carrierStop?.remaining))
@@ -9298,6 +9299,7 @@ export function GradiusRaid({
           </div>
           <button
             className={nukeReady ? 'raid__nuke raid__nuke--ready' : 'raid__nuke'}
+            data-mech-skill={specialModel}
             type="button"
             {...(usingEpyon ? specialControls(0) : {onClick:()=>activateNuke()})}
             disabled={!nukeReady}
@@ -9355,7 +9357,7 @@ export function GradiusRaid({
       )}
 
       {secondBlade && (
-        <button className="raid__nuke-quick raid__blade-p2" type="button" {...specialControls(1)}
+        <button className="raid__nuke-quick raid__blade-p2" data-mech-skill="epyon" type="button" {...specialControls(1)}
           aria-label={'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
           <small className="raid__blade-hint">{secondCooldown ? '⚔ '+secondCooldown+'s' : hudText.holdExcalibur}</small>
           <b>P2</b>
@@ -9364,23 +9366,16 @@ export function GradiusRaid({
       {nukeReady && (
         <button
           className="raid__nuke-quick"
+          data-mech-skill={specialModel}
           type="button"
           {...specialControls(0)}
           aria-label={specialLaunchLabel}
           title={specialLaunchLabel}
         >
           {usingEpyon && <small className="raid__blade-hint">{bladeHint}</small>}
-          {usingEpyon ? (
-            <svg className="raid__nuke-quick-icon" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#de304d" d="m22 22-8-12-13-4 8 16 9 9L9 41l14-6zm4 0 8-12 13-4-8 16-9 9 9 10-14-6z"/>
-              <path fill="#67ff88" d="M24 3 18 24l6 20 6-20z"/>
-            </svg>
-          ) : usingWing ? (
-            <svg className="raid__nuke-quick-icon" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#20f5cd" d="M7 43 20 7l1 29zm34 0L28 7l-1 29z"/>
-              <path fill="white" d="m24 0 3 17 12 4-12 3-3 24-3-24-12-3 12-4z"/>
-            </svg>
-          ) : <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />}
+          {!specialModel && (
+            <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />
+          )}
         </button>
       )}
 

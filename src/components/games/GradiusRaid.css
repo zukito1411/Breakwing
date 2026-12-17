@@ -4762,12 +4762,6 @@
   bottom: max(66px, calc(env(safe-area-inset-bottom) + 54px));
 }
 
-/* Keep the transform icon legible above the separate sword timer. */
-#root .raid .raid__nuke-quick:has(.raid__blade-hint) {
-  padding: 3px 7px 15px;
-  opacity: .92;
-  touch-action: none;
-}
 .raid__blade-hint {
   position: absolute;
   bottom: 5px;
@@ -4784,6 +4778,17 @@
   left: max(12px, env(safe-area-inset-left));
   right: auto;
   transform: none;
-  border-color: #91e2ff;
-  background: radial-gradient(circle at 38% 28%, #204a6c, #111a2c 74%);
+  --skill-rim: #91e2ff;
+}
+.raid__blade-p2 b {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 1px 3px;
+  border-radius: 4px;
+  color: #061528;
+  background: #a2e6ff;
+  font: 800 9px/1.2 system-ui, sans-serif;
+  letter-spacing: 0;
+  pointer-events: none;
 }

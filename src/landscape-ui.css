@@ -585,6 +585,49 @@
 }
 
 
+/* One square per attack, in reading order on the 2x2 artwork sheet. */
+.raid [data-mech-skill="godGundam"] { --skill-tile: 0 0; --skill-rim: #ffbc65; }
+.raid [data-mech-skill="spiegel"] { --skill-tile: 100% 0; --skill-rim: #ff8199; }
+.raid [data-mech-skill="wingGundam"] { --skill-tile: 0 100%; --skill-rim: #77edff; }
+.raid [data-mech-skill="epyon"] { --skill-tile: 100% 100%; --skill-rim: #86f6ab; }
+
+#root .raid .raid__nuke-quick[data-mech-skill] {
+  --control-accent: var(--skill-rim);
+  padding: 3px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#09132a, #01051b) padding-box,
+    linear-gradient(145deg, #fff, var(--skill-rim) 32%, #34425b 68%, var(--skill-rim)) border-box;
+  box-shadow: 0 0 0 1px #030b1bd9, 0 2px 5px #0009;
+  opacity: .96;
+}
+.raid [data-mech-skill]::before {
+  content: '';
+  flex: none;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ui-mech-specials) var(--skill-tile) / 200% 200% no-repeat;
+  pointer-events: none;
+}
+#root .raid .raid__nuke-quick[data-mech-skill="epyon"] {
+  padding: 2px 4px 14px;
+  overflow: visible;
+}
+#root .raid .raid__nuke-quick[data-mech-skill]:active {
+  opacity: 1;
+  border-color: #fff;
+}
+
+/* Keep the compact HUD text intact where a separate thumb button is shown. */
+.raid__nuke[data-mech-skill]::before { display: none; }
+@media (min-width: 861px) {
+  .raid:not(.raid--landscape) .raid__nuke[data-mech-skill]::before {
+    display: block;
+    height: 24px;
+  }
+}
+
 /* Short responsive menu and rank cues; never interfere with input or layout. */
 @media (prefers-reduced-motion: no-preference) {
   #root :is(.start-screen__actions, .mode-screen__actions) .game-menu-action {

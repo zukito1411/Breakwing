@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 
 import App from './App.tsx'
 import { SpaceDoorProvider } from './components/ui/SpaceDoor'
+import { MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
 import { getPublicAssetUrl } from './components/games/sound'
 import { prepareAndroidAssets } from './androidAssetDownload'
 
@@ -34,6 +35,7 @@ function getUiArtworkCssUrl(path: string) {
 }
 
 root.style.setProperty('--ui-hangar-art', getUiArtworkCssUrl('assets/ui/orbital-hangar-v1.png'))
+root.style.setProperty('--ui-mech-specials', getUiArtworkCssUrl(MECH_SPECIALS_PATH))
 root.style.setProperty('--ui-console-texture', getUiArtworkCssUrl('assets/ui/console-plate-v1.png'))
 
 void prepareAndroidAssets().then(() => {
