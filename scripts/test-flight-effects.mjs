@@ -272,6 +272,22 @@ for (const ninja of [false,true]) {
         near(projected(a.body.engines,point.clone()).distanceTo(point.applyMatrix4(a.body.engines.matrixWorld)),0)
       }
       for(const part of a.body.sides){
+        if(!ninja){
+          // The three leaves must share a hinge, and both white flanks meet
+          // the red spar along its length in every closed flight/deck pose.
+          const {upper,middle,lower}=part
+          for(const flank of [upper,lower]){
+            near(projected(flank).distanceTo(projected(middle)),0)
+            if(!burning){
+              for(const [x,y] of [[40,4.5],[110,1.55]]){
+                const seam=projected(flank,new Vector3(x,y+.1,0))
+                const spar=projected(middle,new Vector3(x,flank===upper?y:-y,0))
+                near(seam.distanceTo(spar),.1)
+              }
+            }
+          }
+          if(burning===1)assert(upper.rotation.z>middle.rotation.z && middle.rotation.z>lower.rotation.z)
+        }
         near(projected(part.knee).distanceTo(projected(part.thigh)),58)
         near(projected(part.boot).distanceTo(projected(part.knee)),70)
         near(projected(part.hand).distanceTo(projected(part.elbow)),32)

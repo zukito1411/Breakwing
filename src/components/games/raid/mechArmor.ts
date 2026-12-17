@@ -16,7 +16,7 @@ export function unwrapArmor(panels:BufferGeometry[]){
   const shared=new Map<string,BufferGeometry>()
   const copies:[BufferGeometry,BufferGeometry][]=[]
   for(const panel of panels){
-    const key=panel.name==='lower'?'upper':panel.name
+    const key=panel.name
     const twin=shared.get(key)
     if(twin){
       copies.push([panel,twin])

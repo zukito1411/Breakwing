@@ -197,10 +197,10 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
     // Keep the fists in guard through every round. Only Spiegel throws.
     const guard=flight*(-.16+.32*inside-.54*outside-.28*rise+.21*dive+.035*sway)
-      -.27*dock-.16*display
+      -.27*dock+(rig.hatch ? .02 : -.16)*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
-      +1.89*dock+display*(.405+s*.075)
-    const spread=.18+(.048+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+      +1.89*dock+display*((rig.hatch ? .54 : .405)+s*.075)
+    const spread=.18+((rig.hatch ? .145 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
     const reach=lead ? release : 0
     const cock=lead ? load : 0
     const counter=lead ? 0 : load-release-follow
@@ -210,7 +210,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       mix(.12*inside-.65*cock,-.27,reach)+(lead ? .52*follow : 0),
       mix(spread+.86*cock,.035,reach),'YXZ')
     p.elbow.rotation.set(Math.max(.09,mix(mix(fold,1.99,cock)+.24*counter,.14,reach)),
-      .10*reach,-(ninja?.25:.14)*display-.06*cock)
+      .10*reach,-(ninja ? .25 : rig.hatch ? .055 : .14)*display-.06*cock)
     p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
     if(p.rail) {
@@ -394,11 +394,13 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
-      p.hinge.rotation.set(view ? flight*.84*burn : -.16*(1-burn),view ? -flight*.8 : 0,view ? -flight*burn*.6 : 0)
-      const sweep=flight*.34+.57*crouch
-      p.upper.rotation.z=-1.014+1.734*burn+(1-burn)*sweep
-      p.middle.rotation.z=-1.138+1.158*burn+(1-burn)*sweep*.87
-      p.lower.rotation.z=-1.29+.49*burn+(1-burn)*sweep*.79
+      const folded=-1.12+flight*.32+.66*crouch
+      const rake=view ? flight*.73 : (1-burn)*.35
+      p.hinge.rotation.set(view ? flight*.84*burn : -.12*(1-burn),-p.side*rake,view ? -p.side*flight*burn*.6 : 0)
+      // One closed panel per side until the energy ring deploys.
+      p.upper.rotation.z=mix(folded,.66,burn)
+      p.middle.rotation.z=mix(folded,0,burn)
+      p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
   if(draw.key==='strikeFreedom')poseFreedom(rig,draw,chase,dragoonView)

@@ -58,7 +58,7 @@ function bake(ninja,wing=false,epyon=false){
   const used=new Set()
   for(let part=0;part<pivots.length;part++){
     const {local,name}=pivots[part]
-    if(name==='halo'||name==='lower'||used.has(name))continue
+    if(name==='halo'||used.has(name))continue
     used.add(name)
     const first=mechPivot.array.indexOf(part),n=mechPivot.array.lastIndexOf(part)-first+1
     const vertices=()=>new Float32Array(n)
@@ -148,7 +148,7 @@ function bake(ninja,wing=false,epyon=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v6.webp':freedom?'-cavity-v4.webp':'-cavity-v3.webp')
+  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v6.webp':wing===true||ninja?'-cavity-v3.webp':'-cavity-v4.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
