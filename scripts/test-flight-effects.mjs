@@ -258,6 +258,17 @@ for (const ninja of [false,true]) {
   if(!ninja){
     near(projected(a.body.chest).distanceTo(projected(a.body.waist)),16)
     near(a.body.sides[0].thigh.position.y,22)
+    // Inspect the actual outer leaf after armor scaling and the display pose.
+    for(const side of a.body.sides){
+      const tip=new Vector3()
+      for(let i=0;i<position.count;i++){
+        if(mechPivot.getX(i)===side.upper.userData.pivot && position.getX(i)>tip.x)
+          tip.fromBufferAttribute(position,i)
+      }
+      projected(side.upper,tip)
+      assert(Math.abs(tip.x)>Math.abs(projected(side.hand).x),'folded wing clears the gauntlet')
+      assert(tip.y<projected(side.knee).y && tip.y>projected(side.boot).y,'wing tip ends beside the calf')
+    }
   }
   const stowed=a.body.sides[0].upper?.rotation.z
   for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
@@ -317,6 +328,7 @@ for (const ninja of [false,true]) {
   for(const side of a.body.sides){
     near(side.boot.rotation.z,0)
     near(side.boot.rotation.y,-.22)
+    near(side.elbow.rotation.y,0)
     near(side.elbow.rotation.z,0)
   }
   // Sample the actual shader palette and attachment pivots, including

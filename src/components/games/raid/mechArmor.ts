@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D, type Vector2Tuple } from 'three'
 
 // One indexed buffer per rigid part. Sections are drawn from bottom to top in
 // the suit's frame (+Y crown, +Z backpack). Widths and depths are full spans.
@@ -218,6 +218,13 @@ export class Armor {
     }
     this.chart(first)
     this.face(rings[rings.length-1],tint)
+  }
+
+  // Flush rectangular inserts need just two triangles. The four corners
+  // are counterclockwise in XY, with the outward side selected by z.
+  inlay(tint:number,z:number,path:[Vector2Tuple,Vector2Tuple,Vector2Tuple,Vector2Tuple],rake=0) {
+    const corners=path.map(([x,y])=>new Vector3(x,y,z+rake*x))
+    this.face(z<0?corners.reverse():corners,tint)
   }
 
   // Use an inset measured perpendicular to the edges, so even a long

@@ -205,7 +205,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       -.27*dock+(rig.hatch ? -.11 : -.16)*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
       +1.89*dock+display*((rig.hatch ? .395 : .405)+s*.075)
-    const spread=.18+((rig.hatch ? .114 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+    const spread=.18+((rig.hatch ? .093 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
     const reach=lead ? release : 0
     const cock=lead ? load : 0
     const counter=lead ? 0 : load-release-follow
@@ -215,7 +215,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       mix(.12*inside-.65*cock,-.27,reach)+(lead ? .52*follow : 0),
       mix(spread+.86*cock,.035,reach),'YXZ')
     p.elbow.rotation.set(Math.max(.09,mix(mix(fold,1.99,cock)+.24*counter,.14,reach)),
-      .10*reach,-(ninja ? .25 : rig.hatch ? .055 : .14)*display-.06*cock)
+      .10*reach+(rig.hatch ? .24*display : 0),-(ninja ? .25 : rig.hatch ? .055 : .14)*display-.06*cock)
     p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
     if(p.rail) {
@@ -400,7 +400,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
-      const folded=-1.235+flight*.33+.775*crouch
+      const folded=-1.235+flight*.33+.775*crouch+(draw.inspection ? .128 : 0)
       const rake=view ? flight*.73 : (1-burn)*.42
       p.hinge.rotation.set(view ? flight*.84*burn : -.12*(1-burn),-p.side*rake,view ? -p.side*flight*burn*.6 : 0)
       // One closed panel per side until the energy ring deploys.
