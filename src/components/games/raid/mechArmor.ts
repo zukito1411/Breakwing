@@ -215,18 +215,39 @@ export class Armor {
     this.loft(tint,sections,rings)
   }
 
+  // Symmetric open skin with a varying hemline. Unwrap by distance
+  // along the surface since the edge can rise and fall within one row.
+  archedShell(tint:number,rows:Point[][]){
+    const rings=rows.map(row=>{
+      const half=row.map(([x,y,z])=>new Vector3(x,y,z))
+      return [...half].reverse().concat(half.slice(1,-1).map(v=>new Vector3(-v.x,v.y,v.z)))
+    })
+    let distance=0, circumference=0
+    const heights=rings.map((ring,i)=>{
+      if(i)distance+=Math.max(...ring.map((v,k)=>v.distanceTo(rings[i-1][k])))
+      const perimeter=ring.reduce((length,v,k)=>length+v.distanceTo(ring[(k+1)%ring.length]),0)
+      circumference=Math.max(circumference,perimeter)
+      return distance
+    })
+    this.skin(tint,rings,heights,circumference)
+  }
+
   private loft(tint:number,sections:Section[],rings:Vector3[][]){
-    const sides=rings[0].length
     this.face([...rings[0]].reverse(),tint,.74)
-    const start=this.xyz.length/3,first=this.uv.length
     const circumference=Math.max(...sections.map(([,w,d])=>Math.PI*.5*(w+d)))
+    this.skin(tint,rings,sections.map(([y])=>y),circumference)
+    this.face(rings[rings.length-1],tint)
+  }
+
+  private skin(tint:number,rings:Vector3[][],heights:number[],circumference:number){
+    const sides=rings[0].length, start=this.xyz.length/3, first=this.uv.length
     color.setHex(tint)
     const tangent=new Vector3(), rise=new Vector3(), next=new Vector3()
     for(let j=0;j<rings.length;j++){
       const ring=rings[j]
       for(let k=0;k<=sides;k++){
         const i=k%sides
-        this.uv.push(k*circumference/sides,sections[j][0])
+        this.uv.push(k*circumference/sides,heights[j])
         tangent.subVectors(ring[(i+1)%sides],ring[(i+sides-1)%sides])
         rise.subVectors(ring[i],rings[Math.max(0,j-1)][i]).normalize()
         next.subVectors(rings[Math.min(rings.length-1,j+1)][i],ring[i]).normalize()
@@ -239,7 +260,6 @@ export class Armor {
       }
     }
     this.chart(first)
-    this.face(rings[rings.length-1],tint)
   }
 
   // Flush rectangular inserts need just two triangles. The four corners
