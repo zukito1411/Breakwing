@@ -1,6 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
-import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
+import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomHipRails, freedomSkirt, freedomWings } from './freedomArmor'
 import { godFrame, tallFrame } from './mechStance'
 import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
   wingArm, wingCuff, wingShield, wingThigh, wingShin, wingBoot } from './wingArmor'
@@ -1170,7 +1170,7 @@ const spiegelFit: ArmorFit = {
 const freedomFit: ArmorFit = {
   // Keep the guide axes unscaled so detached pods still aim in world space.
   yoke:[1,.64], binder:[.91,.62], spar:[.92,.55], dragoon:[.99,.66], pack:[.95,.64],
-  head:[.81,.83,.85], chest:[.94,.91,.96], waist:[.925,.9],
+  head:[.81,.83,.85], chest:[.94,.91,.96], waist:[.925,.9], hipRails:[.925,.9], apron:[.925,.9],
   arm:[.85,.86,.895], elbow:[.84,.85,.905], hand:[.94,.94], shoulder:[.96,.82,.93],
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
@@ -1194,7 +1194,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   const god=!ninja && !wing
   const {belt,neck,hip:hipY,thighLength,shinLength}=god ? godFrame : tallFrame
-  part(freedom ? freedomWaist() : wing ? wingWaist() : ninja ? spiegel.waist() : hips(),'waist',frame,0,wing?belt:hipY)
+  const waist=part(freedom ? freedomWaist() : wing ? wingWaist() : ninja ? spiegel.waist() : hips(),'waist',frame,0,wing?belt:hipY)
+  if(freedom)part(freedomHipRails(),'hipRails',waist,0,-9)
   const chest=part(freedom ? freedomChest() : wing ? wingChest() : ninja ? spiegel.chest() : torso(),'chest',frame,0,belt)
   if(god)part(breastplate(),'hatch',chest,0,21.8,-24.6)
   part(freedom ? freedomHead() : wing ? wingHelmet() : ninja ? spiegelHelmet() : godHelmet(),'head',chest,0,neck-(freedom?2:0))
@@ -1237,6 +1238,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
+    if(freedom)part(freedomSkirt(),'apron',hip,5.76,hipY+2,-13.8)
     const leg=part(freedom ? freedomThigh() : wing ? wingThigh() : ninja ? spiegel.thigh() : thigh(),'thigh',hip,wing?11:14,hipY)
     const knee=part(freedom ? freedomShin() : wing ? wingShin() : ninja ? spiegel.shin() : shin(),'knee',leg,0,-thighLength)
     part(freedom ? freedomBoot() : wing ? wingBoot() : ninja ? spiegel.boot() : foot(),'boot',knee,0,-shinLength)

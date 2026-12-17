@@ -58,6 +58,11 @@ step(.55,[boss])
 assert.ok(salvo.pods.every(p=>p.target===boss.id))
 
 const model=buildMechHull(false,null,'strikeFreedom'), rig=rigMechHull(model)
+const {mechPivot,position}=model.children.find(child=>child.isMesh).geometry.attributes
+const railVertices=[]
+for(let i=0;i<position.count;i++)if(mechPivot.getX(i)===rig.hipRails.userData.pivot)
+  railVertices.push(model.position.clone().fromBufferAttribute(position,i))
+assert.ok(railVertices.length>0)
 const bindings=rig.sides.flatMap(s=>s.binders)
 const pods=bindings.map(b=>b.pod)
 assert.equal(new Set(pods).size,8)
@@ -87,8 +92,11 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
   const parked=deck(1)
   assert.ok(parked.every(a=>a < -2.7))
   model.updateMatrixWorld(true)
+  const railsY=Math.min(...railVertices.map(v=>v.clone().applyMatrix4(rig.hipRails.matrixWorld).y))
   for(const side of rig.sides){
     const sole=side.boot.localToWorld(model.position.clone().set(0,-18.8,0))
+    assert.ok(railsY>sole.y,'folded hip railguns crossed the deck')
+    assert.ok(side.apron.rotation.x>0,'skirt did not lift with the crouched thigh')
     for(const {pod} of side.binders){
       const tip=pod.localToWorld(model.position.clone().set(0,123,0))
       assert.ok(tip.y>sole.y,'parked DRAGOON tip crossed the deck')
@@ -102,6 +110,7 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
 }
 poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0}},false,0,0)
 assert.ok(angles().every(a=>a < -2.7))
+assert.ok(rig.hipRails.rotation.x===0 && rig.sides.every(side=>side.apron.rotation.x===0))
 pose(1)
 assert.ok(bindings.every(b=>b.rail.rotation.z < -2.7))
 for(const side of rig.sides){

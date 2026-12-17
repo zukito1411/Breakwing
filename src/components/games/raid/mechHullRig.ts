@@ -26,7 +26,7 @@ const limb = (root:Object3D,side:number) => {
   const arm=root.getObjectByName('side'+side)!, leg=root.getObjectByName('hip'+side)!
   const hinge=root.getObjectByName('hinge'+side)
   return {
-    side, shoulder:arm.getObjectByName('shoulder')!, arm:arm.getObjectByName('arm')!,
+    side, apron:leg.getObjectByName('apron'), shoulder:arm.getObjectByName('shoulder')!, arm:arm.getObjectByName('arm')!,
     elbow:arm.getObjectByName('elbow')!, hand:arm.getObjectByName('hand')!,
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
     talons:arm.getObjectByName('talons'),
@@ -124,7 +124,7 @@ export function rigMechHull(object:Object3D) {
   } : undefined
   return {frame,transforms,dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
-    waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
+    hipRails:frame.getObjectByName('hipRails'),waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
 }
 
 export type MechRig = ReturnType<typeof rigMechHull>
@@ -162,6 +162,9 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   if(!rig.dragon) {
     rig.chest.position.y=belt-crouchOffset*dock
     rig.waist.position.y=(wing?belt:hip)-crouchOffset*dock
+    // The stowed railguns are longer than the crouched leg. Sweep them
+    // aft around the belt trunnions as the suit settles onto the deck.
+    if(rig.hipRails)rig.hipRails.rotation.x=-.78*dock
   }
   // A small extra opening in the chase silhouette. Fade into steering
   // and hand the whole pose back to the special, deck and display rigs.
@@ -420,7 +423,15 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
-  if(draw.key==='strikeFreedom')poseFreedom(rig,draw,chase,dragoonView)
+  if(draw.key==='strikeFreedom'){
+    poseFreedom(rig,draw,chase,dragoonView)
+    // Follow the final leg pose, including the full-burst stance. Leave
+    // the skirt at rest until the raised thigh reaches its inner face.
+    for(const {thigh,apron} of rig.sides)if(apron){
+      apron.position.y=thigh.position.y+2
+      apron.rotation.set(Math.min(1.2,Math.max(0,thigh.rotation.x-.10)*.77),0,Math.max(0,thigh.rotation.z-.22)*.75)
+    }
+  }
   if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lift,lashTarget)
   for(const {bone,parent,local} of rig.transforms) {
     bone.updateMatrix()
