@@ -31,6 +31,7 @@ jobs:
         run: |
           node scripts/test-command-bosses.mjs
           node scripts/test-raid-stage-profiles.mjs
+          node scripts/test-devil-landscape.mjs
           node scripts/test-raid-travel.mjs
           node scripts/test-raid-frame-loop.mjs
       - name: Typecheck and build

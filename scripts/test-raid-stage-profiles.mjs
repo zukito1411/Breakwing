@@ -21,6 +21,9 @@ const fireSource = section('  const fireEnemy = useCallback', '  const beginCarr
 const harness = `
 const useCallback = fn => fn
 const markBossAttack = () => {}
+// fireEnemy depends on this callback even when only regular fighters fire.
+// The real boss volleys are exercised in test-devil-landscape.mjs.
+const devilMuzzle = () => { throw new Error('A fighter tried to fire from a Devil Gundam mouth') }
 let enemyId = 0, shotId = 0
 const stageRef = { current: 1 }, waveRef = { current: 1 }, wingSerialRef = { current: 0 }
 const playerRef = { current: { x: 50, y: 83 } }, enemyHpMultRef = { current: 1 }
@@ -61,7 +64,8 @@ export function fire(enemy, target, queued = 0) {
 const code = ts.transpileModule(profileSource + '\nexport function getEnemyCanvasSize' + sizeSource + cruiseSource + tacticsSource + harness + spawnSource + fireSource + wrapper, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const api = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+// Keep the encoded module URL from swallowing the exception in Actions logs.
+const api = await import('data:text/javascript;base64,' + Buffer.from(code + '\n//# sourceURL=raid-stage-runtime.js').toString('base64'))
 const layouts = new Set()
 const signatures = new Set()
 const foundDebut = new Map()

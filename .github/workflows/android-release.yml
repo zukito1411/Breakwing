@@ -6,6 +6,7 @@ on:
       - main
     paths-ignore:
       - '.github/workflows/**'
+      - 'scripts/test-*.mjs'
       - 'docs/**'
       - 'presentation-review/**'
       - 'AGENTS.md'
