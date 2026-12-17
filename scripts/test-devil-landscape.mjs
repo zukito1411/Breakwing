@@ -152,6 +152,25 @@ assert(devilPart.array instanceof Uint8Array && !devilPart.normalized,'joint ind
 assert(position.array.every(Number.isFinite))
 assert.equal(new Set(Array.from({length:position.count},(_,i)=>devilPart.getX(i))).size,palette.length)
 assert(normal.array.every(Number.isFinite))
+// The atlas is shared by all six copies. Independent joints must retain
+// identical texture coordinates while keeping their own transforms.
+const {uv}=mesh.geometry.attributes
+assert(uv.array.every(value=>value>=0 && value<=1),'cavity atlas overflow')
+const partUvs=name=>{
+  const key=model.getObjectByName(name).userData.index
+  const values=[]
+  for(let i=0;i<position.count;i++)if(devilPart.getX(i)===key)values.push(uv.getX(i),uv.getY(i))
+  return values
+}
+for(const name of ['upperHelmet','rider','crown','chest','serpent1-0','jaw1-0']){
+  assert(partUvs(name).some((v,i)=>i%2===1 && v>.06),name+' needs mapped armor')
+}
+for(const prefix of ['serpent','jaw']){
+  const source=partUvs(prefix+'1-0')
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    assert.deepEqual(partUvs(prefix+side+'-'+i),source,'shared '+prefix+' UVs diverged')
+  }
+}
 const joint=name=>palette[model.getObjectByName(name).userData.index]
 const sample=(name,time)=>pose('enemy:16',{pose:name,time,phase:0,defeat:0,rage:.9,paused:false},true)
 sample('idle',0)
@@ -235,3 +254,61 @@ for(let slot=0;slot<6;slot++) {
 }
 assert.equal(devil.devilBitePose({...biteEnemy,chargeTimer:0,beamVolleyRecovery:0},0,0),undefined)
 console.log('Devil boss wings, serpent heads, cables, shield transforms, reach, guard and rage passed')
+
+// Check the same palette matrices used by the vertex shader, including the
+// mesh scale and a non-identity world transform.
+const mouths=Array.from({length:6},()=>new Vector3())
+const sampleMouths=time=>pose('enemy:19',{...state,time,mouths},false)
+sampleMouths(100)
+const firstMouths=mouths.map(point=>point.clone())
+sampleMouths(780)
+for(const [slot,point] of mouths.entries()){
+  const suffix=(slot%2?1:-1)+'-'+Math.floor(slot/2)
+  const top=new Vector3(0,-6,32).applyMatrix4(joint('serpent'+suffix))
+  const bottom=new Vector3(0,-9,25).applyMatrix4(joint('jaw'+suffix))
+  assert(point.distanceTo(top.lerp(bottom,.5).applyMatrix4(mesh.matrixWorld))<1e-6)
+  assert(point.distanceTo(firstMouths[slot])>.01)
+}
+
+const runtime=read('GradiusRaidRuntime.tsx')
+const firing=runtime.slice(runtime.indexOf('  const devilMuzzle ='),runtime.indexOf('  const beginCarrierRecovery ='))
+const {ChaseFlight}=await load(stripImports(read('chaseFlight.ts')))
+const {ChaseView}=await load(stripImports(read('chaseView.ts')))
+const volley=await load(`
+  const useCallback=f=>f, WIDTH=100, HEIGHT=100
+  const getCommandBossProfile=()=>null, markBossAttack=()=>{},emitCommandBossShot=()=>{}
+  const getEnemyCanvasSize=()=>420
+  const Math=Object.create(globalThis.Math)
+  Math.random=()=>0
+  export function shoot(flight,chaseCamera,landscape,offsets,enemy,player){
+    const enemyShotsRef={current:[]},viewportMetricsRef={current:{cssWidth:400,cssHeight:800}}
+    const shipsRef={current:{devilMouthOffset:(_,slot)=>offsets[slot]}}
+    const landscapeRef={current:landscape}
+    let shotId=0
+    ${firing}
+    fireEnemy(enemy,player,300)
+    fireEnemy(enemy,player,900)
+    return enemyShotsRef.current
+  }
+`)
+for(const mode of ['portrait','landscape','chase','shared']){
+  const flight=new ChaseFlight(),camera=new ChaseView(flight)
+  const player={x:50,y:82},boss={...enemy,x:50,y:21}
+  const side=mode==='landscape'
+  flight.begin(player,1,mode==='chase',mode==='chase'||mode==='shared')
+  const offsets=mouths.map((_,i)=>({x:i*21-60,y:i*8-14}))
+  const shots=volley.shoot(flight,camera,side,offsets,boss,player)
+  assert.equal(shots.length,8)
+  flight.registerVolley(boss,shots,0,player,[boss],false)
+  const size=flight.chase?camera.hullSize(boss,420,800,2.96/camera.range(boss.y)):side?324:420
+  for(const [j,slot] of [0,2,5,3,4,3,1,2].entries()){
+    const shot=shots[j]
+    assert(Number.isFinite(shot.vx+shot.vy))
+    const dx=flight.chase?camera.xAt(shot.x,shot.y)-camera.xAt(boss.x,boss.y):shot.x-boss.x
+    const dy=flight.chase?camera.yAt(shot.y,flight.shotLift(shot))-camera.yAt(boss.y,flight.enemyLift(boss)):shot.y-boss.y
+    assert(Math.abs(dx*4-offsets[slot].x+(side?.04*size:0))<1e-6,mode+' horizontal')
+    assert(Math.abs(dy*8-offsets[slot].y-(side?0:flight.chase?.052:.22)*size)<1e-6,mode+' vertical')
+    if(flight.enabled)assert(Math.abs(flight.shotLift(shot,player.y)-flight.lift)<1e-6)
+  }
+}
+console.log('Six animated mouths and two alternating volleys passed in all views')

@@ -5455,6 +5455,28 @@ export function GradiusRaid({
     reportRaidRunComplete('gameover')
   }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore])
 
+  const devilMuzzle = useCallback((enemy:Enemy,slot:number) => {
+    const viewport=viewportMetricsRef.current
+    const width=viewport?.cssWidth ?? 390, height=viewport?.cssHeight ?? 844
+    const landscape=landscapeRef.current, sideways=landscape && !flight.chase
+    const base=getEnemyCanvasSize(enemy,width,landscape)*(width>1100 ? .96 : 1)
+    const live=shipsRef.current?.devilMouthOffset(enemy.id,slot)
+    const size=flight.chase ? chaseCamera.hullSize(enemy,base,height,2.96/chaseCamera.range(enemy.y))
+      : sideways && live ? Math.min(base,width*.81) : base
+    // Static attack2 artwork uses its baked 35-degree camera at distance 561.
+    const jawX=[-.337,.396,-.252,.264,-.335,.267][slot]*size
+    const jawY=[.047,.027,-.032,-.003,.167,.167][slot]*size
+    const shift=size*(flight.chase ? .052 : !live ? .28 : sideways ? -.04 : .22)
+    const dx=(live?.x ?? (sideways ? jawY : jawX))+(sideways ? shift : 0)
+    const dy=(live?.y ?? (sideways ? -jawX : jawY))+(sideways ? 0 : shift)
+    if(!flight.chase) return {x:enemy.x+dx*WIDTH/width,y:enemy.y+dy*HEIGHT/height}
+    // Invert the camera at the boss depth. Vertical offset is altitude in flight.
+    const y=enemy.y
+    const x=enemy.x+dx*WIDTH/width/(chaseCamera.xAt(1,y)-chaseCamera.xAt(0,y))
+    const muzzleLift=flight.enemyLift(enemy)+dy*HEIGHT/height/(chaseCamera.yAt(y,1)-chaseCamera.yAt(y,0))
+    return {x,y,muzzleLift,...(!flight.enabled ? {muzzleY:y} : {})}
+  },[flight,chaseCamera])
+
   const fireEnemy = useCallback((enemy: Enemy, player: Player, time = performance.now()) => {
     if (enemy.isBoss) {
       if (getCommandBossProfile(enemy)) return // Command hulls use their authoritative encounter scheduler.
@@ -5494,16 +5516,19 @@ export function GradiusRaid({
       }
       if (kind === 'devil') {
         enemy.devilNormalAttackTimer = 0.52
-        ;[-16, 0, 16].forEach((offset, index) => {
-          const aimX = player.x + (index - 1) * 3.5 - (enemy.x + offset)
-          const aimY = player.y - (enemy.y + 8)
-          const mag = Math.sqrt((aimX) * (aimX) + (aimY) * (aimY)) || 1
+        const side=enemy.devilVolleySide ?? 0
+        enemy.devilVolleySide=1-side
+        // Alternate the outer, inner and lower pairs without doubling the salvo.
+        ;[[0,2,5],[4,3,1]][side].forEach((slot,index)=>{
+          const mouth=devilMuzzle(enemy,slot)
+          const aimX=player.x+(index-1)*3.5-mouth.x
+          const aimY=player.y-mouth.y
+          const speed=31/(Math.hypot(aimX,aimY)||1)
           enemyShotsRef.current.push({
             id: shotId++,
-            x: enemy.x + offset,
-            y: enemy.y + 10,
-            vx: (aimX / mag) * 31 + offset * 0.08,
-            vy: (aimY / mag) * 31 + 3,
+            ...mouth,
+            vx: aimX*speed,
+            vy: aimY*speed+3,
             damage: 1,
             kind: index === 1 ? 'voidShot' : 'superShot',
             radius: index === 1 ? 2.05 : 1.65,
@@ -5512,8 +5537,7 @@ export function GradiusRaid({
         if (Math.random() < 0.42) {
           enemyShotsRef.current.push({
             id: shotId++,
-            x: clamp(player.x + (Math.random() - 0.5) * 16, 10, 90),
-            y: enemy.y + 16,
+            ...devilMuzzle(enemy,3-side),
             vx: Math.sin(time / 350) * 1.2,
             vy: 8.5,
             damage: 1,
@@ -5534,7 +5558,7 @@ export function GradiusRaid({
     } else {
       fireRaidFighter(enemy, player, available, emitCommandBossShot)
     }
-  }, [emitCommandBossShot])
+  }, [emitCommandBossShot,devilMuzzle])
 
   const beginCarrierRecovery = useCallback((targetStage: number, boss?: BossKind) => {
     collectPendingLevelUpRewards()
@@ -6638,7 +6662,7 @@ export function GradiusRaid({
             if (chargePattern === 'horizontal') {
               emitDevilBeam(50, chargeTargetY, 0, getDevilBossBeamRadius(chargePattern), 1.04)
               ;[-18, 18].forEach((offset) => {
-                enemyShotsRef.current.push({ id: shotId++, x: chargeLane + offset, y: enemy.y + 18, vx: offset * 0.18, vy: 36, damage: 1, kind: 'blade', radius: 1.8 })
+                enemyShotsRef.current.push({ id: shotId++, ...devilMuzzle(enemy,offset<0 ? 4 : 5), vx: offset * 0.18, vy: 36, damage: 1, kind: 'blade', radius: 1.8 })
               })
               if (!flight.enabled) addRipple(50, chargeTargetY, '#ef4444', 25)
             } else if (chargePattern === 'cross') {
@@ -6654,8 +6678,7 @@ export function GradiusRaid({
                 const angle = (i / 8) * Math.PI * 2
                 enemyShotsRef.current.push({
                   id: shotId++,
-                  x: chargeLane,
-                  y: chargeTargetY,
+                  ...devilMuzzle(enemy,i%6),
                   vx: Math.cos(angle) * 22,
                   vy: Math.sin(angle) * 16 + 12,
                   damage: 1,
@@ -8545,7 +8568,7 @@ export function GradiusRaid({
     if (remotePlayerRef.current && remotePlayerRef.current.score > highScoreRef.current) {
       highScoreRef.current = remotePlayerRef.current.score
     }
-  }, [activateNuke, addRipple, beginCarrierRecovery, dropEnemyPowerUp, collectLevelUpReward, collectPendingLevelUpRewards, emitCommandBossShot, damagePlayer, destroyPlayer, detonateNuke, finishBarrage, fireEnemy, firePlayer, getLivingPlayers, getNearestLivingPlayer, showRaidVictory, spawnAsteroidCluster, planAsteroidCluster, spawnBoss, spawnCruiseEncounter, spawnEnemyAt, spawnFormation, spawnScoutWing, spawnPowerUp, spawnLevelUpPowerUp, spawnSparks, scenePresentation, startRaidBgm, startRandomRaidEvent, stopRaidBgm, submitRaidLeaderboardScore, syncBossRushStageLevel, syncSnapshot, resolveBossKind, triggerScreenShake])
+  }, [activateNuke, addRipple, beginCarrierRecovery, dropEnemyPowerUp, collectLevelUpReward, collectPendingLevelUpRewards, emitCommandBossShot, damagePlayer, destroyPlayer, detonateNuke, finishBarrage, devilMuzzle, fireEnemy, firePlayer, getLivingPlayers, getNearestLivingPlayer, showRaidVictory, spawnAsteroidCluster, planAsteroidCluster, spawnBoss, spawnCruiseEncounter, spawnEnemyAt, spawnFormation, spawnScoutWing, spawnPowerUp, spawnLevelUpPowerUp, spawnSparks, scenePresentation, startRaidBgm, startRandomRaidEvent, stopRaidBgm, submitRaidLeaderboardScore, syncBossRushStageLevel, syncSnapshot, resolveBossKind, triggerScreenShake])
 
   const getRaidMenuScope = useCallback(() => {
     const root = rootRef.current

@@ -281,6 +281,7 @@ export class ChaseFlight {
         closest = distance
       }
     }
+    lift = shot.muzzleLift ?? lift
     const dz = player.y-shot.y
     if (Math.abs(dz)<=2 || (owner && shot.kind==='poisonCloud' && Math.abs(dz)<12)) lift=aim
     this.trajectories.set(shot,{start:shot.y,lift,slope:lift===aim?0:(aim-lift)/dz})
@@ -297,6 +298,10 @@ export class ChaseFlight {
   }
   shotLift(shot: Shot, y = shot.y) {
     if(shot.epyonLift!==undefined)return shot.epyonLift
+    // Shared flight keeps collision on the flat playfield. Blend back to it
+    // over the first few units of travel without changing the simulation.
+    if(!this.enabled && shot.muzzleY!==undefined && shot.muzzleLift!==undefined)
+      return shot.muzzleLift*Math.max(0,1-Math.abs(y-shot.muzzleY)/12)
     const path = this.trajectories.get(shot)
     return path ? path.lift+(y-path.start)*path.slope : 0
   }

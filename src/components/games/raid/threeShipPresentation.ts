@@ -105,6 +105,12 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly reflectionTurn = new Quaternion()
   private readonly viewTurn = new Quaternion()
   private readonly bitePoint = new Vector3()
+  private readonly mouths = Array.from({length:6},()=>new Vector3())
+  private mouthOwner = ''
+  private mouthFrame = -1
+  devilMouthOffset(id:number,slot:number) {
+    if(this.mouthOwner==='enemy:'+id && this.mouthFrame===this.frame) return this.mouths[slot]
+  }
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
   private effects?: FlightEffects
@@ -864,7 +870,16 @@ export class ThreeShipPresentation implements LiveHullSink {
         this.bitePoint.set(eye.x+(draw.x+bite.dx-eye.x)*distance,
           eye.y+(this.height-draw.y-bite.dy-eye.y)*distance,focal*(1-distance))
       }
+      draw.devilPose.mouths=this.mouths
       node.devil(draw.id,draw.devilPose,this.reduced.matches,bite ? this.bitePoint : undefined)
+      // Save offsets from the rendered body centre in logical canvas pixels.
+      // The canvas itself is rotated for landscape after this projection.
+      for(const point of this.mouths) {
+        point.project(this.camera)
+        point.set((1+point.x)*this.width*.5-draw.x,(1-point.y)*this.height*.5-draw.y,0)
+      }
+      this.mouthOwner=draw.id
+      this.mouthFrame=this.frame
     }
     if (draw.bossPose) {
       const yaw = draw.landscape ? ORGANIC_BOSS_VIEW_YAW : 0

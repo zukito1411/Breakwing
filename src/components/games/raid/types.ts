@@ -143,6 +143,8 @@ export type Shot = Vec & {
   railSide?: -1 | 1
   epyonMini?: boolean
   epyonLift?: number
+  muzzleLift?: number
+  muzzleY?: number
   epyonAge?: number
   coreRound?: number
   coreVolleyDamage?: number
@@ -278,6 +280,7 @@ export type Enemy = Vec & StructuralWear & {
   devilDefeatedTimer?: number
   devilSnakeBurstLeft?: number
   devilBiteHead?: number
+  devilVolleySide?: number
   defeatTimer?: number
   defeatStyle?: number
   defeatFinale?: number

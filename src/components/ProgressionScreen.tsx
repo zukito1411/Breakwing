@@ -734,7 +734,7 @@ const BADGE_ASSETS = {
   squid: 'assets/aliens/squid_boss.png',
   cobra: 'assets/aliens/cobra_boss.png',
   finalBoss: 'assets/aliens/final_boss.png',
-  devil: 'assets/GundamEnemy/colony-rage-v1.webp',
+  devil: 'assets/GundamEnemy/colony-rage-v3.webp',
   asteroid: 'assets/others/asteroid.webp',
   comet: 'assets/others/comet.webp',
   galaxy: 'assets/others/galaxy.webp',

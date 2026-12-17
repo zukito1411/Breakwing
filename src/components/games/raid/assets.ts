@@ -229,11 +229,11 @@ export const RAID_CORE_LANDER_BARRAGE_POSE_SCALES: Record<CoreLanderCombatModel,
 // These renders share a pivot and padding. Cropping to the opaque bounds
 // of each pose shifts the core and cuts off the outer wings.
 export const RAID_DEVIL_BOSS_ASSET_PATHS: Record<DevilBossPose, string> = {
-  idle: 'assets/GundamEnemy/colony-idle-v1.webp',
-  idle2: 'assets/GundamEnemy/colony-idle2-v1.webp',
-  attack: 'assets/GundamEnemy/colony-attack-v1.webp',
-  attack2: 'assets/GundamEnemy/colony-attack2-v1.webp',
-  rage: 'assets/GundamEnemy/colony-rage-v1.webp',
+  idle: 'assets/GundamEnemy/colony-idle-v3.webp',
+  idle2: 'assets/GundamEnemy/colony-idle2-v3.webp',
+  attack: 'assets/GundamEnemy/colony-attack-v3.webp',
+  attack2: 'assets/GundamEnemy/colony-attack2-v3.webp',
+  rage: 'assets/GundamEnemy/colony-rage-v3.webp',
 }
 
 export const RAID_DEVIL_BOSS_POSES: DevilBossPose[] = ['idle', 'idle2', 'attack', 'attack2', 'rage']

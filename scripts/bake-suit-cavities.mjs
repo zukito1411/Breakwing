@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
+  if(!['./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -44,23 +44,35 @@ function raster(x,y,indices,res,plot){
   }
 }
 
-function bake(ninja,wing=false,epyon=false){
+function bake(ninja,wing=false,epyon=false,devil=false){
   const freedom=wing==='strikeFreedom'
-  const model=epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing),rig=rigMechHull(model)
-  poseMechHull(rig,{key:freedom?'strikeFreedom':epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+  const model=devil?load('./devilHull').buildDevilHull(null):epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing)
   const geom=model.children.find(item=>item.isMesh).geometry
-  const {position,normal,uv,mechPivot}=geom.attributes
+  const {position,normal,uv,mechPivot,devilPart}=geom.attributes
   const pivots=[]
-  for(const {bone,local} of rig.transforms)if(bone.userData.pivot!==undefined)pivots[bone.userData.pivot]={local,name:bone.name}
+  if(devil){
+    // Bake each local mesh once. Serpents and jaws share UVs across
+    // all six mounts and the flexible necks have no rigid surfaces.
+    model.traverse(bone=>{
+      if(bone.userData.index===undefined)return
+      const name=bone.name.replace(/^(jaw|serpent|neck).+$/, '$1')
+      pivots[bone.userData.index]={local:new THREE.Matrix4(),name}
+    })
+  }else{
+    const rig=rigMechHull(model)
+    poseMechHull(rig,{key:freedom?'strikeFreedom':epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+    for(const {bone,local} of rig.transforms)if(bone.userData.pivot!==undefined)pivots[bone.userData.pivot]={local,name:bone.name}
+  }
+  const joint=devil?Uint8Array.from({length:position.count},(_,i)=>devilPart.getX(i)):mechPivot.array
   const result=Buffer.alloc(count,255),covered=new Uint8Array(count)
   // Trace articulated pieces independently so a moving arm or wing cannot
   // leave a dark silhouette stamped on its neighbor after deployment.
   const used=new Set()
   for(let part=0;part<pivots.length;part++){
     const {local,name}=pivots[part]
-    if(name==='halo'||used.has(name))continue
+    if(name==='halo'||(devil&&name==='neck')||used.has(name))continue
     used.add(name)
-    const first=mechPivot.array.indexOf(part),n=mechPivot.array.lastIndexOf(part)-first+1
+    const first=joint.indexOf(part),n=joint.lastIndexOf(part)-first+1
     const vertices=()=>new Float32Array(n)
     const x=vertices(),y=vertices(),z=vertices(),u=vertices(),v=vertices(),d=vertices()
     const nx=vertices(),ny=vertices(),nz=vertices()
@@ -83,6 +95,7 @@ function bake(ninja,wing=false,epyon=false){
       const mix=arr=>arr[a]*fa+arr[b]*fb+arr[c]*fc
       P.push(mix(x),mix(y),mix(z));N.push(mix(nx),mix(ny),mix(nz))
     })
+    if(!pixels.length)continue
     // Fibonacci hemisphere integration with a small world-space bias to
     // avoid self-intersections. Range is local to the armor assembly.
     const lit=new Float32Array(pixels.length),weight=new Float32Array(pixels.length)
@@ -148,11 +161,12 @@ function bake(ninja,wing=false,epyon=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
+  const path=devil?'public/assets/GundamEnemy/colony-cavity-v1.webp':'public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
-if(process.argv.includes('--freedom'))bake(false,'strikeFreedom')
+if(process.argv.includes('--devil'))bake(false,false,false,true)
+else if(process.argv.includes('--freedom'))bake(false,'strikeFreedom')
 else if(process.argv.includes('--spiegel'))bake(true)
 else if(process.argv.includes('--god'))bake(false)
 else if(process.argv.includes('--epyon'))bake(false,false,true)

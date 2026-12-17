@@ -21,7 +21,7 @@ try {
  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
  page.on('pageerror',error=>errors.push(error.message))
  await page.addScriptTag({content:script.outputFiles[0].text})
- const map='data:image/png;base64,'+readFileSync('public/assets/GundamEnemy/devil-idle-1.png').toString('base64')
+ const map='data:image/webp;base64,'+readFileSync('public/assets/GundamEnemy/colony-cavity-v1.webp').toString('base64')
  const images=await page.evaluate(async(map)=>{
    const {T,buildDevilHull,prepareHullSurfaces,HullRadiance}=window.dev
    const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
@@ -77,6 +77,6 @@ try {
  if(errors.length)throw Error(errors.join('\n'))
  for(const [pose,uri] of Object.entries(images)){
    if(!uri.startsWith('data:image/webp;base64,'))throw Error('WebP encoder unavailable')
-   writeFileSync('public/assets/GundamEnemy/colony-'+pose+'-v1.webp',Buffer.from(uri.split(',')[1],'base64'))
+   writeFileSync('public/assets/GundamEnemy/colony-'+pose+'-v3.webp',Buffer.from(uri.split(',')[1],'base64'))
  }
 }finally{await browser.close()}

@@ -19,7 +19,7 @@ const legacyKeys = Array.from({ length: LEGACY_FIGHTER_COUNT }, (_, index) => 'a
 const eliteKeys = Array.from({ length: 5 }, (_, index) => 'eliteHull' + index)
 const bossKey = (stage: number) => 'commandHull' + stage
 const entries: Array<[string, EnemyHullSpec]> = [
-  ['devilGundamHull',{assetPath:'assets/GundamEnemy/devil-idle-1.png',profile:'capital',resolution:408,family:'boss'}],
+  ['devilGundamHull',{assetPath:'assets/GundamEnemy/colony-cavity-v1.webp',profile:'capital',resolution:408,family:'boss'}],
   ...legacyKeys.map((key, index): [string, EnemyHullSpec] => [key, {
     assetPath: `assets/aliens/alien_v${index}.png`, profile: 'organic', resolution: 144, family: 'normal', hullDesign:key,
   }]),
