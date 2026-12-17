@@ -71,7 +71,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'||key==='wingGundam'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v6.webp':'-v5.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'||key==='wingGundam'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v7.webp':'-v5.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
