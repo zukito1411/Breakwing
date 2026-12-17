@@ -254,6 +254,10 @@ for (const ninja of [false,true]) {
   const lowestAnkle=Math.min(...a.body.sides.map(p=>projected(p.boot).y))
   assert(projected(a.body.head).y-lowestAnkle>166,'full silhouette with one knee leading')
   poseMechHull(a.body,{...base,inspection:{pitch:0,focus:0}},false,0,0)
+  if(!ninja){
+    near(projected(a.body.chest).distanceTo(projected(a.body.waist)),21)
+    near(a.body.sides[0].thigh.position.y,14)
+  }
   const stowed=a.body.sides[0].upper?.rotation.z
   for(const landscape of [false,true])for(const chaseMode of [false,true])for(const crouch of [1,.5,0]){
     for (const burning of [0,.25,.5,.75,1]){
@@ -279,7 +283,7 @@ for (const ninja of [false,true]) {
           for(const flank of [upper,lower]){
             near(projected(flank).distanceTo(projected(middle)),0)
             if(!burning){
-              for(const [x,y] of [[40,4.5],[110,1.55]]){
+              for(const [x,y] of [[25,1.7],[62,5.15],[110,2]]){
                 const seam=projected(flank,new Vector3(x,y+.1,0))
                 const spar=projected(middle,new Vector3(x,flank===upper?y:-y,0))
                 near(seam.distanceTo(spar),.1)
@@ -288,8 +292,8 @@ for (const ninja of [false,true]) {
           }
           if(burning===1)assert(upper.rotation.z>middle.rotation.z && middle.rotation.z>lower.rotation.z)
         }
-        near(projected(part.knee).distanceTo(projected(part.thigh)),58)
-        near(projected(part.boot).distanceTo(projected(part.knee)),70)
+        near(projected(part.knee).distanceTo(projected(part.thigh)),ninja?58:49)
+        near(projected(part.boot).distanceTo(projected(part.knee)),ninja?70:59)
         near(projected(part.hand).distanceTo(projected(part.elbow)),32)
       }
     }

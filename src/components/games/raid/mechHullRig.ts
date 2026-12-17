@@ -2,14 +2,18 @@ import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
 import { excaliburContact, excaliburDuration, excaliburGrowth, cutRelease, cutAngle, excaliburArc, dragonBlend, lashContact } from './epyonMotion'
-import { plantedHalfSpan, plantedReach, stance, tallFrame } from './mechStance'
+import { godFrame, plantedHalfSpan, plantedReach, stance, tallFrame } from './mechStance'
 
-// Match the existing carrier foot marks with rigid, longer legs. Resolve
-// the sideways spread first, then lower the pelvis by the remaining offset.
-const crouchReach=tallFrame.thighLength*Math.cos(stance.thigh)+tallFrame.shinLength*Math.cos(stance.thigh-stance.knee)
-const crouchSpread=Math.asin((plantedHalfSpan*288-14)/crouchReach)
-const spreadCorrection=stance.spread-crouchSpread
-const crouchOffset=tallFrame.hip-stance.sole-crouchReach*Math.cos(crouchSpread)+plantedReach(288)-stance.drop
+// Solve once per frame size so both boots land on the existing deck marks.
+function deckFit(frame:typeof tallFrame | typeof godFrame) {
+  const reach=frame.thighLength*Math.cos(stance.thigh)+frame.shinLength*Math.cos(stance.thigh-stance.knee)
+  const spread=Math.asin((plantedHalfSpan*288-14)/reach)
+  return {
+    ...frame, spreadCorrection:stance.spread-spread,
+    crouchOffset:frame.hip-stance.sole-reach*Math.cos(spread)+plantedReach(288)-stance.drop,
+  }
+}
+const tallFit=deckFit(tallFrame), godFit=deckFit(godFrame)
 
 // The mirrored hips supply the V. Point each boot relative to its shin
 // so the toe keeps the outward sweep and the heel stays behind the ankle.
@@ -153,15 +157,16 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
   const wing=draw.key==='wingGundam' || draw.key==='strikeFreedom'
+  const {belt,hip,shinLength,crouchOffset,spreadCorrection}=rig.hatch ? godFit : tallFit
   // The folding rig sets its own hip, waist and chest positions in poseDragon.
   if(!rig.dragon) {
-    rig.chest.position.y=tallFrame.belt-crouchOffset*dock
-    rig.waist.position.y=(wing?tallFrame.belt:tallFrame.hip)-crouchOffset*dock
+    rig.chest.position.y=belt-crouchOffset*dock
+    rig.waist.position.y=(wing?belt:hip)-crouchOffset*dock
   }
   // A small extra opening in the chase silhouette. Fade into steering
   // and hand the whole pose back to the special, deck and display rigs.
   // Preserve the martial suits' existing foot spacing on their longer legs.
-  const cruise=wing ? .15 : (view || chase ? .235 : .19)*(rig.dragon?1:55/tallFrame.shinLength)
+  const cruise=wing ? .15 : (view || chase ? .235 : .19)*(rig.dragon?1:55/shinLength)
   const opening=chase && draw.epyon?.excaliburAge===undefined
     ? .035*(1-Math.abs(lateral))*(1-Math.abs(lift)) : 0
   // Wing straightens into a glide. Lateral steering takes precedence
@@ -197,10 +202,10 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const inside=Math.max(0,s*lateral), outside=Math.max(0,-s*lateral)
     // Keep the fists in guard through every round. Only Spiegel throws.
     const guard=flight*(-.16+.32*inside-.54*outside-.28*rise+.21*dive+.035*sway)
-      -.27*dock+(rig.hatch ? .02 : -.16)*display
+      -.27*dock+(rig.hatch ? -.11 : -.16)*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
-      +1.89*dock+display*((rig.hatch ? .54 : .405)+s*.075)
-    const spread=.18+((rig.hatch ? .145 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+      +1.89*dock+display*((rig.hatch ? .395 : .405)+s*.075)
+    const spread=.18+((rig.hatch ? .18 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
     const reach=lead ? release : 0
     const cock=lead ? load : 0
     const counter=lead ? 0 : load-release-follow
@@ -246,11 +251,11 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
     const flex=(view ? .52 : chase ? .32 : .22)-.24*rise+.88*dive+.58*leadKnee
     const tuck=mix(mix(neutral,-.10-.24*rise,outside),(chase ? 2.22 : 2.03)+.10*dive,inside)
     const bend=mix(mix(flex,.045,outside),chase ? 2.50 : 1.86,inside)
-    const split=display*(wing ? .15 : ninja ? .126 : .183)
+    const split=display*(wing ? .15 : ninja ? .126 : rig.hatch ? .154 : .183)
     const splay=flight*(mix(cruise,.4,inside)+opening-.04*outside+.13*dive)+stance.spread*dock
     // Stagger the boots in depth so the pointed toes can draw together
     // in silhouette without the ankles intersecting.
-    if(!rig.dragon)p.thigh.position.set(wing?11+3*dock:14,tallFrame.hip-crouchOffset*dock,0)
+    if(!rig.dragon)p.thigh.position.set(wing?11+3*dock:14,hip-crouchOffset*dock,0)
     p.thigh.rotation.set(.055*display+stance.thigh*dock+flight*mix(tuck,lead ? .27 : .12,glide),-.11*inside,
       split+.065*display+mix(splay,.015,glide),'ZXY')
     p.knee.rotation.set(-.11*display-stance.knee*dock-flight*mix(bend,lead ? .14 : .77,glide),0,0)
@@ -297,10 +302,11 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
     : -.21*drive-(low?.31:0)*snap+.14*wind
   // The effect path ends on the contact marker. Keep the pelvis behind
   // it so the fist or boot lands there instead of burying the whole suit.
-  rig.chest.position.y=tallFrame.belt
-  rig.waist.position.y=tallFrame.hip
-  for(const p of rig.sides)p.thigh.position.y=tallFrame.hip
-  const reach=kick ? 125 : upper ? 56 : block ? 37 : 78
+  const frame=rig.hatch ? godFrame : tallFrame
+  rig.chest.position.y=frame.belt
+  rig.waist.position.y=frame.hip
+  for(const p of rig.sides)p.thigh.position.y=frame.hip
+  const reach=kick ? frame.thighLength+frame.shinLength-3 : upper ? 56 : block ? 37 : 78
   rig.frame.position.set(0,(upper ? -14 : -7)*wind-(kick ? 20 : 39),reach)
   rig.frame.rotation.set(lean,side*turn,side*(kick?.28:spin?.32:.12)*drive,'YXZ')
   rig.chest.rotation.set(-.12*wind-.10*drive,-side*twist,side*(upper?-.22:.14)*drive)
@@ -394,8 +400,8 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
       // Sweep back in profile so the forward fins clear the helmet.
-      const folded=-1.12+flight*.32+.66*crouch
-      const rake=view ? flight*.73 : (1-burn)*.35
+      const folded=-1.235+flight*.33+.775*crouch
+      const rake=view ? flight*.73 : (1-burn)*.42
       p.hinge.rotation.set(view ? flight*.84*burn : -.12*(1-burn),-p.side*rake,view ? -p.side*flight*burn*.6 : 0)
       // One closed panel per side until the energy ring deploys.
       p.upper.rotation.z=mix(folded,.66,burn)
@@ -464,7 +470,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   rig.frame.rotation.z=rig.frame.rotation.z*(1-flat)+cut*(.11*ready-.14*follow)
   // Keep the longer legs rigid. Retract the hip carriage as the knees
   // arch over the torso, so the two snouts stay near the firing plane.
-  const {belt,neck,hip}=tallFrame
+  const {belt,neck,hip,crouchOffset,spreadCorrection}=tallFit
   chest.position.y=d.pelvis.position.y=mix(belt-crouchOffset*deck,12,hips)
   rig.frame.position.y-=15*flat
   chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.15*ready-.12*drive+.09*cut*follow

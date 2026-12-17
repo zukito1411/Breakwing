@@ -1,7 +1,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
 import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
-import { tallFrame } from './mechStance'
+import { godFrame, tallFrame } from './mechStance'
 import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
   wingArm, wingCuff, wingThigh, wingShin, wingBoot } from './wingArmor'
 import { Armor, unwrapArmor, SUIT_ATLAS_SIZE } from './mechArmor'
@@ -183,8 +183,7 @@ function helmet(ninja:boolean) {
   return a
 }
 
-// Overlapping waist plates on the chest and hip pivots keep the core
-// covered as the upper body twists independently during a strike.
+// The lower chest slips over the waist when the upper body twists.
 function abdominalPlate(a:Armor) {
   a.hull(crimson,[[3,26,23],[9,31,25],[17,33,26],[23,35,28]])
   a.hull(0xd61b2c,[[6,29,23],[10,32,27],[15,33,27],[18,31,25]])
@@ -285,7 +284,10 @@ function torso(ninja:boolean) {
     a.mark(alloy,2,0,47,-31.66,7.5,1.8)
     a.plate(pearl,-30.4,1,[[-7,56],[7,56],[5.6,53],[-5.6,53]])
   }else{
-    a.hull(cobalt,[[19,4,7,0,-17],[29,16,12,0,-19],[36,21,12,0,-20],[50,17,8,0,-17]])
+    // The lower blue keel stays on the rib cage as the core cover opens.
+    a.hull(navy,[[4,2,6,0,-18],[15,17,9,0,-17],[29,20,12,0,-19],[36,21,12,0,-20],[50,17,8,0,-17]])
+    a.plate(cobalt,-23,3.5,[[0,5],[-9,17],[-11,29],[0,21],[11,29],[9,17]])
+    a.plate(0x214fc1,-25,1.4,[[0,6],[-8,17],[-10,27],[0,20]])
     a.tube(gold,[0,44,-19],[0,44,-25],8.7,8,16)
     a.tube(joint,[0,44,-25],[0,44,-26],6.7,6.2,16)
     // Recessed emerald core behind the hinged blue chest shield.
@@ -304,14 +306,15 @@ function torso(ninja:boolean) {
 // Hinges down from the lower chest as the three pairs of binders deploy.
 function breastplate() {
   const a=new Armor()
-  // Broad convex blue shield with a thin perimeter, hinged at its point.
-  a.hull(navy,[[-5,4,5,0,2],[2,18,9,0,2],[16,21,10,0,2],[20,16,8,0,3]])
-  a.curve(0x1942b6,[[-5,2,3,0,-1],[0,12,7,0,-1],[7,20,11,0,-2],[15,21,11,0,-2],
-    [18,19,10,0,-1],[20,15,6]],.7,18)
+  // A narrow faceted shield drops to a point below the intake grilles.
+  a.hull(navy,[[-11,2,5,0,2],[-2,16,10,0,1],[10,21,11,0,1],[19,19,8,0,2]])
+  a.curve(0x153dad,[[-6,2,3,0,-3],[0,15,9,0,-2],[10,21,12,0,-2],[16,20,12,0,-2],
+    [19,18,10,0,-1],[20,15,6]],.55,16)
   for(const s of [-1,1]){
     const panel=flank(a,s)
-    panel(navy,-4,2,[[0,-4],[7,2],[10,7],[8,2],[0,-6]],.18)
-    panel(0x214dcc,-5.2,1.5,[[0,-4],[7,2],[10,9],[7,4],[0,-2]],.18)
+    panel(navy,-5,2,[[0,-12],[9,-1],[11,10],[6,3],[0,-2]],.18)
+    panel(0x214dcc,-6,2,[[0,-10],[8,-.5],[10,6],[7,3],[0,-3]],.18)
+    panel(0x4873cd,-7,.8,[[0,-4],[8,3],[8,2],[0,-5]],.18)
     a.tube(alloy,[s*8,3,2],[s*10.2,3,2],2.7,2.25,10)
   }
   a.recess(0,0,2,9,.27)
@@ -319,10 +322,25 @@ function breastplate() {
 }
 
 function hips(ninja:boolean) {
-  const a=new Armor()
+  const a=new Armor(ninja?undefined:1.46)
   a.hull(joint,[[-12,29,22],[4,42,30],[15,32,25]])
-  if(!ninja)abdominalPlate(a)
-  a.curve(ninja?black:crimson,[[6,42,29],[10,45,32],[15,37,28]],.5)
+  if(ninja)a.curve(black,[[6,42,29],[10,45,32],[15,37,28]],.5)
+  else {
+    // The belt follows the pelvis while the red abdominal shells telescope
+    // inside the lower chest. The dark spine remains covered on a deep lean.
+    a.curve(joint,[[7,30,25],[19,28,24],[29,31,25],[35,27,24]],.65)
+    a.curve(crimson,[[8,32,27],[13,32,29],[22,30,26],[29,35,28]],.6)
+    a.hull(vermilion,[[10,34,29],[13,33,30],[18,30,29],[20,28,27]],.37)
+    a.hull(0xcf1928,[[20,30,27],[22,32,29],[26,33,29],[29,30,27]],.38)
+    a.plate(0xe22232,-14.6,3,[[-10,12],[0,10],[10,12],[9,17],[0,19],[-9,17]])
+    a.hull(joint,[[11,29,10,0,11],[14,34,13,0,12],[23,32,11,0,11],[30,25,10,0,9]])
+    a.plate(navy,17,4,[[-13,26],[13,26],[15,17],[8,14],[-8,14],[-15,17]])
+    a.plate(joint,19,2,[[-8,18],[8,18],[6,12],[-6,12]])
+    a.plate(pearl,18.7,2.7,[[-14,11],[14,11],[17,7],[15,4],[-15,4],[-17,7]])
+    a.hull(pearl,[[3,42,31],[8,46,33],[12,42,32]],.32)
+    a.plate(satin,16,4,[[-8,9],[8,9],[6,-4],[2,-9],[-6,-6]])
+    a.plate(pearl,18,2,[[-6,8],[6,8],[5,-4],[1,-7],[-5,-5]])
+  }
   for(const s of [-1,1]){
     const panel=flank(a,s)
     if(ninja){
@@ -367,12 +385,13 @@ function hips(ninja:boolean) {
         [s*(29.23+j),1.84-j*.75,-24.85-j*1.5],2.7,2.7,10)
       a.hull(satin,[[3,10,30,s*17],[11,11,33,s*17],[13,10,26,s*16]])
       for(let i=0;i<2;i++)a.block(joint,s*17,6+i*3.5,-16.8,6.6,2.1,2)
-      panel(pearl,14,11,[[2,13],[19,12],[24,-16],[4,-8]])
-      panel(navy,19,6,[[5,9],[18,10],[26,-13],[18,-38],[9,-20]],-.09,-.12)
-      panel(cobalt,22,3.6,[[7,6],[16,8],[23,-12],[17,-33],[10,-20]],-.09,-.12)
-      panel(0x245ed4,23,3.1,[[10,3],[17,4],[19,-13],[16,-26],[13,-18]],-.09,-.12)
-      panel(navy,24.4,1.4,[[14,-18],[20,-8],[19,-14],[16,-21]],-.09,-.12)
-      a.mark(ice,3,s*14,-4,24.8-1.26+.48,7,1.5,-s*.09,-.12)
+      panel(pearl,14,10,[[3,11],[21,11],[22,-4],[7,-7]])
+      panel(navy,19,6,[[4,6],[19,9],[20,-12],[15,-32],[5,-43],[6,-15]],-.09,-.12)
+      panel(cobalt,22,3.6,[[5,5],[18,7],[18,-11],[14,-31],[6,-41],[7,-15]],-.09,-.12)
+      panel(0x315ac9,23,3.1,[[8,1],[16,4],[12,-26],[7,-34]],-.09,-.12)
+      panel(joint,24.3,1.5,[[14,4],[16,4],[13,-26],[6,-39],[11,-24]],-.09,-.12)
+      panel(0x4376da,25.3,.8,[[14,-16],[16,-9],[14,-28],[6,-40],[6,-37],[12,-26]],-.09,-.12)
+      a.mark(ice,3,s*10,-8,24.94,6,1.3,-s*.09,-.12)
       panel(ice,22,5,[[5,10],[18,12],[17,5],[6,3]],-.09)
     }
   }
@@ -612,7 +631,7 @@ function hand(gilded=false){
 }
 
 function thigh(ninja:boolean) {
-  const a=new Armor()
+  const a=new Armor(ninja?undefined:1.55)
   a.tube(joint,[0,1,0],[0,-49,0],7.7)
   if(!ninja){
     a.curve(pearl,[[-45,15,17],[-40,20,21],[-31,23,24,0,1],[-21,24,26,0,1],[-12,22,23],[-5,17,17]],.77,20)
@@ -667,7 +686,7 @@ function thigh(ninja:boolean) {
 }
 
 function shin(ninja:boolean) {
-  const a=new Armor(), shell=ninja?black:pearl, trim=ninja?graphite:satin
+  const a=new Armor(ninja?undefined:1.55), shell=ninja?black:pearl, trim=ninja?graphite:satin
   a.tube(joint,[0,-53,0],[0,-1,0],7)
   a.curve(trim,[[-54,19,23,0,1],[-48,18,23],[-38,15,18],[-31,15,19],[-21,18,24,0,1],[-9,20,23,0,2]],.64)
   a.curve(shell,[[-35,14,17,0,1],[-28,19,24,0,2],[-20,24,30,0,3],[-13,26,34,0,4],[-8,25,32,0,5],[.5,19,21,0,5],[6,16,14,0,3]],.76,20)
@@ -722,10 +741,10 @@ function shin(ninja:boolean) {
       a.profile(pearl,13.5*s,2,[[-5,-9],[5,-9],[7,-16],[1,-23],[-4,-17]])
       a.tube(alloy,[s*6,-24,9],[s*5,-35,7],1.34,1.6,8)
     }
-    a.tube(joint,[0,-13,19],[0,-13,22.5],5,4.9,12)
-    a.tube(alloy,[0,-13,22.5],[0,-13,23.3],4.3,3.8,12)
-    a.tube(gap,[0,-13,23.2],[0,-13,24],3.6,3.45,12)
-    a.tube(0x59caff,[0,-13,24],[0,-13,24.5],2.7,2.35,10)
+    a.curve(pearl,[[-22,6,5,0,13],[-18,11,8,0,16],[-10,16,10,0,18],[-3,14,8,0,15],[1,9,8,0,12]],.7)
+    a.plate(ice,21,2,[[-6,-11],[6,-11],[5,-20],[-5,-20]],.1,0,.19)
+    a.plate(joint,22.2,1.2,[[-4,-13],[4,-13],[3,-18],[-3,-18]],.1,0,.19)
+    a.mark(vermilion,2,0,-7,23.31,7,1.5)
   }
   // Split calf shell over the ankle actuator and the rear cooling plenum.
   a.profile(trim,13,2,[[-6,-11],[-2,-4],[7,-5],[13,-10],[14,-18],[7,-24],[0,-26],[-5,-18]],0,.085)
@@ -823,7 +842,7 @@ function foot(ninja:boolean) {
 }
 
 function backpack(ninja:boolean) {
-  const a=new Armor()
+  const a=new Armor(ninja?undefined:1.29)
   a.hull(joint,[[-17,32,15],[-7,44,19],[13,43,18],[17,34,15]])
   a.hull(ninja?pearl:navy,[[-18,21,10,0,9],[2,37,17,0,9],[17,31,13,0,7],[22,20,9,0,5]])
   a.hull(ninja?satin:cobalt,[[-9,10,12,0,13],[2,18,16,0,13],[18,15,14,0,11],[24,6,9,0,8]])
@@ -844,6 +863,9 @@ function backpack(ninja:boolean) {
     panel(ninja?pearl:ice,17,4,[[10,-6],[22,-4],[20,-14],[15,-19],[12,-15]])
     if(!ninja){
       a.hull(cobalt,[[-33,2,4,s*6,9],[-15,8,9,s*6,12],[12,7,13,s*6,10],[24,4,6,s*6,7]])
+      panel(navy,17,7,[[10,-9],[22,-5],[18,-25],[12,-49]],-.08,-.15)
+      panel(cobalt,20,3,[[12,-10],[20,-7],[17,-24],[12,-46]],-.08,-.15)
+      panel(0x315ecc,21.5,1.3,[[14,-12],[18,-10],[15,-25]],-.08,-.15)
       a.tube(alloy,[s*24,-7,6],[s*24,-7,16],6)
       a.tube(crimson,[s*24,-7,16],[s*24,-7,19],4)
     }else{
@@ -869,6 +891,11 @@ function backpack(ninja:boolean) {
     a.tube(carbon,[0,6,23.3],[0,6,23.7],2.7,2.4,12)
     a.tube(0xff424b,[0,6,23.7],[0,6,24.1],1.8,1.6,12)
   }
+  if(!ninja){
+    a.hull(navy,[[2,14,16,0,14],[18,14,16,0,16],[35,10,10,0,14],[39,6,6,0,13]])
+    a.plate(cobalt,23,4,[[-6,8],[6,8],[4,31],[0,37],[-4,31]],.1,0,-.14)
+    a.plate(0x3660c3,25,1.1,[[-5,9],[-3,9],[-2,30],[-4,27]],.1,0,-.14)
+  }
   a.plate(ninja?pearl:navy,18,4,[[-7,19],[7,19],[6,12],[0,9],[-6,12]],.1,0,-.035)
   a.mark(ninja?joint:pearl,0,0,15.24,19.72,10.8,2.66,0,-.035)
   a.plate(ninja?black:navy,19,4,[[-6,1],[6,1],[4,-7],[-4,-7]])
@@ -879,45 +906,59 @@ function backpack(ninja:boolean) {
   return a
 }
 
-// The three leaves meet edge to edge in the same plane. Mirror the
-// shorter white flank below the spar to get the two unequal tail points.
-function binderFlank(tip:number) {
-  const a=new Armor(1.28)
-  a.plate(alloy,0,5.4,[[0,4.6],[85,4.6],[91,1.65],[123,1.65],[123,.05],[129,.05],
-    [tip,16.6],[105,18.2],[28,17],[8,12],[0,7]])
-  a.plate(satin,0,6.3,[[1,4.8],[85,4.8],[91,1.84],[123,1.84],[123,.22],[128.8,.22],
-    [tip-.6,16.3],[105,17.8],[28,16.7],[8,11.7],[1,7]])
+// Both leaves follow the same three widths of the centre rail. The outer
+// leaf ends in a long swept point, the inner leaf has a stepped heel.
+function binderFlank(outer:boolean) {
+  const a=new Armor(1.24)
+  const tail:[number,number][]=outer
+    ? [[123,3],[129,3],[157,22],[129,25],[54,17],[21,12],[7,7]]
+    : [[124,2.5],[137,9],[137,10],[125,17],[68,17],[31,12],[5,7]]
+  const outline:[number,number][]=[
+    [0,1.8],[37,1.8],[42,5.25],[87,5.25],[93,2.1],[119,2.1],...tail,
+  ]
+  a.plate(satin,0,6.3,outline,.09)
   for(const side of [-1,1]){
-    const face=(color:number,z:number,path:[number,number][])=>a.plate(color,z*side,.84,path,.065)
-    // Flush ceramic panels follow the shoulder of the spar, then taper
-    // around the narrow red pin and the clipped white trailing corners.
-    face(pearl,3.45,[[5,5],[32,5],[27,16],[9,11.5],[5,8]])
-    face(pearl,3.45,[[32.5,5],[84.5,5],[92,17.15],[27.6,16.2]])
-    face(0xe6ebf3,3.45,[[85.1,4.9],[91.3,2.15],[106,2.15],[114,17.1],[92.7,17.2]])
-    face(pearl,3.45,[[106.6,2.15],[122.7,2.15],[124,1],[129,1],[tip-1.7,16],[115,17.1]])
-    face(ice,3.87,[[115,16],[tip-8,15.93],[tip-3,15.8],[tip-16,13.55]])
-    face(alloy,3.85,[[119,15.8],[tip-8,15.8],[tip-16,14.45]])
-    face(ice,3.88,[[83,5.7],[86,4.7],[89,5.2],[88,7],[85.5,7.7]])
-    a.tube(joint,[86,6,side*3.5],[86,6,side*4.4],1.08,1.08,8)
-    a.tube(satin,[86,6,side*4.4],[86,6,side*4.65],.71,.71,8)
-    face(joint,3.89,[[4,5],[21,5],[17,9],[8,10]])
-    face(navy,4.26,[[7,5.7],[18,5.7],[16,8],[9,9]])
-    a.mark(ice,2,42,12,side*3.96,9,1.6)
+    const face=(color:number,z:number,path:[number,number][])=>a.plate(color,z*side,.82,path,.07)
+    face(pearl,3.45,[[4,2],[36.9,2],[41,5],[34,12],[21,11.6],[8,7]])
+    face(pearl,3.45,[[35,12.1],[41.7,5.4],[86.8,5.4],[95,outer?20.7:16.6],
+      [outer?54:68,16.6]])
+    face(0xe8ecf3,3.45,[[87.5,5.2],[93.1,2.35],[105,2.35],[113,outer?22.8:16.6],[96,outer?21:16.6]])
+    if(outer){
+      face(pearl,3.45,[[105.8,2.35],[118.9,2.35],[123,3.3],[128.9,3.3],
+        [155.8,21.8],[129,24.5],[113.8,22.8]])
+      face(alloy,3.9,[[114,5.2],[137,21.3],[145,23.3],[137.4,20.2]])
+      face(ice,3.97,[[119,9.6],[131,19.4],[140,22],[132,18.5]])
+      face(satin,3.91,[[131.8,6.2],[155,22.2],[148,20.7]])
+      face(ice,3.88,[[23,11.4],[54,16.6],[67,17.5],[38,12.8]])
+    }else{
+      face(pearl,3.45,[[105.8,2.35],[119,2.35],[124,2.8],[136.6,9.3],[136.6,9.8],[125,16.6],[113.8,16.6]])
+      face(ice,3.93,[[124,4],[131,7],[127,7.3],[118,13]])
+      face(alloy,3.89,[[115,15.8],[124.6,4.1],[126,4.1],[118,12]])
+      face(satin,3.91,[[126,14.4],[135,9.5],[131,8.4],[133,9.6]])
+    }
+    face(ice,3.86,[[86,6.2],[89,5],[91,6.8],[89,8.3],[86,8]])
+    a.tube(joint,[88,6.7,side*3.5],[88,6.7,side*4.4],.97,.97,8)
+    a.tube(satin,[88,6.7,side*4.4],[88,6.7,side*4.65],.58,.58,8)
+    a.mark(ice,2,61,12,side*3.95,9,1.6)
   }
   return a
 }
 
 function binderSpar() {
-  const a=new Armor(1.28)
-  a.plate(crimson,0,7,[[-3,4.5],[85,4.5],[91,1.55],[123,1.55],[123,-1.55],
-    [91,-1.55],[85,-4.5],[-3,-4.5]])
-  a.plate(vermilion,0,8,[[4,4.25],[84,4.25],[89,1.4],[89,-1.4],[84,-4.25],[4,-4.25]])
-  a.plate(vermilion,0,5.8,[[90,1.34],[121,1.34],[122,0],[121,-1.34],[90,-1.34]])
+  const a=new Armor(1.22)
+  a.plate(crimson,0,7,[[-3,1.7],[37,1.7],[42,5.15],[87,5.15],[93,2],[118,2],
+    [121,0],[118,-2],[93,-2],[87,-5.15],[42,-5.15],[37,-1.7],[-3,-1.7]])
+  a.plate(vermilion,0,8,[[37,1.6],[42,4.8],[86.8,4.8],[93,1.8],[93,-1.8],[86.8,-4.8],[42,-4.8],[37,-1.6]])
   for(const s of [-1,1]){
-    a.plate(0xe0222d,4.12*s,.8,[[10,3.8],[84,3.8],[89,0],[84,-3.8],[10,-3.8]])
-    a.plate(0xff5252,4.54*s,.42,[[14,3.6],[82,3.6],[84,3],[16,2.8]])
-    a.plate(0xc01627,4.54*s,.42,[[10,-3.5],[84,-3.5],[87,-1],[11,-2.5]])
-    a.plate(0xee3144,3.56*s,.6,[[92,.9],[120,.9],[119,-.94],[92,-.94]])
+    const face=(c:number,z:number,path:[number,number][])=>a.plate(c,s*z,.85,path,.06)
+    face(0xe32a35,3.7,[[6,1.48],[37,1.48],[39,0],[37,-1.48],[6,-1.48]])
+    face(0xe32a35,3.7,[[92,1.8],[117.8,1.8],[120,0],[117.8,-1.8],[92,-1.8]])
+    face(0xff5450,4.15,[[94,1.6],[116,1.6],[115,.95],[94,.95]])
+    face(0xee2839,4.27,[[38,0],[42,4.6],[86.5,4.6],[92,0],[86.5,-4.6],[42,-4.6]])
+    face(0xff5956,4.68,[[43,4.5],[85.6,4.5],[86,3.6],[45,3.4]])
+    face(0xb80c27,4.68,[[42,-4.5],[86,-4.5],[88,-2.7],[45,-3.2]])
+    a.mark(0xffc6b7,2,65,0,s*5.05,13,2)
+    a.mark(pearl,1,106,0,s*4.48,6,1.2)
     a.tube(joint,[0,0,4*s],[0,0,5.3*s],8,8,16)
     a.tube(alloy,[0,0,5.3*s],[0,0,6*s],6.4,6,16)
     a.tube(navy,[0,0,6*s],[0,0,6.5*s],4.8,4.5,14)
@@ -933,12 +974,12 @@ type ArmorFit = Record<string, readonly [number, number, number?]>
 // The martial suit keeps its articulated chest cover and six binders.
 // Match its shorter breastplate to the long thigh and shin pivots.
 const godFit: ArmorFit = {
-  head:[.80,.83,.81], chest:[.91,.91,.64], hatch:[.94,.89,.69],
+  head:[.84,.85,.88], chest:[.93,.94,.74], hatch:[.93,.91,.80],
   // Thin each folded or deployed fin in its own plane, keeping the hinge spacing.
   upper:[1,.62], middle:[1,.62], lower:[1,.62],
-  waist:[.93,.86,.88], shoulder:[.95,.81,1.04], pack:[.87,.85,.84],
+  waist:[.96,.92,1], shoulder:[1,.84,1.04], pack:[.87,.85,.84],
   arm:[.9,.87], elbow:[.95,.9], hand:[1,1],
-  thigh:[.96,.9,tallFrame.thighLength/48], knee:[.96,.925,tallFrame.shinLength/55],
+  thigh:[.99,.9,godFrame.thighLength/48], knee:[1,.96,godFrame.shinLength/55],
   boot:[1.03,1.06],
 }
 const spiegelFit: ArmorFit = {
@@ -972,12 +1013,12 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   frame.name='mech'
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   const god=!ninja && !wing
-  const belt=tallFrame.belt
-  part(freedom ? freedomWaist() : wing ? wingWaist() : hips(ninja),'waist',frame,0,wing?belt:tallFrame.hip)
+  const {belt,neck,hip:hipY,thighLength,shinLength}=god ? godFrame : tallFrame
+  part(freedom ? freedomWaist() : wing ? wingWaist() : hips(ninja),'waist',frame,0,wing?belt:hipY)
   const chest=part(freedom ? freedomChest() : wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
-  if(god)part(breastplate(),'hatch',chest,0,20.2,-24.7)
-  part(freedom ? freedomHead() : wing ? wingHelmet() : helmet(ninja),'head',chest,0,tallFrame.neck-(god?3:freedom?2:0))
-  const pack=part(freedom ? freedomPack() : backpack(ninja),'pack',chest,0,30,19)
+  if(god)part(breastplate(),'hatch',chest,0,23,-25.2)
+  part(freedom ? freedomHead() : wing ? wingHelmet() : helmet(ninja),'head',chest,0,neck-(freedom?2:0))
+  const pack=part(freedom ? freedomPack() : backpack(ninja),'pack',chest,0,god?34:30,19)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -1004,8 +1045,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     side.scale.x=s
     side.name='side'+s
     chest.add(side)
-    const shoulderX=ninja ? 32 : 30
-    const shoulderY=god?32:34
+    const shoulderX=ninja || god ? 32 : 30
+    const shoulderY=god?36:34
     part(freedom ? freedomShoulder() : wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
     const arm=part(freedom ? freedomArm() : wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
     const elbow=part(freedom ? freedomArm(true) : wing ? wingCuff() : forearm(ninja),'elbow',arm,0,freedom?-28.64:-32)
@@ -1015,9 +1056,9 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     hip.scale.x=s
     frame.add(hip)
     hip.name='hip'+s
-    const leg=part(freedom ? freedomThigh() : wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,tallFrame.hip)
-    const knee=part(freedom ? freedomShin() : wing ? wingShin() : shin(ninja),'knee',leg,0,-tallFrame.thighLength)
-    part(freedom ? freedomBoot() : wing ? wingBoot() : foot(ninja),'boot',knee,0,-tallFrame.shinLength)
+    const leg=part(freedom ? freedomThigh() : wing ? wingThigh() : thigh(ninja),'thigh',hip,wing?11:14,hipY)
+    const knee=part(freedom ? freedomShin() : wing ? wingShin() : shin(ninja),'knee',leg,0,-thighLength)
+    part(freedom ? freedomBoot() : wing ? wingBoot() : foot(ninja),'boot',knee,0,-shinLength)
     if(freedom)freedomWings(pack,s)
     else if(!ninja){
       const root=new Group()
@@ -1030,9 +1071,9 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
         part(wingFan(),'fan',arch,59,26,2)
         part(wingMantle(),'mantle',root,-11,4,16)
       }else{
-        part(binderFlank(161),'upper',root)
+        part(binderFlank(true),'upper',root)
         part(binderSpar(),'middle',root)
-        part(binderFlank(138),'lower',root).scale.y=-1
+        part(binderFlank(false),'lower',root).scale.y=-1
       }
     }
   }
