@@ -140,6 +140,21 @@ export class Armor {
     this.loft(tint,sections,rings)
   }
 
+  // A curved outer skin with a shallow return at the edge. Each section
+  // specifies height, full width, lateral centre, crown depth, camber and
+  // optional rake. A negative crown faces forward. Use the same indexed
+  // strip and continuous normals as the rounded shells.
+  fairing(tint:number,sections:[number,number,number,number,number,number?][]){
+    const direction=Math.sign(sections[0][3])
+    const rings=sections.map(([y,w,x,z,h,rake=0])=>Array.from({length:16},(_,i)=>{
+      const t=i*Math.PI/8, u=direction*Math.sin(t)
+      const c=Math.cos(t)
+      const arc=c>0 ? Math.pow(c,.78) : c*.12
+      return new Vector3(x+w*u*.5,y,z+direction*h*(arc-1)+rake*u)
+    }))
+    this.loft(tint,sections.map(([y,w,,,h])=>[y,w,h]),rings)
+  }
+
   // A lenticular section with a narrow off-centre rib on each face.
   // Smooth along the feather while retaining a fine edge in silhouette.
   plume(tint:number,sections:Section[]){

@@ -578,7 +578,12 @@ function hand(gilded=false){
   const a=new Armor()
   a.tube(gap,[0,1,0],[0,-5,0],5.4)
   a.curve(joint,[[-10,10,12],[-6,12,14],[-2,10,12]],.55,12)
-  a.hull(graphite,[[-9,4,13,4.3],[-5,5,15,4],[-2,3,10,4]])
+  if(gilded){
+    a.curve(satin,[[-12,3,10,5],[-10,5.2,15,5],[-4,5.5,16,5],[-1,4,12,5]],.52)
+    a.profile(pearl,7,2,[[-7,-4],[-5,-1],[6,-2],[7,-8],[3,-11],[-6,-10]])
+    a.plate(pearl,-7.5,2,[[1,-3],[6,-2],[7,-10],[2,-9]])
+    a.profile(alloy,8,.5,[[-5,-9],[-4,-8],[3,-9],[2,-9.5]])
+  }else a.hull(graphite,[[-9,4,13,4.3],[-5,5,15,4],[-2,3,10,4]])
   for(let i=0;i<4;i++){
     const z=i*3.35-5, y=-9+Math.abs(i-1)*.57
     a.curve(graphite,[[y-4,4,2.55,1,z],[y-3,7,3.1,1,z],[y,8,3,1,z],[y+1,6,2.6,1,z]],.58,8)
@@ -933,8 +938,10 @@ const spiegelFit: ArmorFit = {
   boot:[1.08,1.06],
 }
 const freedomFit: ArmorFit = {
-  dragoon:[1.12,1.02], head:[.87,.87,.85], chest:[.94,.91,.96], waist:[.925,.9], pack:[.95,.96],
-  arm:[.85,.86], elbow:[.84,.85], hand:[.94,.94], shoulder:[.96,.89,.93],
+  // Keep the guide axes unscaled so detached pods still aim in world space.
+  yoke:[1,.64], binder:[.91,.62], spar:[.92,.55], dragoon:[.99,.66], pack:[.95,.64],
+  head:[.87,.87,.85], chest:[.94,.91,.96], waist:[.925,.9],
+  arm:[.85,.86,.895], elbow:[.84,.85,.905], hand:[.94,.94], shoulder:[.96,.82,.93],
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
 const wingFit: ArmorFit = {
@@ -959,7 +966,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   part(freedom ? freedomWaist() : wing ? wingWaist() : hips(ninja),'waist',frame,0,wing?belt:tallFrame.hip)
   const chest=part(freedom ? freedomChest() : wing ? wingChest() : torso(ninja),'chest',frame,0,belt)
   if(god)part(breastplate(),'hatch',chest,0,22.5,-24.7)
-  part(freedom ? freedomHead() : wing ? wingHelmet() : helmet(ninja),'head',chest,0,tallFrame.neck)
+  part(freedom ? freedomHead() : wing ? wingHelmet() : helmet(ninja),'head',chest,0,tallFrame.neck-(freedom?2:0))
   const pack=part(freedom ? freedomPack() : backpack(ninja),'pack',chest,0,30,19)
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
@@ -976,7 +983,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     jets.tube(0x51edff,[x,y-.3,z],[x,y-.5,z],d*.43,d*.42,16)
     jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
   }
-  part(jets,'engines',pack,0,freedom?-16:ninja?-11:-6,ninja?16:21).rotation.x=-.71
+  part(jets,'engines',pack,0,freedom?-16:ninja?-11:-6,freedom?14:ninja?16:21).rotation.x=-.71
   if(!ninja && !wing) {
     const halo=new Armor()
     halo.corona(amber)
@@ -991,8 +998,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     const shoulderY=34
     part(freedom ? freedomShoulder() : wing ? wingShoulder() : pauldron(ninja),'shoulder',side,shoulderX,shoulderY)
     const arm=part(freedom ? freedomArm() : wing ? wingArm() : upperArm(ninja),'arm',side,shoulderX,shoulderY-1)
-    const elbow=part(freedom ? freedomArm(true) : wing ? wingCuff() : forearm(ninja),'elbow',arm,0,-32)
-    const fist=part(hand(freedom),'hand',elbow,0,-32)
+    const elbow=part(freedom ? freedomArm(true) : wing ? wingCuff() : forearm(ninja),'elbow',arm,0,freedom?-28.64:-32)
+    const fist=part(hand(freedom),'hand',elbow,0,freedom?-28.96:-32)
     if(wing)part(freedom ? freedomRifle() : wingRail(),'rail',fist)
     const hip=new Group()
     hip.scale.x=s

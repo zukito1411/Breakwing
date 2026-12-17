@@ -52,10 +52,13 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   for(const p of rig.sides){
     const hinge=p.hinge!, binders=p.binders!
     if(draw.inspection){
-      p.arm.rotation.z+=.045
-      p.elbow.rotation.z=-.095
-      p.hand.rotation.z=.22
+      p.arm.rotation.z=.409
+      p.elbow.rotation.z=-.266
+      p.hand.rotation.z=-.21
+      p.thigh.rotation.z+=.027
+      p.boot.rotation.z-=.027
     }
+    if(p.rail)p.rail.rotation.z=draw.inspection ? .42*(1-brace) : 0
     if(brace){
       // Keep both rifles visible across the spread wings as the pods leave.
       p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.28,brace)
@@ -66,18 +69,18 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       p.knee.rotation.x=lerp(p.knee.rotation.x,-.14,brace)
       p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
     }
-    hinge.rotation.set(-.04-.13*fold+.09*dive,-p.side*(.13-.035*fold+(sideView?.45:0)),0,'YXZ')
+    hinge.rotation.set(-.04-.055*fold+.09*dive,-p.side*(.13-.035*fold+(sideView?.45:0)),0,'YXZ')
     hinge.children[0].rotation.z=.065-1.03*fold
-    hinge.children[0].position.set(3-7*fold,2+11*fold,7+5*fold)
+    hinge.children[0].position.set(3-7*fold,2+11*fold,4.5+3*fold)
     if(salvo && view)hinge.updateWorldMatrix(true,false)
     for(let i=0;i<4;i++){
       const b=binders[i],idx=i+(p.side>0?4:0)
       b.separation=salvo?undocked(salvo.age,idx):0
       const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
       const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed,folded[i],fold)
-      b.rail.rotation.set(-.045+.03*i-.105*fold,0,-angle,'ZXY')
+      b.rail.rotation.set(lerp(-.045+.03*i,-.046+.012*i,fold),0,-angle,'ZXY')
       b.rail.position.set(lerp(hingeX[i],foldX[i],fold),lerp(hingeY[i],foldY[i],fold),
-        lerp((i%2)*6-3,(i<2?-8:12)+i%2*4,fold))
+        lerp((i%2)*4-2,(i<2?-5:8)+i%2*2.5,fold))
       b.blade.rotation.z=(i%2?-1:1)*.21*b.separation
       const pod=b.pod
       pod.position.set(0,52,0)

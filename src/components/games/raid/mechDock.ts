@@ -4,7 +4,7 @@ import { getCanvasSpriteDimensions, makeImageCanvasSprite } from './assets'
 import { MECH_FLIGHT_ANCHORS } from './mechFlight'
 import { CARRIER_EXIT_SECONDS, CARRIER_DEPARTURE_START } from './carrierLaunch'
 
-export const MECH_DOCK_PATHS={strikeFreedom:'assets/ships/sideview/strike-freedom-launch-v2.webp',epyon:'assets/ships/sideview/epyon-launch-v6.webp',wingGundam:'assets/ships/sideview/wing-gundam-launch-v3.webp',godGundam:'assets/ships/sideview/god-gundam-launch-v3.webp',spiegel:'assets/ships/sideview/spiegel-launch-v1.webp'} as const
+export const MECH_DOCK_PATHS={strikeFreedom:'assets/ships/sideview/strike-freedom-launch-v3.webp',epyon:'assets/ships/sideview/epyon-launch-v6.webp',wingGundam:'assets/ships/sideview/wing-gundam-launch-v3.webp',godGundam:'assets/ships/sideview/god-gundam-launch-v3.webp',spiegel:'assets/ships/sideview/spiegel-launch-v1.webp'} as const
 export function getMechDockAtlas(model:CoreLanderCombatModel){const path=MECH_DOCK_PATHS[model];return makeImageCanvasSprite('mech-dock:'+path,getPublicAssetUrl(path))}
 export function sampleMechDock(age:number,landscape:boolean,reduced=false){
   const exitAge=reduced?CARRIER_DEPARTURE_START:CARRIER_EXIT_SECONDS

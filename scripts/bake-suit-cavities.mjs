@@ -148,7 +148,7 @@ function bake(ninja,wing=false,epyon=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v5.webp':wing===true?'-cavity-v3.webp':'-cavity-v2.webp')
+  const path='public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(epyon?'-cavity-v5.webp':wing?'-cavity-v3.webp':'-cavity-v2.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
