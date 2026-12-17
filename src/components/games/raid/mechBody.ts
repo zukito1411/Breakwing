@@ -1484,7 +1484,7 @@ const freedomFit: ArmorFit = {
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
 const wingFit: ArmorFit = {
-  waist:[.87,.84], chest:[.92,.87,.96], pack:[.83,.78], shoulder:[.91,.69,.94],
+  waist:[.98,.89,1.12], chest:[.92,.87,.96], pack:[.83,.78], shoulder:[.91,.69,.94],
   arch:[1,.82], fan:[1,.78], mantle:[.84,.55],
   arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.85,.9],
   thigh:[.94,.91], knee:[.90,.90], boot:[.91,.92], head:[.738,.78,.852],
