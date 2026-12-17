@@ -585,7 +585,7 @@
 }
 
 
-/* One square per attack, in reading order on the 2x2 artwork sheet. */
+/* Four 64-unit helmet silhouettes, in reading order on the SVG sheet. */
 .raid [data-mech-skill="godGundam"] { --skill-tile: 0 0; --skill-rim: #ffbc65; }
 .raid [data-mech-skill="spiegel"] { --skill-tile: 100% 0; --skill-rim: #ff8199; }
 .raid [data-mech-skill="wingGundam"] { --skill-tile: 0 100%; --skill-rim: #77edff; }
@@ -593,12 +593,10 @@
 
 #root .raid .raid__nuke-quick[data-mech-skill] {
   --control-accent: var(--skill-rim);
-  padding: 3px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(#09132a, #01051b) padding-box,
-    linear-gradient(145deg, #fff, var(--skill-rim) 32%, #34425b 68%, var(--skill-rim)) border-box;
-  box-shadow: 0 0 0 1px #030b1bd9, 0 2px 5px #0009;
+  padding: 5px;
+  border: 1px solid var(--skill-rim);
+  background: #071222eb;
+  box-shadow: 0 1px 4px #0008;
   opacity: .96;
 }
 .raid [data-mech-skill]::before {
@@ -606,12 +604,11 @@
   flex: none;
   height: 100%;
   aspect-ratio: 1;
-  border-radius: 50%;
   background: var(--ui-mech-specials) var(--skill-tile) / 200% 200% no-repeat;
   pointer-events: none;
 }
 #root .raid .raid__nuke-quick[data-mech-skill="epyon"] {
-  padding: 2px 4px 14px;
+  padding: 2px 4px 12px;
   overflow: visible;
 }
 #root .raid .raid__nuke-quick[data-mech-skill]:active {

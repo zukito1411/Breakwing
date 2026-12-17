@@ -92,7 +92,7 @@ const required = [
   'assets/raid-fx/player-missiles-v1.webp',
   'assets/raid-fx/nuke-missile-v1.webp',
   'assets/ui/space-door-v1.webp',
-  'assets/ui/mech-specials-v1.webp',
+  'assets/ui/mech-skill-icons-v1.svg',
   'assets/ui/orbital-hangar-v1.png',
   'assets/ui/console-plate-v1.png',
   'assets/raid-fx/combat-atlas-v2.png',
