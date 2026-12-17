@@ -4,7 +4,7 @@ export const MECH_SPECIALS_PATH = 'assets/ui/mech-skill-icons-v2.webp'
 export const DRAGOON_ICON_PATH = 'assets/ui/strike-freedom-special-v4.svg'
 const suitKeys = ['godGundam', 'godGundamBurning', 'spiegel', 'wingGundam', 'epyon', 'strikeFreedom']
 function suitPreviews(view: 'portrait' | 'landscape'): Readonly<Record<string, string>> {
-  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key.startsWith('godGundam')||key==='epyon'?9:key==='wingGundam'?8:5}.webp`]))
+  return Object.fromEntries(suitKeys.map(key=>[key, `assets/ships/previews/${key}-${view}-v${key.startsWith('godGundam')||key==='epyon'||key==='wingGundam'?9:5}.webp`]))
 }
 export const MECH_PORTRAIT_PATHS = suitPreviews('portrait')
 export const MECH_LANDSCAPE_PATHS = suitPreviews('landscape')
@@ -15,7 +15,7 @@ export const MECH_REAR_PATHS: Readonly<Record<string, string>> = {
   strikeFreedom: 'assets/ships/sideview/strike-freedom-rear-v5.webp',
   epyon: 'assets/ships/sideview/epyon-rear-v9.webp',
   epyonDragon: 'assets/ships/sideview/epyon-dragon-rear-v8.webp',
-  wingGundam: 'assets/ships/sideview/wing-gundam-rear-v7.webp',
+  wingGundam: 'assets/ships/sideview/wing-gundam-rear-v8.webp',
 }
 export const MECH_SIDE_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/sideview/god-gundam-flight-v4.webp',

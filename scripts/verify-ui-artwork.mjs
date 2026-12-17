@@ -8,9 +8,9 @@ const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom']
 const required = [
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key.startsWith('godGundam')||key==='epyon'?9:key==='wingGundam'?8:5}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key.startsWith('godGundam')||key==='epyon'||key==='wingGundam'?9:5}.webp`)),
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v1.webp`),
-  'assets/ships/wing-gundam-cavity-v7.webp',
+  'assets/ships/wing-gundam-cavity-v8.webp',
   ...['epyon-launch-v9','epyon-rear-v9','epyon-dragon-side-v8','epyon-dragon-rear-v8'].map(name=>`assets/ships/sideview/${name}.webp`),
   'assets/ships/epyon-cavity-v8.webp',
   'assets/ships/strike-freedom-cavity-v5.webp',
@@ -18,8 +18,8 @@ const required = [
   'assets/ships/sideview/strike-freedom-rear-v5.webp',
   'assets/ships/god-gundam-cavity-v8.webp',
   'assets/ships/spiegel-cavity-v4.webp',
-  'assets/ships/sideview/wing-gundam-launch-v7.webp',
-  'assets/ships/sideview/wing-gundam-rear-v7.webp',
+  'assets/ships/sideview/wing-gundam-launch-v8.webp',
+  'assets/ships/sideview/wing-gundam-rear-v8.webp',
   'assets/ships/models/v1/manifest.json',
   ...modelKeys.map(key=>`assets/ships/models/v1/${key}.glb`),
   ...['god-gundam.png','god-gundam-burning.png','spiegel.png'].map(file=>`assets/ships/${file}`),

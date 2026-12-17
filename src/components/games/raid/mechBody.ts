@@ -3,7 +3,7 @@ import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribut
 import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomWings } from './freedomArmor'
 import { godFrame, tallFrame } from './mechStance'
 import { wingArch, wingFan, wingMantle, wingShoulder, wingRail, wingChest, wingWaist,
-  wingArm, wingCuff, wingThigh, wingShin, wingBoot } from './wingArmor'
+  wingArm, wingCuff, wingShield, wingThigh, wingShin, wingBoot } from './wingArmor'
 import { Armor, unwrapArmor, SUIT_ATLAS_SIZE } from './mechArmor'
 
 // Match the rear drawings in art/source-ships and the release and launch
@@ -1484,8 +1484,9 @@ const freedomFit: ArmorFit = {
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
 const wingFit: ArmorFit = {
-  waist:[.90,.87], chest:[.93,.90,.96], pack:[.87,.83], shoulder:[.91,.77,.94],
-  arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.93,.9],
+  waist:[.87,.84], chest:[.92,.87,.96], pack:[.83,.78], shoulder:[.91,.69,.94],
+  arch:[1,.82], fan:[1,.78], mantle:[.84,.55],
+  arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.85,.9],
   thigh:[.94,.91], knee:[.90,.90], boot:[.91,.92], head:[.738,.78,.852],
 }
 
@@ -1540,6 +1541,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     const elbow=part(freedom ? freedomArm(true) : wing ? wingCuff() : forearm(ninja),'elbow',arm,0,freedom?-28.64:-32)
     const fist=part(hand(freedom,god),'hand',elbow,0,freedom?-28.96:-32)
     if(wing)part(freedom ? freedomRifle() : wingRail(),'rail',fist)
+    if(wing && !freedom && s<0)part(wingShield(),'shield',elbow)
     const hip=new Group()
     hip.scale.x=s
     frame.add(hip)
