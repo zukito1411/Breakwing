@@ -208,11 +208,13 @@ for(let move=0;move<6;move++){
 assert.equal(marks.size,6)
 const {shield,pelvis}=rig.dragon
 assert.equal(shield.parent,pelvis)
-let previous
+let previous,openHead
 for(let i=0;i<=40;i++){
   draw.epyon={move:-1,phase:0,fold:i/40}
   poseMechHull(rig,draw,true,0,0)
   assert(rig.transforms.every(({local})=>local.elements.every(Number.isFinite)))
+  if(!i)openHead=rig.head.matrix.clone()
+  if(i>=16)assert(rig.head.scale.x<.001,'helmet must retract before the pack rolls forward')
   const base=pelvis.worldToLocal(shield.localToWorld(new Vector3(0,-45,0)))
   if(previous)assert(base.distanceTo(previous)<16,'whip jumped between sockets')
   previous=base
@@ -241,6 +243,16 @@ for (const [landscape,chase] of [[true,false],[true,true],[false,false]]) {
   }
 }
 draw.landscape=true
+// Reuse the flight rig after transforming. The stowed head must return
+// to the same neck position and full size, even with reduced motion.
+for(const reduced of [true,false]){
+  for(const fold of [1,0]){
+    draw.epyon={move:-1,phase:0,fold}
+    poseMechHull(rig,draw,true,0,0,0,reduced)
+    if(fold)assert(rig.head.scale.x<.001)
+    else assert(rig.head.matrix.equals(openHead),'head failed to return from dragon mode')
+  }
+}
 for (let move=0;move<3;move++) {
   draw.epyon={fold:0,move,phase:.42}
   poseMechHull(rig,draw,false,0,0)

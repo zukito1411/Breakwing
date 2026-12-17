@@ -191,6 +191,12 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   rig.head.rotation.set(flight*(view ? .65 : chase ? .64 : .28)+.32*dock-.055*display
     +.14*advance-.34*glide+(view || chase ? -.15*rise+.11*dive : .12*rise-.12*dive),-.15*bank-.136*display-.81*twist,.18*bank)
 
+  // The long blue vanes sweep behind the ear. Stop the neck just
+  // before their tips reach the pack on steep dives.
+  if(draw.key==='wingGundam'){
+    rig.head.rotation.x=Math.min(.42-.19*Math.abs(bank),rig.head.rotation.x)
+    rig.head.position.z=-2.25*ease(.12,.31,rig.head.rotation.x)*(1-brace)
+  }
   if(brace) {
     rig.frame.rotation.z*=1-brace
     rig.chest.rotation.set(mix(shoulderPitch,busterLean,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
@@ -476,10 +482,16 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
   chest.rotation.x=mix(chest.rotation.x,-2.87,arch)+.15*ready-.12*drive+.09*cut*follow
   chest.rotation.y=chest.rotation.y*(1-arch)+twist
   chest.rotation.z=chest.rotation.z*(1-arch)+cut*(.13*ready-.18*drive)
-  head.rotation.x=mix(head.rotation.x-(side?.16:0)*fly-.17*ready+.13*drive,.94,tuck)
+  // Lower the crest as the backpack swings past the neck.
+  const aim=Math.min(.06,head.rotation.x-(side?.16:0)*fly)-.17*ready+.052*drive
+  head.rotation.x=mix(aim,-.33,ease(.02,.255,f))
   head.rotation.y=head.rotation.y*(1-tuck)-twist*.81
   head.rotation.z=head.rotation.z*(1-tuck)+cut*.13*drive
-  head.position.y=neck-16*tuck
+  // Bring the jaw forward as the upper body twists, then slide the
+  // helmet inside the collar before the pod rotates into its place.
+  const stow=ease(.21,.36,f)
+  head.position.set(0,neck-19*tuck,-1-6.2*Math.abs(twist)-3*tuck)
+  head.scale.setScalar(Math.max(.0001,1-stow))
   d.pack.rotation.set(-chest.rotation.x*arch,-twist*.77,-chest.rotation.z*.56)
   d.pack.position.set(0,31-10*arch,21-37*arch)
   rig.engines.rotation.x=mix(rig.engines.rotation.x,0,arch)

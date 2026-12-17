@@ -131,6 +131,28 @@ export class Armor {
     }
   }
 
+  // A strip of armor that wraps from the visor around the temple. Rows
+  // run down the shell, columns run out from the centerline. Reflect the
+  // winding with the points so both cheeks face the same way.
+  wrap(side:number, paints:number[], rows:Point[][]) {
+    const rings=rows.map(row=>row.map(([x,y,z])=>new Vector3(x*side,y,z)))
+    for(let j=1;j<rings.length;j++){
+      const top=rings[j-1],bottom=rings[j]
+      for(let i=0;i<paints.length;i++){
+        const quad=[top[i],top[i+1],bottom[i+1],bottom[i]]
+        this.face(side<0?quad.reverse():quad,paints[i])
+      }
+    }
+  }
+
+  // The glass and retaining rings sit on a common optical axis. The
+  // barrel is recessed into the housing, with a catchlight on its lens.
+  lens(y:number,z:number,r:number,frame:number,glass:number,core:number) {
+    this.socket(0,y,z,r,[[1,.52,frame],[1,.06,frame],[.92,0,frame],[.78,0,0x061919],
+      [.74,.1,glass],[.58,.08,glass],[.49,.12,core],[.39,.05,core]],20)
+    this.tube(0xbaffcd,[-.23*r,y+.32*r,z+.1*r],[-.23*r,y+.32*r,z-.01*r],.105*r,.101*r,8)
+  }
+
   private shell(rings: Vector3[][], tint: number) {
     this.face([...rings[0]].reverse(),tint,.81)
     for (let j=1; j<rings.length; j++) {
@@ -229,7 +251,7 @@ export class Armor {
 
   // Use an inset measured perpendicular to the edges, so even a long
   // tapered part catches a narrow highlight along its entire perimeter.
-  plate(tint:number,z:number,depth:number,path:Outline,rim=.1,slopeX=0,slopeY=0,side=false) {
+  plate(tint:number,z:number,depth:number,path:Outline,rim=.1,slopeX=0,slopeY=0,side=false,tip?:Point) {
     const contour=path.map(([x,y])=>new Vector2(x,y))
     if(ShapeUtils.isClockWise(contour))contour.reverse()
     const faces=ShapeUtils.triangulateShape(contour,[])
@@ -243,7 +265,10 @@ export class Armor {
       return new Vector2(v.x-(u.y+w.y)*offset,v.y+(u.x+w.x)*offset)
     })
     const ring=(loop:Vector2[],dz:number)=>loop.map(v=>{
-      const depth=z+dz+slopeX*v.x+slopeY*v.y
+      // Converge the thickness and any stacked trims on a shared tip
+      // before computing normals and chart bounds.
+      const u=tip ? Math.max(0,Math.min(.99,(v.y-tip[0])/(tip[1]-tip[0]))) : 0
+      const depth=(z+dz)*(1-u)+(tip ? tip[2]*u : 0)+slopeX*v.x+slopeY*v.y
       return side ? new Vector3(-depth,v.y,v.x) : new Vector3(v.x,v.y,depth)
     })
     const bevel=Math.min(.8,.28*depth)
@@ -293,8 +318,8 @@ export class Armor {
   }
 
   // Outer flank in (back, up) coordinates, rotated onto the mirrored limb.
-  profile(tint:number,x:number,depth:number,path:Outline,rake=0,lean=0){
-    this.plate(tint,-x,depth,path,.1,-rake,-lean,true)
+  profile(tint:number,x:number,depth:number,path:Outline,rake=0,lean=0,tip?:Point){
+    this.plate(tint,-x,depth,path,.1,-rake,-lean,true,tip && [tip[0],tip[1],-tip[2]])
   }
 
   // Taper both sides toward the local XY plane, including surface markings
