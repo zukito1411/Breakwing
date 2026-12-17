@@ -1857,6 +1857,9 @@ export function GradiusRaid({
     // Keep the same camera through approach, servicing, and deck clearance.
     const mode = flightViewRef.current
     const chase = mode === 'chase' ? chaseCamera : undefined
+    // Drop any lingering flash on a camera switch before either the hull
+    // lighting or the Canvas overlay can paint it over the pilot's back.
+    if (chase && muzzleFlashesRef.current.length) muzzleFlashesRef.current.length = 0
     const sideView = mode === 'landscape'
     if (sideView !== landscapeRef.current) {
       landscapeRef.current = sideView
@@ -3174,9 +3177,8 @@ export function GradiusRaid({
       if (!playing || (flash.owner === ownShipRef ? hideOwnShipForBarrage
         : flash.owner === allyShipRef ? hideAllyShipForBarrage
           : flash.owner !== devilAssistShipRef || hideDevilAssistForBarrage)) continue
-      const barrel = chase?.muzzle(flash.owner,flash.x,flash.y)
-      drawRaidMuzzleBloom(ctx, flash, toX(barrel?.x ?? flash.owner.x + flash.x), toY(barrel?.y ?? flash.owner.y + flash.y),
-        visualScale*(chase ? .62 : 1), progress, projectileGlow, reducedMotion)
+      drawRaidMuzzleBloom(ctx, flash, toX(flash.owner.x + flash.x), toY(flash.owner.y + flash.y),
+        visualScale, progress, projectileGlow, reducedMotion)
     }
 
     if (gfxProfile.drawDecorativeOverlays && !chase && !landscapeRef.current && !pixiBackground?.hasPlanetAtmosphere) {
@@ -4281,7 +4283,7 @@ export function GradiusRaid({
         shot.vx = shot.kind==='freedomRay' ? clamp(dx*3.3,-48,48) : clamp(dx*2.2,-10,10)
       }
       flight.launch(shot,player)
-      if (shot.kind!=='epyonSlash') {
+      if (!flight.chase && shot.kind!=='epyonSlash') {
         recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       }
       pushShot(shot)

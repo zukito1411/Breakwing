@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
+import { build } from 'esbuild'
+import { fileURLToPath } from 'node:url'
 
 const read = name => readFileSync(new URL('../src/components/games/raid/'+name, import.meta.url), 'utf8')
 const source = read('GradiusRaidRuntime.tsx')
 const push = source.slice(source.indexOf('    const pushMainShot = '), source.indexOf('    const emitMainShot = '))
-const js = ts.transpileModule(`
-  ${read('chaseFlight.ts')}
+const bundle = await build({bundle:true,write:false,format:'esm',stdin:{
+  loader:'ts',resolveDir:fileURLToPath(new URL('../src/components/games/raid/',import.meta.url)),contents:`
+  import { ChaseFlight } from './chaseFlight'
   const flight = new ChaseFlight()
   const WIDTH=100, HEIGHT=100, viewport={cssWidth:844,cssHeight:390}, muzzleTime=100
   export const player={x:50,y:80,ship:{key:'rocket'}}, muzzleFlashesRef={current:[]}, shots=[]
@@ -21,7 +23,8 @@ const js = ts.transpileModule(`
   ${read('weaponPresentation.ts').replace(/^import .*\n/gm,'')}
   ${push}
   export { pushMainShot }
-`, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+`}})
+const js = bundle.outputFiles[0].contents
 const {getWeaponIgnition, useModel, pushMainShot, player, muzzleFlashesRef, shots, sampleRaidMuzzleFlash} =
   await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 const kinds = ['pulse','laser','spread','scatter','rocket','homing','coreBlast','spiegelKunai']
@@ -60,4 +63,14 @@ for(const [model,kind,offset] of [['godGundam','coreBlast',0],['spiegel','spiege
   assert.equal(shots.at(-1).x,player.x+(model==='spiegel'?1.2:0),'chase uses the flight origin')
   assert.equal(shots.at(-1).y,player.y-2.35)
 }
-console.log('Weapon presentation passed for attached origins, light lifetimes, priority and volley budget')
+for (const [model,kind] of [[undefined,'laser'],['strikeFreedom','freedomRay']]) {
+  flashes.length=0
+  useModel(model,true)
+  fire(kind,51)
+  assert.equal(shots.at(-1).kind,kind)
+  assert.equal(flashes.length,0,'third-person shots must not flash through the pilot')
+  useModel(model)
+  fire(kind,51)
+  assert.equal(flashes.length,1,'normal muzzle flash returns outside third person')
+}
+console.log('Weapon presentation passed for attached origins, light lifetimes, priority, volley budget and third-person flashes')
