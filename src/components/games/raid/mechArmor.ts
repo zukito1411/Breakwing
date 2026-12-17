@@ -335,6 +335,25 @@ export class Armor {
     this.face(ring.reverse(),tint)
   }
 
+  // Revolve a radial section around a forward-facing port. Each row gives
+  // radius, axial offset and the paint up to the next row. Finish inside
+  // the bore so the recess stays open when seen from an angle.
+  socket(x:number,y:number,z:number,r:number,profile:[number,number,number][],sides=14){
+    const rings=profile.map(([radius,depth])=>Array.from({length:sides},(_,i)=>{
+      const angle=i*2*Math.PI/sides
+      return new Vector3(x+r*radius*Math.cos(angle),y-r*radius*Math.sin(angle),z+depth*r)
+    }))
+    for(let j=1;j<rings.length;j++){
+      const a=rings[j-1],b=rings[j]
+      for(let i=0;i<sides;i++){
+        const k=(i+1)%sides
+        this.face([a[i],a[k],b[k],b[i]],profile[j-1][2])
+      }
+    }
+    const last=rings.length-1
+    this.face(rings[last],profile[last][2])
+  }
+
   tube(tint:number,from:Point,to:Point,r:number,end=r,sides=10) {
     const a=new Vector3(...from), b=new Vector3(...to), axis=b.clone().sub(a).normalize()
     const u=new Vector3(0,1,0)
