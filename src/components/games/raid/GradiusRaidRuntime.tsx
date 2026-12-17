@@ -2173,7 +2173,7 @@ export function GradiusRaid({
       const liftTime=clamp((carrierAge-CARRIER_DEPARTURE_START)/1.65,0,1)
       const planted=underway ? 0 : recovery ? 1 : reducedMotion ? Number(liftTime===0)
         : 1-liftTime*liftTime*(3-2*liftTime)
-      const deckContact=recovery?.closing ?? planted
+      const deckContact=underway ? 0 : recovery?.closing ?? planted
       if (chase) {
         const second = isGuestView ? playerRef.current : remotePlayerRef.current
         // The bay is measured in screen heights. The normal 18% formation

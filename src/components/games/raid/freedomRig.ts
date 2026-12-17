@@ -36,11 +36,15 @@ const foldX=[5,5,8,3], foldY=[21,15,15,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
   const brace=draw.inspection ? draw.burning??0 : salvo ? releasePose(salvo.age) : 0
-  const dock=draw.inspection?.fold??draw.crouch??0
+  // The boots leave the deck before the legs uncurl. Use that same
+  // contact curve in reverse on approach, independent of the camera.
+  const dock=draw.inspection?.fold ?? 1-rig.airborne
   const deployed=salvo ? Math.max(undocked(salvo.age,0),undocked(salvo.age,3)) : 0
   const lock=Math.max(brace,deployed)
   const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-lock)
   const dive=Math.max(0,-rig.lift)*(1-lock)
+  // Sweep the stowed tips aft to clear the floor in the low launch stance.
+  const clearance=(draw.crouch??0)*(1-(1-fold)**3)
   const sideView=draw.landscape&&!chase&&!draw.inspection
   if(brace){
     rig.frame.rotation.x=lerp(rig.frame.rotation.x,chase ? Math.PI/2 : sideView ? -.26 : .03,brace)
@@ -69,7 +73,8 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       p.knee.rotation.x=lerp(p.knee.rotation.x,-.14,brace)
       p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
     }
-    hinge.rotation.set(-.04-.055*fold+.09*dive,-p.side*(.13-.035*fold+(sideView?.45:0)),0,'YXZ')
+    hinge.rotation.set(-.04-.055*fold+.09*dive-.31*clearance,
+      -p.side*(.13-.035*fold+(sideView?.45*(1-clearance):0)),0,'YXZ')
     hinge.children[0].rotation.z=.065-1.03*fold
     hinge.children[0].position.set(3-7*fold,2+11*fold,4.5+3*fold)
     if(salvo && view)hinge.updateWorldMatrix(true,false)

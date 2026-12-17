@@ -142,9 +142,10 @@ export function FlightDeck({
       focus = i
       select(i)
       Object.assign(goal, isRaidMech(key) ? suitViews[i] : views[i], {deployment:i===3 ? 1 : 0})
-      goal.fold=key==='strikeFreedom' && (i===1 || i===2) ? 1 : 0
+      goal.fold=key==='strikeFreedom' && i!==3 ? 1 : 0
       if(key==='strikeFreedom'){
-        if(i===0 || i===3)Object.assign(goal,{yaw:i===3?3.04:2.91,zoom:.65,focus:.13})
+        if(i===0)Object.assign(goal,{yaw:2.91,zoom:.93,focus:.035})
+        if(i===3)Object.assign(goal,{yaw:3.04,zoom:.65,focus:.13})
         if(i===2)Object.assign(goal,{yaw:-.19,pitch:.04,zoom:.9,focus:.04})
       }
       if (key==='epyon' && i===0) goal.yaw=-2.90
@@ -168,6 +169,7 @@ export function FlightDeck({
             start = performance.now()
             previous = start
             reset(0)
+            pose.fold=goal.fold
           }
         }
       } catch {

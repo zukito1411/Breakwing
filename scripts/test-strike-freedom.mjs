@@ -75,6 +75,33 @@ const draw={key:'strikeFreedom',landscape:false}
 const pose=(lift)=>poseMechHull(rig,draw,!!view.chase,0,0,lift,false,0,undefined,view)
 pose(0)
 const open=bindings[0].rail.rotation.z
+const angles=()=>bindings.map(b=>b.rail.rotation.z)
+const cruising=angles()
+// Liftoff precedes leg extension. All eight rails must be free to open
+// while crouching, then retrace the same path as the pilot returns.
+for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
+  const deck=deckContact=>{
+    poseMechHull(rig,{...draw,landscape,crouch:1,deckContact},chase,0,0,0,false,0)
+    return angles()
+  }
+  const parked=deck(1)
+  assert.ok(parked.every(a=>a < -2.7))
+  model.updateMatrixWorld(true)
+  for(const side of rig.sides){
+    const sole=side.boot.localToWorld(model.position.clone().set(0,-18.8,0))
+    for(const {pod} of side.binders){
+      const tip=pod.localToWorld(model.position.clone().set(0,123,0))
+      assert.ok(tip.y>sole.y,'parked DRAGOON tip crossed the deck')
+    }
+  }
+  const rising=deck(.5)
+  assert.ok(rising.every((a,i)=>a>parked[i] && a<cruising[i]))
+  assert.deepEqual(deck(0),cruising)
+  assert.deepEqual(deck(.5),rising)
+  assert.deepEqual(deck(1),parked)
+}
+poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0}},false,0,0)
+assert.ok(angles().every(a=>a < -2.7))
 pose(1)
 assert.ok(bindings.every(b=>b.rail.rotation.z < -2.7))
 for(const side of rig.sides){
@@ -112,4 +139,4 @@ for(const chase of [false,true]){
   }
 }
 beams.dispose()
-console.log('Strike Freedom: paired fire, targeting, 80 pulses, separation, fold and docking passed')
+console.log('Strike Freedom: paired fire, targeting, 80 pulses, separation, deck clearance, liftoff and docking passed')

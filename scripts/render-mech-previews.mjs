@@ -30,7 +30,7 @@ try {
     if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
     const file=key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'?'-cavity-v5.webp':(key==='wingGundam'||key==='strikeFreedom')?'-cavity-v3.webp':'-cavity-v2.webp')).toString('base64')
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'?'-cavity-v5.webp':key==='strikeFreedom'?'-cavity-v4.webp':key==='wingGundam'?'-cavity-v3.webp':'-cavity-v2.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
       const {T,hullViewYaw,buildMechHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
@@ -47,9 +47,9 @@ try {
         scene.add(light)
       }
       const images={}
-      function render(landscape,inspection,crouch=0){
+      function render(landscape,inspection,crouch=0,deckContact){
         model.rotation.set(inspection ? .10 : wing ? -.25 : .08,inspection ? (key==='epyon' ? -2.95 : -2.88) : landscape ? (wing ? -2.5+.18*crouch : -2.22) : 0,0,'YXZ')
-        poseMechHull(rig,{key,landscape,inspection,crouch,burning},false,0,0)
+        poseMechHull(rig,{key,landscape,inspection,crouch,deckContact,burning},false,0,0)
         renderer.render(scene,camera)
       }
       // Fit both the tips and boots without stretching the model in either orientation.
@@ -71,7 +71,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'?'-v6.webp':wing?'-v4.webp':'-v3.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'?'-v6.webp':wing||freedom?'-v4.webp':'-v3.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
@@ -79,23 +79,12 @@ try {
         camera.position.z=freedom?1080:wing?850:1280
         if(freedom)camera.position.y=28
         for(const [i,dock] of [1,1,.56,0].entries()){
-          render(true,false,dock)
+          render(true,false,dock,freedom ? Number(i===1) : undefined)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/'+(freedom?'strike-freedom-launch-v3.webp':wing?'wing-gundam-launch-v3.webp':'epyon-launch-v6.webp')]=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(freedom?'strike-freedom-launch-v4.webp':wing?'wing-gundam-launch-v3.webp':'epyon-launch-v6.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(freedom?'strike-freedom-rear-v3.webp':wing?'wing-gundam-rear-v3.webp':'epyon-rear-v6.webp')]=source.toDataURL('image/webp',.94)
-        if(freedom){
-          // Use the actual launch pose for the action silhouette.
-          camera.position.set(0,46,1050)
-          model.rotation.set(.05,Math.PI,0,'YXZ')
-          poseMechHull(rig,{key,landscape:false,inspection:{pitch:0,focus:0},burning:1},false,0,0)
-          renderer.render(scene,camera)
-          canvas.width=canvas.height=256
-          ctx.filter='grayscale(1) brightness(2.8) contrast(1.4)'
-          ctx.drawImage(source,0,0,256,256)
-          images['../ui/strike-freedom-special-v3.webp']=canvas.toDataURL('image/webp',.94)
-        }
+        images['sideview/'+(freedom?'strike-freedom-rear-v4.webp':wing?'wing-gundam-rear-v3.webp':'epyon-rear-v6.webp')]=source.toDataURL('image/webp',.94)
         if(key==='epyon')for(const side of [false,true]){
           camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')

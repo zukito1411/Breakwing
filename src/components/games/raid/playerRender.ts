@@ -1038,7 +1038,7 @@ export function drawRaidPlayer(
   }
   if (coreLanderCombatModel) {
   if(dockReady&&dockPose&&coreLanderCombatModel){
-    drawMechDockPose(ctx,coreLanderCombatModel,dockPose,x,y,renderSize,alpha)
+    drawMechDockPose(ctx,coreLanderCombatModel,dockPose,x,y,renderSize,alpha,presentation?.deckContact)
   } else if (sideSprite?.loaded) {
     // The playfield turns clockwise; rotate the right-facing art into its
     // logical upward flight direction before the camera transform.

@@ -1104,7 +1104,8 @@ function App() {
     const selectedMastery = progress.shipMastery[selectedShip.key] ?? { xp: 0, level: 1, runs: 0, bestScore: 0, totalScore: 0, victories: 0 }
     const selectedCosmetics = getEquippedShipCosmetics(progress, selectedShip.key)
     const selectedSpriteKey = getDefaultPlayerVisualShipKey(selectedShip.key, progress)
-    const previewSide = landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
+    // Strike Freedom's side sprite is the airborne Canvas fallback.
+    const previewSide = selectedSpriteKey !== 'strikeFreedom' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
     const bankedPreviewNozzles = getRaidBankingNozzles(selectedSpriteKey, landscapeScreen)
     const previewNozzles = bankedPreviewNozzles ?? (previewSide ? getRaidSideShipNozzles(selectedSpriteKey) : getRaidShipNozzles(selectedSpriteKey))
     const previewTrailOverHull = selectedShip.key === 'coreLander'
