@@ -211,17 +211,22 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       -.27*dock+(rig.hatch ? -.11 : -.16)*display
     const fold=flight*(1.72+.13*inside-.86*outside-.66*rise+.12*dive)
       +1.89*dock+display*((rig.hatch ? .395 : .405)+s*.075)
-    const spread=.18+((rig.hatch ? .093 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
+    // Open Spiegel’s display stance just enough to clear the hip guards.
+    const spread=.18+((ninja ? .134 : rig.hatch ? .093 : .048)+.035*s)*display+.28*flight+.30*outside+.11*dive+.31*dock
     const reach=lead ? release : 0
     const cock=lead ? load : 0
     const counter=lead ? 0 : load-release-follow
     const point=(chase ? 3.0-.45*climb : view ? 1.43 : 2.05)-bodyPitch-shoulderPitch
-    p.shoulder.rotation.set(.24*reach-.15*cock,.15*reach,.02+.16*reach+.21*outside+.25*cock)
+    // Lift the throwing-side shell over the swept blade as the elbow
+    // extends. The hand still travels along the original release path.
+    const clearBlade=ninja ? ease(.52,.92,reach) : 0
+    p.shoulder.rotation.set(.24*reach-.15*cock,.15*reach-.39*clearBlade,
+      .02+.16*reach+.21*outside+.25*cock+.49*clearBlade)
     p.arm.rotation.set(mix(mix(guard,.83,cock)+.52*counter,point,reach)-(lead ? .28*follow : 0),
       mix(.12*inside-.65*cock,-.27,reach)+(lead ? .52*follow : 0),
       mix(spread+.86*cock,.035,reach),'YXZ')
     p.elbow.rotation.set(Math.max(.09,mix(mix(fold,1.99,cock)+.24*counter,.14,reach)),
-      .10*reach+(rig.hatch ? .24*display : 0),-(ninja ? .25 : rig.hatch ? .055 : .14)*display-.06*cock)
+      .10*reach+(rig.hatch ? .24*display : 0),-(ninja ? .177 : rig.hatch ? .055 : .14)*display-.06*cock)
     p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
     if(p.rail) {

@@ -30,7 +30,7 @@ try {
     if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
     const file=key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v5.webp':'-cavity-v4.webp')).toString('base64')
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':'-cavity-v5.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
       const {T,hullViewYaw,buildMechHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
@@ -71,7 +71,7 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'||key==='wingGundam'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':'-v5.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(key==='epyon'||key==='wingGundam'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v6.webp':'-v5.webp')]=canvas.toDataURL('image/webp',.965)
       }
       if(freedom||wing||key==='epyon'){
         renderer.setSize(512,512)

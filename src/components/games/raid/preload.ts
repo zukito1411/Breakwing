@@ -84,7 +84,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v5.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v9.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v8.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v4.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v5.webp'))
   urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
   urls.add(getPublicAssetUrl(DRAGOON_ICON_PATH))
   urls.add(HOSTILE_HOLOGRAM_URL)
