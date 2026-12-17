@@ -21,8 +21,8 @@ try {
  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
  page.on('pageerror',error=>errors.push(error.message))
  await page.addScriptTag({content:script.outputFiles[0].text})
- const map='data:image/webp;base64,'+readFileSync('public/assets/GundamEnemy/colony-cavity-v1.webp').toString('base64')
- const images=await page.evaluate(async(map)=>{
+ const map='data:image/webp;base64,'+readFileSync('public/assets/GundamEnemy/colony-cavity-v2.webp').toString('base64')
+ const {images,ports}=await page.evaluate(async(map)=>{
    const {T,buildDevilHull,prepareHullSurfaces,HullRadiance}=window.dev
    const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
    renderer.toneMapping=T.NeutralToneMapping
@@ -50,12 +50,14 @@ try {
    ]
    // Frame the whole set together so alternating the idle images never
    // zooms the boss. Retry if any wing or hose enters the safety margin.
-   for(let distance=516;distance<=636;distance+=15){
+   for(let distance=471;distance<=636;distance+=15){
      camera.position.z=distance
-     const images={}
+     camera.updateMatrixWorld()
+     const images={},ports={}
+     const mouths=Array.from({length:6},()=>new T.Vector3())
      for(const [pose,yaw,time] of poses){
        model.rotation.set(-.06,yaw,0,'YXZ')
-       prepared.devil(pose,{pose,time,phase:.2,defeat:0,rage:pose==='rage'?.28:0,paused:false},false)
+       prepared.devil(pose,{pose,time,mouths,phase:.2,defeat:0,rage:pose==='rage'?.28:0,paused:false},false)
        renderer.render(scene,camera)
        ctx.clearRect(0,0,size,size)
        ctx.drawImage(renderer.domElement,0,0,size,size)
@@ -68,15 +70,23 @@ try {
        }
        if(margin===size)throw Error('Empty render for '+pose)
        if(margin<14)break
+       // Store the six jaw centers in the same frame as the fallback art.
+       // Their origins must change with the camera fit and each new pose.
+       ports[pose]=mouths.map(point=>{
+         const {x,y}=point.project(camera)
+         return [Math.round(x*50000)/100000,Math.round(-y*50000)/100000]
+       })
        images[pose]=canvas.toDataURL('image/webp',.95)
      }
-     if(Object.keys(images).length===poses.length)return images
+     if(Object.keys(images).length===poses.length)return {images,ports}
    }
    throw Error('Devil Colony exceeds the safe frame')
  },map)
  if(errors.length)throw Error(errors.join('\n'))
+ const lines=Object.entries(ports).map(([key,points])=>'  "'+key+'": '+JSON.stringify(points))
+ writeFileSync('src/components/games/raid/devilMouths.json','{\n'+lines.join(',\n')+'\n}\n')
  for(const [pose,uri] of Object.entries(images)){
    if(!uri.startsWith('data:image/webp;base64,'))throw Error('WebP encoder unavailable')
-   writeFileSync('public/assets/GundamEnemy/colony-'+pose+'-v3.webp',Buffer.from(uri.split(',')[1],'base64'))
+   writeFileSync('public/assets/GundamEnemy/colony-'+pose+'-v4.webp',Buffer.from(uri.split(',')[1],'base64'))
  }
 }finally{await browser.close()}

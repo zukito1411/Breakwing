@@ -260,6 +260,25 @@ console.log('Devil boss wings, serpent heads, cables, shield transforms, reach, 
 const mouths=Array.from({length:6},()=>new Vector3())
 const sampleMouths=time=>pose('enemy:19',{...state,time,mouths},false)
 sampleMouths(100)
+// Check the silhouette independently of the renderer's frame size.
+const bounds=name=>{
+  const bone=model.getObjectByName(name)
+  const id=bone.userData.index
+  const lower=new Vector3(Infinity,Infinity,Infinity),upper=lower.clone().multiplyScalar(-1)
+  const p=new Vector3()
+  for(let i=0;i<position.count;i++)if(devilPart.getX(i)===id){
+    p.fromBufferAttribute(position,i).applyMatrix4(palette[id])
+    lower.min(p); upper.max(p)
+  }
+  return {lower,upper,width:upper.x-lower.x}
+}
+const crown=bounds('crown'),rider=bounds('rider')
+const span=bounds('wing1').upper.x-bounds('wing-1').lower.x
+const shoulders=bounds('shoulder1').upper.x-bounds('shoulder-1').lower.x
+assert(span>2*shoulders,'wings must extend beyond twice the shoulder span')
+assert(rider.width<.7*crown.width && bounds('upperHelmet').width<crown.width*.25,
+  'the smaller suit must sit inside the giant crest')
+assert(bounds('wing1').upper.y>rider.upper.y+200,'wing tips must tower above the rider')
 const firstMouths=mouths.map(point=>point.clone())
 sampleMouths(780)
 for(const [slot,point] of mouths.entries()){
@@ -274,7 +293,9 @@ const runtime=read('GradiusRaidRuntime.tsx')
 const firing=runtime.slice(runtime.indexOf('  const devilMuzzle ='),runtime.indexOf('  const beginCarrierRecovery ='))
 const {ChaseFlight}=await load(stripImports(read('chaseFlight.ts')))
 const {ChaseView}=await load(stripImports(read('chaseView.ts')))
+const bakedMouths=JSON.parse(read('devilMouths.json'))
 const volley=await load(`
+  const devilMouths=${JSON.stringify(bakedMouths)}
   const useCallback=f=>f, WIDTH=100, HEIGHT=100
   const getCommandBossProfile=()=>null, markBossAttack=()=>{},emitCommandBossShot=()=>{}
   const getEnemyCanvasSize=()=>420
@@ -282,7 +303,7 @@ const volley=await load(`
   Math.random=()=>0
   export function shoot(flight,chaseCamera,landscape,offsets,enemy,player){
     const enemyShotsRef={current:[]},viewportMetricsRef={current:{cssWidth:400,cssHeight:800}}
-    const shipsRef={current:{devilMouthOffset:(_,slot)=>offsets[slot]}}
+    const shipsRef={current:{devilMouthOffset:(_,slot)=>offsets?.[slot]}}
     const landscapeRef={current:landscape}
     let shotId=0
     ${firing}
@@ -312,3 +333,27 @@ for(const mode of ['portrait','landscape','chase','shared']){
   }
 }
 console.log('Six animated mouths and two alternating volleys passed in all views')
+
+// Reproject the original mesh against the stored camera fit. This catches
+// a geometry change shipped without the matching sprite hardpoints.
+model.position.set(0,0,0)
+const cameraScale=.5/Math.tan(35*Math.PI/360)
+let distance
+for(const [name,yaw,time] of [['idle',0,1110],['idle2',.17,1520],['attack',-.14,2800],['attack2',-.22,2090],['rage',.12,1520]]){
+  model.rotation.set(-.06,yaw,0,'YXZ')
+  pose(name,{pose:name,time,phase:.2,defeat:0,rage:name==='rage'?.28:0,paused:false,mouths},false)
+  assert.equal(bakedMouths[name].length,6)
+  for(const [slot,point] of mouths.entries()){
+    const [u,v]=bakedMouths[name][slot]
+    distance ??= point.z+point.x*cameraScale/u
+    const k=cameraScale/(distance-point.z)
+    assert(Math.hypot(u-point.x*k,v+point.y*k)<.00004,name+' jaw '+slot+' needs rebaking')
+  }
+}
+const fallback=volley.shoot(new ChaseFlight(),null,false,undefined,{...enemy,x:50,y:21},{x:50,y:82})
+for(const [j,slot] of [0,2,5,3,4,3,1,2].entries()){
+  const [u,v]=bakedMouths.attack2[slot]
+  assert(Math.abs(fallback[j].x-50-u*420/4)<1e-6)
+  assert(Math.abs(fallback[j].y-21-(v+.28)*420/8)<1e-6)
+}
+console.log('Colony silhouette and all 30 baked mouth positions passed')

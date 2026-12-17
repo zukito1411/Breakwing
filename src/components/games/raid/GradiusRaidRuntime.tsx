@@ -58,6 +58,7 @@ import { compromisedPattern, scarPilot, servicePilot, strikeBoss, updateFracture
 import { drawBossImpact, isRaidBossShielded, recordBossImpact } from './bossDamageFx'
 import { prefersRaidReducedMotion } from './commandBossRender'
 import { drawIncomingHazard, drawRecoveryCue, findIncomingHazard, needsRepair, passesNearPilot } from './flightCues'
+import devilMouths from './devilMouths.json'
 import { DEVIL_BITE, commitSpecial, forEachVenomCloud, mirageLane, miragePattern, serpentPattern, serpentRecovery, specialRoll, squidPressure, squidRecovery, watchBossTarget } from './bossTactics'
 import { advanceCommandBoss, sampleCommandBossCloak, getCommandBossProfile, getCommandBossHpScale, interruptCommandBoss, isCommandBeam, COMMAND_SHOT_LIMIT, COMMAND_WARNING, COMMAND_FIRED } from './commandBoss'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
@@ -5455,7 +5456,7 @@ export function GradiusRaid({
     reportRaidRunComplete('gameover')
   }, [addRipple, reportRaidRunComplete, spawnSparks, stopRaidBgm, submitRaidLeaderboardScore])
 
-  const devilMuzzle = useCallback((enemy:Enemy,slot:number) => {
+  const devilMuzzle = useCallback((enemy:Enemy,slot:number,pose:'attack'|'attack2'='attack2') => {
     const viewport=viewportMetricsRef.current
     const width=viewport?.cssWidth ?? 390, height=viewport?.cssHeight ?? 844
     const landscape=landscapeRef.current, sideways=landscape && !flight.chase
@@ -5463,9 +5464,10 @@ export function GradiusRaid({
     const live=shipsRef.current?.devilMouthOffset(enemy.id,slot)
     const size=flight.chase ? chaseCamera.hullSize(enemy,base,height,2.96/chaseCamera.range(enemy.y))
       : sideways && live ? Math.min(base,width*.81) : base
-    // Static attack2 artwork uses its baked 35-degree camera at distance 561.
-    const jawX=[-.337,.396,-.252,.264,-.335,.267][slot]*size
-    const jawY=[.047,.027,-.032,-.003,.167,.167][slot]*size
+    // The fallback renderer uses pre-rendered poses. Sample the same
+    // normalized jaw centers recorded when those sprites were baked.
+    const [u,v]=devilMouths[pose][slot]
+    const jawX=u*size, jawY=v*size
     const shift=size*(flight.chase ? .052 : !live ? .28 : sideways ? -.04 : .22)
     const dx=(live?.x ?? (sideways ? jawY : jawX))+(sideways ? shift : 0)
     const dy=(live?.y ?? (sideways ? -jawX : jawY))+(sideways ? 0 : shift)
@@ -6662,7 +6664,7 @@ export function GradiusRaid({
             if (chargePattern === 'horizontal') {
               emitDevilBeam(50, chargeTargetY, 0, getDevilBossBeamRadius(chargePattern), 1.04)
               ;[-18, 18].forEach((offset) => {
-                enemyShotsRef.current.push({ id: shotId++, ...devilMuzzle(enemy,offset<0 ? 4 : 5), vx: offset * 0.18, vy: 36, damage: 1, kind: 'blade', radius: 1.8 })
+                enemyShotsRef.current.push({ id: shotId++, ...devilMuzzle(enemy,offset<0 ? 4 : 5,'attack'), vx: offset * 0.18, vy: 36, damage: 1, kind: 'blade', radius: 1.8 })
               })
               if (!flight.enabled) addRipple(50, chargeTargetY, '#ef4444', 25)
             } else if (chargePattern === 'cross') {
@@ -6678,7 +6680,7 @@ export function GradiusRaid({
                 const angle = (i / 8) * Math.PI * 2
                 enemyShotsRef.current.push({
                   id: shotId++,
-                  ...devilMuzzle(enemy,i%6),
+                  ...devilMuzzle(enemy,i%6,'attack'),
                   vx: Math.cos(angle) * 22,
                   vy: Math.sin(angle) * 16 + 12,
                   damage: 1,

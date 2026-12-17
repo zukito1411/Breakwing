@@ -9,8 +9,8 @@ const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom']
 const required = [
   ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
-  'assets/GundamEnemy/colony-cavity-v1.webp',
-  ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v3.webp`),
+  'assets/GundamEnemy/colony-cavity-v2.webp',
+  ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v4.webp`),
   'assets/ships/wing-gundam-cavity-v9.webp',
   ...['epyon-launch-v10','epyon-rear-v10','epyon-dragon-side-v9','epyon-dragon-rear-v9'].map(name=>`assets/ships/sideview/${name}.webp`),
   'assets/ships/epyon-cavity-v9.webp',

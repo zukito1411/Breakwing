@@ -4,11 +4,13 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 const src = name => readFileSync(new URL('../src/components/games/raid/'+name+'.ts',import.meta.url),'utf8')
-const run = async code => import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(code, {
+const moduleUrl = code => 'data:text/javascript;base64,'+Buffer.from(ts.transpileModule(code, {
   compilerOptions: { module:ts.ModuleKind.ESNext, target:ts.ScriptTarget.ES2022 },
-}).outputText).toString('base64'))
+}).outputText).toString('base64')
+const run = code => import(moduleUrl(code))
+const flightSource = src('chaseFlight').replace("'./dragoons'", JSON.stringify(moduleUrl(src('dragoons'))))
 const { ChaseView, ChaseFlight, inChaseFiringArc, CHASE_FOV, chasePilotScale, SpaceCamera } = await run(
-  [src('raidView'),src('spaceWorld').replace(/^import .*$/m,''),src('chaseFlight'),src('chaseView')].join('\n'))
+  [src('raidView'),src('spaceWorld').replace(/^import .*$/m,''),flightSource,src('chaseView')].join('\n'))
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-6,actual+' vs '+expected)
 const fighter = (x,y,id=13) => ({x,y,id,hp:40,radius:3,vx:0,vy:14})
 const pilot = {x:50,y:82,ship:{speed:1},mesiahDrones:[],mesiahScoutDrones:[]}

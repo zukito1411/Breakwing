@@ -9,7 +9,7 @@ const strip=s=>s.replace(/^import .*\n/gm,'')
 const runtime=read('GradiusRaidRuntime.tsx')
 const start=runtime.indexOf('    const enemies = enemiesRef.current',runtime.indexOf('  const updateGame = useCallback('))
 const end=runtime.indexOf('    enemies.length = liveEnemyCount',start)
-const fire=runtime.slice(runtime.indexOf('  const fireEnemy = useCallback('),runtime.indexOf('  }, [emitCommandBossShot])',runtime.indexOf('  const fireEnemy = useCallback(')))+'  })'
+const fire=runtime.slice(runtime.indexOf('  const devilMuzzle = useCallback('),runtime.indexOf('  const beginCarrierRecovery = useCallback('))
 assert.ok(start>0 && end>start && fire.includes('squidSpine'))
 const constants=read('constants.ts').match(/^export const (?:BOSS_RUSH_\w+_SCALE|FINAL_BOSS_BEAM_\w+|MULTIPLAYER_MAX_ENEMY_SHOTS) = [0-9.]+$/gm)
 const source=[
@@ -19,6 +19,11 @@ const source=[
   read('network.ts').split('export function interpolateEnemyVisual(').slice(1).map(v=>'export function interpolateEnemyVisual('+v.split('function getEnemyIdMap')[0]).join(''),
   `
 const WIDTH=100, HEIGHT=100, COMMAND_SHOT_LIMIT=120, useCallback=f=>f
+const devilMouths=${read('devilMouths.json')}
+const viewportMetricsRef={current:{cssWidth:390,cssHeight:844}},landscapeRef={current:false}
+const shipsRef={current:null},chaseCamera=null
+const emitCommandBossShot=shot=>enemyShotsRef.current.push(shot)
+function getEnemyCanvasSize${read('assets.ts').split('export function getEnemyCanvasSize')[1]}
 const cloneEnemy=e=>({...e}), getCommandBossProfile=()=>undefined
 const getPowerScore=()=>0, enemyTactics={update(){}}, sceneryRunTokenRef={current:0}
 const noop=()=>{}, triggerScreenShake=noop,spawnSparks=noop, playGameSound=noop
@@ -47,7 +52,7 @@ export function tick(dt,nowSeconds) {
 `,runtime.slice(start,end),'}'
 ].join('\n')
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
-const m=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
+const m=await import('data:text/javascript;base64,'+Buffer.from(js+'\n//# sourceURL=raid-boss-tactics.js').toString('base64'))
 
 // Force two three-bite bursts. All six jaws must be used, with no flying
 // projectile or repeat damage while the same head is pulling back.
