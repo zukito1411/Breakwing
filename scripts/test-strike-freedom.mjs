@@ -11,12 +11,13 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export { SpecialPress, epyonCooldown } from './epyon'
   export { freedomTip, podLength } from './freedomArmor'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {ChaseFlight,ChaseView,launchDragoons,advanceDragoons,fireFreedomRifles,HUNT_START,RETURN_START,
+const {ChaseFlight,ChaseView,launchDragoons,advanceDragoons,fireFreedomRifles,HUNT_START,RETURN_START,FULL_BURST_END,FULL_BURST_SECONDS,
   SpecialPress,epyonCooldown,startFreedom,freedomReady,freedomTip,podLength,DOCKED,releasePose,buildMechHull,rigMechHull,poseMechHull,DragoonBeams}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const owner={x:50,y:82,hp:5}, flight=new ChaseFlight()
-const boss={id:12,hp:1e6,x:50,y:16,radius:9,isBoss:true}
+const boss={id:12,hp:1e6,maxHp:1e6,x:50,y:16,radius:9,isBoss:true}
 assert.equal(RETURN_START-HUNT_START,5)
+assert.equal(FULL_BURST_SECONDS,1)
 assert.equal(releasePose(HUNT_START),1)
 assert.equal(releasePose(DOCKED),1)
 for(const hz of [30,60,120]){
@@ -177,6 +178,7 @@ for(const hz of [30,60,120]){
   assert.equal(new Set(weapons).size,12)
   fireFreedomRifles(pilot,40,()=>assert.fail('ordinary rifle fire during Full Burst'))
   const pulses=[]
+  let total=0,liveFrames=0,normalFire=false
   for(let frame=0;frame<hz*7;frame++){
     pilot.dragoonCooldown=epyonCooldown(pilot.dragoonCooldown,1/hz)
     if(frame+1===hz*6)assert.equal(pilot.dragoonCooldown,0)
@@ -184,19 +186,47 @@ for(const hz of [30,60,120]){
     const fired=new Set()
     const done=advanceDragoons(s,1/hz,pilot,flight,[boss],(e,p,power)=>{
       assert.equal(e,boss)
-      assert.ok(weapons.includes(p) && s.age>=HUNT_START && s.age<RETURN_START && power>0)
+      assert.ok(weapons.includes(p) && s.age>=HUNT_START && s.age<FULL_BURST_END && power>0)
       fired.add(p)
+      total+=power
     })
     if(fired.size)pulses.push(fired.size)
-    if(s.age>=HUNT_START && s.age<RETURN_START)assert.ok(weapons.every(p=>p.flash>0))
-    else assert.ok(weapons.every(p=>!p.flash))
+    if(s.age>=HUNT_START && s.age<FULL_BURST_END){
+      assert.ok(weapons.every(p=>p.flash>0))
+      liveFrames++
+    }else assert.ok(weapons.every(p=>!p.flash))
+    if(!normalFire && s.age>=FULL_BURST_END){
+      const shots=[]
+      normalFire=fireFreedomRifles(pilot,40,shot=>shots.push(shot))
+      assert.equal(shots.length,2,'rifles should be free during recall')
+    }
     if(done)pilot.dragoons=undefined
   }
-  assert.deepEqual(pulses,Array(20).fill(12))
+  assert.deepEqual(pulses,Array(5).fill(12))
+  assert.equal(liveFrames,hz)
+  assert.equal(total,boss.maxHp*.60)
+  assert.ok(normalFire && s.age<FULL_BURST_END+1.02)
   assert.ok(freedomReady(pilot,false) && !freedomReady(pilot,true))
   assert.ok(!startFreedom(pilot,40,true,50))
   assert.ok(startFreedom(pilot,40,false,50))
   assert.equal(pilot.specialCooldown,cooldown)
+}
+
+// Preserve the pre-compression damage of all twelve guns. A frame that
+// crosses the shutdown boundary can consume a missed pulse only once.
+for(const attack of [1,40,155]){
+  const pilot={x:50,y:82,hp:5,invuln:0,specialCooldown:0}
+  startFreedom(pilot,attack,true,25)
+  const s=pilot.dragoons, enemy={...boss,isBoss:false}
+  const damage=Array(12).fill(0),weapons=[...s.pods,...s.burst.guns]
+  for(const dt of [HUNT_START-.0001,.015,.42,.23,.41,.06]){
+    advanceDragoons(s,dt,pilot,flight,[enemy],(_,gun,power)=>{damage[weapons.indexOf(gun)]+=power})
+  }
+  assert.equal(s.burst.ticks,5)
+  for(const [i,total] of damage.entries()){
+    assert.equal(total,20*Math.ceil(s.power*(i<8?.28:i<10?.55:.44)))
+  }
+  assert.ok(weapons.every(p=>p.flash===0))
 }
 
 // Test all projections at full extension, including two simultaneous pilots.
@@ -227,10 +257,22 @@ for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
       const k=(index*6+i)*4
       const expected=v.clone().set(...port).applyMatrix4(bone.matrixWorld)
       assert.equal(attributes.weapon.getX(k),kind)
+      const age=kind===1 ? 0 : s.age-HUNT_START
+      assert.ok(Math.abs(attributes.seconds.getX(k)-age)<1e-5)
       assert.ok(v.fromBufferAttribute(attributes.position,k).distanceTo(expected)<.001)
       assert.ok(v.fromBufferAttribute(attributes.tip,k).toArray().every(Number.isFinite))
     }
   }
+  beams.begin()
+  beams.add(rig,exhaust,200,1,true)
+  beams.present()
+  assert.ok(Math.abs(attributes.seconds.getX(4*4)-.13)<1e-5)
+  s.age=FULL_BURST_END+.25
+  advanceDragoons(s,0,pilot,flight,[],()=>assert.fail('late tick'))
+  pose(0)
+  effects()
+  assert.ok(bindings.every(b=>b.separation>0 && b.separation<1))
+  assert.equal(drawRange.count,0)
   pilot.hp=0
   assert.ok(advanceDragoons(s,1/60,pilot,flight,[boss],()=>assert.fail('dead pilot hit')))
   draw.dragoons=undefined

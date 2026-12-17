@@ -3181,7 +3181,7 @@ export function GradiusRaid({
           source.epyon.excaliburAge===undefined ? undefined : shipsRef.current?.epyonBlade(color))
       }
       if (source.dragoons && pilot.hp > 0 && !captured && !stageClearActive && !liveHullsEnabled()) {
-        drawDragoonFallback(ctx,source.dragoons,chase,cssWidth,cssHeight,pilotX(pilot.x),pilotY(pilot.y))
+        drawDragoonFallback(ctx,source.dragoons,chase,cssWidth,cssHeight,pilotX(pilot.x),pilotY(pilot.y),reducedMotion)
       }
       if (source.wingBeam && pilot.hp > 0 && !captured && !stageClearActive) {
         const ray = wingRay(source, flight)
@@ -4355,8 +4355,7 @@ export function GradiusRaid({
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
     if (coreLanderCombatModel === 'strikeFreedom') {
-      if (player.dragoons?.burst) return
-      fireFreedomRifles(player,baseDamage,pushMainShot)
+      if (!fireFreedomRifles(player,baseDamage,pushMainShot)) return
       player.fireCooldown=coreLanderFireInterval
       playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
@@ -7947,7 +7946,7 @@ export function GradiusRaid({
           const weapon=salvo.burst?.guns.indexOf(pod)??-1
           spawnSparks(x,y,blocked?'#ffcf53':weapon<0?'#79ffb3':weapon<2?'#ff4659':'#54bfff',salvo.burst?2:4,4,undefined,pod.tz)
           if(blocked)return
-          const damage=absorbRaidFighterShield(enemy,Math.max(power,enemy.isBoss?Math.ceil(enemy.maxHp*(salvo.burst?.0025:.006)):0))
+          const damage=absorbRaidFighterShield(enemy,Math.max(power,enemy.isBoss && !salvo.burst ? Math.ceil(enemy.maxHp*.006) : 0))
           if(damage<=0)return
           recordMark(enemy,hit)
           enemy.hp-=directHit(enemy,x,damage,'special')

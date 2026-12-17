@@ -1058,7 +1058,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
         if (node.key==='strikeFreedom' && node.rig && !node.transient) {
-          this.dragoons?.add(node.rig,this.exhaust,this.fieldTime,node.lampOpacity)
+          this.dragoons?.add(node.rig,this.exhaust,this.fieldTime,node.lampOpacity,this.reduced.matches)
         }
         if (node.thrust && !node.transient) {
           const rig=node.rig

@@ -3,7 +3,7 @@ import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
 import type { ChaseView } from './chaseView'
 import { podLength } from './freedomArmor'
-import { fullBurstPose, releasePose, undocked } from './dragoons'
+import { HUNT_START, fullBurstPose, releasePose, undocked } from './dragoons'
 
 export type DragoonView={width:number;height:number;eye:Vector3;chase?:ChaseView}
 const bore=new Vector3(0,-1,0), shaft=new Vector3(0,1,0), direction=new Vector3(), position=new Vector3()
@@ -38,6 +38,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   const guns=rig.freedom!, full=fullBurstPose(salvo)
   const brace=draw.inspection ? draw.burning??0 : salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
   guns.pose=full
+  guns.elapsed=salvo?.burst ? Math.max(0,salvo.age-HUNT_START) : 0
   guns.pulse=0
   if(salvo?.burst && view){
     guns.pulse=salvo.burst.guns[0].flash
@@ -49,7 +50,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   // The boots leave the deck before the legs uncurl. Use that same
   // contact curve in reverse on approach, independent of the camera.
   const dock=draw.inspection?.fold ?? 1-rig.airborne
-  const deployed=salvo ? Math.max(undocked(salvo.age,0),undocked(salvo.age,3)) : 0
+  const deployed=salvo ? Math.max(undocked(salvo,0),undocked(salvo,3)) : 0
   const lock=Math.max(brace,deployed)
   const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-lock)
   const dive=Math.max(0,-rig.lift)*(1-lock)
@@ -115,7 +116,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     if(salvo && view)hinge.updateWorldMatrix(true,false)
     for(let i=0;i<4;i++){
       const b=binders[i],idx=i+(p.side>0?4:0)
-      b.separation=salvo?undocked(salvo.age,idx):0
+      b.separation=salvo?undocked(salvo,idx):0
       const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
       const fan=i%2===0?-.10:.12
       const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed+fan*full,folded[i],fold)

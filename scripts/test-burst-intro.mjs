@@ -99,7 +99,7 @@ for(const [model,ports] of Object.entries(expected)){
     assert.ok(camera.quaternion.equals(initial))
     orbit.restore(camera,key,fill,sky)
     if(owner.dragoons){
-      const target={x:50,y:20,hp:1e6,isBoss:true,radius:5,id:4}
+      const target={x:50,y:20,hp:1e6,maxHp:1e6,isBoss:true,radius:5,id:4}
       let hits=0
       advanceDragoons(owner.dragoons,1/60,owner,flight,[target],()=>hits++)
       assert.equal(hits,12)

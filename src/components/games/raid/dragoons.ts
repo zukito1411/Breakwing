@@ -6,6 +6,8 @@ export const HUNT_SECONDS=5
 const OPEN=.32, OUT=.42, STAGGER=.035, HOME=.55, SETTLE=.32
 export const HUNT_START=OPEN+OUT+STAGGER*3
 export const RETURN_START=HUNT_START+HUNT_SECONDS
+export const FULL_BURST_SECONDS=1
+export const FULL_BURST_END=HUNT_START+FULL_BURST_SECONDS
 export const DOCKED=RETURN_START+HOME+STAGGER*3
 const PERIOD=.5
 
@@ -41,11 +43,12 @@ export function startFreedom(p:Player,attack:number,hold:boolean,cooldown:number
 
 // The rifles use the normal shot pipeline and never share the pods' clock.
 export function fireFreedomRifles(owner:Player,attack:number,emit:(shot:Omit<Shot,'id'>)=>void){
-  if(owner.dragoons?.burst)return
+  if(owner.dragoons?.burst && owner.dragoons.age<FULL_BURST_END-1e-8)return false
   const damage=Math.ceil((attack+9)*.32)
   for(const railSide of [-1,1] as const) {
     emit({kind:'freedomRay',railSide,x:owner.x+railSide*1.85,y:owner.y-4,vx:0,vy:-158,radius:1.65,damage})
   }
+  return true
 }
 
 export function launchDragoons(owner:Player,attack:number,second=false):DragoonSalvo {
@@ -64,11 +67,14 @@ export function releasePose(t:number){
   return open+close
 }
 export function fullBurstPose(s?:DragoonSalvo){
-  return s?.burst ? ease(s.age/.5)*(1-ease((s.age-RETURN_START)/HOME)) : 0
+  return s?.burst ? ease(s.age/.5)*(1-ease((s.age-FULL_BURST_END)/HOME)) : 0
 }
-export function undocked(t:number,slot:number) {
+function recallAt(s:DragoonSalvo){
+  return s.burst ? FULL_BURST_END : RETURN_START
+}
+export function undocked(s:DragoonSalvo,slot:number) {
   const offset=(slot%4)*STAGGER
-  return ease((t-OPEN-offset)/OUT)*(1-ease((t-RETURN_START-offset)/HOME))
+  return ease((s.age-OPEN-offset)/OUT)*(1-ease((s.age-recallAt(s)-offset)/HOME))
 }
 
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x))
@@ -92,12 +98,15 @@ function acquire(s:DragoonSalvo,pod:Dragoon,enemies:readonly Enemy[]){
 // Full Burst holds a symmetric screen around the moving pilot. The spread
 // in depth and altitude keeps all eight weapons distinct in the rear view.
 const arcX=[9,22,30,18], arcY=[29,21,9,-1], arcLift=[12,7,-1,-6]
-const BURST_PERIOD=.25
+// Compress the original twenty volleys into five. A sustained single
+// boss lock deals at least 60% of max HP before shields and armor.
+const BURST_PULSES=5
+export const BURST_PERIOD=FULL_BURST_SECONDS/BURST_PULSES
 type Hit=(enemy:Enemy,gun:Dragoon,power:number)=>void
 function advanceBurst(s:DragoonSalvo,owner:Player,flight:ChaseFlight,enemies:readonly Enemy[],hit:Hit){
   const burst=s.burst!, t=s.age-HUNT_START
   // A single clock for all twelve beams, including frames that cross a tick.
-  const due=Math.max(0,Math.floor((t+1e-8)/BURST_PERIOD)+1)
+  const due=clamp(Math.floor((t+1e-8)/BURST_PERIOD)+1,0,BURST_PULSES)
   const ticks=due-burst.ticks
   burst.ticks=due
   const lift=flight.pilotLift(owner), chase=flight.chase
@@ -127,13 +136,16 @@ function advanceBurst(s:DragoonSalvo,owner:Player,flight:ChaseFlight,enemies:rea
     p.tx=target ? target.x+side*target.radius*spread : owner.x+side*spread*55+forward*(owner.y+6)
     p.ty=target?.y??-6
     p.tz=target ? flight.enemyLift(target) : lift+up*(owner.y+6)+(pod?arcLift[lane]:0)
-    p.flash=due ? Math.min(.185,RETURN_START-s.age) : 0
+    p.flash=due ? clamp(FULL_BURST_END-s.age,0,.185) : 0
   }
   if(!ticks)return
   for(let i=0;i<12;i++){
     const p=i<8?s.pods[i]:burst.guns[i-8]
     const target=enemies.find(e=>e.id===p.target && e.hp>0)
-    if(target)hit(target,p,Math.ceil(s.power*(i<8?.28:i<10?.55:.44))*ticks)
+    if(!target)continue
+    const power=Math.ceil(s.power*(i<8?.28:i<10?.55:.44))*(20/BURST_PULSES)
+    const floor=target.isBoss ? Math.ceil(target.maxHp*.60/(12*BURST_PULSES)) : 0
+    hit(target,p,Math.max(power,floor)*ticks)
   }
 }
 
@@ -141,11 +153,14 @@ export function advanceDragoons(s:DragoonSalvo,dt:number,owner:Player,flight:Cha
   enemies:readonly Enemy[],hit:Hit) {
   s.age+=dt
   const t=s.age
-  if(t>=DOCKED+SETTLE-1e-8 || owner.hp<=0)return true
-  if(t>=RETURN_START-1e-8){
+  if(owner.hp<=0)return true
+  const recall=recallAt(s)
+  if(t>=recall-1e-8){
+    // Account for any final pulse crossed by a long frame exactly once.
+    if(s.burst && s.burst.ticks<BURST_PULSES)advanceBurst(s,owner,flight,enemies,hit)
     for(const p of s.pods)p.flash=0
     if(s.burst)for(const p of s.burst.guns)p.flash=0
-    return false
+    return t>=recall+HOME+STAGGER*3+SETTLE-1e-8
   }
   if(s.burst){
     advanceBurst(s,owner,flight,enemies,hit)
