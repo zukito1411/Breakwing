@@ -1,3 +1,4 @@
+import { justiceJoints, poseJustice } from './justiceRig'
 import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import type { LiveHullDraw } from './liveHullBridge'
@@ -76,7 +77,7 @@ export function rigMechHull(object:Object3D) {
       shader.fragmentShader='uniform float mechPower; varying float vMechLight, vMechFinish; varying vec2 vMechDetail;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         float access = 1.;
-        if(vMechLight>2.5) {
+        if(vMechLight>2.5 && vMechLight<3.5) {
           float arc = length(vMechDetail)-105.;
           float rim = abs(arc);
           float hot = 1.-smoothstep(.42,1.42+fwidth(arc),rim);
@@ -107,7 +108,8 @@ export function rigMechHull(object:Object3D) {
         #include <lights_physical_fragment>
       `).replace('#include <emissivemap_fragment>',`
         totalEmissiveRadiance += diffuseColor.rgb * .052;
-        if(vMechLight > 2.5) diffuseColor.rgb *= .08;
+        if(vMechLight > 3.5) totalEmissiveRadiance += diffuseColor.rgb*2.6;
+        else if(vMechLight > 2.5) diffuseColor.rgb *= .08;
         else if(vMechLight > 1.5) totalEmissiveRadiance += mechPower*vec3(.01,.48,.2);
         else if(vMechLight > .5) totalEmissiveRadiance += diffuseColor.rgb*2.6/max(.25,access);
       `)
@@ -122,7 +124,7 @@ export function rigMechHull(object:Object3D) {
     pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
     target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
   } : undefined
-  return {frame,transforms,dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
+  return {frame,transforms,justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     freedom:frame.getObjectByName('hipRails') ? {pose:0,pulse:0,elapsed:0,impacts:Array.from({length:4},()=>new Vector3())} : undefined,
     hipRails:frame.getObjectByName('hipRails'),waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
@@ -157,7 +159,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const pitch=chase ? .89 : view ? -.79 : -.08
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
-  const wing=draw.key==='wingGundam' || draw.key==='strikeFreedom'
+  const wing=draw.key==='wingGundam' || draw.key === 'strikeFreedom' || draw.key === 'infiniteJustice'
   const {belt,hip,shinLength,crouchOffset,spreadCorrection}=rig.hatch ? godFit : tallFit
   // The folding rig sets its own hip, waist and chest positions in poseDragon.
   if(!rig.dragon) {
@@ -426,6 +428,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
+  if(rig.justice)poseJustice(rig,draw,chase,reduced,dragoonView)
   if(draw.key==='strikeFreedom'){
     poseFreedom(rig,draw,chase,dragoonView)
     // Follow the final leg pose, including the full-burst stance. Leave

@@ -29,7 +29,7 @@ export function sampleMechAttack(model: CoreLanderCombatModel, cooldown: number,
 }
 
 export function getMechActionAtlas(model: CoreLanderCombatModel, burning = false) {
-  if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom') return null
+  if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom' || model === 'infiniteJustice') return null
   const path = MECH_ACTION_PATHS[model === 'godGundam' && burning ? 'godGundamBurning' : model]
   return makeImageCanvasSprite('mech-action:' + path, getPublicAssetUrl(path))
 }

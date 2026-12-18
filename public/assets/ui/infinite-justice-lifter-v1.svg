@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256" width="256" height="256" fill="white" fill-rule="evenodd">
+  <title>Infinite Justice • Fatum-01 launch</title>
+  <defs>
+    <g id="wing">
+      <!-- Swept leading edge, split nacelle and outboard cannon -->
+      <path d="M154 101 236 52 250 50 230 86 174 145 169 116Z M176 111 225 76 180 120Z"/>
+      <path d="M179 147 191 129 223 105 206 133Z M170 153 209 141 187 158Z"/>
+      <path d="M134 70 145 60 158 87 167 156 159 174 158 196 143 210 138 167Z M143 97 148 120 156 115 152 94Z M144 143 150 172 158 164 155 138Z"/>
+      <path d="M147 210 155 202 151 231Z M168 176 178 159 174 180 163 191Z"/>
+      <path d="M152 60 170 12 166 64 160 78Z M161 48 145 39 162 41 170 28 171 41 187 45 170 48 166 61Z"/>
+      <path d="M91 201 81 188 91 218 109 235Z"/>
+    </g>
+  </defs>
+  <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(256) scale(-1 1)"/>
+  <path d="M128 14 135 53 128 65 121 53Z M128 72 133 168 128 215 123 168Z M119 133 121 206 128 245 135 206 137 133 142 185 140 226 128 253 116 226 114 185Z"/>
+</svg>

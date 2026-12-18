@@ -36,7 +36,10 @@ export class BurstCamera {
 
   prepare(draw:LiveHullDraw,intro:BurstIntro){
     const t=intro.age/burstSeconds[intro.model]
-    if(intro.model==='wingGundam'){
+    if(intro.model==='infiniteJustice'){
+      draw.justiceWindup=t
+      draw.duel=undefined
+    }else if(intro.model==='wingGundam'){
       draw.wingBrace=ease(0,.54,t)
       draw.wingDrive=t>.3
     }else if(intro.model==='epyon'){
@@ -57,7 +60,7 @@ export class BurstCamera {
   pose(rig:MechRig,intro:BurstIntro){
     const {model}=intro, t=intro.age/burstSeconds[model]
     const focus=burstFocus(t), draw=ease(.015,.39,t), snap=ease(.37,.62,t)
-    if(model==='epyon')return // The sword, cable and scabbard use the normal Excalibur rig.
+    if(model==='epyon' || model==='infiniteJustice')return // Each suit's own rig handles its blade pose.
     if(model==='strikeFreedom'){
       this.bend(rig.hipRails!,1.59,0,0,focus)
       this.bend(rig.head,-.09,.18*(1-snap),0,focus)
@@ -136,16 +139,17 @@ export class BurstCamera {
     this.fillPower=fill.intensity
     this.skyPower=sky.intensity
 
+    const justice=model==='infiniteJustice'
     const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon'
     const reveal=ease(.27,.66,t), strike=ease(.68,.85,t)
-    const angle=freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
-    const pitch=(saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
+    const angle=justice ? -.93+.69*reveal : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
+    const pitch=(justice ? -.13 : saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
     const bank=(model==='spiegel'?-.18:.105)*(1-1.5*reveal)
     const aspect=side?1/camera.aspect:camera.aspect
     const focal=this.projection.elements[side?0:5]
-    const height=mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
-    const width=mix(114,freedom?345:saber?226:wing?223:187,reveal)
-    const range=scale*(Math.max(height,width/aspect)*focal*.5+(freedom?86:wing?69:27))
+    const height=mix(126,justice?245:freedom?234:saber?220:wing?187:188,reveal)-20*strike
+    const width=mix(114,justice?286:freedom?345:saber?226:wing?223:187,reveal)
+    const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?62:freedom?86:wing?69:27))
     this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)
     this.dir.set(Math.sin(angle),pitch,-Math.cos(angle)).transformDirection(frame)
     this.up.set(0,1,0).transformDirection(frame)

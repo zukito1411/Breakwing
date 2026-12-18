@@ -1105,15 +1105,15 @@ function App() {
     const selectedCosmetics = getEquippedShipCosmetics(progress, selectedShip.key)
     const selectedSpriteKey = getDefaultPlayerVisualShipKey(selectedShip.key, progress)
     // Strike Freedom's side sprite is the airborne Canvas fallback.
-    const previewSide = selectedSpriteKey !== 'strikeFreedom' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
+    const previewSide = selectedSpriteKey !== 'strikeFreedom' && selectedSpriteKey !== 'infiniteJustice' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
     const bankedPreviewNozzles = getRaidBankingNozzles(selectedSpriteKey, landscapeScreen)
     const previewNozzles = bankedPreviewNozzles ?? (previewSide ? getRaidSideShipNozzles(selectedSpriteKey) : getRaidShipNozzles(selectedSpriteKey))
     const previewTrailOverHull = selectedShip.key === 'coreLander'
     const previewSize = selectedShip.key === 'mesiah' ? 136 : selectedShip.key === 'coreLander' ? 122 : 106
     const trailClass = selectedCosmetics.trail ? 'raid-hangar__trail raid-hangar__trail--active' : 'raid-hangar__trail'
     const selectedAttackClass = getHangarAttackClass(selectedShip.key)
-    const attackCopy = selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomAttack : text.raidHangar.attacks[selectedShip.key as keyof typeof text.raidHangar.attacks] ?? text.raidHangar.attacks.rocket
-    const specialCopy = selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomSpecial : text.raidHangar.specials[selectedShip.key as keyof typeof text.raidHangar.specials] ?? text.raidHangar.specials.rocket
+    const attackCopy = selectedSpriteKey === 'infiniteJustice' ? text.raidHangar.infiniteJusticeAttack : selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomAttack : text.raidHangar.attacks[selectedShip.key as keyof typeof text.raidHangar.attacks] ?? text.raidHangar.attacks.rocket
+    const specialCopy = selectedSpriteKey === 'infiniteJustice' ? text.raidHangar.infiniteJusticeSpecial : selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomSpecial : text.raidHangar.specials[selectedShip.key as keyof typeof text.raidHangar.specials] ?? text.raidHangar.specials.rocket
     const isSelectedUnlocked = selectedShip.key === 'mesiah'
       ? canPlayGradiusEndless
       : selectedShip.key === 'coreLander'
@@ -1185,7 +1185,7 @@ function App() {
                     <h2>{selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}</h2>
                     <span className={isSelectedUnlocked ? 'raid-hangar__status raid-hangar__status--ready' : 'raid-hangar__status'}>{unlockCopy}</span>
                   </div>
-                  <p>{selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomRole : selectedSpriteKey === 'epyon' ? text.raidHangar.epyonRole : selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
+                  <p>{selectedSpriteKey === 'infiniteJustice' ? text.raidHangar.infiniteJusticeRole : selectedSpriteKey === 'strikeFreedom' ? text.raidHangar.freedomRole : selectedSpriteKey === 'epyon' ? text.raidHangar.epyonRole : selectedSpriteKey === 'wingGundam' ? text.raidHangar.wingRole : selectedShipCopy.role}</p>
 
                   <div className="raid-hangar__stats">
                     <span>

@@ -74,11 +74,11 @@ export function loadHull(key: string): Promise<HullAsset> {
       registration = {registration:[448/288,448/288,0,0],nozzles:[],wing:[]}
     } else if (isRaidMech(key)) {
       const ninja=key==='spiegel'
-      const file=key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
-      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')))
+      const file=key==='infiniteJustice'?'infinite-justice':key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
+      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='infiniteJustice'?'-cavity-v1.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')))
         .catch(()=>null)
       if(map)map.flipY=false
-      object.add(key==='epyon'?buildEpyon(map):buildMechHull(ninja,map,key==='strikeFreedom'?'strikeFreedom':key==='wingGundam'))
+      object.add(key==='epyon'?buildEpyon(map):buildMechHull(ninja,map,key==='infiniteJustice'?'infiniteJustice':key==='strikeFreedom'?'strikeFreedom':key==='wingGundam'))
       registration={registration:[448/288,448/288,0,0],nozzles:mechPorts(ninja),wing:[]}
     } else if (enemy) {
       const image = new Image()

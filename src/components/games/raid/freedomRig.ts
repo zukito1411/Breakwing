@@ -20,7 +20,7 @@ export function freedomJoints(hinge?:Object3D){
 
 // Invert the same perspective used for ships and tracers. The joint's inverse
 // includes the mirrored parent, bank, articulated chest and user ship scale.
-function world(out:Vector3,view:DragoonView,x:number,y:number,lift:number){
+export function weaponWorld(out:Vector3,view:DragoonView,x:number,y:number,lift:number){
   const {eye,width,height,chase}=view
   const depth=chase?chase.range(y):.985
   const u=(chase?chase.xAt(x,y):x)*width*.01
@@ -44,7 +44,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     guns.pulse=salvo.burst.guns[0].flash
     for(let i=0;i<4;i++){
       const g=salvo.burst.guns[i]
-      world(guns.impacts[i],view,g.tx,g.ty,g.tz)
+      weaponWorld(guns.impacts[i],view,g.tx,g.ty,g.tz)
     }
   }
   // The boots leave the deck before the legs uncurl. Use that same
@@ -133,8 +133,8 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       const state=salvo.pods[idx], u=b.separation
       b.rail.updateWorldMatrix(false,false)
       inverse.copy(b.rail.matrixWorld).invert()
-      world(position,view,state.x,state.y,state.lift).applyMatrix4(inverse)
-      world(b.impact,view,state.tx,state.ty,state.tz)
+      weaponWorld(position,view,state.x,state.y,state.lift).applyMatrix4(inverse)
+      weaponWorld(b.impact,view,state.tx,state.ty,state.tz)
       direction.copy(b.impact).applyMatrix4(inverse).sub(position)
       const range=direction.length()
       if(range>0)direction.divideScalar(range)

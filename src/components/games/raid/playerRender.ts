@@ -779,7 +779,7 @@ export function drawRaidPlayer(
   const engineBoost = wingDrive ? 1.35 : clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
-    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' ? visualShipKey : 'godGundam'
+    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' ? visualShipKey : 'godGundam'
     : null
   const rigged = !!coreLanderCombatModel && liveHullsEnabled()
   const sideVisualKey = !rigged && coreLanderCombatModel==='epyon' && (player.epyon?.fold ?? 0)>=.5
@@ -820,7 +820,7 @@ export function drawRaidPlayer(
   } else pose.vertical = undefined
   const crouch = dockPose && presentation?.carrierAge !== undefined
     ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0
-  const firePhase = (protectionAttackPose || ((coreLanderCombatModel === 'wingGundam' || coreLanderCombatModel === 'strikeFreedom') && attackActive)) && !reducedMotion
+  const firePhase = (protectionAttackPose || ((coreLanderCombatModel === 'wingGundam' || coreLanderCombatModel === 'strikeFreedom' || coreLanderCombatModel === 'infiniteJustice') && attackActive)) && !reducedMotion
     ? 1 - clamp(player.fireCooldown / getCoreLanderFireInterval(player), 0, 1) : undefined
   const attack = firePhase === undefined ? 0 : Math.max(0, Math.cos(2*Math.PI*firePhase))
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
@@ -847,7 +847,10 @@ export function drawRaidPlayer(
     drawPlayerEngine(exhaustCtx, 0, -jetSize * .34, jetSize, time, .25 + power * .65, renderSize * aperture * .45)
     exhaustCtx.restore()
   }
-  if (!isDown && identityAuraColor) {
+  // Canvas glows sit at the pilot's home position while the live skeleton
+  // lunges toward a target. Restore them once the suit returns.
+  const lunging = rigged && !reducedMotion && (player.duel?.cut?.id ?? -1) >= 0
+  if (!isDown && !lunging && identityAuraColor) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     drawRadialEllipse(ctx, x, y, renderSize * 0.62, renderSize * 0.72, [
@@ -857,7 +860,7 @@ export function drawRaidPlayer(
     ])
     ctx.restore()
   }
-  if (!isDown && !presentation?.hideCombatFx && cosmetics.aura) {
+  if (!isDown && !lunging && !presentation?.hideCombatFx && cosmetics.aura) {
     if (chaseHeight || rigged) {
       // Bloom behind the engines instead of a baked top-down mastery outline.
       const paint = getMasteryVisualStyle(cosmeticShipKey, masteryPaintColor).paint
@@ -925,6 +928,7 @@ export function drawRaidPlayer(
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
     landscape, color, { pilot: true,
+      duel: visualShipKey==='infiniteJustice' && attackActive ? player.duel : undefined,
       dragoons: visualShipKey==='strikeFreedom' && attackActive ? player.dragoons : undefined,
       epyon: visualShipKey==='epyon' ? player.epyon : undefined, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
       exhaustPaint: useJets && trailColor ? getMasteryPaintColor(cosmeticShipKey,trailColor)
@@ -984,7 +988,7 @@ export function drawRaidPlayer(
     if (!rigged && !liveHullDrawn) drawShipProtection(ctx, x, protectionY, protectionSize, time,
       field, shield, protectionHull, still, capacity)
   }
-  if (!presentation?.hideCombatFx && player.shield <= 0 && player.invuln > 0) drawInvulnerabilityShimmer(ctx, x, y, renderSize, time)
+  if (!presentation?.hideCombatFx && !player.duel?.cut?.burst && player.shield <= 0 && player.invuln > 0) drawInvulnerabilityShimmer(ctx, x, y, renderSize, time)
 
   if (rigged) {
     if (conditionHull) drawPlayerCondition(ctx,player,phase,x,conditionY,conditionSize,time,color,conditionHull,reducedMotion)
@@ -1477,7 +1481,7 @@ export function warmRaidSideCosmetics(visualShipKey: string, aura = true) {
     warmShipProtection({ sprite: portrait })
     warmCanvasSpriteFilter(portrait, CRITICAL_HULL_FILTER)
   })
-  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' ? visualShipKey : 'godGundam'
+  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' ? visualShipKey : 'godGundam'
   getMechDockAtlas(model)
   const atlas = getMechActionAtlas(model, visualShipKey === 'godGundamBurning')
   if (atlas) void atlas.ready.then(() => {

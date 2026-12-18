@@ -1,6 +1,6 @@
 import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
-import { isRaidMech, DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
+import { isRaidMech, DRAGOON_ICON_PATH, LIFTER_ICON_PATH, ASSAULT_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
 import { MECH_ACTION_PATHS } from './mechAttack'
 import { MECH_DOCK_PATHS } from './mechDock'
 import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
@@ -83,10 +83,13 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/GundamEnemy/colony-cavity-v2.webp'))
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v9.webp'))
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v6.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/infinite-justice-cavity-v1.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v9.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v8.webp'))
   urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v5.webp'))
   urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
+  urls.add(getPublicAssetUrl(LIFTER_ICON_PATH))
+  urls.add(getPublicAssetUrl(ASSAULT_ICON_PATH))
   urls.add(getPublicAssetUrl(DRAGOON_ICON_PATH))
   urls.add(getPublicAssetUrl(FULL_BURST_ICON_PATH))
   urls.add(HOSTILE_HOLOGRAM_URL)

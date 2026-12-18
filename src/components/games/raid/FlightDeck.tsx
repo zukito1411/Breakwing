@@ -65,7 +65,7 @@ export function FlightDeck({
   const labels = flightText(language)
   const suit = isRaidMech(ship)
   const enabled = isInterceptor(ship) || suit
-  const parts = suit ? [labels.suit,labels.head,labels.parts[2],ship==='spiegel' || ship==='wingGundam'||ship==='epyon'||ship==='strikeFreedom'?labels.action:labels.burning] : labels.parts
+  const parts = suit ? [labels.suit,labels.head,labels.parts[2],ship==='spiegel' || ship==='wingGundam'||ship==='epyon'||ship === 'strikeFreedom' || ship === 'infiniteJustice'?labels.action:labels.burning] : labels.parts
   const live = enabled && ready === ship
   useEffect(() => {
     const target = slot.current
@@ -142,8 +142,8 @@ export function FlightDeck({
       focus = i
       select(i)
       Object.assign(goal, isRaidMech(key) ? suitViews[i] : views[i], {deployment:i===3 ? 1 : 0})
-      goal.fold=key==='strikeFreedom' && i!==3 ? 1 : 0
-      if(key==='strikeFreedom'){
+      goal.fold=(key==='strikeFreedom' || key==='infiniteJustice') && i!==3 ? 1 : 0
+      if(key === 'strikeFreedom' || key === 'infiniteJustice'){
         if(i===0)Object.assign(goal,{yaw:2.91,zoom:.93,focus:.035})
         if(i===3)Object.assign(goal,{yaw:3.04,zoom:.65,focus:.13})
         if(i===2)Object.assign(goal,{yaw:-.19,pitch:.04,zoom:.9,focus:.04})

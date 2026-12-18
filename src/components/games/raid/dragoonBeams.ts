@@ -1,6 +1,7 @@
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3 } from 'three'
 import { turbulence } from './plasmaNoise'
+import { cannonTip } from './justiceArmor'
 import { BURST_PERIOD } from './dragoons'
 import { DragoonWings } from './dragoonWings'
 import { freedomTip, podLength, podPorts } from './freedomArmor'
@@ -10,6 +11,7 @@ import type { HullExhaust } from './hullExhaust'
 // One dynamic ribbon batch for two full flights. Expand in camera space so
 // a beam heading into the screen retains a bright, narrow core at its tip.
 const count=2*(8+4)
+const fatumPorts=[[-32,-51,1,16],[32,-51,1,16]]
 export class DragoonBeams {
   private readonly start=new Float32BufferAttribute(new Float32Array(count*12),3).setUsage(DynamicDrawUsage)
   private readonly end=new Float32BufferAttribute(new Float32Array(count*12),3).setUsage(DynamicDrawUsage)
@@ -168,6 +170,15 @@ export class DragoonBeams {
         this.beam(this.muzzle.set(side.side*54.9*.925,-98,4*.9).applyMatrix4(rig.hipRails!.matrixWorld),
           burst.impacts[i+2],light,3,seconds)
       }
+    }
+  }
+  addFatum(rig:MechRig,exhaust:HullExhaust,time:number,alpha:number){
+    const j=rig.justice!
+    const m=j.jet.matrixWorld
+    if(j.separation)exhaust.add(m,fatumPorts,1.8,alpha*j.separation,time,false)
+    if(j.pulse>0)for(const side of [-1,1]){
+      this.beam(this.muzzle.set(side*cannonTip[0],cannonTip[1],cannonTip[2]).applyMatrix4(m),
+        j.impact,alpha*Math.min(1,j.pulse*14),1)
     }
   }
   private beam(a:Vector3,end:Vector3,brightness:number,weapon:number,seconds=0){

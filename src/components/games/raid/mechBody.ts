@@ -1,3 +1,4 @@
+import { justiceFrame } from './justiceArmor'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
 import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomChest, freedomHead, freedomPack, freedomRifle, freedomShoulder, freedomWaist, freedomHipRails, freedomSkirt, freedomWings } from './freedomArmor'
@@ -1186,20 +1187,7 @@ export function mechPorts(ninja:boolean) {
   return [-1,1].map(s=>[s*(ninja?17:6.6),-8,0,ninja?7:9])
 }
 
-export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:boolean|'strikeFreedom'=false) {
-  const freedom=variant==='strikeFreedom', wing=!!variant
-  const material=new MeshStandardMaterial({map:surface,transparent:true,vertexColors:true,metalness:.22,roughness:.52})
-  const frame=new Group()
-  frame.name='mech'
-  const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
-  const god=!ninja && !wing
-  const {belt,neck,hip:hipY,thighLength,shinLength}=god ? godFrame : tallFrame
-  const waist=part(freedom ? freedomWaist() : wing ? wingWaist() : ninja ? spiegel.waist() : hips(),'waist',frame,0,wing?belt:hipY)
-  if(freedom)part(freedomHipRails(),'hipRails',waist,0,-9)
-  const chest=part(freedom ? freedomChest() : wing ? wingChest() : ninja ? spiegel.chest() : torso(),'chest',frame,0,belt)
-  if(god)part(breastplate(),'hatch',chest,0,21.8,-24.6)
-  part(freedom ? freedomHead() : wing ? wingHelmet() : ninja ? spiegelHelmet() : godHelmet(),'head',chest,0,neck-(freedom?2:0))
-  const pack=part(freedom ? freedomPack() : ninja ? spiegel.pack() : backpack(god),'pack',chest,0,god?32:30,19)
+function enginePair(ninja:boolean){
   const jets=new Armor()
   for(const [x,y,z,d] of mechPorts(ninja)){
     jets.tube(joint,[x,6,z],[x,y,z],d*.51,d*.7,14)
@@ -1215,7 +1203,29 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
     jets.tube(0x51edff,[x,y-.3,z],[x,y-.5,z],d*.43,d*.42,16)
     jets.tube(0xcbfbff,[x,y-.5,z],[x,y-.6,z],d*.26,d*.24,16)
   }
-  part(jets,'engines',pack,0,freedom?-16:ninja?-11:-6,freedom?14:ninja?16:21).rotation.x=-.71
+  return jets
+}
+
+export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:boolean|'strikeFreedom'|'infiniteJustice'=false) {
+  const freedom=variant==='strikeFreedom', wing=!!variant
+  const material=new MeshStandardMaterial({map:surface,transparent:true,vertexColors:true,metalness:.22,roughness:.52})
+  const frame=new Group()
+  frame.name='mech'
+  if(variant==='infiniteJustice'){
+    justiceFrame(frame,enginePair(false),hand)
+    return packMech(frame,material,{head:[.86,.84,.84],chest:[.95,.93,.97],arm:[.92,.94],elbow:[.95,.95],
+      hand:[.92,.92],thigh:[.94,.94],knee:[.92,.94],boot:[.94,.94],shoulder:[.96,.94],guard:[.96,.95]})
+  }
+  const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
+  const god=!ninja && !wing
+  const {belt,neck,hip:hipY,thighLength,shinLength}=god ? godFrame : tallFrame
+  const waist=part(freedom ? freedomWaist() : wing ? wingWaist() : ninja ? spiegel.waist() : hips(),'waist',frame,0,wing?belt:hipY)
+  if(freedom)part(freedomHipRails(),'hipRails',waist,0,-9)
+  const chest=part(freedom ? freedomChest() : wing ? wingChest() : ninja ? spiegel.chest() : torso(),'chest',frame,0,belt)
+  if(god)part(breastplate(),'hatch',chest,0,21.8,-24.6)
+  part(freedom ? freedomHead() : wing ? wingHelmet() : ninja ? spiegelHelmet() : godHelmet(),'head',chest,0,neck-(freedom?2:0))
+  const pack=part(freedom ? freedomPack() : ninja ? spiegel.pack() : backpack(god),'pack',chest,0,god?32:30,19)
+  part(enginePair(ninja),'engines',pack,0,freedom?-16:ninja?-11:-6,freedom?14:ninja?16:21).rotation.x=-.71
   if(!ninja && !wing) {
     const halo=new Armor()
     halo.corona(amber)
@@ -1290,7 +1300,8 @@ export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:Arm
       const r=paint.getX(i), g=paint.getY(i), b=paint.getZ(i)
       // Separate bare metal and gilding from the lacquered outer shells.
       if((r>.7 && b<.12 && g>.25) || (r<.19 && g<.26 && b<.36 && g>r*1.23))finish[i]=1
-      if(bone.name==='halo')light[i]=3
+      if(bone.name==='blade' || bone.name==='greave' || bone.name==='wingEdge')light[i]=4
+      else if(bone.name==='halo')light[i]=3
       else if(bone.name==='hand')light[i]=2
       else if(paint.getY(i)>.51 && paint.getX(i)<.15)light[i]=1
     }

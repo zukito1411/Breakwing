@@ -275,6 +275,9 @@
   background: linear-gradient(135deg, #facc15, #2563eb 38%, #ef4444 72%, #f8fafc);
 }
 
+.progress-ship-color__swatch--infiniteJustice {
+  background: linear-gradient(132deg, #8effec 0 16%, #1a223c 17% 32%, #f64c72 33% 70%, #e6ecff 71%);
+}
 .progress-ship-color__swatch--strikeFreedom {
   background: linear-gradient(125deg, #1a62ff 0 35%, #101934 35% 48%, #ffc433 48% 58%, #f8fdff 58%);
 }

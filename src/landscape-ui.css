@@ -590,6 +590,7 @@
 .raid [data-mech-skill="spiegel"] { --skill-tile: 50% 0; --skill-rim: #ff8199; }
 .raid [data-mech-skill="wingGundam"] { --skill-tile: 100% 0; --skill-rim: #77edff; }
 .raid [data-mech-skill="strikeFreedom"] { --skill-rim: #7cffbe; }
+.raid [data-mech-skill="infiniteJustice"] { --skill-rim: #fc879d; }
 .raid [data-mech-skill="epyon"] { --skill-rim: #86f6ab; }
 .raid [data-epyon-action="dragon"] { --skill-tile: 0 100%; }
 .raid [data-epyon-action="suit"] { --skill-tile: 50% 100%; }
@@ -618,6 +619,9 @@
 .raid [data-freedom-action="burst"]::before {
   background: var(--ui-full-burst) center / contain no-repeat;
 }
+.raid [data-mech-skill="infiniteJustice"]::before { background: var(--ui-lifter) center / contain no-repeat; }
+.raid [data-mech-skill="infiniteJustice"][data-freedom-action="burst"] { --skill-rim: #ffb8d6; }
+.raid [data-mech-skill="infiniteJustice"][data-freedom-action="burst"]::before { background: var(--ui-assault) center / contain no-repeat; }
 .raid [data-freedom-action="burst"] .raid__blade-hint { color: #c8f6ff; }
 .raid [data-freedom-action][data-charging]::before {
   filter: drop-shadow(0 0 3px #27beff);
@@ -653,7 +657,7 @@
 #root .raid .raid__nuke-quick[data-mech-skill="wingGundam"] {
   padding: 7px;
 }
-#root .raid .raid__nuke-quick:is([data-mech-skill="epyon"],[data-mech-skill="strikeFreedom"]) {
+#root .raid .raid__nuke-quick:is([data-mech-skill="epyon"],[data-mech-skill="strikeFreedom"],[data-mech-skill="infiniteJustice"]) {
   padding: 4px 4px 12px;
   overflow: visible;
 }

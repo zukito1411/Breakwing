@@ -1,6 +1,7 @@
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh,
   ShaderMaterial, Vector3, type Object3D } from 'three'
 import { freedomTip, podLength } from './freedomArmor'
+import { cannonTip } from './justiceArmor'
 import { railTip } from './wingArmor'
 import type { MechRig } from './mechHullRig'
 import type { CoreLanderCombatModel } from './types'
@@ -118,6 +119,12 @@ export class BurstCharge {
     u.side.value=Number(side)
     u.power.value=ease(.16,.76,t)*(.91+.45*ease(.79,.94,t))*(1-ease(.96,1,t))
     for(const p of rig.sides){
+      if(key==='infiniteJustice' && rig.justice){
+        const j=rig.justice, i=p.side<0?0:1
+        this.add(j.wings[i].grip,0,-22,0,red,scale*35)
+        this.add(j.jet,p.side*cannonTip[0],cannonTip[1],cannonTip[2],mint,scale*24)
+        this.add(p.knee,0,-5,-21,red,scale*20)
+      }
       if(key==='wingGundam')this.add(p.rail!,...railTip,ice,scale*52)
       if(key==='strikeFreedom'){
         this.add(p.rail!,...freedomTip,red,scale*43)

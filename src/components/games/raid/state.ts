@@ -92,7 +92,7 @@ export function sanitizePlayerVisualShipKey(shipKey: string, visualShipKey?: str
       : 'mesiahBlack'
   }
   if (shipKey === 'coreLander') {
-    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' ? baseKey : 'godGundam'
+    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' || baseKey === 'infiniteJustice' ? baseKey : 'godGundam'
   }
   return baseKey === shipKey ? visualKey : shipKey
 }
@@ -178,6 +178,7 @@ export function clonePlayer(player: Player): Player {
   return {
     ...player,
     ship: { ...player.ship },
+    duel: player.duel && {...player.duel, flight:player.duel.flight && {...player.duel.flight}, cut:player.duel.cut && {...player.duel.cut}},
     dragoons: player.dragoons && {
       ...player.dragoons, pods: player.dragoons.pods.map(p=>({...p})),
       burst: player.dragoons.burst && { ...player.dragoons.burst, guns: player.dragoons.burst.guns.map(g=>({...g})) },
@@ -238,11 +239,11 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {
-  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' ? visualShipKey : null
+  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' ? visualShipKey : null
 }
 
 export function getPlayerCoreLanderCombatModel(player: Player, progress?: ReturnType<typeof loadProgress>): CoreLanderCombatModel | null {

@@ -30,6 +30,7 @@ const SIDE_NOZZLES: Record<string, readonly (readonly [number, number, number])[
   godGundam: getMechFlightNozzles('godGundam'),
   godGundamBurning: getMechFlightNozzles('godGundam'),
   spiegel: getMechFlightNozzles('spiegel'),
+  infiniteJustice: getMechFlightNozzles('infiniteJustice'),
   strikeFreedom: getMechFlightNozzles('strikeFreedom'),
   epyon: getMechFlightNozzles('epyon'),
   wingGundam: getMechFlightNozzles('wingGundam'),

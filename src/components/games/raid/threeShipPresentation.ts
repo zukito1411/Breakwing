@@ -1,5 +1,6 @@
 import { BurstCamera } from './burstCamera'
 import type { BurstIntro } from './burstIntro'
+import { justiceTip } from './justiceArmor'
 import { fullBurstPose } from './dragoons'
 import { DragoonBeams } from './dragoonBeams'
 import { freedomTip } from './freedomArmor'
@@ -626,7 +627,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     if(railSide){
       const rail=sides[railSide<0 ? 0 : 1].rail
       if(!rail)return
-      const muzzle=key==='strikeFreedom'?freedomTip:railTip
+      const muzzle=key==='infiniteJustice'?justiceTip:key==='strikeFreedom'?freedomTip:railTip
       const tip=this.nozzlePoint.set(muzzle[0],muzzle[1],muzzle[2]).applyMatrix4(rail.matrixWorld).project(this.camera)
       return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
     }
@@ -878,7 +879,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       }
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
         this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip,
-        draw.dragoons ? {width:this.width,height:this.height,eye,chase} : undefined)
+        draw.dragoons || draw.duel?.cut || draw.duel?.flight ? {width:this.width,height:this.height,eye,chase} : undefined)
       if(intro)this.orbit?.pose(node.rig,intro)
     }
     if (node.devil && draw.devilPose) {
@@ -1057,6 +1058,9 @@ export class ThreeShipPresentation implements LiveHullSink {
       for (const node of this.hulls.values()) {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
+        if(node.rig?.justice && !node.transient){
+          this.dragoons?.addFatum(node.rig,this.exhaust,this.fieldTime,node.lampOpacity)
+        }
         if (node.key==='strikeFreedom' && node.rig && !node.transient) {
           this.dragoons?.add(node.rig,this.exhaust,this.fieldTime,node.lampOpacity,this.reduced.matches)
         }

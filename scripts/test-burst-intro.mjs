@@ -22,9 +22,9 @@ assert.equal(burstModel(null,true),null)
 assert.equal(burstFocus(0),0)
 assert.equal(burstFocus(1),0)
 const orbit=new BurstCamera(),key=new DirectionalLight(),fill=new DirectionalLight(),sky=new HemisphereLight()
-const expected={wingGundam:2,strikeFreedom:12,godGundam:2,spiegel:2,epyon:1}
+const expected={infiniteJustice:6,wingGundam:2,strikeFreedom:12,godGundam:2,spiegel:2,epyon:1}
 for(const [model,ports] of Object.entries(expected)){
-  const hold=['strikeFreedom','epyon'].includes(model)
+  const hold=['strikeFreedom','epyon','infiniteJustice'].includes(model)
   assert.equal(burstModel(model,hold),model)
   assert.equal(burstModel(model,!hold),null)
   for(const fps of [30,60,120]){
@@ -34,7 +34,7 @@ for(const [model,ports] of Object.entries(expected)){
     }
   }
   const suit=model==='epyon'?buildEpyon(null):buildMechHull(model==='spiegel',null,
-    model==='strikeFreedom'?model:model==='wingGundam')
+    model==='strikeFreedom'||model==='infiniteJustice'?model:model==='wingGundam')
   const rig=rigMechHull(suit)
   for(const view of ['portrait','side','chase']){
     const side=view==='side', chase=view==='chase'
@@ -107,4 +107,4 @@ for(const [model,ports] of Object.entries(expected)){
   }
 }
 orbit.charge.dispose()
-console.log('Verified five specials, timing, in-world charge sockets and camera restoration in three views.')
+console.log('Verified six specials, timing, in-world charge sockets and camera restoration in three views.')
