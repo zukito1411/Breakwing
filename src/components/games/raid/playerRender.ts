@@ -747,7 +747,7 @@ export function drawRaidPlayer(
   _sunlight = 0,
   reducedMotion = false,
   landscape = false,
-  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; deckContact?: number; dock?: number; service?: number },
+  presentation?: { scale: number; engine: number; hideCombatFx: boolean; carrierAge?: number; carrierLane?: -1 | 1; deckContact?: number; dock?: number; service?: number },
   exhaustBloom = false,
   exhaustCtx = ctx,
   chaseHeight = 0,
@@ -818,15 +818,16 @@ export function drawRaidPlayer(
     if (phase !== 'paused') updateFlightPose(vertical, time, -player.y)
     climb = vertical.bank / .14
   } else pose.vertical = undefined
-  const crouch = dockPose && presentation?.carrierAge !== undefined
-    ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0
+  const crouch = (presentation?.carrierLane ? presentation.deckContact : undefined) ?? (dockPose && presentation?.carrierAge !== undefined
+    ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0)
   const firePhase = (protectionAttackPose || ((coreLanderCombatModel === 'wingGundam' || coreLanderCombatModel === 'strikeFreedom' || coreLanderCombatModel === 'infiniteJustice') && attackActive)) && !reducedMotion
     ? 1 - clamp(player.fireCooldown / getCoreLanderFireInterval(player), 0, 1) : undefined
   const attack = firePhase === undefined ? 0 : Math.max(0, Math.cos(2*Math.PI*firePhase))
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
   const nozzles = livePoints?.nozzles ?? (landscape ? getRaidSideShipNozzles(sideVisualKey) : undefined) ?? getRaidShipNozzles(sideVisualKey)
 
-  const useJets = rigged || !!chaseHeight || spatialEngines
+  // During a shared Archangel sortie the rail, not the 2D player position, locates the fighter.
+  const useJets = rigged || !!chaseHeight || spatialEngines || presentation?.carrierLane !== undefined
   if (!useJets && !isDown && !coreLanderCombatModel && (presentation?.engine ?? 1) > 0) {
     exhaustCtx.save()
     exhaustCtx.globalAlpha *= presentation?.engine ?? 1
@@ -927,7 +928,7 @@ export function drawRaidPlayer(
   const shield = protectionVisible ? clamp(player.shield / 8, 0, 1) : 0
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
-    landscape, color, { pilot: true,
+    landscape, color, { pilot: true, carrierLane:presentation?.carrierLane,
       duel: visualShipKey==='infiniteJustice' && attackActive ? player.duel : undefined,
       dragoons: visualShipKey==='strikeFreedom' && attackActive ? player.dragoons : undefined,
       epyon: visualShipKey==='epyon' ? player.epyon : undefined, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LanguageCode } from '../../../i18n'
 import type { BossKind, RaidMode } from './types'
-import { getCarrierMission } from './carrierMission'
+import { carrierText, getCarrierMission } from './carrierMission'
 import { getCarrierSectorIntel } from './carrierIntel'
 import { useTransmission } from './carrierAudio'
 import { CAMPAIGN_COMMS_UI } from './campaignComms'
@@ -21,8 +21,8 @@ function FactionEmblem({ red }: { red: boolean }) {
   </svg>
 }
 
-export function RaidCarrierBriefing({ language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack }: {
-  language: LanguageCode; mode: RaidMode; stage: number; shipName: string
+export function RaidCarrierBriefing({ archangel=false, language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack }: {
+  archangel?: boolean; language: LanguageCode; mode: RaidMode; stage: number; shipName: string
   recoveryBoss?: BossKind; underway: boolean; canLaunch: boolean; onLaunch: () => void; onBack?: () => void
   firstInterception?: boolean; debrief?: boolean
   onInterception: () => void
@@ -39,7 +39,8 @@ export function RaidCarrierBriefing({ language, mode, stage, recoveryBoss, first
   const onLaunchRef = useRef(onLaunch)
   onLaunchRef.current = onLaunch
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [speaker, body, channel, direction, sound, relayed] = beats[beat]
+  const [speaker, line, channel, direction, sound, relayed] = beats[beat]
+  const body = carrierText(line,archangel)
   const hostile = channel === 'enemy'
   const general = channel === 'general'
   const red = hostile || general
@@ -80,13 +81,13 @@ export function RaidCarrierBriefing({ language, mode, stage, recoveryBoss, first
   }, [beat, reduced, revealSeconds])
   return <section className="raid__carrier-briefing" data-hostile={red || undefined} role="dialog" aria-modal="true" aria-labelledby="carrier-mission-title">
     <header className="raid__carrier-masthead">
-      <span><i />Mesiah · {debrief ? story.debrief : campaign ? <abbr title="Space Protection Federation Operative">S.P.F.O.</abbr> : mission.channel}</span>
+      <span><i />{archangel?'Archangel':'Mesiah'} · {debrief ? story.debrief : campaign ? <abbr title="Space Protection Federation Operative">S.P.F.O.</abbr> : mission.channel}</span>
       <span>{general ? <abbr title="Celestial Force Obliteration Command">C.F.O.C.</abbr> : hostile ? labels.override : mission.secure}</span>
     </header>
     <div className="raid__carrier-mission">
       <small>OPERATION // {mission.operation} <span>SECTOR {String(stage).padStart(2, '0')}</span></small>
       <h2 id="carrier-mission-title">{debrief ? story.ending : intel.objective ?? mission.objective}</h2>
-      {!debrief && <div className="raid__carrier-goals">{(intel.goals ?? mission.goals).map((goal, index) => <span key={goal}><b>0{index + 1}</b>{goal}</span>)}</div>}
+      {!debrief && <div className="raid__carrier-goals">{(intel.goals ?? mission.goals).map((goal, index) => <span key={goal}><b>0{index + 1}</b>{carrierText(goal,archangel)}</span>)}</div>}
     </div>
     <div key={portrait} className="raid__carrier-hologram" data-channel={portraitChannel}
       data-faction={faction || undefined} data-listening={(hostile && speaker === 'commander') || undefined} aria-hidden="true">
@@ -97,9 +98,9 @@ export function RaidCarrierBriefing({ language, mode, stage, recoveryBoss, first
       <img src={HOSTILE_HOLOGRAM_URL} alt="" />
     </div>}
     <div className="raid__carrier-comms">
-      <div className="raid__carrier-speaker"><div aria-hidden="true" className="raid__carrier-signal">{[0,1,2,3,4].map(i=><i key={i} style={{animationDelay:`${i * -.13}s`}} />)}</div><span>{speakerLabel}</span><small>{underway ? mission.bridgeHold : mission.docked} · {shipName}</small></div>
+      <div className="raid__carrier-speaker"><div aria-hidden="true" className="raid__carrier-signal">{[0,1,2,3,4].map(i=><i key={i} style={{animationDelay:`${i * -.13}s`}} />)}</div><span>{carrierText(speakerLabel,archangel)}</span><small>{underway ? mission.bridgeHold : mission.docked} · {shipName}</small></div>
       <div key={beat} className="raid__carrier-transcript">
-        {direction && <div className="raid__carrier-stage-direction">{direction}</div>}
+        {direction && <div className="raid__carrier-stage-direction">{carrierText(direction,archangel)}</div>}
         <p className="raid__briefing-copy" aria-label={body}><span aria-hidden="true">{visible}<i className="raid__carrier-cursor" /></span></p>
       </div>
       <div className="raid__carrier-actions">

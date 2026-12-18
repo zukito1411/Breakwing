@@ -41,7 +41,8 @@ import { CARRIER_RECOVERY_SECONDS, sampleCarrierRecovery, shouldRecoverAfterStag
 import { plantedReach } from './mechStance'
 import { carrierStandingY, drawCarrierBoardingForeground, drawCarrierDeck, type CarrierDeckFrame } from './carrierDeck'
 import { sampleCarrierBoarding } from './carrierBoarding'
-import { sampleCarrierDockBlend, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START, CARRIER_EXIT_SECONDS, CARRIER_LAUNCH_SECONDS, MESIAH_ENTRY_SECONDS, sampleCarrierLaunch } from './carrierLaunch'
+import { ARCHANGEL_LANE_OFFSET, archangelCue, archangelLane } from './archangelFlight'
+import { sortieCarrier, sampleCarrierDockBlend, CARRIER_DEPARTURE_START, CARRIER_IGNITION_START, CARRIER_EXIT_SECONDS, CARRIER_LAUNCH_SECONDS, MESIAH_ENTRY_SECONDS, sampleCarrierLaunch } from './carrierLaunch'
 import { useCarrierLaunchRequest } from './useCarrierLaunchRequest'
 import { preloadCarrierAssets } from './carrierAssets'
 import { RaidCarrierBriefing } from './RaidCarrierBriefing'
@@ -1979,7 +1980,8 @@ export function GradiusRaid({
     const carrierActive = briefing || approaching || initialLaunchRef.current
     const ascent = carrierActive ? undefined : planetClearProgress(stageClearRef.current, stageRef.current, raidModeRef.current, enemiesRef.current)
     const pitch = ascent === undefined || reducedMotion ? 0 : ascentPitch(ascent)
-    const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
+    const carrierKind = sortieCarrier(playerRef.current.ship.key,remotePlayerRef.current?.ship.key)
+    const underway = carrierKind === 'underway'
     const launchDuration = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS
     const carrierAge = briefing ? 0 : launchDuration - stageEntryRef.current
     const recovery = approaching && stop
@@ -1988,13 +1990,16 @@ export function GradiusRaid({
     const carrier = carrierActive
       ? recovery ?? sampleCarrierLaunch(carrierAge, landscapeRef.current, reducedMotion, cssHeight < 700, underway)
       : null
+    const pairedDeck = !!remotePlayerRef.current
+    const archangel = carrier && carrierKind==='archangel'
+      ? archangelCue(carrierAge,stop?.remaining ?? 0,pairedDeck,reducedMotion) : undefined
     if (carrier) {
       const stage = briefing ? (underway ? 'underway' : 'docked') : carrier.phase
       if (root.dataset.carrierStage !== stage) root.dataset.carrierStage = stage
       const setStyle = (name: string, value: string) => {
         if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value)
       }
-      setStyle('--raid-launch-opacity', String(carrier.backdrop))
+      setStyle('--raid-launch-opacity', archangel ? '0' : String(carrier.backdrop))
       setStyle('--carrier-shift-x', `${landscapeRef.current ? -carrier.shift * cssHeight : 0}px`)
       setStyle('--carrier-shift-y', `${landscapeRef.current ? 0 : carrier.shift * cssHeight}px`)
     } else if (root.dataset.carrierStage !== 'flight') {
@@ -2144,7 +2149,7 @@ export function GradiusRaid({
     const visiblePowerUps = chase && !carrier ? chase.list(powerUpsRef.current,'pickup') : powerUpsRef.current
     const visibleWrecks = chase && !carrier ? chase.list(wrecksRef.current,'debris') : wrecksRef.current
     const destructionEffects=scenePresentation.prepareDestructionEffects(time,phaseRef.current,cssWidth,cssHeight,reducedMotion,carrierActive,chase)
-    const spatialHazards = shipsRef.current?.render({ chase,
+    const spatialHazards = shipsRef.current?.render({ chase, archangel,
       burst:shotIntro, burstPilot:focusOwnPilot ? PLAYER_COLOR : ALLY_PLAYER_COLOR,
       environment:!carrierActive ? {
         reduced:reducedMotion, landscape:landscapeRef.current,
@@ -2216,14 +2221,17 @@ export function GradiusRaid({
       worldStories.stop();scenePresentation.clearDestruction()
       // Use one dock clock in all three cameras. On return settle onto the
       // deck during the approach, before the boarding animation takes over.
-      const mechAge = underway ? undefined : !recovery ? carrierAge :
+      const mechAge = archangel || underway ? undefined : !recovery ? carrierAge :
         recovery.backdrop >= 1 ? 0 : CARRIER_EXIT_SECONDS + .8*(1-recovery.backdrop)
       // Keep soles at the floor through ignition. Clear the platform before
       // extending the legs, and reverse that motion on recovery.
       const liftTime=clamp((carrierAge-CARRIER_DEPARTURE_START)/1.65,0,1)
       const planted=underway ? 0 : recovery ? 1 : reducedMotion ? Number(liftTime===0)
         : 1-liftTime*liftTime*(3-2*liftTime)
-      const deckContact=underway ? 0 : recovery?.closing ?? planted
+      // The guest renders its own ship first. Assign the rail by pilot
+      // identity so both clients see the same two catapults on return.
+      const laneOf = (pilot: Player) => archangelLane(pairedDeck,pilot===remotePlayerRef.current)
+      const deckContact=archangel?.contact ?? (underway ? 0 : recovery?.closing ?? planted)
       if (chase) {
         const second = isGuestView ? playerRef.current : remotePlayerRef.current
         // The bay is measured in screen heights. The normal 18% formation
@@ -2251,13 +2259,14 @@ export function GradiusRaid({
           const py = chase.deckOriginY(pilot,sameScreenCoopRef.current)
           const px = chase.deckOriginX(pilot,sameScreenCoopRef.current)
           const launchY = py + (desired-py)*blend
-          const x = px + (50 + slot*spacing-px)*blend
+          const lane = archangel && pairedDeck ? laneOf(pilot) : slot
+          const x = px + (50 + lane*spacing-px)*blend
           const cruise = .56+clamp(pilot.engineBoost ?? 0,0,1.35)*.34
           const engine = briefing && !underway ? 0 : cruise+(carrier.engine-cruise)*blend
           drawRaidPlayer(ctx, pilot, phaseRef.current, () => toX(x), () => toY(launchY),
             cssWidth, time, color, getCachedEquippedCosmetics(pilot.ship.key),
             getRaidPlayerVisualShipKey(pilot, progressRef.current), null, null, 0, 0, reducedMotion, false,
-            { scale, engine, hideCombatFx: true, carrierAge: mechAge, deckContact }, false, exhaustCtx, cssHeight)
+            { scale, engine, hideCombatFx: true, carrierAge: mechAge, carrierLane: archangel ? laneOf(pilot) : undefined, deckContact }, false, exhaustCtx, cssHeight)
         }
         flyOut(ownShipRef, PLAYER_COLOR, second ? -1 : 0)
         flyOut(second, ALLY_PLAYER_COLOR, 1)
@@ -2266,7 +2275,7 @@ export function GradiusRaid({
         costs.canvasMs = measured ? performance.now() - canvasStart : 0
         return
       }
-      if (recovery && recovery.exteriorAlpha > 0) {
+      if (!archangel && recovery && recovery.exteriorAlpha > 0) {
         drawLiveHull(ctx,'mesiahBlack',toX(50+recovery.exteriorLead*6),
           toY(22+recovery.exteriorLead*14),
           Math.min(cssWidth*.94,cssHeight*.72)*recovery.exteriorSize,0,recovery.exteriorAlpha,
@@ -2294,7 +2303,9 @@ export function GradiusRaid({
           const ground=100*(carrierStandingY(cssHeight,cssWidth)-plantedReach(renderHull))/cssWidth
           targetX+=(ground-targetX)*planted
         }
-        const targetY = carrier.y + Math.abs(slot) * (2 + wingSpacing + (sideMech ? 14*planted : 0))
+        if (archangel && pairedDeck) targetX=carrier.x+laneOf(pilot)*ARCHANGEL_LANE_OFFSET
+        const targetY = archangel && pairedDeck ? carrier.y :
+          carrier.y + Math.abs(slot) * (2 + wingSpacing + (sideMech ? 14*planted : 0))
         const isHostPilot = isGuestView ? slot !== 0 : slot === 0
         const origin = isHostPilot ? stop?.hostStart : stop?.guestStart
         const cx = recovery && origin ? origin.x + (targetX - origin.x) * recovery.closing : targetX
@@ -2303,7 +2314,7 @@ export function GradiusRaid({
         const projectY = (value: number) => toY(value - pilot.y + cy)
         const service = recovery && !underway && (pilot.portLoss || pilot.starboardLoss)
           ? clamp(1-(stop?.remaining ?? 0)/1.28,0,1) : 0
-        const boardingFrame: CarrierDeckFrame | null = slot === 0 && !underway && carrier.backdrop > 0 ? {
+        const boardingFrame: CarrierDeckFrame | null = slot === 0 && !archangel && !underway && carrier.backdrop > 0 ? {
             width: landscapeRef.current ? cssHeight : cssWidth,
             height: landscapeRef.current ? cssWidth : cssHeight, dpr,
             landscape: landscapeRef.current, ambientAge: carrierDeckAgeRef.current, service,
@@ -2327,7 +2338,7 @@ export function GradiusRaid({
           getCachedEquippedCosmetics(pilot.ship.key), visualKey,
           null, null, 0, 0, reducedMotion, landscapeRef.current,
           { scale: displayScale, engine: enginesCold ? 0 : carrier.engine, hideCombatFx: true, dock:dockBlend,
-            service, carrierAge: mechAge, deckContact }, false, exhaustCtx)
+            service, carrierAge: mechAge, carrierLane: archangel ? laneOf(pilot) : undefined, deckContact }, false, exhaustCtx)
         if (boardingFrame) {
           ctx.save()
           if (landscapeRef.current) { ctx.translate(0, cssHeight); ctx.rotate(-Math.PI / 2) }
@@ -3933,13 +3944,17 @@ export function GradiusRaid({
       await shipsRef.current?.prepareHull(visual)
       if (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
           session?.players.some(p=>p.shipKey === 'coreLander')) {
+        shipsRef.current?.prepareArchangel()
         // God and Spiegel can also be called as scripted assists.
-        const models = ['godGundam','spiegel']
-        const localGuest=sameScreen && getDefaultPlayerVisualShipKey(sameScreenGuestShipKeyRef.current,progressRef.current)
-        for(const suit of ['strikeFreedom','infiniteJustice','epyon','wingGundam']){
-          if(localGuest===suit || session?.players.some(p=>p.visualShipKey===suit))models.push(suit)
+        const models = new Set(['godGundam','spiegel'])
+        // Prepare the other bay before the briefing, including mixed crews.
+        if(sameScreen)models.add(getDefaultPlayerVisualShipKey(sameScreenGuestShipKeyRef.current,progressRef.current))
+        for(const member of session?.players ?? []){
+          const ship=getShipByKey(member.shipKey)
+          models.add(sanitizePlayerVisualShipKey(ship.key,member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key,progressRef.current)))
         }
-        await Promise.all(models.filter(key=>key!==visual).map(key=>shipsRef.current?.prepareHull(key)))
+        models.delete(visual)
+        await Promise.all([...models].map(key=>shipsRef.current?.prepareHull(key)))
       }
       if (selectedShipRef.current.key === 'dreadnought') {
         await Promise.all([shipsRef.current?.prepareHull('rocket'),shipsRef.current?.prepareHull('spaceEt')])
@@ -3994,7 +4009,7 @@ export function GradiusRaid({
     }
     const stop = carrierStopRef.current
     if (stop) {
-      const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
+      const underway = sortieCarrier(playerRef.current.ship.key,remotePlayerRef.current?.ship.key) === 'underway'
       const stageChanged = stageRef.current !== stop.targetStage
       stageRef.current = stop.targetStage
       syncBossRushStageLevel(stop.targetStage)
@@ -4115,8 +4130,9 @@ export function GradiusRaid({
     bossEntranceSlamRef.current = 0
     stageClearRef.current = 0
     orbitEntryRef.current = false
-    const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
-    const launchOffset = guidedOpening && launchDirectly && !underway ? CARRIER_IGNITION_START : 0
+    const launchCarrier = sortieCarrier(playerRef.current.ship.key,remotePlayerRef.current?.ship.key)
+    const underway = launchCarrier === 'underway'
+    const launchOffset = guidedOpening && launchDirectly && launchCarrier==='mesiah' ? CARRIER_IGNITION_START : 0
     stageEntryRef.current = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS - launchOffset
     initialLaunchRef.current = true
     if (guidedOpening) fleetAudio.signal()
@@ -5919,17 +5935,19 @@ export function GradiusRaid({
       const orbital = orbitEntryRef.current && !initialLaunchRef.current
       const easedEntry = sampleLaunchFlight(entryProgress, prefersRaidReducedMotion())
       if (initialLaunchRef.current) {
-        const underway = player.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
+        const carrierKind = sortieCarrier(player.ship.key,remotePlayerRef.current?.ship.key)
+        const underway = carrierKind === 'underway'
+        const pairedDeck = carrierKind === 'archangel' && !!remotePlayerRef.current
         const launchDuration = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS
         const age = launchDuration - stageEntryRef.current
         const flight = sampleCarrierLaunch(age, landscapeRef.current, prefersRaidReducedMotion(), (viewportMetricsRef.current?.cssHeight ?? 800) < 700, underway)
-        player.x = flight.x
+        player.x = pairedDeck ? flight.x - ARCHANGEL_LANE_OFFSET : flight.x
         player.y = flight.y
         player.engineBoost = flight.engine * 1.2
         player.invuln = Math.max(player.invuln, .4)
         if (remotePlayerRef.current) {
-          remotePlayerRef.current.x = flight.x + 12 * (stageEntryRef.current / launchDuration)
-          remotePlayerRef.current.y = flight.y + 2
+          remotePlayerRef.current.x = flight.x + (pairedDeck ? ARCHANGEL_LANE_OFFSET : 12 * (stageEntryRef.current / launchDuration))
+          remotePlayerRef.current.y = pairedDeck ? flight.y : flight.y + 2
           remotePlayerRef.current.engineBoost = player.engineBoost
           remotePlayerRef.current.invuln = Math.max(remotePlayerRef.current.invuln, .4)
         }
@@ -9087,7 +9105,7 @@ export function GradiusRaid({
       const stop = carrierStopRef.current
       const carrierScene = phase === 'briefing' || (phase === 'playing' || phase === 'paused')
         && (initialLaunchRef.current || Boolean(stop?.remaining))
-      const underway = playerRef.current.ship.key === 'mesiah' || remotePlayerRef.current?.ship.key === 'mesiah'
+      const underway = sortieCarrier(playerRef.current.ship.key,remotePlayerRef.current?.ship.key) === 'underway'
       const launchAge = carrierScene && !underway && initialLaunchRef.current
         ? CARRIER_LAUNCH_SECONDS - stageEntryRef.current : null
       const insideBay = carrierScene && !underway && (stop?.remaining ?? 0) < 2.5
@@ -9213,7 +9231,8 @@ export function GradiusRaid({
   )
 
   const player = snapshot.player
-  const mesiahUnderway = player.ship.key === 'mesiah' || snapshot.allyPlayer?.ship.key === 'mesiah'
+  const briefingCarrier = sortieCarrier(player.ship.key,snapshot.allyPlayer?.ship.key)
+  const mesiahUnderway = briefingCarrier === 'underway'
   const playerBaseAttack = getPlayerBaseAttack(player)
   const raidText = getRaidText(language)
   const hudText = raidText.hud
@@ -9820,7 +9839,7 @@ export function GradiusRaid({
       )}
 
       {snapshot.phase === 'briefing' && (
-        <RaidCarrierBriefing language={language} mode={snapshot.raidMode} stage={carrierStop?.targetStage ?? snapshot.stageTheme}
+        <RaidCarrierBriefing archangel={briefingCarrier==='archangel'} language={language} mode={snapshot.raidMode} stage={carrierStop?.targetStage ?? snapshot.stageTheme}
           recoveryBoss={carrierStop?.boss} firstInterception={carrierStop?.firstInterception}
           shipName={player.ship.key === 'coreLander' ? getRaidGundamName(playerVisualShipKey) : player.ship.name} underway={mesiahUnderway} canLaunch={canControlOverlay}
           debrief={carrierStop?.debrief} onInterception={markHostileContactSeen}
@@ -9829,7 +9848,7 @@ export function GradiusRaid({
       )}
       {(initialLaunchRef.current || carrierStop?.remaining) && (snapshot.phase === 'playing' || snapshot.phase === 'paused') && (
         <div className="raid__carrier-flight-status">
-          <div><span className="raid__carrier-phase--approach">{getCarrierMission(language, snapshot.raidMode).approach}</span>
+          <div><span className="raid__carrier-phase--approach">{getCarrierMission(language, snapshot.raidMode,briefingCarrier==='archangel').approach}</span>
             <span className="raid__carrier-phase--boarding">{getCarrierMission(language, snapshot.raidMode).boarding}</span>
             <span className="raid__carrier-phase--clearing">{getCarrierMission(language, snapshot.raidMode).clearing}</span>
             <span className="raid__carrier-phase--ignition">{getCarrierMission(language, snapshot.raidMode).ignition}</span>

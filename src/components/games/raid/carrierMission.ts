@@ -52,7 +52,12 @@ const COPY = {
   },
 } as const
 
-export function getCarrierMission(language: LanguageCode, mode: RaidMode) {
+export function carrierText(line:string,archangel:boolean) {
+  return archangel ? line.replace(/MESIAH/g,'ARCHANGEL').replace(/Mesiah/g,'Archangel') : line
+}
+
+export function getCarrierMission(language: LanguageCode, mode: RaidMode, archangel=false) {
   const copy = COPY[language] ?? COPY.en
-  return mode === 'campaign' ? { ...copy, ...copy.campaign, operation: CAMPAIGN_COMMS_UI[language].operation } : { ...copy, ...copy[mode] }
+  const mission = mode === 'campaign' ? { ...copy, ...copy.campaign, operation: CAMPAIGN_COMMS_UI[language].operation } : { ...copy, ...copy[mode] }
+  return archangel ? {...mission,approach:carrierText(mission.approach,true)} : mission
 }

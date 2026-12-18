@@ -8,6 +8,9 @@ export const tallFrame = { belt:42, neck:45, hip:34, thighLength:58, shinLength:
 // The crouch is measured from the hip pivot to the underside of the boots.
 // Keeping the joint angles here lets the dock use the same reach as the rig.
 export const stance = { drop:19, thigh:1.10, knee:1.95, spread:.65, sole:18.8 } as const
+// Both leg sets put the sole the same distance below the neutral origin.
+// On the Archangel the suspension compresses at the hips, not at the rail.
+export const launchReach = godFrame.thighLength + godFrame.shinLength - godFrame.hip + stance.sole
 const reach = 48*Math.cos(stance.thigh)+55*Math.cos(stance.thigh-stance.knee)
 export const plantedHalfSpan = (14+Math.sin(stance.spread)*reach)/288
 export function plantedReach(size:number, pitch=0) {

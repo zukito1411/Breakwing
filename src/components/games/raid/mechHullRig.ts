@@ -1,3 +1,5 @@
+import type { ArchangelCue } from './archangelFlight'
+import { poseArchangelPilot } from './archangelPose'
 import { justiceJoints, poseJustice } from './justiceRig'
 import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
@@ -372,7 +374,7 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   }
 }
 
-export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0, lashTarget?:Vector3, dragoonView?:DragoonView) {
+export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,time:number,climb=0,reduced=false,deckPitch=chase ? 1.43 : 0, lashTarget?:Vector3, dragoonView?:DragoonView, launch?:ArchangelCue) {
   const burn=smooth(draw.burning??(draw.key==='godGundamBurning'?1:0))
   rig.lift=rig.airborne=0
   rig.engines.rotation.x=-.71
@@ -428,6 +430,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
+  if(launch?.follow && !rig.dragon)poseArchangelPilot(rig,draw.key,launch)
   if(rig.justice)poseJustice(rig,draw,chase,reduced,dragoonView)
   if(draw.key==='strikeFreedom'){
     poseFreedom(rig,draw,chase,dragoonView)
@@ -438,7 +441,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       apron.rotation.set(Math.min(1.2,Math.max(0,thigh.rotation.x-.10)*.77),0,Math.max(0,thigh.rotation.z-.22)*.75)
     }
   }
-  if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lift,lashTarget)
+  if(rig.dragon)poseDragon(rig,draw,chase,time,reduced,lift,lashTarget,launch)
   syncMechJoints(rig)
 }
 
@@ -452,9 +455,9 @@ export function syncMechJoints(rig:MechRig){
 
 // Epyon's legs pivot over the back as the upper body folds under the hips.
 // The backpack counter-rotates so each wing keeps its leading edge forward.
-function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,reduced:boolean,lift:number,tip?:Vector3){
+function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,reduced:boolean,lift:number,tip?:Vector3,launch?:ArchangelCue){
   const d=rig.dragon!, state=draw.epyon
-  const fold=state?.fold??0
+  const fold=(state?.fold??0)*(1-(launch?.follow??0))
   const f=reduced ? Number(fold>=.5) : fold
   const tuck=ease(0,.44,f), arch=ease(.1,.81,f), hips=ease(.14,.9,f), feet=ease(.37,.93,f)
   const span=ease(.25,1,f), flat=dragonBlend(fold,reduced)
@@ -658,6 +661,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
       }
     }
   }
+  if(launch?.follow)poseArchangelPilot(rig,draw.key,launch)
   // Run the flexible lead from the right waist socket to the pommel in
   // chest space. Slack hangs beneath the wrist and reels in with the saber.
   const {next,last,axis}=d

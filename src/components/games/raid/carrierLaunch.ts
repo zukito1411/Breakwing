@@ -7,6 +7,14 @@ export const CARRIER_EXIT_SECONDS = CARRIER_DEPARTURE_START + 3
 export const CARRIER_LAUNCH_SECONDS = CARRIER_DEPARTURE_START + 4.8
 export const CARRIER_IGNITION_SECONDS = 1.6
 export const MESIAH_ENTRY_SECONDS = 2.4
+// All playable suits share the coreLander slot. NPC assists and collection
+// previews never participate in carrier selection. A playable suit in either
+// bay takes precedence over the solo Mesiah departure in mixed co-op.
+export function sortieCarrier(pilot:string,ally?:string) {
+  if(pilot==='coreLander' || ally==='coreLander')return 'archangel'
+  return pilot==='mesiah' || ally==='mesiah' ? 'underway' : 'mesiah'
+}
+
 const unit = (n: number) => Math.max(0, Math.min(1, n))
 const smooth = (n: number) => { const p = unit(n); return p * p * (3 - 2 * p) }
 

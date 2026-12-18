@@ -1,3 +1,4 @@
+import { ArchangelFlight, type ArchangelCue } from './archangelFlight'
 import { BurstCamera } from './burstCamera'
 import type { BurstIntro } from './burstIntro'
 import { JusticeLight } from './justiceLight'
@@ -119,6 +120,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   }
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
+  private archangel?: ArchangelFlight
   private effects?: FlightEffects
   private justiceLight?: JusticeLight
   private dragoons?: DragoonBeams
@@ -346,6 +348,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
+  prepareArchangel(){
+    if(this.disposed || this.archangel)return
+    this.archangel=new ArchangelFlight()
+    this.archangel.root.visible=false
+    this.world.add(this.archangel.root)
+  }
+
   private prepareChase() {
     if (!this.chaseScenery) {
       // Borrow the already prepared flight frame and paint, retaining the
@@ -441,7 +450,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
   }
 
-  render(frame: { burst?: BurstIntro | null; burstPilot?: string; width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: FlightEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
+  render(frame: { archangel?: ArchangelCue; burst?: BurstIntro | null; burstPilot?: string; width: number; height: number; dpr: number; landscape?: boolean; chase?: ChaseView; environment?: FlightEnvironment; measureGpu?: boolean; lighting?: ShipLightingFrame; dock?: number; combat?: CombatLightInput; eclipseAt?: (x: number,y: number) => number }) {
     const renderer = this.renderer
     if (!renderer || this.disposed || this.contextLost) return false
     this.burst=frame.burst
@@ -467,11 +476,14 @@ export class ThreeShipPresentation implements LiveHullSink {
       if(!this.inspection)this.bossForceField.resize(renderer, this.width, this.height)
     }
     const chase = frame.chase
+    if(this.archangel?.root.visible)this.camera.near=1
     this.busters?.reset()
     this.effects?.update(chase,this.width,this.height,frame.environment)
     if (chase) {
       // The selection screen can draw while the hull worker is still busy.
-      if (this.chaseScenery || getHullRegistration('mesiahBlack')) {
+      if (frame.archangel) {
+        if (this.chaseScenery) this.chaseScenery.root.visible = false
+      } else if (this.chaseScenery || getHullRegistration('mesiahBlack')) {
         const scenery = this.prepareChase()
         scenery.root.visible = true
         scenery.update(chase, this.width, this.height)
@@ -484,7 +496,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.camera.position.set(cx, this.height-cy, this.height*.5 / Math.tan(CHASE_FOV*Math.PI/360))
       this.camera.setViewOffset(this.width, this.height, this.width/2-cx, this.height/2-cy, this.width, this.height)
       this.camera.updateMatrixWorld()
-    } else if (this.chase) {
+    } else if (this.chase || this.archangel?.root.visible) {
       if (this.chaseScenery) this.chaseScenery.root.visible = false
       this.camera.far = 20000
       this.camera.fov = RAID_CAMERA_FOV
@@ -493,11 +505,13 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.camera.updateMatrixWorld()
     }
     this.chase = chase
+    if(frame.archangel)this.prepareArchangel()
+    this.archangel?.update(frame.archangel,this.camera,this.width,this.height,this.sideView,!!chase)
     this.combatLights.update(frame.width,frame.height,this.camera.matrixWorldInverse,frame.combat,
       frame.environment ? this.effects?.special.light : undefined)
     this.lamps.begin(frame.lighting?.seconds??0,frame.height,frame.dpr,this.reduced.matches)
     this.eclipseAt = frame.eclipseAt
-    this.updateLighting(frame.lighting ?? this.neutralLighting, frame.dock ?? 0, Boolean(frame.landscape))
+    this.updateLighting(frame.lighting ?? this.neutralLighting, frame.archangel ? 0 : frame.dock ?? 0, Boolean(frame.landscape))
     for (const node of this.hulls.values()) {
       node.group.visible = false
       if (node.body) node.body.visible = true
@@ -837,13 +851,18 @@ export class ThreeShipPresentation implements LiveHullSink {
     const worldSize = draw.size * (node.rig && draw.escortRange ? (draw.strike ? perspective : 1) : contact || (chase && draw.ascent) ? perspective : chase && draw.depth ? 1.24 : draw.escortRange ? 1.32 : 1)
     group.scale.set(worldSize*sx/448, worldSize*sy/448, worldSize*sx/448)
     if (chase) {
-      if (draw.pilot && chase.deck!==undefined && !draw.strike) {
+      if (draw.pilot && chase.deck!==undefined && !draw.strike && !this.archangel?.root.visible) {
         const metres=100/this.height
         this.chaseScenery?.placePilotShadow((draw.x-this.width*.5)*metres,
           node.rig ? worldSize*plantedHalfSpan*metres : 0, node.rig ? draw.deckContact ?? 1 : 1)
       }
       node.lampSize = worldSize/perspective
       node.lampOpacity *= approach
+    }
+    const launch = draw.pilot && draw.carrierLane ? this.archangel?.pilotCue : undefined
+    if (launch && this.archangel && draw.carrierLane) {
+      this.archangel.seat(group,!!node.rig,draw.carrierLane)
+      node.lampSize=group.scale.x*288
     }
     group.matrixAutoUpdate = !draw.warp
     if (draw.warp) {
@@ -885,8 +904,8 @@ export class ThreeShipPresentation implements LiveHullSink {
         tip=this.bitePoint.set(eye.x+(x-eye.x)*range,eye.y+(this.height-y-eye.y)*range,focal*(1-range))
       }
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
-        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch() : 0,tip,
-        draw.dragoons || draw.duel?.cut || draw.duel?.flight ? {width:this.width,height:this.height,eye,chase} : undefined)
+        this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch()*(1-(this.archangel?.attached ?? 0)) : 0,tip,
+        draw.dragoons || draw.duel?.cut || draw.duel?.flight ? {width:this.width,height:this.height,eye,chase} : undefined,launch)
       if(intro)this.orbit?.pose(node.rig,intro)
     }
     if (node.devil && draw.devilPose) {
@@ -1046,7 +1065,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     for(const batch of this.destruction.values())batch.present()
     this.shieldedHulls.length = 0
     this.protectedPilots.length = 0
-    let visible = this.deathCount>0 || !!this.chase || !!this.effects?.root.visible
+    let visible = !!this.archangel?.root.visible || this.deathCount>0 || !!this.chase || !!this.effects?.root.visible
     for (const node of this.hulls.values()) {
       if (!node.group.visible) continue
       visible = true
@@ -1180,6 +1199,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       releaseHull('mesiahBlack',this.chaseScenery.mesiah)
     }
     this.chaseScenery = undefined
+    this.archangel?.dispose()
+    this.archangel=undefined
     for (const node of this.hulls.values()) this.releaseNode(node)
     this.hulls.clear()
     for (const batch of this.batches.values()) { batch.instances.destroy(); this.releaseNode(batch.owner) }
