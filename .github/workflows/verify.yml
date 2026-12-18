@@ -34,6 +34,7 @@ jobs:
           node scripts/test-devil-landscape.mjs
           node scripts/test-raid-travel.mjs
           node scripts/test-raid-frame-loop.mjs
+          node scripts/test-raid-coop-flight.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Verify Android media packaging with production assets

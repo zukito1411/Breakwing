@@ -523,6 +523,7 @@ const host=await load(source+fighterSource+strip(read('src/components/games/raid
 ${read('src/components/games/raid/constants.ts').match(/^export const MULTIPLAYER_MAX_ENEMY_SHOTS = [0-9]+$/m)[0]}
 const HEIGHT=100,WIDTH=100,landscapeRef={current:false};
 export const player={x:50,y:82,hp:10},livingPlayersThisTick=[player];
+const isCoOpActive=()=>livingPlayersThisTick.length>1;
 export const flight=new ChaseFlight();
 const enemyTactics={update(){}},sceneryRunTokenRef={current:0};
 export const enemiesRef={current:[]},enemyShotsRef={current:[]};

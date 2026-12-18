@@ -34,6 +34,12 @@ assert "SpaceImpactDefenders3D-release.apk" in verify
 assert 'TAG="android-3d-v${GITHUB_RUN_NUMBER}"' in workflow
 assert "com.zukito.spaceimpactdefender3d" in workflow
 assert "publish-itch-android:" in workflow
+build_job, itch_job = workflow.split("  publish-itch-android:", 1)
+artifact_name = "name: SpaceImpactDefenders3D-APK-${{ github.run_number }}"
+assert artifact_name in build_job and artifact_name in itch_job
+assert "actions/download-artifact@v4" in itch_job
+assert "gh release download" not in itch_job
+assert 'if (( newest > GITHUB_RUN_NUMBER )); then' in itch_job
 assert 'SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk' in workflow
 assert 'SpaceImpactDefenders3D-release.apk' in workflow
 assert 'secrets.BUTLER_API_KEY' in workflow

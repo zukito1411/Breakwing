@@ -4,13 +4,15 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - '.github/workflows/**'
-      - 'scripts/test-*.mjs'
-      - 'docs/**'
-      - 'presentation-review/**'
-      - 'AGENTS.md'
-      - 'README.md'
+    paths:
+      - '**'
+      - '!.github/workflows/**'
+      - '!scripts/test-*.mjs'
+      - '!docs/**'
+      - '!presentation-review/**'
+      - '!AGENTS.md'
+      - '!README.md'
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
 
 # Releases and their tags are created/removed by the built-in GitHub token.
@@ -372,8 +374,8 @@ jobs:
             exit 1
           fi
 
-      - name: Download the verified APK from this run
-        id: apk
+      - name: Check for a newer published Android release
+        id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -386,12 +388,28 @@ jobs:
             echo "Android v${newest} is already available. Skipping older itch.io upload."
             exit 0
           fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      # Consume the exact signed build verified and uploaded by the previous
+      # job. A GitHub Release read can lag even after publication succeeds.
+      - name: Download the verified APK from this run
+        if: steps.freshness.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: SpaceImpactDefenders3D-APK-${{ github.run_number }}
+          path: ${{ runner.temp }}/itch-download
+
+      - name: Stage only the signed APK for itch.io
+        if: steps.freshness.outputs.publish == 'true'
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
           apk="SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
           download_dir="$RUNNER_TEMP/itch-download"
           upload_dir="$RUNNER_TEMP/itch-android"
-          mkdir -p "$download_dir" "$upload_dir"
-          gh release download "android-3d-v${GITHUB_RUN_NUMBER}" --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$download_dir"
           test -s "$download_dir/$apk"
+          mkdir -p "$upload_dir"
           mv "$download_dir/$apk" "$upload_dir/SpaceImpactDefenders3D-release.apk"
           echo "upload_dir=$upload_dir" >> "$GITHUB_OUTPUT"
 
