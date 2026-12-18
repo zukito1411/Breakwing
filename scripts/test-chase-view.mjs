@@ -8,7 +8,12 @@ const moduleUrl = code => 'data:text/javascript;base64,'+Buffer.from(ts.transpil
   compilerOptions: { module:ts.ModuleKind.ESNext, target:ts.ScriptTarget.ES2022 },
 }).outputText).toString('base64')
 const run = code => import(moduleUrl(code))
-const flightSource = src('chaseFlight').replace("'./dragoons'", JSON.stringify(moduleUrl(src('dragoons'))))
+const duelSource = src('duel')
+  .replace("'./justiceMotion'", JSON.stringify(moduleUrl(src('justiceMotion'))))
+  .replace("'./stageEncounters'", JSON.stringify(moduleUrl(src('stageEncounters'))))
+const flightSource = src('chaseFlight')
+  .replace("'./duel'", JSON.stringify(moduleUrl(duelSource)))
+  .replace("'./dragoons'", JSON.stringify(moduleUrl(src('dragoons'))))
 const { ChaseView, ChaseFlight, inChaseFiringArc, CHASE_FOV, chasePilotScale, SpaceCamera } = await run(
   [src('raidView'),src('spaceWorld').replace(/^import .*$/m,''),flightSource,src('chaseView')].join('\n'))
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-6,actual+' vs '+expected)
@@ -119,8 +124,8 @@ assert(view.hullSize(near,800,390)<=390*.35)
 const devil={isBoss:true,bossKind:'devil'}
 const approach=view.hullSize(devil,800,390,2.96/11)
 const battle=view.hullSize(devil,800,390,2.96/5.45)
-assert(approach>390*.5 && battle>approach && battle>390*.75)
-assert(view.hullSize(devil,800,390,2.96)<=390*.9)
+assert(approach>390*.5 && battle>approach && battle>390*1.4)
+assert(view.hullSize(devil,800,390,2.96)<=390*1.68)
 close(view.hullSize(devil,1024,1080,2.96/5.45)/1080,battle/390)
 }
 const rocks=[{id:5,x:70,y:-4}]

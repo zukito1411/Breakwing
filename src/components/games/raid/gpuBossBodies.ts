@@ -1,16 +1,17 @@
+import { devilFrame } from './devilFraming'
 import { liveHullsEnabled } from './liveHullBridge'
 import { authoredDefeatAlpha } from './destructionProfile'
 import { Container, Sprite, Texture } from 'pixi.js'
-import { drawCanvasSpriteContain, getDevilBossCanvasSprite, getEnemyCanvasSize, RAID_DEVIL_BOSS_ATTACK_FILTER, RAID_DEVIL_BOSS_BASE_FILTER } from './assets'
+import { drawCanvasSpriteContain, getDevilBossCanvasSprite, RAID_DEVIL_BOSS_ATTACK_FILTER, RAID_DEVIL_BOSS_BASE_FILTER } from './assets'
 import { STAGE_CLEAR_SECONDS } from './constants'
 import { getDevilBossPose, getDevilGpuPoseMotion } from './devilBossRender'
-import type { DevilBossPose, Enemy } from './types'
+import type { DevilBossPose } from './types'
 import { clamp } from './utils'
 import { raidObjectInView } from './visibility'
 import type { RaidGpuForegroundFrame } from './gpuForeground'
 
 type GpuBossKind = 'squid' | 'snake' | 'final'
-type DevilArt = { texture: Texture; canvas: HTMLCanvasElement; renderSize: number }
+type DevilArt = { texture: Texture; canvas: HTMLCanvasElement }
 type BossSpritePair = {
   base: Sprite
   blend: Sprite
@@ -33,8 +34,8 @@ export class RaidGpuBossBodies {
   private readonly nodes = new Map<number, BossSpritePair>()
   private readonly spareNodes: BossSpritePair[] = []
   private readonly renderedIds = new Set<number>()
-  private readonly devilArt = new Map<string, DevilArt>()
-  private readonly pendingDevilArt = new Set<string>()
+  private readonly devilArt = new Map<DevilBossPose, DevilArt>()
+  private readonly pendingDevilArt = new Set<DevilBossPose>()
   private lastDevilUseMs = 0
   private disposed = false
 
@@ -42,16 +43,11 @@ export class RaidGpuBossBodies {
     return width <= 900 || height <= 600
   }
 
-  private devilArtKey(pose: DevilBossPose, size: number) {
-    const renderSize = Math.max(180, Math.min(MAX_DEVIL_ART_SIZE, Math.ceil(size / 16) * 16))
-    return { key: 'devil:' + pose + ':' + renderSize, renderSize }
-  }
-
-  private buildDevilArt(pose: DevilBossPose, renderSize: number): DevilArt | null {
+  private buildDevilArt(pose: DevilBossPose): DevilArt | null {
     const source = getDevilBossCanvasSprite(pose)
     if (!source.loaded || !source.image.complete || typeof document === 'undefined') return null
     const canvas = document.createElement('canvas')
-    const side = Math.ceil(renderSize * 1.84)
+    const side = MAX_DEVIL_ART_SIZE
     canvas.width = side
     canvas.height = side
     const ctx = canvas.getContext('2d', { alpha: true })
@@ -59,34 +55,24 @@ export class RaidGpuBossBodies {
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
     ctx.setTransform(1, 0, 0, 1, side * 0.5, side * 0.5)
-    drawCanvasSpriteContain(ctx, source, 0, renderSize * 0.28, renderSize,
+    drawCanvasSpriteContain(ctx, source, 0, 0, side,
       pose === 'rage' || pose === 'attack' || pose === 'attack2' ? RAID_DEVIL_BOSS_ATTACK_FILTER : RAID_DEVIL_BOSS_BASE_FILTER,
       1, 0, 1, '#ef4444')
-    return { canvas, texture: Texture.from(canvas), renderSize }
+    return { canvas, texture: Texture.from(canvas) }
   }
 
-  private prepareDevil(pose: DevilBossPose, size: number): DevilArt | null {
+  private prepareDevil(pose: DevilBossPose): DevilArt | null {
     if (this.disposed) return null
-    const { key, renderSize } = this.devilArtKey(pose, size)
-    const cached = this.devilArt.get(key)
+    const cached = this.devilArt.get(pose)
     if (cached) return cached
-    if (!this.pendingDevilArt.has(key)) {
-      this.pendingDevilArt.add(key)
+    if (!this.pendingDevilArt.has(pose)) {
+      this.pendingDevilArt.add(pose)
       const bake = () => {
-        this.pendingDevilArt.delete(key)
-        if (this.disposed || this.devilArt.has(key)) return
-        const art = this.buildDevilArt(pose, renderSize)
+        this.pendingDevilArt.delete(pose)
+        if (this.disposed || this.devilArt.has(pose)) return
+        const art = this.buildDevilArt(pose)
         if (!art) return
-        if (this.devilArt.size >= 8) {
-          const oldest = this.devilArt.entries().next().value as [string, DevilArt] | undefined
-          if (oldest) {
-            this.devilArt.delete(oldest[0])
-            oldest[1].texture.destroy(true)
-            oldest[1].canvas.width = 0
-            oldest[1].canvas.height = 0
-          }
-        }
-        this.devilArt.set(key, art)
+        this.devilArt.set(pose, art)
       }
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
         window.requestIdleCallback(bake, { timeout: 1800 })
@@ -102,10 +88,9 @@ export class RaidGpuBossBodies {
     if (kind !== 'devil' || liveHullsEnabled() || this.disposed || !this.isMobile(viewportWidth, viewportHeight)) return
     this.lastDevilUseMs = time
     if (this.pendingDevilArt.size === 0) {
-      const size = getEnemyCanvasSize({ isBoss: true, bossKind: 'devil' } as Enemy, viewportWidth)
       for (const pose of DEVIL_POSES) {
-        if (this.devilArt.has(this.devilArtKey(pose, size).key)) continue
-        this.prepareDevil(pose, size)
+        if (this.devilArt.has(pose)) continue
+        this.prepareDevil(pose)
         break
       }
     }
@@ -139,9 +124,12 @@ export class RaidGpuBossBodies {
         if (!enemy.isBoss || enemy.bossKind !== 'devil' ||
           !raidObjectInView(frame.bounds, enemy.x, enemy.y, enemy.radius + 26)) continue
         this.lastDevilUseMs = frame.time
-        const size = getEnemyCanvasSize(enemy, frame.width, frame.landscape)
+        const source = frame.chase?.sources.get(enemy) ?? enemy
+        const body = devilFrame(source,frame.width,frame.height,!!frame.landscape,frame.chase,frame.shipSize ?? 1.2,false)
+        const size = body.size
         const pose = getDevilBossPose(enemy, frame.time)
-        const art = this.prepareDevil(pose, size)
+        // Reuse the prewarmed texture through zoom, resize and ship-size changes.
+        const art = this.prepareDevil(pose)
         if (!art) continue // Canvas draws the model until its texture is ready.
         const pair = this.nodes.get(enemy.id) ?? this.takePair(enemy.id)
         activeIds.add(enemy.id)
@@ -157,9 +145,9 @@ export class RaidGpuBossBodies {
         const blend = clamp((frame.time - pair.transitionStarted) / DEVIL_POSE_BLEND_MS, 0, 1)
         const smoothBlend = blend * blend * (3 - 2 * blend)
         const { pulse, drift, tilt } = getDevilGpuPoseMotion(frame.time, enemy.phase, size)
-        const drawSize = size * (art.canvas.width / art.renderSize) * pulse
-        const px = enemy.x * frame.width / 100
-        const py = enemy.y * frame.height / 100 + drift
+        const drawSize = size * pulse
+        const px = enemy.x * frame.width / 100 + body.dx
+        const py = enemy.y * frame.height / 100 + body.dy + drift
         for (const sprite of [pair.base, pair.blend]) {
           sprite.position.set(px, py)
           sprite.width = drawSize

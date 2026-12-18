@@ -31,6 +31,7 @@ export type RaidGpuForegroundFrame = {
   dpr: number
   visualScale: number
   landscape?: boolean
+  shipSize?: number
   chase?: import('./chaseView').ChaseView
   reducedMotion?: boolean
   time: number

@@ -1422,6 +1422,8 @@ export type DevilBite = {
 }
 
 export type DevilMotion = {
+  riderScale?:number
+  spread?:number
   mouths?:Vector3[]
   bite?:DevilBite
   pose:DevilBossPose
@@ -1558,6 +1560,7 @@ export function bindDevilHull(object:Object3D) {
       shoulder:part('shoulder'+s),arm:part('arm'+s),elbow:part('elbow'+s),
       hand:part('hand'+s),claws:part('claws'+s),outer:part('outerClaws'+s),thumb:part('thumb'+s)}
   })
+  let lastScale=1, lastSpread=1
   let last=-1, prior='', reach=0, guard=0, roar=0, idle=0
   function sampleMouths(out:Vector3[]) {
     mesh.updateWorldMatrix(true,false)
@@ -1569,9 +1572,9 @@ export function bindDevilHull(object:Object3D) {
     }
   }
   function pose(id:string, state:DevilMotion, reduced:boolean, worldTarget?:Vector3) {
-    const {time,phase,defeat}=state
+    const {time,phase,defeat,riderScale=1,spread=1}=state
     const reset=prior!==id || last<0 || time<last
-    if (!reset && state.paused && !defeat) { last=time; if(state.mouths)sampleMouths(state.mouths); return }
+    if (!reset && state.paused && !defeat && riderScale===lastScale && spread===lastSpread) { last=time; if(state.mouths)sampleMouths(state.mouths); return }
     const dt=Math.min(100,time-last)
     const blend=reset||reduced ? 1 : 1-Math.exp(-dt/80)
     prior=id
@@ -1585,6 +1588,9 @@ export function bindDevilHull(object:Object3D) {
     body.position.y=-305+3*breathe-18*defeat
     body.rotation.set(.04*idle+.21*defeat,.11*reach,.02*breathe-.07*defeat)
     core.rotation.set(.025*breathe+.2*reach-.19*roar,.14*reach-.08*idle,-.085*reach)
+    lastScale=riderScale
+    lastSpread=spread
+    rider.scale.setScalar(.38*riderScale)
     rider.rotation.set(.05*breathe+.15*roar,.17*idle-.11*reach,-.045*breathe)
     upperHead.rotation.set(.1-.05*breathe-.22*roar+.14*guard,.22*reach-.21*idle,.04*breathe)
     head.rotation.set(.03*breathe+.08*guard-.13*roar,-.15*reach,0)
@@ -1629,8 +1635,9 @@ export function bindDevilHull(object:Object3D) {
         const lift=reduced ? 0 : Math.sin(clock*1.21+.9)
         const curl=reduced ? 0 : Math.cos(clock*.93)
         // Keep the inner pair clear of the raised palms during the roar.
-        const width=i===0 ? 457 : i===1 ? 308+8*roar : 371
-        const height=i===0?96-s*17-39*roar:i===1?222+s*8-22*roar:329-s*13-34*roar
+        // Fold the necks in portrait without flattening the skulls or wings.
+        const width=(i===0 ? 457 : i===1 ? 308+8*roar : 371)*spread
+        const height=i===0?96-s*17-39*roar-120*(1-spread):i===1?222+s*8-22*roar:329-s*13-34*roar
         const [x,y,z]=anchors[i]
         // Root at the lower hull, not at the animated chest or wrist.
         mask.position.set(s*(width-x+17*sway-20*coil),y-height+14*lift+31*coil-17*defeat,
@@ -1651,7 +1658,7 @@ export function bindDevilHull(object:Object3D) {
         lower.rotation.x=(bite ? 1.04*bite.gape : .19+.13*(1+lift)+.52*roar)
         // Match the last ring to the back of the skull, including rotation.
         end.set(0,0,-12*size).applyQuaternion(mask.quaternion).add(mask.position)
-        const out=i===0 ? 409 : i===1 ? 206 : 237
+        const out=(i===0 ? 409 : i===1 ? 206 : 237)*spread
         a.set(s*(out+12*curl+strike*71),-112+17*i+14*lift+end.y*strike*.25,
           4+end.z*strike*.28,clock*1.7)
         const wave=strike*Math.min(105,end.length()*.063)

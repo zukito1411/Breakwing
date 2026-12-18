@@ -110,6 +110,7 @@ const getEnemyCanvasSize=()=>250,getStageBossIntroProgress=()=>1,ORGANIC_BOSS_VI
 const drawGenericBossShip=(ctx,enemy,x,y,size,angle,scale,alpha)=>paths.push(['generic',enemy.bossKind,enemy.bossArtStage,alpha]);
 const drawLiveHull=(ctx,key)=>paths.push([key]);
 const enemyHullKey=()=> 'devilGundamHull',getDevilBossPose=()=> 'idle';
+const devilFrame=()=>({dx:0,dy:0,size:585,riderScale:1,spread:.66});
 const drawDevilGundamBoss=()=>{throw Error('live Devil fell back to the sprite')};
 const getBossForceFieldStrength=()=>0;
 const sampleCommandBossCloak=enemy=>enemy.bossManeuver==='cloak' ? 1 : 0;

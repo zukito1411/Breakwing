@@ -144,7 +144,7 @@ function findDamage(node) {
 findDamage(runtimeAst)
 assert.ok(damageArrow)
 const damageSource = ts.transpileModule('const damage = ' + damageArrow.getText(runtimeAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const damageContext = { sortie:{report:{hull:0,absorbed:0}}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
+const damageContext = { burstIntroRef:{current:null}, sortie:{report:{hull:0,absorbed:0}}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
   spawnSparks() {}, addRipple() {}, needsRepair: () => false, playGameSound() {} }
 vm.createContext(damageContext)
 vm.runInContext(damageSource + '\nglobalThis.damagePlayer = damage', damageContext)

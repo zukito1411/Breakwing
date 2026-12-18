@@ -211,10 +211,11 @@ export class ChaseView {
   // completed image, so distant flashes never regain a full-size minimum.
   effectScale(point: Vec) { return Math.min(1.3, 1.35/this.depthOf(point)) }
   depthOf(point: Vec) { return (point as Projected).distance ?? 1 }
+  capitalScale(y: number) { return hullScale(true) / this.range(y) }
   hullSize(enemy: Enemy, base: number, height: number, scale=this.scale(enemy)) {
     // The winged body spans the flight corridor. Size it against the vertical
     // field of view, easing into the close limit so the approach stays visible.
-    if (enemy.isBoss && enemy.bossKind==='devil') return height*.82*Math.tanh(3.16*scale)
+    if (enemy.isBoss && enemy.bossKind==='devil') return height*Math.min(1.68,this.aspect*1.15)*Math.tanh(3.16*scale)
     const cap = enemy.isBoss ? (enemy.bossKind==='final' ? .42 : enemy.bossKind==='squid' ? .29 : .35) : .76
     return Math.min(height*cap,base*scale)
   }

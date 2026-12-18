@@ -9,7 +9,14 @@ const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.tran
 }).outputText).toString('base64')
 const load = source => import(moduleUrl(source))
 const stripImports = text => text.replace(/^import .*\n/gm, '')
+const framing = [
+  stripImports(read('playerMuzzle.ts')).split('export function createRaidMainShotEmitter')[0],
+  read('state.ts').match(/export function getGodGundamGameplayRenderSize[^]+?\n}/)[0],
+  read('chaseView.ts').match(/export function chasePilotScale[^]+?\n}/)[0],
+  stripImports(read('devilFraming.ts')),
+].join('\n')
 const enemyModule = await load(`
+${framing}
 export const calls = []
 const DEG=Math.PI/180, STAGE_CLEAR_SECONDS=3.15
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), getEnemyCanvasSize=()=>live.enabled ? 422 : 100
@@ -20,7 +27,7 @@ const enemyHullKey=()=> "devilGundamHull",getDevilBossPose=()=> "idle"
 const devilBitePose=(_,dx,dy)=>({dx,dy})
 const drawLiveHull=(ctx,key,x,y,size,bank,opacity,landscape,id,pose)=>{
   if(!live.enabled)return false
-  calls.push(['mesh',ctx.angle,key,id,pose,size,y])
+  calls.push(['mesh',ctx.angle,key,id,pose,size,ctx.x+x,ctx.y+y])
   return true
 }
 const drawBossShield=(ctx,x,y)=>calls.push(['shield',x,y])
@@ -45,7 +52,7 @@ for (const landscape of [false,true]) for (const gpuReady of [false,true]) {
 
 enemyModule.live.enabled=true
 for (const landscape of [false,true]) {
-  const ctx={angle:0,save(){},restore(){this.angle=0},rotate(a){this.angle+=a},translate(){}}
+  const ctx={angle:0,save(){},restore(){this.angle=0},rotate(a){this.angle+=a},translate(x,y){this.x=x;this.y=y}}
   enemyModule.calls.length=0
   const attacking={...enemy,hitFlash:.24,chargePattern:'diagonal',chargeLane:60,chargeTargetY:75}
   enemyModule.drawRaidEnemy(ctx,attacking,v=>v*3.9,v=>v*8.44,390,1000,'none',1,false,landscape)
@@ -58,8 +65,8 @@ for (const landscape of [false,true]) {
   // Three casts the ray in the logical playfield. Compare the endpoint
   // and the reticle after the screen's clockwise landscape turn.
   const {dx,dy}=mesh[4].devilPose.bite
-  const jawX=195-Math.sin(mesh[1])*mesh[6]+dx
-  const jawY=422+Math.cos(mesh[1])*mesh[6]+dy
+  const jawX=mesh[6]+dx
+  const jawY=mesh[7]+dy
   const screen=(x,y)=>landscape ? [844-y,x] : [x,y]
   const [left,top]=screen(jawX,jawY)
   const [targetX,targetY]=screen(attacking.chargeLane*3.9,attacking.chargeTargetY*8.44)
@@ -68,11 +75,12 @@ for (const landscape of [false,true]) {
   assert.equal(mesh[4].devilPose.pose,'idle')
   assert(!enemyModule.calls.some(x=>x[0]==='body'),'old sprite duplicated the mesh')
   if(landscape){
-    assert(mesh[5]>=390*.8,'landscape body should fill most of the screen height')
-    assert(195+mesh[6]+mesh[5]*.52<350,'cables overlap the health bar')
+    assert(mesh[5]>=390*1.35,'landscape body must fill the right side')
+    assert(mesh[6]+mesh[5]*.34<350,'cables overlap the health bar')
   }
 }
 const gpu = await load(`
+${framing}
 export const live={enabled:false}
 const liveHullsEnabled=()=>live.enabled
 class Container { addChild(child){child.parent=this} }
@@ -85,7 +93,7 @@ const getDevilGpuPoseMotion=(time,phase,size)=>({
 const STAGE_CLEAR_SECONDS=3.15,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 ` + stripImports(read('gpuBossBodies.ts')))
 const renderer=new gpu.RaidGpuBossBodies()
-renderer.prepareDevil=()=>({texture:{},canvas:{width:184},renderSize:100})
+renderer.prepareDevil=()=>({texture:{}})
 for (const landscape of [false,true]) {
   const frame={width:390,height:844,time:1000,landscape,enemies:[enemy],bounds:{}}
   renderer.update(frame)
@@ -94,6 +102,10 @@ for (const landscape of [false,true]) {
   const tilt=Math.sin(frame.time/1080+enemy.phase)*0.012
   assert.ok(Math.abs(pair.base.rotation-(tilt-(landscape?Math.PI/2:0)))<1e-9)
   assert.equal(pair.blend.rotation,pair.base.rotation)
+  const body=enemyModule.devilFrame(enemy,390,844,landscape,undefined,1.2,false)
+  assert.equal(pair.base.position.x,195+body.dx)
+  assert.equal(pair.base.position.y,422+body.dy+Math.sin(1000/690)*body.size*.006)
+  assert.equal(pair.base.width,body.size*(.985+Math.sin(1000/880)*.016))
 }
 gpu.live.enabled=true
 renderer.update({width:390,height:844,time:1010,landscape:false,enemies:[enemy],bounds:{}})
@@ -295,6 +307,8 @@ const {ChaseFlight}=await load(stripImports(read('chaseFlight.ts')))
 const {ChaseView}=await load(stripImports(read('chaseView.ts')))
 const bakedMouths=JSON.parse(read('devilMouths.json'))
 const volley=await load(`
+  ${framing}
+  const shipSizeRef={current:1.2}
   const devilMouths=${JSON.stringify(bakedMouths)}
   const useCallback=f=>f, WIDTH=100, HEIGHT=100
   const getCommandBossProfile=()=>null, markBossAttack=()=>{},emitCommandBossShot=()=>{}
@@ -321,14 +335,14 @@ for(const mode of ['portrait','landscape','chase','shared']){
   const shots=volley.shoot(flight,camera,side,offsets,boss,player)
   assert.equal(shots.length,8)
   flight.registerVolley(boss,shots,0,player,[boss],false)
-  const size=flight.chase?camera.hullSize(boss,420,800,2.96/camera.range(boss.y)):side?324:420
+  const body=enemyModule.devilFrame(boss,400,800,side,flight.chase?camera:undefined,1.2,true)
   for(const [j,slot] of [0,2,5,3,4,3,1,2].entries()){
     const shot=shots[j]
     assert(Number.isFinite(shot.vx+shot.vy))
     const dx=flight.chase?camera.xAt(shot.x,shot.y)-camera.xAt(boss.x,boss.y):shot.x-boss.x
     const dy=flight.chase?camera.yAt(shot.y,flight.shotLift(shot))-camera.yAt(boss.y,flight.enemyLift(boss)):shot.y-boss.y
-    assert(Math.abs(dx*4-offsets[slot].x+(side?.04*size:0))<1e-6,mode+' horizontal')
-    assert(Math.abs(dy*8-offsets[slot].y-(side?0:flight.chase?.052:.22)*size)<1e-6,mode+' vertical')
+    assert(Math.abs(dx*4-offsets[slot].x-body.dx)<1e-6,mode+' horizontal')
+    assert(Math.abs(dy*8-offsets[slot].y-body.dy)<1e-6,mode+' vertical')
     if(flight.enabled)assert(Math.abs(flight.shotLift(shot,player.y)-flight.lift)<1e-6)
   }
 }
@@ -350,10 +364,54 @@ for(const [name,yaw,time] of [['idle',0,1110],['idle2',.17,1520],['attack',-.14,
     assert(Math.hypot(u-point.x*k,v+point.y*k)<.00004,name+' jaw '+slot+' needs rebaking')
   }
 }
+const baked=enemyModule.devilFrame(enemy,400,800,false,undefined,1.2,false)
 const fallback=volley.shoot(new ChaseFlight(),null,false,undefined,{...enemy,x:50,y:21},{x:50,y:82})
 for(const [j,slot] of [0,2,5,3,4,3,1,2].entries()){
   const [u,v]=bakedMouths.attack2[slot]
-  assert(Math.abs(fallback[j].x-50-u*420/4)<1e-6)
-  assert(Math.abs(fallback[j].y-21-(v+.28)*420/8)<1e-6)
+  assert(Math.abs(fallback[j].x-50-(u*baked.size+baked.dx)/4)<1e-6)
+  assert(Math.abs(fallback[j].y-21-(v*baked.size+baked.dy)/8)<1e-6)
 }
 console.log('Colony silhouette and all 30 baked mouth positions passed')
+
+// Measure the red suit itself through the shader matrices. A wider wing
+// span alone must not satisfy the scale check.
+const {devilFrame,getRaidPlayerHullSize,chasePilotScale}=enemyModule
+for(const [w,h] of [[320,640],[390,844],[768,1024],[720,1280],[1080,1920]]){
+  for(const mode of ['portrait','landscape','chase','shared']){
+    const rear=mode==='chase'||mode==='shared',side=mode==='landscape'
+    const width=rear?h:w,height=rear?w:h
+    const flight=new ChaseFlight(),pilot={x:50,y:82}
+    flight.begin(pilot,1,mode==='chase',rear)
+    const chase=rear?new ChaseView(flight):undefined
+    chase?.update(1000,1,pilot,false,false,mode==='shared',0,undefined,undefined,width/height)
+    const boss={...enemy,y:21}
+    for(const shipSize of [1,1.2,1.5]){
+      const frame=devilFrame(boss,width,height,side,chase,shipSize,true)
+      const pilotSize=getRaidPlayerHullSize('coreLander',width,side,shipSize)*1.08
+        *(rear?chasePilotScale(width,height)*.81:1)
+      pose('scale',{...state,pose:'idle',time:0,phase:0,riderScale:frame.riderScale,spread:frame.spread},true)
+      const actual=bounds('rider').width*frame.size/1130
+      assert(Math.abs(actual-pilotSize*122/288)<.1,mode+' rider shoulder width '+actual)
+      assert(frame.size>=w*1.12,mode+' colony undersized')
+      if(rear){
+        assert(devilFrame({...boss,y:-28},width,height,side,chase,shipSize,true).size<frame.size)
+        // Check the worst outward swing in the shared tablet camera.
+        model.rotation.set(-.06,0,0)
+        model.scale.setScalar(frame.size/288)
+        model.updateMatrixWorld(true)
+        pose('swing',{...state,pose:'rage',time:4690,phase:4.27,spread:frame.spread,mouths},false)
+        const focal=chase.focal(height)
+        for(const jaw of mouths)assert(Math.abs(jaw.x)*focal/(focal-jaw.z)<width*.47,'mouth offscreen')
+        model.rotation.set(0,0,0)
+        model.scale.setScalar(1)
+      }
+      if(!rear&&!side){
+        for(const sign of [-1,1])for(let i=0;i<3;i++){
+          const box=bounds('serpent'+sign+'-'+i)
+          assert(Math.max(-box.lower.x,box.upper.x)*frame.size/1130<width*.5,'head clipped in portrait')
+        }
+      }
+    }
+  }
+}
+console.log('Playable shoulder scale and colony framing passed at 60 camera, viewport and ship size combinations')

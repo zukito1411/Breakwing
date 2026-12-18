@@ -1,3 +1,4 @@
+import { devilFrame } from './devilFraming'
 import { advanceDuel, beginDuel, duelReady, fireDuel } from './duel'
 import { drawJusticeFx } from './justiceFx'
 import { advanceBurstIntro, burstModel, burstSeconds, burstFocus, type BurstIntro } from './burstIntro'
@@ -2175,6 +2176,7 @@ export function GradiusRaid({
       dpr,
       visualScale,
       chase, spatialShots,
+      shipSize: shipSizeRef.current,
       landscape: landscapeRef.current,
       reducedMotion,
       time,
@@ -3094,7 +3096,7 @@ export function GradiusRaid({
       }
       const warped = enemy.isBoss ? false : startWarp(enemy)
       drawRaidEnemy(ctx, enemy, toX, toY, cssWidth, time, normalEnemyFilter, dpr,
-        gpuForegroundDrawn && Boolean(enemy.isBoss && pixiBackground?.isBossGpuRendered(enemy.id)), landscapeRef.current, !playing, false, chase)
+        gpuForegroundDrawn && Boolean(enemy.isBoss && pixiBackground?.isBossGpuRendered(enemy.id)), landscapeRef.current, !playing, false, chase, shipSizeRef.current)
       endCanvasGravityWarp(ctx, warped)
       if (enemy.bossImpactTime && enemy.hp > 0) {
         const base = getEnemyCanvasSize(enemy, cssWidth, landscapeRef.current)
@@ -3401,7 +3403,7 @@ export function GradiusRaid({
           }
           case 'enemy':
             if (!chase) drawRaidFighterShield(ctx, capture.body, toX(capture.body.x), toY(capture.body.y), cssWidth, cssHeight, time, landscapeRef.current, reducedMotion)
-            drawRaidEnemy(ctx, capture.body, toX, toY, cssWidth, time, normalEnemyFilter, dpr, false, landscapeRef.current, true, true, chase)
+            drawRaidEnemy(ctx, capture.body, toX, toY, cssWidth, time, normalEnemyFilter, dpr, false, landscapeRef.current, true, true, chase, shipSizeRef.current)
             break
           case 'shot': capture.hostile ? drawHostileShot(capture.body, true) : drawPlayerShot(capture.body); break
           case 'asteroid':
@@ -5535,17 +5537,14 @@ export function GradiusRaid({
     const viewport=viewportMetricsRef.current
     const width=viewport?.cssWidth ?? 390, height=viewport?.cssHeight ?? 844
     const landscape=landscapeRef.current, sideways=landscape && !flight.chase
-    const base=getEnemyCanvasSize(enemy,width,landscape)*(width>1100 ? .96 : 1)
     const live=shipsRef.current?.devilMouthOffset(enemy.id,slot)
-    const size=flight.chase ? chaseCamera.hullSize(enemy,base,height,2.96/chaseCamera.range(enemy.y))
-      : sideways && live ? Math.min(base,width*.81) : base
+    const frame=devilFrame(enemy,width,height,landscape,flight.chase ? chaseCamera : undefined,shipSizeRef.current,!!live)
     // The fallback renderer uses pre-rendered poses. Sample the same
     // normalized jaw centers recorded when those sprites were baked.
     const [u,v]=devilMouths[pose][slot]
-    const jawX=u*size, jawY=v*size
-    const shift=size*(flight.chase ? .052 : !live ? .28 : sideways ? -.04 : .22)
-    const dx=(live?.x ?? (sideways ? jawY : jawX))+(sideways ? shift : 0)
-    const dy=(live?.y ?? (sideways ? -jawX : jawY))+(sideways ? 0 : shift)
+    const jawX=u*frame.size, jawY=v*frame.size
+    const dx=(live?.x ?? (sideways ? jawY : jawX))+frame.dx
+    const dy=(live?.y ?? (sideways ? -jawX : jawY))+frame.dy
     if(!flight.chase) return {x:enemy.x+dx*WIDTH/width,y:enemy.y+dy*HEIGHT/height}
     // Invert the camera at the boss depth. Vertical offset is altitude in flight.
     const y=enemy.y

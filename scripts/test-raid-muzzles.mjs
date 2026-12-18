@@ -6,7 +6,7 @@ const read = file => readFileSync(new URL('../src/components/games/raid/' + file
 const section = (source, start, end) => source.slice(source.indexOf(start), end ? source.indexOf(end) : undefined)
 const runtime = read('GradiusRaidRuntime.tsx')
 const code = ts.transpileModule([
-  read('chaseFlight.ts'),
+  read('chaseFlight.ts').replace(/^import .*\n/gm, ''),
   read('coreVolley.ts'),
   read('wingBeam.ts'),
   section(read('state.ts'), 'export function isGodGundamBarragePilot', 'export function getGodGundamGameplayRenderSize'),

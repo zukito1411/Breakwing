@@ -123,7 +123,7 @@ export function drawDevilGundamBoss(ctx: CanvasRenderingContext2D, enemy: Enemy,
       ctx,
       sprite,
       0,
-      size * 0.28 + poseSettleY,
+      poseSettleY,
       size,
       filter,
       defeatedFade,
@@ -141,7 +141,7 @@ export function drawDevilGundamBoss(ctx: CanvasRenderingContext2D, enemy: Enemy,
   ctx.globalAlpha *= strength
   ctx.translate(motion && landscape ? -motion.drift : 0, motion ? (landscape ? 0 : motion.drift) : poseSettleY)
   if (motion) ctx.rotate(motion.tilt)
-  drawShipProtection(ctx, 0, size * .28 * (motion?.pulse ?? 1), size * fieldScale, time, 1, 0,
+  drawShipProtection(ctx, 0, 0, size * fieldScale, time, 1, 0,
     { sprite, contain: true }, prefersRaidReducedMotion(), 0)
   ctx.restore()
 }

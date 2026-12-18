@@ -13,6 +13,8 @@ const fire=runtime.slice(runtime.indexOf('  const devilMuzzle = useCallback('),r
 assert.ok(start>0 && end>start && fire.includes('squidSpine'))
 const constants=read('constants.ts').match(/^export const (?:BOSS_RUSH_\w+_SCALE|FINAL_BOSS_BEAM_\w+|MULTIPLAYER_MAX_ENEMY_SHOTS) = [0-9.]+$/gm)
 const source=[
+  read('state.ts').match(/export function getGodGundamGameplayRenderSize[^]+?\n}/)[0],
+  strip(read('devilFraming.ts')), strip(read('playerMuzzle.ts')).split('export function createRaidMainShotEmitter')[0],
   strip(read('chaseFlight.ts')), 'export const flight = new ChaseFlight()',
   constants.join('\n'),strip(read('structuralDamage.ts')),strip(read('bossTactics.ts')),strip(read('bossAttacks.ts')),
   strip(read('bossCatalog.ts')),strip(read('stageEncounters.ts')),
@@ -21,7 +23,7 @@ const source=[
 const WIDTH=100, HEIGHT=100, COMMAND_SHOT_LIMIT=120, useCallback=f=>f
 const devilMouths=${read('devilMouths.json')}
 const viewportMetricsRef={current:{cssWidth:390,cssHeight:844}},landscapeRef={current:false}
-const shipsRef={current:null},chaseCamera=null
+const shipsRef={current:null},chaseCamera=null,shipSizeRef={current:1.2}
 const emitCommandBossShot=shot=>enemyShotsRef.current.push(shot)
 function getEnemyCanvasSize${read('assets.ts').split('export function getEnemyCanvasSize')[1]}
 const cloneEnemy=e=>({...e}), getCommandBossProfile=()=>undefined

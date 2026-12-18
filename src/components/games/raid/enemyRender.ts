@@ -1,3 +1,4 @@
+import { devilFrame } from './devilFraming'
 import type { ChaseView } from './chaseView'
 import { getBossForceFieldStrength } from './bossDamageFx'
 import { authoredDefeatAlpha } from './destructionProfile'
@@ -132,6 +133,7 @@ export function drawRaidEnemy(
   paused = false,
   captured = false,
   chase?: ChaseView,
+  shipSize = 1.2,
 ) {
   const x = toX(enemy.x)
   const y = toY(enemy.y)
@@ -154,17 +156,12 @@ export function drawRaidEnemy(
       ? enemy.mirageKind
       : enemy.bossKind
     if (displayBossKind === 'devil') {
-      ctx.save()
-      ctx.translate(x, y)
-      // The landscape playfield rotates clockwise; counter-rotate the body.
+      const height = toY(100)
       const sideways = landscape && !chase
+      const frame = devilFrame(source,viewportWidth,height,landscape,chase,shipSize,true)
+      ctx.save()
+      ctx.translate(x+frame.dx, y+frame.dy)
       if (sideways) ctx.rotate(-Math.PI / 2)
-      // The logical viewport width is the physical screen height in landscape.
-      // Leave room above the crown for the HUD and below the cables for the bar.
-      const bodySize = sideways ? Math.min(size,viewportWidth*.81) : size
-      // Leave room for the crown below the chase HUD. Use the same origin
-      // for the mesh and the bite solver so the jaws still meet the warning.
-      const bodyY = bodySize*(sideways ? -.04 : chase ? .052 : .22)
       let bite
       if (!captured && source.chargePattern==='diagonal') {
         const rail=chase?.flight.enabled ? chase.rail : source.chargeTargetY ?? source.y
@@ -172,32 +169,32 @@ export function drawRaidEnemy(
         const dy=toY(chase ? chase.yAt(rail,chase.flight.attackLift(source)) : rail)-y
         // Three casts its ray in playfield coordinates, before the landscape
         // display turn. Only the offset of the upright body changes axes.
-        bite=devilBitePose(source,dx-(sideways ? bodyY : 0),dy-(sideways ? 0 : bodyY))
+        bite=devilBitePose(source,dx-frame.dx,dy-frame.dy)
       }
       // Keep damage feedback at the point of contact. A hull hit value
       // adds white emission to every panel of this single articulated mesh.
-      const live = !skipGpuStageBossBody && drawLiveHull(ctx,enemyHullKey(enemy)!,0,bodyY,
-        bodySize,0,defeatFade,landscape,'enemy:'+enemy.id,{
+      const live = !skipGpuStageBossBody && drawLiveHull(ctx,enemyHullKey(enemy)!,0,0,
+        frame.size,0,defeatFade,landscape,'enemy:'+enemy.id,{
         bossForceField, enemyBank,
         devilPose:{pose:getDevilBossPose(enemy,time),time,phase:enemy.phase,paused,bite,
+          riderScale:frame.riderScale,spread:frame.spread,
           rage:clamp((.62-enemy.hp/Math.max(1,enemy.maxHp))/.5,0,1),defeat:1-defeatFade},
       })
-      if (!live) {
-        // The fallback sprite already includes its own vertical offset.
-        const shift = chase ? bodyY-size*.28 : 0
-        if (shift) ctx.translate(0,shift)
-        drawDevilGundamBoss(ctx, enemy, skipGpuStageBossBody && !chase ? getEnemyCanvasSize(enemy, viewportWidth, landscape) : size,
-          time, skipGpuStageBossBody, landscape)
-        if (bite) {
-          ctx.translate(0,bodyY-shift)
-          drawDevilBiteFallback(ctx,bite,bodySize,time,sideways)
-        }
-      }
       ctx.restore()
-      if (enemy.hp > 0) {
-        const bodyX = sideways && !live ? x + size*.28 : x
-        const barY = landscape ? y : y + size * 0.16
-        drawRaidEnemyHealthBar(ctx, enemy, bodyX, barY, live ? bodySize : size, viewportWidth, toY(100), landscape, false, chase)
+      const body = live ? frame : devilFrame(source,viewportWidth,height,landscape,chase,shipSize,false)
+      if (!live) {
+        ctx.save()
+        ctx.translate(x+body.dx, y+body.dy)
+        if (sideways) ctx.rotate(-Math.PI / 2)
+        drawDevilGundamBoss(ctx,enemy,body.size,time,skipGpuStageBossBody,landscape)
+        if (bite) drawDevilBiteFallback(ctx,{...bite,dx:bite.dx+frame.dx-body.dx,dy:bite.dy+frame.dy-body.dy},body.size,time,sideways)
+        ctx.restore()
+      }
+      if (enemy.hp > 0 && !chase) {
+        // Keep the HUD inside the playfield even when the wings overscan it.
+        const barSize = sideways ? body.size : Math.min(540,viewportWidth*.91)
+        const barY = sideways ? y+body.dy : y+body.dy+body.size*.35+10-barSize*.5
+        drawRaidEnemyHealthBar(ctx,enemy,x,barY,barSize,viewportWidth,height,landscape)
       }
       return
     }
