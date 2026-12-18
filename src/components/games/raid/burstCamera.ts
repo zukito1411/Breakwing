@@ -142,18 +142,18 @@ export class BurstCamera {
     const justice=model==='infiniteJustice'
     const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon'
     const reveal=ease(.27,.66,t), strike=ease(.68,.85,t)
-    // Start just off the cheek, follow the crossed guard, then crane down
-    // below the waist as the knee lifts. Track the pilot in the live scene.
-    const draw=ease(.27,.47,t), open=ease(.48,.71,t)
-    const angle=justice ? -.44+.32*draw+.41*open-.19*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
-    const pitch=justice ? .06-.17*draw-.18*open+.23*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
-    const bank=justice ? -.11+.19*draw-.23*open+.15*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
+    // Start just off the cheek, follow the saber coupling, then crane down
+    // to frame the full staff as the knee lifts. Track the pilot in the live scene.
+    const draw=ease(.27,.46,t), open=ease(.46,.66,t)
+    const angle=justice ? -.44+.32*draw-.25*open+.21*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
+    const pitch=justice ? .06-.17*draw+.17*open+.015*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
+    const bank=justice ? -.11+.19*draw-.27*open+.02*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
     const aspect=side?1/camera.aspect:camera.aspect
     const focal=this.projection.elements[side?0:5]
-    const height=justice ? 76+90*draw+111*open-38*strike : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
-    const width=justice ? 69+89*draw+103*open-28*strike : mix(114,freedom?345:saber?226:wing?223:187,reveal)
+    const height=justice ? 76+91*draw+90*open : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
+    const width=justice ? 69+189*draw+88*open : mix(114,freedom?345:saber?226:wing?223:187,reveal)
     const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?24+32*draw:freedom?86:wing?69:27))
-    if(justice)this.focus.set(0,96-32*draw-36*open+13*strike,-14-12*draw).applyMatrix4(frame)
+    if(justice)this.focus.set(16*open,96-38*draw-51*open,-14-12*draw+29*open).applyMatrix4(frame)
     else this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)
     this.dir.set(Math.sin(angle),pitch,-Math.cos(angle)).transformDirection(frame)
     this.up.set(0,1,0).transformDirection(frame)

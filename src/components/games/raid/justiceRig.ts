@@ -1,9 +1,10 @@
 import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
-import { weaponWorld, type DragoonView } from './freedomRig'
+import { braceTorso, braceLimbs, weaponWorld, type DragoonView } from './freedomRig'
+import { cannonTip } from './justiceArmor'
 import { contacts, newPose, sampleJustice, windupSeconds } from './justiceMotion'
-import { LAND, RETURN, FINISH, SLASH } from './duel'
+import { fatumBrace, fatumSeparation, FINISH, SLASH } from './duel'
 
 const clamp=(x:number)=>Math.min(1,Math.max(0,x))
 function ease(a:number,b:number,t:number){const v=clamp((t-a)/(b-a));return v*v*(3-2*v)}
@@ -16,7 +17,7 @@ const up=new Vector3(0,1,0), down=new Vector3(0,-1,0), rotation=new Quaternion()
 export function justiceJoints(frame:Object3D){
   const jet=frame.getObjectByName('fatum')
   if(!jet)return
-  return {jet, pose:newPose(), time:-Infinity, trail:0, shield:0, previous:0, target:-1,
+  return {jet, cannons:jet.getObjectByName('fatumCannons')!, pose:newPose(), time:-Infinity, trail:0, shield:0, previous:0, target:-1,
     lastPoint:new Vector3(),offset:new Vector3(), guard:frame.getObjectByName('guard')!, pulse:0, impact:new Vector3(), separation:0,
     wings:[-1,1].map(s=>{
       const wing=jet.getObjectByName('sweep'+s)!.getObjectByName('fatumWing')!
@@ -91,20 +92,27 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
   const edgePower=charge?ease(.31,.48,charge):armed
   const kick=ease(.49,.66,time)*(1-ease(.76,.88,time))
   const finish=special?ease(.86,1.11,t)*(1-ease(1.35,1.56,t)):0
-  const unfold=charge?ease(.47,.68,charge):armed
+  // Keep the two saber tips readable until the leg and wing beams ignite.
+  const unfold=charge?ease(.87,1,charge):armed
+  const coupled=charge?ease(-1.30,-1.18,time)*(1-ease(-.067,0,time)):0
+  const reach=1+.39*coupled*ease(-.90,-.71,time)*(1-ease(-.32,-.19,time))
   const fold=draw.inspection ? draw.inspection.fold??1 : draw.crouch??0
   const sideView=draw.landscape && !chase && !draw.inspection
-  const out=f?ease(0,.42,f.age)*(1-ease(RETURN,LAND,f.age)):0
+  const brace=f?fatumBrace(f.age):0
+  const out=f?fatumSeparation(f.age):0
   sampleJustice(j.pose,time)
   const [pitch,yaw,roll,twist,chin,fan,shield]=j.pose.body
   j.time=armed ? time : f?.age??0
-  j.shield=rush?Math.max(ease(-1.4,-1.04,time)*(1-ease(-.67,-.34,time)),
+  j.shield=rush?Math.max(ease(-1.4,-1.04,time)*(1-ease(-1.02,-.79,time)),
     ease(.49,.65,time)*(1-ease(.73,.92,time))):demo
   j.trail=edgePower*(rush?1:demo?0:.72)
   const size=1.24, landing=draw.inspection?0:fold
-  // Swing the whole aircraft onto the shoulder saddle. The wingtips
-  // rise on a separate axis so the lifter retains its shallow V in flight.
-  jet.position.set(0,3-22*fold+landing*11+armed*2,26-3*fold+landing*5+armed*2)
+  // The barrels turn over the pack and settle into the channels beside
+  // the keel. They clear the helmet before the lifter pitches forward.
+  const stow=ease(.18,.88,fold)
+  j.cannons.position.z=cannonTip[2]+11*stow
+  j.cannons.rotation.x=Math.PI*stow
+  jet.position.set(0,3-10*fold+landing*2+armed*2,26-3*fold+landing*5+armed*2)
   jet.rotation.set(mix(-1.455-.14*armed,-.045-.47*landing,fold),0,0)
   jet.scale.setScalar(size)
   j.guard.position.set(0,0,0)
@@ -112,6 +120,7 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
   j.pulse=f?.flash??0
   j.separation=out
   if(!special)j.target=-1
+  if(brace)braceTorso(rig,chase,sideView,brace)
   if(armed){
     const lean=chase?1.41:.03
     bend(rig.frame,lean+pitch,yaw,roll,armed)
@@ -130,12 +139,15 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
   for(const [i,p] of rig.sides.entries()){
     const {wing,edge,grip,rack,greave,blade,skirt}=j.wings[i]
     const arm=j.pose.arms[i],leg=j.pose.legs[i]
-    const bank=mix(.35,.25+fan*.35,armed)
-    wing.rotation.set(.04*fold,-bank*(1-fold),mix(.1+armed*(fan-.2)*.24,-1.365,fold),'ZXY')
+    // A few degrees of dihedral. Keep the attack fan in the aircraft
+    // plane so opening the wings sweeps them aft instead of above the head.
+    const dihedral=mix(.045,.032+fan*.064,armed)
+    const sweep=mix(-.14,-.23+fan*.24,armed)
+    wing.rotation.set(.04*fold,-dihedral*(1-fold),mix(sweep,-1.316,fold),'ZXY')
     edge.scale.setScalar(Math.max(out,finish,unfold*.88))
     rack.scale.setScalar(drawn>0?0:1)
     grip.scale.setScalar(drawn>0?1:0)
-    blade.scale.setScalar(edgePower)
+    blade.scale.set(edgePower,edgePower*reach,edgePower)
     greave.rotation.x=-.026
     greave.scale.setScalar(armed*Math.max(unfold*.77,kick,finish))
     if(p.rail){
@@ -154,6 +166,7 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
       p.arm.rotation.z=.334
       p.elbow.rotation.z=-.164
     }
+    if(brace)braceLimbs(p,brace)
     bend(p.shoulder,.09*arm[0],0,.11+.25*arm[2],armed)
     bend(p.arm,arm[0],arm[1],arm[2],armed)
     bend(p.elbow,arm[3],0,-.12-.11*arm[2],armed)
@@ -176,7 +189,7 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
       // outside the elbow so the guard never sweeps across the visor.
       wristSpace(p.elbow,p.arm.parent!)
       rotation.setFromRotationMatrix(basis)
-      const tilt=.12+arm[2]*.23
+      const tilt=.12+arm[2]*.23+.26*coupled
       rotation.multiply(newTurn.setFromEuler(angle.set(-.24,shield,tilt,'ZXY')))
       j.guard.quaternion.slerp(rotation,armed)
       point.set(10,-16,0)
@@ -205,6 +218,16 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
         grip.quaternion.slerp(rotation,1-drawn)
       }
     }
+  }
+  if(coupled){
+    // Work in the receiving wrist's mirrored frame. The offset is twice
+    // the distance from a grip origin to the centre of its pommel ring.
+    // Both beams and their existing trails follow the joined handles.
+    const left=j.wings[0].grip, right=j.wings[1].grip
+    wristSpace(left.parent!,right)
+    left.position.lerp(point.set(0,15,0).applyMatrix4(basis),coupled)
+    direction.copy(up).transformDirection(basis)
+    left.quaternion.slerp(rotation.setFromUnitVectors(down,direction),coupled)
   }
   if(!view || !(out || finish))return
   jet.parent!.updateWorldMatrix(true,false)

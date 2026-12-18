@@ -28,6 +28,26 @@ export function weaponWorld(out:Vector3,view:DragoonView,x:number,y:number,lift:
   return out.set(eye.x+(u-eye.x)*depth,eye.y+(height-eye.y-v)*depth,eye.z*(1-depth))
 }
 
+// Strike Freedom and Infinite Justice share the open stance. Apply the
+// limbs after each suit has positioned its own weapons and before melee.
+export function braceTorso(rig:MechRig,chase:boolean,sideView:boolean,brace:number){
+  rig.frame.rotation.x=lerp(rig.frame.rotation.x,chase ? Math.PI/2 : sideView ? -.26 : .03,brace)
+  rig.frame.rotation.z*=1-brace
+  rig.chest.rotation.set(lerp(rig.chest.rotation.x,-.07,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
+  rig.head.rotation.x=lerp(rig.head.rotation.x,-.06,brace)
+  rig.engines.rotation.x=lerp(rig.engines.rotation.x,-1.43,brace)
+}
+
+export function braceLimbs(p:MechRig['sides'][number],brace:number){
+  p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.28,brace)
+  p.arm.rotation.set(lerp(p.arm.rotation.x,.12,brace),p.arm.rotation.y*(1-brace),lerp(p.arm.rotation.z,1.57,brace),'YXZ')
+  p.elbow.rotation.set(lerp(p.elbow.rotation.x,.13,brace),0,0)
+  p.hand.rotation.set(lerp(p.hand.rotation.x,.34,brace),0,lerp(p.hand.rotation.z,-.14,brace),'ZXY')
+  p.thigh.rotation.set(lerp(p.thigh.rotation.x,.14,brace),0,lerp(p.thigh.rotation.z,.43,brace),'ZXY')
+  p.knee.rotation.x=lerp(p.knee.rotation.x,-.14,brace)
+  p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
+}
+
 // Four sockets per yoke. The top and bottom pairs fold at different depths.
 const spread=[.65,1.39,1.99,2.76], burst=[.56,1.01,2.13,2.62]
 const folded=[2.744,3.018,2.753,3.04]
@@ -61,13 +81,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   // camera looks down the playfield, the other two see the suit upright.
   const pitch=chase ? 1.58 : sideView ? 1.83 : 2.59
   if(full)rig.hipRails!.rotation.x=lerp(rig.hipRails!.rotation.x,pitch,full)
-  if(brace){
-    rig.frame.rotation.x=lerp(rig.frame.rotation.x,chase ? Math.PI/2 : sideView ? -.26 : .03,brace)
-    rig.frame.rotation.z*=1-brace
-    rig.chest.rotation.set(lerp(rig.chest.rotation.x,-.07,brace),rig.chest.rotation.y*(1-brace),rig.chest.rotation.z*(1-brace))
-    rig.head.rotation.x=lerp(rig.head.rotation.x,-.06,brace)
-    rig.engines.rotation.x=lerp(rig.engines.rotation.x,-1.43,brace)
-  }
+  if(brace)braceTorso(rig,chase,sideView,brace)
   for(const p of rig.sides){
     const hinge=p.hinge!, binders=p.binders!
     if(draw.inspection){
@@ -99,16 +113,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       p.thigh.rotation.set(lerp(p.thigh.rotation.x,lead?.57:.25,full),-.12*full,lerp(p.thigh.rotation.z,lead?.51:.44,full),'ZXY')
       p.knee.rotation.x=lerp(p.knee.rotation.x,lead?-.78:-.37,full)
       p.boot.rotation.set(lerp(p.boot.rotation.x,-.32,full),-.31,-.12*full,'XZY')
-    }else if(brace){
-      // Keep both rifles visible across the spread wings as the pods leave.
-      p.shoulder.rotation.z=lerp(p.shoulder.rotation.z,.28,brace)
-      p.arm.rotation.set(lerp(p.arm.rotation.x,.12,brace),p.arm.rotation.y*(1-brace),lerp(p.arm.rotation.z,1.57,brace),'YXZ')
-      p.elbow.rotation.set(lerp(p.elbow.rotation.x,.13,brace),0,0)
-      p.hand.rotation.set(lerp(p.hand.rotation.x,.34,brace),0,lerp(p.hand.rotation.z,-.14,brace),'ZXY')
-      p.thigh.rotation.set(lerp(p.thigh.rotation.x,.14,brace),0,lerp(p.thigh.rotation.z,.43,brace),'ZXY')
-      p.knee.rotation.x=lerp(p.knee.rotation.x,-.14,brace)
-      p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
-    }
+    }else if(brace)braceLimbs(p,brace)
     hinge.rotation.set(-.04-.055*fold+.09*dive-.31*clearance,
       -p.side*(.13-.035*fold+(sideView?.45*(1-clearance):0)),0,'YXZ')
     hinge.children[0].rotation.z=.065-1.03*fold

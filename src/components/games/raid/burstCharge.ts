@@ -122,8 +122,8 @@ export class BurstCharge {
       if(key==='infiniteJustice' && rig.justice){
         const j=rig.justice, i=p.side<0?0:1
         this.add(j.wings[i].grip,0,-22,0,red,scale*44*ease(.24,.35,t))
-        this.add(j.jet,p.side*cannonTip[0],cannonTip[1],cannonTip[2],mint,scale*24)
-        this.add(p.knee,0,-5,-21,red,scale*26*ease(.48,.65,t))
+        this.add(j.jet,p.side*cannonTip[0],cannonTip[1],cannonTip[2],mint,scale*13*(1-ease(.47,.63,t)))
+        this.add(j.wings[i].greave,0,-3,0,red,scale*26*ease(.85,.99,t))
       }
       if(key==='wingGundam')this.add(p.rail!,...railTip,ice,scale*52)
       if(key==='strikeFreedom'){

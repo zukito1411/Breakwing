@@ -12,7 +12,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export {cannonTip} from './justiceArmor'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {duelReady,beginDuel,advanceDuel,fireDuel,buildMechHull,rigMechHull,poseMechHull,Vector3,
-  FINISH,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,cannonTip,JusticeLight}=
+  FINISH,RETURN,LAND,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,cannonTip,JusticeLight}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const view=new ChaseFlight(), create=()=>({x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0})
 const boss={x:50,y:18,hp:1e6,maxHp:1e6,id:11,isBoss:true,radius:8}
@@ -88,12 +88,18 @@ function wingSpan(fold) {
   draw.inspection={fold}
   pose()
   const tip=new Vector3(), v=new Vector3(), points=[]
+  const {cannons}=rig.justice
+  assert.equal(Math.cos(cannons.rotation.x),fold ? -1 : 1)
+  if(!fold)assert.equal(cannons.position.z,cannonTip[2])
   for(const {wing} of rig.justice.wings){
     tip.setScalar(0)
     for(let i=0;i<position.count;i++)if(mechPivot.getX(i)===wing.userData.pivot && position.getX(i)>tip.x)
       tip.fromBufferAttribute(position,i)
     points.push(tip.clone().applyMatrix4(wing.matrixWorld))
-    if(fold===0)assert.ok(points.at(-1).y>wing.getWorldPosition(v).y+30)
+    if(fold===0){
+      const rise=points.at(-1).y-wing.getWorldPosition(v).y
+      assert.ok(Math.abs(rise)<10,'deployed wings should stay nearly level')
+    }
   }
   return points[0].distanceTo(points[1])
 }
@@ -109,6 +115,35 @@ for(const side of [-1,1]){
 delete draw.inspection
 pose()
 assert.ok(jet.matrixWorld.equals(start))
+// Tap skill opens the same stance on departure and recovery. The jet
+// must clear the back before the pilot resumes normal bank and rifle aim.
+for(const [landscape,chase,pitch] of [[false,false,.03],[true,false,-.26],[true,true,Math.PI/2]]){
+  const pilot=create(), flight=new ChaseFlight()
+  flight.begin(pilot,1,chase)
+  beginDuel(pilot,false,23,25)
+  let previous=0
+  for(const age of [.32,1,RETURN+.14,LAND]){
+    advanceDuel(pilot,age-previous,flight,[boss],()=>{})
+    previous=age
+    poseMechHull(rig,{key:draw.key,landscape,duel:pilot.duel},chase,.6,age*1000,0,false,0,undefined,projection)
+    if(age===1 || age===LAND){
+      assert.equal(rig.justice.separation,age===1 ? 1 : 0)
+      assert.ok(rig.sides.every(s=>s.arm.rotation.z<.7))
+      continue
+    }
+    assert.ok(rig.justice.separation>0 && rig.justice.separation<1)
+    assert.ok(Math.abs(rig.frame.rotation.x-pitch)<1e-5)
+    for(const side of rig.sides){
+      assert.ok(Math.abs(side.arm.rotation.z-1.57)<1e-5)
+      assert.ok(Math.abs(side.thigh.rotation.z-.43)<1e-5)
+    }
+    if(chase){
+      const ray={kind:'freedomRay',railSide:1,vy:-158,vx:0}
+      flight.launch(ray,pilot)
+      assert.ok(ray.x>pilot.x+5 && ray.vx<0,'spread rifle should converge on the firing lane')
+    }
+  }
+}
 const beams=new DragoonBeams()
 beginDuel(p,false,23,25)
 draw.duel=p.duel
@@ -144,6 +179,8 @@ const renderPose=()=>{
   pose()
   light.begin();light.add(rig,false);light.present()
 }
+const pommel=({grip})=>new Vector3(0,7.5,0).applyMatrix4(grip.matrixWorld)
+const bladeAxis=({grip})=>new Vector3(0,-1,0).transformDirection(grip.matrixWorld)
 let previous=angles()
 for(let frame=0;frame<=120;frame++){
   draw.justiceWindup=frame/120
@@ -156,6 +193,12 @@ for(let frame=0;frame<=120;frame++){
       assert.equal(wing.blade.scale.y,1)
     }
   }
+  if(frame>=80 && frame<=101){
+    const [off,lead]=rig.justice.wings
+    assert.ok(pommel(lead).distanceTo(pommel(off))<1e-4,'saber pommels separated during hold')
+    assert.ok(bladeAxis(lead).dot(bladeAxis(off))<-.9999,'blades should form one straight staff')
+    assert.ok(rig.sides[1].knee.rotation.x < -1.8 && Math.abs(rig.sides[0].knee.rotation.x)<.36)
+  }
   joints.forEach((j,i)=>assert.ok(j.quaternion.angleTo(previous[i])<.34,'abrupt motion at '+frame+' on '+j.name))
   previous=angles()
 }
@@ -164,7 +207,10 @@ p.specialCooldown=0
 assert.ok(beginDuel(p,true,16,30))
 renderPose()
 joints.forEach((j,i)=>assert.ok(j.quaternion.angleTo(previous[i])<1e-5,'pose jumped on release'))
-advanceDuel(p,.70,view,[boss],()=>{})
+advanceDuel(p,.17,view,[boss],()=>{})
+renderPose()
+assert.ok(pommel(rig.justice.wings[0]).distanceTo(pommel(rig.justice.wings[1]))>20,'split for first strike')
+advanceDuel(p,.53,view,[boss],()=>{})
 renderPose()
 const leg=rig.sides[1]
 const kickAxis=new Vector3(0,-1,0).applyQuaternion(leg.thigh.quaternion)

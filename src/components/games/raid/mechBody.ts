@@ -1213,8 +1213,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   frame.name='mech'
   if(variant==='infiniteJustice'){
     justiceFrame(frame,enginePair(false),hand)
-    return packMech(frame,material,{head:[.86,.84,.84],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
-      hand:[.92,.92],thigh:[.94,.94],knee:[.92,.94],boot:[.94,.94],shoulder:[.96,.94],guard:[.96,.95]})
+    return packMech(frame,material,{head:[.733,.752,.79],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
+      hand:[.92,.92],thigh:[.94,.94],knee:[.92,.80],boot:[.94,.94],shoulder:[.96,.94],guard:[.96,.95]})
   }
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
   const god=!ninja && !wing

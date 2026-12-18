@@ -8,15 +8,15 @@ const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice']
 const required = [
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='infiniteJustice'?2:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
   'assets/GundamEnemy/colony-cavity-v2.webp',
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v4.webp`),
   'assets/ships/wing-gundam-cavity-v9.webp',
   ...['epyon-launch-v10','epyon-rear-v10','epyon-dragon-side-v9','epyon-dragon-rear-v9'].map(name=>`assets/ships/sideview/${name}.webp`),
   'assets/ships/epyon-cavity-v9.webp',
-  'assets/ships/infinite-justice-cavity-v2.webp',
-  'assets/ships/sideview/infinite-justice-launch-v2.webp',
-  'assets/ships/sideview/infinite-justice-rear-v2.webp',
+  'assets/ships/infinite-justice-cavity-v3.webp',
+  'assets/ships/sideview/infinite-justice-launch-v3.webp',
+  'assets/ships/sideview/infinite-justice-rear-v3.webp',
   'assets/ui/infinite-justice-assault-v1.svg',
   'assets/ui/infinite-justice-lifter-v1.svg',
   'assets/ships/strike-freedom-cavity-v6.webp',

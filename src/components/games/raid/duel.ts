@@ -9,6 +9,21 @@ type Cut=Lock & {age:number; power:number; burst:boolean; move:number; hits:numb
 type Sortie=Lock & {age:number; power:number; shots:number; flash:number; px:number; py:number; altitude:number}
 export type Duel={cooldown:number; next:number; flight?:Sortie; cut?:Cut}
 export const SORTIE_COOLDOWN=13, RETURN=3.42, LAND=3.92, FINISH=1.58, SLASH=.39
+// Open the arms before Fatum leaves, and seat it before easing back to
+// flight. Keep both transitions inside the sortie, clear of all eight shots.
+const RELEASE=.20, AWAY=.44, SEATED=LAND-.20
+function ease(a:number,b:number,t:number){
+  const u=Math.min(1,Math.max(0,(t-a)/(b-a)))
+  return u*u*(3-2*u)
+}
+export function fatumBrace(age:number){
+  return age<RETURN-.28 ? ease(0,RELEASE,age)*(1-ease(AWAY,AWAY+.33,age))
+    : ease(RETURN-.28,RETURN,age)*(1-ease(SEATED,LAND,age))
+}
+export function fatumSeparation(age:number){
+  return ease(RELEASE,AWAY,age)*(1-ease(RETURN,SEATED,age))
+}
+
 type Impact=(enemy:Enemy,power:number,kind:'slash'|'kick'|'finish'|'beam')=>void
 
 function state(p:Player):Duel{return p.duel??={cooldown:0,next:0}}

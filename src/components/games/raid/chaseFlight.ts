@@ -1,3 +1,4 @@
+import { fatumBrace } from './duel'
 import { releasePose } from './dragoons'
 import type { AsteroidHazard, Enemy, Player, Shot, Vec } from './types'
 
@@ -150,8 +151,9 @@ export class ChaseFlight {
     if (!this.enabled || this.pilot!==pilot) return
     // Paired light traces share one hit lane. Spiegel throws from the right hand.
     let port = shot.epyonMini ? (shot.x-pilot.x)*.7 : shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
-    if (shot.kind==='freedomRay' && shot.railSide && pilot.dragoons) {
-      port+=shot.railSide*3.2*releasePose(pilot.dragoons.age)
+    if (shot.kind==='freedomRay' && shot.railSide) {
+      const spread=pilot.dragoons ? releasePose(pilot.dragoons.age) : pilot.duel?.flight ? fatumBrace(pilot.duel.flight.age) : 0
+      port+=shot.railSide*3.2*spread
     }
     if (!shot.railSide && (shot.kind==='pulse' || shot.kind==='needle' || shot.kind==='laser')) {
       const side = Math.abs(port)>.02 ? Math.sign(port) : this.barrel
