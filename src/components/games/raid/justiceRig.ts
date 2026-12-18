@@ -17,7 +17,7 @@ const up=new Vector3(0,1,0), down=new Vector3(0,-1,0), rotation=new Quaternion()
 export function justiceJoints(frame:Object3D){
   const jet=frame.getObjectByName('fatum')
   if(!jet)return
-  return {jet, cannons:jet.getObjectByName('fatumCannons')!, pose:newPose(), time:-Infinity, trail:0, shield:0, previous:0, target:-1,
+  return {jet, cannons:jet.getObjectByName('fatumCannons')!, pose:newPose(), time:-Infinity, trail:0, shield:0, boost:0, previous:0, target:-1,
     lastPoint:new Vector3(),offset:new Vector3(), guard:frame.getObjectByName('guard')!, pulse:0, impact:new Vector3(), separation:0,
     wings:[-1,1].map(s=>{
       const wing=jet.getObjectByName('sweep'+s)!.getObjectByName('fatumWing')!
@@ -107,13 +107,23 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
     ease(.49,.65,time)*(1-ease(.73,.92,time))):demo
   j.trail=edgePower*(rush?1:demo?0:.72)
   const size=1.24, landing=draw.inspection?0:fold
-  // The barrels turn over the pack and settle into the channels beside
-  // the keel. They clear the helmet before the lifter pitches forward.
-  const stow=ease(.18,.88,fold)
+  // Keep the wing faces parallel to the back in portrait. The cannons
+  // turn into their channels until the launch stance or burst opens them.
+  const portrait=!chase && !draw.landscape && !draw.inspection
+  const back=portrait ? (rush ? 1-armed : 1) : 0
+  const stow=Math.max(ease(.18,.88,fold),back*(1-Math.max(brace,out)))
   j.cannons.position.z=cannonTip[2]+11*stow
   j.cannons.rotation.x=Math.PI*stow
-  jet.position.set(0,3-10*fold+landing*2+armed*2,26-3*fold+landing*5+armed*2)
-  jet.rotation.set(mix(-1.455-.14*armed,-.045-.47*landing,fold),0,0)
+  // Flight already resolves screen-up for each view. Let the attached
+  // engines follow that throttle, yielding to the detached jet on release.
+  j.boost=reduced || draw.strike || draw.thrust===0 ? 0
+    : ease(.02,1,rig.lift)*rig.airborne*(1-armed)*(1-brace)*(1-out)
+  const rise=portrait ? 0 : j.boost
+  const cruise=chase ? -1.265 : -1.455
+  const flightPitch=mix(cruise,-1.595,armed)+(chase?.63:.53)*rise
+  const saddleY=3-10*fold+landing*2+armed*2-41*back*(1-fold)
+  jet.position.set(0,saddleY+7*rise,26-3*fold+landing*5+armed*2+4*rise)
+  jet.rotation.set(mix(mix(flightPitch,-.095,back),-.045-.47*landing,fold),0,0)
   jet.scale.setScalar(size)
   j.guard.position.set(0,0,0)
   j.guard.rotation.set(.05,draw.inspection?1.05:.63,.04)

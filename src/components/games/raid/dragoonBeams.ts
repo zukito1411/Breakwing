@@ -1,7 +1,7 @@
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3 } from 'three'
 import { turbulence } from './plasmaNoise'
-import { cannonTip, fatumPorts } from './justiceArmor'
+import { cannonTip, fatumLiftPorts, fatumPorts } from './justiceArmor'
 import { BURST_PERIOD } from './dragoons'
 import { DragoonWings } from './dragoonWings'
 import { freedomTip, podLength, podPorts } from './freedomArmor'
@@ -175,6 +175,7 @@ export class DragoonBeams {
     const j=rig.justice!
     const m=j.jet.matrixWorld
     if(j.separation)exhaust.add(m,fatumPorts,1.8,alpha*j.separation,time,false)
+    else if(j.boost)exhaust.add(m,fatumLiftPorts,.5+1.42*j.boost,alpha*j.boost,time,false)
     if(j.pulse>0)for(const side of [-1,1]){
       this.beam(this.muzzle.set(side*cannonTip[0],cannonTip[1],cannonTip[2]).applyMatrix4(m),
         j.impact,alpha*Math.min(1,j.pulse*14),1)

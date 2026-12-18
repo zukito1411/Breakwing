@@ -8,11 +8,12 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export {rigMechHull,poseMechHull} from './mechHullRig'
   export {ChaseFlight} from './chaseFlight'
   export {DragoonBeams} from './dragoonBeams'
+  export {HullExhaust} from './hullExhaust'
   export {JusticeLight} from './justiceLight'
   export {cannonTip} from './justiceArmor'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {duelReady,beginDuel,advanceDuel,fireDuel,buildMechHull,rigMechHull,poseMechHull,Vector3,
-  FINISH,RETURN,LAND,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,cannonTip,JusticeLight}=
+  FINISH,RETURN,LAND,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,HullExhaust,cannonTip,JusticeLight}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const view=new ChaseFlight(), create=()=>({x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0})
 const boss={x:50,y:18,hp:1e6,maxHp:1e6,id:11,isBoss:true,radius:8}
@@ -144,7 +145,35 @@ for(const [landscape,chase,pitch] of [[false,false,.03],[true,false,-.26],[true,
     }
   }
 }
-const beams=new DragoonBeams()
+const beams=new DragoonBeams(), jets=new HullExhaust()
+// Landscape rotates the controls. In all three cameras only ascent
+// should light the four attached nozzles, even after a view change.
+for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
+  const side=landscape && !chase
+  const fly=(lift,extra={},reduced=false)=>{
+    poseMechHull(rig,{key:draw.key,landscape,thrust:1,...extra},chase,side?-lift:0,0,side?0:lift,reduced)
+    model.updateMatrixWorld()
+    jets.begin()
+    beams.addFatum(rig,jets,0,1)
+    return jets.mesh.count
+  }
+  assert.equal(fly(0),0)
+  const rest=jet.position.clone(), angle=jet.rotation.x
+  assert.equal(fly(1),4)
+  if(!side && !chase){
+    assert.ok(Math.abs(angle)<.15 && jet.rotation.x===angle && jet.position.equals(rest))
+    assert.ok(rig.justice.wings.every(({wing})=>Math.abs(wing.rotation.z)<.3))
+    assert.equal(rig.justice.cannons.rotation.x,Math.PI)
+  }else{
+    assert.ok(jet.position.y>rest.y && jet.position.z>rest.z && jet.rotation.x>angle)
+  }
+  assert.equal(fly(-1),0)
+  assert.ok(jet.position.equals(rest) && jet.rotation.x===angle)
+  assert.equal(fly(1,{crouch:1}),0)
+  assert.equal(fly(1,{thrust:0}),0)
+  assert.equal(fly(1,{},true),0)
+}
+jets.dispose()
 beginDuel(p,false,23,25)
 draw.duel=p.duel
 advanceDuel(p,.5,view,[boss],()=>{})

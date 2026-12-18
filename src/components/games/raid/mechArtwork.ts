@@ -15,7 +15,7 @@ export const MECH_REAR_PATHS: Readonly<Record<string, string>> = {
   godGundam: 'assets/ships/god-gundam.png',
   godGundamBurning: 'assets/ships/god-gundam-burning.png',
   spiegel: 'assets/ships/spiegel.png',
-  infiniteJustice: 'assets/ships/sideview/infinite-justice-rear-v3.webp',
+  infiniteJustice: 'assets/ships/sideview/infinite-justice-rear-v4.webp',
   strikeFreedom: 'assets/ships/sideview/strike-freedom-rear-v6.webp',
   epyon: 'assets/ships/sideview/epyon-rear-v10.webp',
   epyonDragon: 'assets/ships/sideview/epyon-dragon-rear-v9.webp',

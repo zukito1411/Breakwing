@@ -595,10 +595,12 @@ function beam(length:number){
 
 // The local Y axis is the flight path. Keep these in the lifter's space
 // so the exhaust, muzzle flashes and deployed cannon beams follow its bank.
-const podX=29
+const podX=29, ductOffset=5.26
 const gunPivot=16
 export const cannonTip=[12.25,65,6] as const
 export const fatumPorts=[-podX,podX].map(x=>[x,-49.5,2,15])
+// At shoulder range each engine's two nozzle throats are visible separately.
+export const fatumLiftPorts=[-podX,podX].flatMap(x=>[-ductOffset,ductOffset].map(dx=>[x+dx,-49.9,2,7.8]))
 const claret=0x771035, cerise=0xac2354, berry=0xb83160, orchid=0xd04974
 
 // A pair of drawn-out ram intakes, waisted at the wing pivot. Each aft
@@ -615,7 +617,7 @@ function nacelle(a:Armor,s:number){
   a.fairing(berry,[[-6,19,x,12.4,3.3],[2,23,x,14.66,3.5],[14,24,x,13.85,2.8],[17,24,x,13.2,2.5]])
   // The intake lips step down toward the tips of the wings.
   for(const k of [-1,1]){
-    const v=x+k*5.26
+    const v=x+k*ductOffset
     a.curve(ink,[[-28,6,6,v,9],[-14,7.7,8,v,10.2],[-6,7.5,7.5,v,10.6],[-3,5,5,v,10]],.9)
     for(let i=0;i<5;i++){
       const y=-19+i*2.22

@@ -85,7 +85,7 @@ try {
         }
         images['sideview/'+(justice?'infinite-justice-launch-v3.webp':freedom?'strike-freedom-launch-v6.webp':wing?'wing-gundam-launch-v10.webp':'epyon-launch-v10.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(justice?'infinite-justice-rear-v3.webp':freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v10.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
+        images['sideview/'+(justice?'infinite-justice-rear-v4.webp':freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v10.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
         if(key==='epyon')for(const side of [false,true]){
           camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')

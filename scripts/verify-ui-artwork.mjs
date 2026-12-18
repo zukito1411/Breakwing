@@ -16,7 +16,7 @@ const required = [
   'assets/ships/epyon-cavity-v9.webp',
   'assets/ships/infinite-justice-cavity-v3.webp',
   'assets/ships/sideview/infinite-justice-launch-v3.webp',
-  'assets/ships/sideview/infinite-justice-rear-v3.webp',
+  'assets/ships/sideview/infinite-justice-rear-v4.webp',
   'assets/ui/infinite-justice-assault-v1.svg',
   'assets/ui/infinite-justice-lifter-v1.svg',
   'assets/ships/strike-freedom-cavity-v6.webp',
