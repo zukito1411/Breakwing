@@ -1,3 +1,5 @@
+import { contacts } from './justiceMotion'
+export { contacts }
 import { isRaidFighterPhased } from './stageEncounters'
 import type { ChaseFlight } from './chaseFlight'
 import type { Player, Enemy, Shot } from './types'
@@ -7,7 +9,6 @@ type Cut=Lock & {age:number; power:number; burst:boolean; move:number; hits:numb
 type Sortie=Lock & {age:number; power:number; shots:number; flash:number; px:number; py:number; altitude:number}
 export type Duel={cooldown:number; next:number; flight?:Sortie; cut?:Cut}
 export const SORTIE_COOLDOWN=13, RETURN=3.42, LAND=3.92, FINISH=1.58, SLASH=.39
-export const contacts=[.17,.43,.70,.98,1.29] as const
 type Impact=(enemy:Enemy,power:number,kind:'slash'|'kick'|'finish'|'beam')=>void
 
 function state(p:Player):Duel{return p.duel??={cooldown:0,next:0}}
@@ -98,16 +99,16 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
   if(!c)return
   c.age+=dt
   const limit=c.burst?contacts.length:1
-  do{
+  while(c.hits<limit){
     const e=focus(p,view,live,!c.burst,c.id)
     if(e)track(c,e,view)
-    if(c.hits>=limit || c.age+1e-8<(c.burst?contacts[c.hits]:.19))break
+    if(c.age+1e-8<(c.burst?contacts[c.hits]:.19))break
     const step=c.hits++, finish=c.burst && step===limit-1
     if(!e)continue
     const base=c.power*(c.burst?finish?22:11:3.3)
     const ratio=c.burst?(finish?.20:.10):0
     hit(e,Math.ceil(Math.max(base,e.isBoss?e.maxHp*ratio:0)),
       finish?'finish':(c.burst?step:c.move)===2?'kick':'slash')
-  }while(c.hits<limit)
+  }
   if(c.age+1e-8>=(c.burst?FINISH:SLASH))d.cut=undefined
 }

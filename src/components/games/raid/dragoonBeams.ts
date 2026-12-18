@@ -1,7 +1,7 @@
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3 } from 'three'
 import { turbulence } from './plasmaNoise'
-import { cannonTip } from './justiceArmor'
+import { cannonTip, fatumPorts } from './justiceArmor'
 import { BURST_PERIOD } from './dragoons'
 import { DragoonWings } from './dragoonWings'
 import { freedomTip, podLength, podPorts } from './freedomArmor'
@@ -11,7 +11,6 @@ import type { HullExhaust } from './hullExhaust'
 // One dynamic ribbon batch for two full flights. Expand in camera space so
 // a beam heading into the screen retains a bright, narrow core at its tip.
 const count=2*(8+4)
-const fatumPorts=[[-32,-51,1,16],[32,-51,1,16]]
 export class DragoonBeams {
   private readonly start=new Float32BufferAttribute(new Float32Array(count*12),3).setUsage(DynamicDrawUsage)
   private readonly end=new Float32BufferAttribute(new Float32Array(count*12),3).setUsage(DynamicDrawUsage)

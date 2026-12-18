@@ -1,10 +1,11 @@
+import { windupSeconds } from './justiceMotion'
 import type { CoreLanderCombatModel } from './types'
 
 // An accepted special owns the combat clock until the camera hands it back.
 // Only this small record crosses the wire. No renderer can schedule a hit.
 export type BurstIntro = { model:CoreLanderCombatModel; second:boolean; age:number }
 export const burstSeconds:Record<CoreLanderCombatModel,number>={
-  infiniteJustice:1.76, wingGundam:1.82, strikeFreedom:2.04, epyon:1.76, godGundam:1.48, spiegel:1.38,
+  infiniteJustice:windupSeconds, wingGundam:1.82, strikeFreedom:2.04, epyon:1.76, godGundam:1.48, spiegel:1.38,
 }
 
 export function burstModel(model:CoreLanderCombatModel|null,held:boolean){

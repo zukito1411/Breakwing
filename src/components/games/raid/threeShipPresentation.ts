@@ -1,5 +1,6 @@
 import { BurstCamera } from './burstCamera'
 import type { BurstIntro } from './burstIntro'
+import { JusticeLight } from './justiceLight'
 import { justiceTip } from './justiceArmor'
 import { fullBurstPose } from './dragoons'
 import { DragoonBeams } from './dragoonBeams'
@@ -119,6 +120,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private chase?: ChaseView
   private chaseScenery?: ChaseScenery
   private effects?: FlightEffects
+  private justiceLight?: JusticeLight
   private dragoons?: DragoonBeams
   private busters?: WingBusterFx
   get spatialShots() { return this.effects?.submitted }
@@ -227,6 +229,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     warmup.add(asset.object)
     let compiled = false
     try {
+      if(key==='infiniteJustice' && !this.justiceLight){
+        this.justiceLight=new JusticeLight()
+        this.world.add(this.justiceLight.mesh)
+        await renderer.compileAsync(this.justiceLight.mesh,this.camera,this.world)
+      }
       if (!this.inspection && isRaidMech(key) && !this.orbit) {
         this.orbit=new BurstCamera()
         this.world.add(this.orbit.charge.mesh)
@@ -1035,6 +1042,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.lamps.clear()
     this.exhaust.begin()
     this.dragoons?.begin()
+    this.justiceLight?.begin()
     for(const batch of this.destruction.values())batch.present()
     this.shieldedHulls.length = 0
     this.protectedPilots.length = 0
@@ -1059,6 +1067,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
         if(node.rig?.justice && !node.transient){
+          this.justiceLight?.add(node.rig,this.reduced.matches)
           this.dragoons?.addFatum(node.rig,this.exhaust,this.fieldTime,node.lampOpacity)
         }
         if (node.key==='strikeFreedom' && node.rig && !node.transient) {
@@ -1100,6 +1109,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.lamps.present()
       this.exhaust.present()
       this.dragoons?.present()
+      this.justiceLight?.present()
       this.feathers?.present(this.fieldTime,wingFlying)
       for (const batch of this.batches.values()) batch.instances.present()
       const pilot=this.burst && this.burstPilot ? this.hulls.get(this.burstPilot) : undefined
@@ -1157,6 +1167,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.disposed) return
     this.disposed = true
     unbindLiveHulls(this)
+    this.justiceLight?.dispose()
+    this.justiceLight=undefined
     this.dragoons?.dispose()
     this.dragoons = undefined
     this.busters?.dispose()

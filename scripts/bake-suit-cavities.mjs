@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
+  if(!['./justiceMotion','./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -154,11 +154,30 @@ function bake(ninja,wing=false,epyon=false,devil=false){
   function stripe(tile,x,y,w,h){
     for(let j=y;j<y+h;j++)for(let k=x;k<x+w;k++)result[(j+9)*width+13+tile*300+k+Math.floor((70-j)*.21)]=0
   }
-  for(const [i,digit] of (justice?[1,9]:ninja?[2,1]:[1,7]).entries()){
-    const grid=digits[digit]
-    for(let k=0;k<15;k++)if(grid[k]==='1')stripe(0,16+i*80+k%3*22,5+Math.floor(k/3)*12,22,12)
+  if(justice){
+    // The four strokes fit the existing shoulder transfer, including the
+    // narrow slant margin. This tile is mirrored back on the left arm.
+    const letters=[
+      [[0,0,42,50],[0,50,42,0]],                       // X
+      [[0,12,12,0],[12,0,12,50],[1,50,25,50]],        // 1
+      [[0,0,31,0],[0,0,0,24],[0,24,31,24],[31,0,31,50],[31,50,1,50]], // 9
+      [[0,50,16,0],[16,0,22,0],[22,0,38,50],[7,32,31,32]], // A
+    ]
+    for(const [i,strokes] of letters.entries()){
+      const left=[61,116,157,199][i]
+      for(const [x0,y0,x1,y1] of strokes){
+        const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))
+        for(let j=0;j<=n;j++)stripe(0,left+Math.round(x0+(x1-x0)*j/n),6+Math.round(y0+(y1-y0)*j/n),8,8)
+      }
+    }
+    for(let i=0;i<4;i++)stripe(0,6,8+i*12,38-i*6,6)
+  }else{
+    for(const [i,digit] of (ninja?[2,1]:[1,7]).entries()){
+      const grid=digits[digit]
+      for(let k=0;k<15;k++)if(grid[k]==='1')stripe(0,16+i*80+k%3*22,5+Math.floor(k/3)*12,22,12)
+    }
+    for(let j=0;j<3;j++)stripe(0,186,12+j*20,72-j*15,9)
   }
-  for(let j=0;j<3;j++)stripe(0,186,12+j*20,72-j*15,9)
   for(let i=0;i<6;i++)stripe(1,i*44,13,22,44)
   for(const tile of [2,3,4]){
     stripe(tile,8,7,254,6)
@@ -166,7 +185,7 @@ function bake(ninja,wing=false,epyon=false,devil=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path=justice?'public/assets/ships/infinite-justice-cavity-v1.webp':devil?'public/assets/GundamEnemy/colony-cavity-v2.webp':'public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
+  const path=justice?'public/assets/ships/infinite-justice-cavity-v2.webp':devil?'public/assets/GundamEnemy/colony-cavity-v2.webp':'public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }

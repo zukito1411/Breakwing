@@ -8,10 +8,11 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export {rigMechHull,poseMechHull} from './mechHullRig'
   export {ChaseFlight} from './chaseFlight'
   export {DragoonBeams} from './dragoonBeams'
+  export {JusticeLight} from './justiceLight'
   export {cannonTip} from './justiceArmor'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {duelReady,beginDuel,advanceDuel,fireDuel,buildMechHull,rigMechHull,poseMechHull,Vector3,
-  FINISH,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,cannonTip}=
+  FINISH,SORTIE_COOLDOWN,ChaseFlight,DragoonBeams,cannonTip,JusticeLight}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const view=new ChaseFlight(), create=()=>({x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0})
 const boss={x:50,y:18,hp:1e6,maxHp:1e6,id:11,isBoss:true,radius:8}
@@ -80,6 +81,34 @@ const p=create(),draw={key:'infiniteJustice',landscape:true}
 const pose=()=>{poseMechHull(rig,draw,false,0,0,0,false,0,undefined,projection);model.updateMatrixWorld()}
 pose()
 const jet=rig.justice.jet,start=jet.matrixWorld.clone()
+// Check the packed surfaces after articulation, including the mirrored
+// underside. A shorter outer panel must still clear the engine when raised.
+const {position,mechPivot}=mesh.geometry.attributes
+function wingSpan(fold) {
+  draw.inspection={fold}
+  pose()
+  const tip=new Vector3(), v=new Vector3(), points=[]
+  for(const {wing} of rig.justice.wings){
+    tip.setScalar(0)
+    for(let i=0;i<position.count;i++)if(mechPivot.getX(i)===wing.userData.pivot && position.getX(i)>tip.x)
+      tip.fromBufferAttribute(position,i)
+    points.push(tip.clone().applyMatrix4(wing.matrixWorld))
+    if(fold===0)assert.ok(points.at(-1).y>wing.getWorldPosition(v).y+30)
+  }
+  return points[0].distanceTo(points[1])
+}
+const closed=wingSpan(1), open=wingSpan(0)
+assert.ok(open>closed*2 && open<355)
+const head=rig.head.getWorldPosition(new Vector3())
+for(const side of [-1,1]){
+  const muzzle=new Vector3(...cannonTip)
+  muzzle.x*=side
+  muzzle.applyMatrix4(jet.matrixWorld)
+  assert.ok(muzzle.z<head.z-25 && muzzle.y<head.y+10,'cannons should clear the visor')
+}
+delete draw.inspection
+pose()
+assert.ok(jet.matrixWorld.equals(start))
 const beams=new DragoonBeams()
 beginDuel(p,false,23,25)
 draw.duel=p.duel
@@ -107,5 +136,46 @@ for(let i=0;i<100;i++){
 }
 assert.ok(jet.matrixWorld.equals(start))
 assert.equal(rig.sides[1].rail.scale.x,1)
+// Follow the actual articulated rig through the camera move, release and recovery.
+const light=new JusticeLight()
+const joints=[rig.frame,rig.chest,rig.head,...rig.sides.flatMap(s=>[s.arm,s.elbow,s.thigh,s.knee])]
+const angles=()=>joints.map(joint=>joint.quaternion.clone())
+const renderPose=()=>{
+  pose()
+  light.begin();light.add(rig,false);light.present()
+}
+let previous=angles()
+for(let frame=0;frame<=120;frame++){
+  draw.justiceWindup=frame/120
+  renderPose()
+  if(frame===0)assert.equal(light.mesh.visible,false)
+  if(frame===60){
+    assert.ok(rig.justice.shield>.95 && light.mesh.visible)
+    for(const wing of rig.justice.wings){
+      assert.equal(wing.rack.scale.x,0)
+      assert.equal(wing.blade.scale.y,1)
+    }
+  }
+  joints.forEach((j,i)=>assert.ok(j.quaternion.angleTo(previous[i])<.34,'abrupt motion at '+frame+' on '+j.name))
+  previous=angles()
+}
+delete draw.justiceWindup
+p.specialCooldown=0
+assert.ok(beginDuel(p,true,16,30))
+renderPose()
+joints.forEach((j,i)=>assert.ok(j.quaternion.angleTo(previous[i])<1e-5,'pose jumped on release'))
+advanceDuel(p,.70,view,[boss],()=>{})
+renderPose()
+const leg=rig.sides[1]
+const kickAxis=new Vector3(0,-1,0).applyQuaternion(leg.thigh.quaternion)
+assert.ok(kickAxis.x>.65 && kickAxis.z<-.6 && kickAxis.y>.1 && Math.abs(leg.knee.rotation.x)<.1)
+assert.ok(leg.apron.rotation.x>1.55 && Math.abs(leg.apron.rotation.z)<.4)
+assert.ok(light.mesh.geometry.drawRange.count>0)
+advanceDuel(p,2,view,[],fail)
+renderPose()
+assert.equal(light.mesh.visible,false)
+assert.equal(light.mesh.geometry.drawRange.count,0)
+assert.ok(jet.matrixWorld.equals(start))
+light.dispose()
 beams.dispose()
 console.log('Infinite Justice verified at 30/60/120 Hz, both attacks, independent pilots, cannon origins and docking.',mesh.geometry.index.count/3,'triangles')

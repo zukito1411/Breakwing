@@ -83,7 +83,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/GundamEnemy/colony-cavity-v2.webp'))
   urls.add(getPublicAssetUrl('assets/ships/wing-gundam-cavity-v9.webp'))
   urls.add(getPublicAssetUrl('assets/ships/strike-freedom-cavity-v6.webp'))
-  urls.add(getPublicAssetUrl('assets/ships/infinite-justice-cavity-v1.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/infinite-justice-cavity-v2.webp'))
   urls.add(getPublicAssetUrl('assets/ships/epyon-cavity-v9.webp'))
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v8.webp'))
   urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v5.webp'))

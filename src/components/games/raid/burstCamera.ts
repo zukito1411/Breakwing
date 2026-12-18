@@ -142,15 +142,19 @@ export class BurstCamera {
     const justice=model==='infiniteJustice'
     const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon'
     const reveal=ease(.27,.66,t), strike=ease(.68,.85,t)
-    const angle=justice ? -.93+.69*reveal : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
-    const pitch=(justice ? -.13 : saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
-    const bank=(model==='spiegel'?-.18:.105)*(1-1.5*reveal)
+    // Start just off the cheek, follow the crossed guard, then crane down
+    // below the waist as the knee lifts. Track the pilot in the live scene.
+    const draw=ease(.27,.47,t), open=ease(.48,.71,t)
+    const angle=justice ? -.44+.32*draw+.41*open-.19*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
+    const pitch=justice ? .06-.17*draw-.18*open+.23*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
+    const bank=justice ? -.11+.19*draw-.23*open+.15*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
     const aspect=side?1/camera.aspect:camera.aspect
     const focal=this.projection.elements[side?0:5]
-    const height=mix(126,justice?245:freedom?234:saber?220:wing?187:188,reveal)-20*strike
-    const width=mix(114,justice?286:freedom?345:saber?226:wing?223:187,reveal)
-    const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?62:freedom?86:wing?69:27))
-    this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)
+    const height=justice ? 76+90*draw+111*open-38*strike : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
+    const width=justice ? 69+89*draw+103*open-28*strike : mix(114,freedom?345:saber?226:wing?223:187,reveal)
+    const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?24+32*draw:freedom?86:wing?69:27))
+    if(justice)this.focus.set(0,96-32*draw-36*open+13*strike,-14-12*draw).applyMatrix4(frame)
+    else this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)
     this.dir.set(Math.sin(angle),pitch,-Math.cos(angle)).transformDirection(frame)
     this.up.set(0,1,0).transformDirection(frame)
     this.turn.setFromRotationMatrix(this.matrix.lookAt(this.dir,zero,this.up))
@@ -175,7 +179,7 @@ export class BurstCamera {
     key.position.lerp(this.dir.set(-.48,.89,-1).transformDirection(frame).multiplyScalar(1800).add(key.target.position),f)
     fill.position.lerp(this.dir.set(.94,.28,.71).transformDirection(frame).multiplyScalar(1800).add(fill.target.position),f)
     key.color.lerp(this.keyColorScratch.setHex(0xfff1df),f)
-    fill.color.lerp(this.keyColorScratch.setHex(saber?0x77ffba:model==='godGundam'?0xff9846:0x79c7ff),f)
+    fill.color.lerp(this.keyColorScratch.setHex(justice?0xff86ca:saber?0x77ffba:model==='godGundam'?0xff9846:0x79c7ff),f)
     key.intensity=mix(this.keyPower,3.64,f)
     fill.intensity=mix(this.fillPower,2.96,f)
     sky.intensity=mix(this.skyPower,1.28,f)

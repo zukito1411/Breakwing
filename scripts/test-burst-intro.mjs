@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games/raid',contents:`
   export { DirectionalLight, HemisphereLight, PerspectiveCamera, Vector3 } from 'three'
+  export { cannonTip } from './justiceArmor'
   export * from './burstIntro'
   export * from './burstCamera'
   export { buildMechHull } from './mechBody'
@@ -12,7 +13,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export { startFreedom, advanceDragoons, HUNT_START } from './dragoons'
   export { ChaseFlight } from './chaseFlight'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {DirectionalLight,HemisphereLight,PerspectiveCamera,Vector3,burstModel,burstSeconds,advanceBurstIntro,
+const {cannonTip,DirectionalLight,HemisphereLight,PerspectiveCamera,Vector3,burstModel,burstSeconds,advanceBurstIntro,
   burstFocus,BurstCamera,buildMechHull,buildEpyon,rigMechHull,poseMechHull,orientSideMech,startFreedom,
   advanceDragoons,HUNT_START,ChaseFlight}=await import('data:text/javascript;base64,'+
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
@@ -72,6 +73,21 @@ for(const [model,ports] of Object.entries(expected)){
       prev=camera.quaternion.clone()
       const head=new Vector3().setFromMatrixPosition(rig.head.matrixWorld).project(camera)
       assert.ok(Math.max(Math.abs(head.x),Math.abs(head.y))<1,model+' '+view+' head outside lens at '+i)
+      // At the tightest part of the draw, measure separation in screen
+      // space. A clearance in model coordinates can still hide an eye.
+      if(model==='infiniteJustice' && i>=15 && i<=22){
+        const pixels=new Vector3(w/2,h/2,0)
+        const screen=(v,bone)=>v.applyMatrix4(bone.matrixWorld).project(camera).multiply(pixels)
+        for(const side of [-1,1]){
+          const eye=screen(new Vector3(4*side,10.9,-14.2),rig.head)
+          const [x,y,z]=cannonTip
+          const at=(dy,dz)=>screen(new Vector3(side*x,y-dy,z+dz),rig.justice.jet)
+          for(const dy of [0,6,12,18]){
+            const axis=at(dy,0), radius=axis.distanceTo(at(dy,3.25))
+            assert.ok(eye.distanceTo(axis)>1.4*radius,'lifter obscures visor in '+view+' frame '+i)
+          }
+        }
+      }
       if(i===42){
         const geo=orbit.charge.mesh.geometry
         assert.equal(geo.drawRange.count,ports*23*6)
