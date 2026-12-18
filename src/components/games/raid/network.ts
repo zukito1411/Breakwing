@@ -88,11 +88,21 @@ export function compactVec<T extends Vec>(value: T): T {
   }
 }
 
+// Host physics keeps full precision. Extrapolated guest motion only runs
+// until the next packet; hundredths of a lane unit/sec are subpixel.
+export function compactMotion<T extends Vec & {vx?: number; vy?: number}>(value: T): T {
+  const compact = compactVec(value)
+  if (value.vx !== undefined) compact.vx = roundNetworkNumber(value.vx)
+  if (value.vy !== undefined) compact.vy = roundNetworkNumber(value.vy)
+  return compact
+}
+
 export function compactPlayer(player: Player): Player {
   return {
     ...clonePlayer(player),
     x: roundNetworkNumber(player.x),
     y: roundNetworkNumber(player.y),
+    chaseY: player.chaseY === undefined ? undefined : roundNetworkNumber(player.chaseY),
     invuln: roundNetworkNumber(player.invuln),
     // Keep near-expiry countdowns distinct from preset support with a zero timer.
     optionTimer: player.optionTimer > 0 ? Math.max(0.01, roundNetworkNumber(player.optionTimer)) : 0,
@@ -209,6 +219,8 @@ export function reconcilePlayerVisual(current: Player | null, authoritative: Pla
   if (correctionDistance < MULTIPLAYER_SOFT_CORRECTION_DISTANCE_SQ) {
     nextPlayer.x = current.x + (authoritative.x - current.x) * blend
     nextPlayer.y = current.y + (authoritative.y - current.y) * blend
+    if (current.chaseY !== undefined && authoritative.chaseY !== undefined)
+      nextPlayer.chaseY = current.chaseY + (authoritative.chaseY - current.chaseY) * blend
   }
 
   return nextPlayer
@@ -229,6 +241,8 @@ export function getBufferedPlayerVisual(buffer: MultiplayerPlayerSnapshot[], ren
     const visual = clonePlayer(latest.player)
     visual.x = clamp(latest.player.x + (latest.player.x - previous.player.x) * extrapolateScale, 0, WIDTH)
     visual.y = clamp(latest.player.y + (latest.player.y - previous.player.y) * extrapolateScale, 0, HEIGHT)
+    if (latest.player.chaseY !== undefined && previous.player.chaseY !== undefined)
+      visual.chaseY = clamp(latest.player.chaseY + (latest.player.chaseY - previous.player.chaseY) * extrapolateScale, 13, 93)
     const latestBoost = latest.player.engineBoost ?? 0
     const previousBoost = previous.player.engineBoost ?? 0
     visual.engineBoost = clamp(latestBoost + (latestBoost - previousBoost) * extrapolateScale, 0, 1)
@@ -257,6 +271,8 @@ export function getBufferedPlayerVisual(buffer: MultiplayerPlayerSnapshot[], ren
     const visual = clonePlayer(next.player)
     visual.x = previous.player.x + (next.player.x - previous.player.x) * t
     visual.y = previous.player.y + (next.player.y - previous.player.y) * t
+    if (next.player.chaseY !== undefined && previous.player.chaseY !== undefined)
+      visual.chaseY = previous.player.chaseY + (next.player.chaseY - previous.player.chaseY) * t
     const previousBoost = previous.player.engineBoost ?? 0
     const nextBoost = next.player.engineBoost ?? 0
     visual.engineBoost = previousBoost + (nextBoost - previousBoost) * t

@@ -28,8 +28,15 @@ export class ChaseFlight {
   private volleyWait = 0
   private lateralSpeed = 0
   private verticalSpeed = 0
-  controlY = 53
+  private climbY = 53
+  get controlY() { return this.climbY }
+  set controlY(y: number) {
+    this.climbY = y
+    if (this.pilot && this.steering) this.pilot.chaseY = y
+  }
   chase = false
+  steering = false
+  levelField = false
   enabled = false
   aimX = 0
   aimUp = 0
@@ -38,13 +45,17 @@ export class ChaseFlight {
 
   get lift() { return (53 - this.controlY) * .32 }
 
-  begin(player: Player, run: number, enabled: boolean, chase = enabled) {
-    if (this.chase === chase && this.enabled === enabled && player === this.pilot && run === this.run) return
+  begin(player: Player, run: number, enabled: boolean, chase = enabled, steering = enabled, levelField = false) {
+    if (this.chase === chase && this.enabled === enabled && this.steering === steering && this.levelField === levelField && player === this.pilot && run === this.run) return
+    const priorY = steering && this.steering && player === this.pilot && run === this.run
+      ? this.controlY : 53
     this.chase = chase
     this.enabled = enabled
+    this.steering = steering
+    this.levelField = levelField
     this.pilot = player
     this.run = run
-    this.controlY = 53
+    this.controlY = priorY
     this.barrel = -1
     this.volleyWait = 0
     this.lateralSpeed = this.verticalSpeed = 0
@@ -72,7 +83,7 @@ export class ChaseFlight {
     const nextX = previousX + vx*dt + (this.lateralSpeed-vx)*blend/response
     const nextY = this.controlY + vy*dt + (this.verticalSpeed-vy)*blend/response
     player.x = clampFlight(4, 96, nextX)
-    this.controlY = clampFlight(13, 93, nextY)
+    player.chaseY = this.controlY = clampFlight(13, 93, nextY)
     this.lateralSpeed = nextX !== player.x ? 0 : this.lateralSpeed + (vx-this.lateralSpeed)*blend
     this.verticalSpeed = nextY !== this.controlY ? 0 : this.verticalSpeed + (vy-this.verticalSpeed)*blend
     // A rift moves the rail itself. The normal return thrust would
@@ -84,7 +95,7 @@ export class ChaseFlight {
     return this.hullLift(enemy.id,enemy.x,enemy.y,enemy.isBoss,enemy.isMiniBoss)
   }
   hullLift(id:number,x:number,y:number,capital=false,elite=false) {
-    if (!this.enabled) return 0
+    if (!this.enabled || this.levelField) return 0
     if (capital) return 5.2 + 1.8 * Math.sin(x*.075)
     if (elite) return 2.4
     const entry = clampFlight(0,1,(54-y)/60)
@@ -92,9 +103,25 @@ export class ChaseFlight {
     return band * (.68 + entry*.66) + 1.45*Math.sin(y*.083+id*3)
   }
   rockLift(rock: AsteroidHazard) {
-    return this.enabled ? (rock.id * 7 % 21) - 7 : 0
+    return this.enabled && !this.levelField ? (rock.id * 7 % 21) - 7 : 0
   }
-  pilotLift(pilot: Player) { return this.enabled && this.pilot === pilot ? this.lift : 0 }
+  pilotLift(pilot: Player) { return this.enabled ? (53 - (pilot.chaseY ?? 53)) * .32 : 0 }
+
+  correctControlY(player: Player, y: number) {
+    player.chaseY = this.controlY = clampFlight(13, 93, y)
+  }
+
+  writeShotPath(shot: Omit<Shot, 'id'>, pilot: Player) {
+    if (!this.steering || this.pilot !== pilot) return
+    shot.chasePath = [this.lift + pilot.y * this.aimUp, -this.aimUp]
+  }
+
+  shotPath(shot: Shot) {
+    const path = this.trajectories.get(shot)
+    if (path) return path
+    if (!shot.chasePath) return undefined
+    return { start: 0, lift: shot.chasePath[0], slope: shot.chasePath[1] }
+  }
 
   // Resolve a blast once at birth. A drifting fragment must not snap onto
   // another fighter when it crosses its lane a few frames later.
@@ -148,7 +175,7 @@ export class ChaseFlight {
   }
 
   launch(shot: Omit<Shot,'id'>, pilot: Player) {
-    if (!this.enabled || this.pilot!==pilot) return
+    if (!this.steering || this.pilot!==pilot) return
     // Paired light traces share one hit lane. Spiegel throws from the right hand.
     let port = shot.epyonMini ? (shot.x-pilot.x)*.7 : shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
     if (shot.kind==='freedomRay' && shot.railSide) {
@@ -179,7 +206,7 @@ export class ChaseFlight {
   }
   registerVolley(enemy: Enemy, shots: Shot[], first: number, player: Player, enemies: readonly Enemy[], locked: boolean) {
     if (!this.enabled || first === shots.length) return
-    if (!locked) this.commit(enemy)
+    if (!locked) this.commit(enemy,player)
     const incidental = !enemy.isBoss && !enemy.isMiniBoss && enemy.cruiseManeuver !== 'crossfire'
     if (incidental) this.volleyWait = .21 + .045 * (shots.length - first - 1)
     for (let j = first; j < shots.length; j++) {
@@ -190,24 +217,25 @@ export class ChaseFlight {
         // Retain the emitting hull, but never follow the pilot after wind-up.
         const aim = this.locks.get(enemy)
         this.rays.set(shot,{owner:enemy,port:this.beamPort(enemy,shot.x,shot.angle),
-          x:aim?.x ?? player.x,lift:aim?.lift ?? this.lift,target:{x:0,lift:0}})
+          x:aim?.x ?? player.x,lift:aim?.lift ?? this.pilotLift(player),target:{x:0,lift:0}})
       }
       this.track(shot, true, player, enemies, enemy)
     }
   }
 
   // Keep every burst and its telegraph in the plane chosen at wind-up.
-  commit(enemy: Enemy) {
+  commit(enemy: Enemy, pilot = this.pilot) {
     const lock=this.locks.get(enemy)
-    if (lock) { lock.x=this.pilot?.x ?? 50; lock.lift=this.lift }
-    else this.locks.set(enemy,{x:this.pilot?.x ?? 50,lift:this.lift})
+    const x=pilot?.x ?? 50, lift=pilot ? this.pilotLift(pilot) : 0
+    if (lock) { lock.x=x; lock.lift=lift }
+    else this.locks.set(enemy,{x,lift})
   }
   lockCrossfire(enemy: Enemy) {
     if (this.enabled && !this.locks.has(enemy)) this.commit(enemy)
   }
-  windup(enemy: Enemy, seconds: number) {
+  windup(enemy: Enemy, seconds: number, pilot = this.pilot) {
     if (!this.enabled) return seconds
-    this.commit(enemy)
+    this.commit(enemy,pilot)
     return seconds + .24
   }
   attackLift(enemy: Enemy) { return this.locks.get(enemy)?.lift ?? this.lift }
@@ -267,14 +295,14 @@ export class ChaseFlight {
   }
 
   track(shot: Shot, hostile: boolean, player: Player, enemies: readonly Enemy[], owner?: Enemy) {
-    if (!this.enabled || this.trajectories.has(shot)) return
+    if (!this.enabled || this.trajectories.has(shot) || shot.chasePath) return
     if (!hostile) {
-      this.trajectories.set(shot,{start:player.y,lift:this.lift,slope:-this.aimUp})
+      this.trajectories.set(shot,{start:player.y,lift:this.pilotLift(player),slope:-this.aimUp})
       return
     }
     // Sample the muzzle and the target altitude *once*. Moving out of that
     // plane after a hostile volley has launched is a real dodge.
-    const aim = owner ? this.attackLift(owner) : this.lift
+    const aim = owner ? this.attackLift(owner) : this.pilotLift(player)
     let lift = owner ? this.enemyLift(owner) : 0, closest = Infinity
     if (!owner) for (const enemy of enemies) {
       const distance = (enemy.x-shot.x)**2+(enemy.y-shot.y)**2
@@ -290,8 +318,9 @@ export class ChaseFlight {
   }
 
   guide(shot: Shot, target: Enemy | Player, dt: number) {
-    const path = this.trajectories.get(shot)
+    const path = this.shotPath(shot)
     if (!path) return
+    this.trajectories.set(shot,path)
     const destination = 'ship' in target ? this.pilotLift(target) : this.enemyLift(target)
     const lift = this.shotLift(shot)
     path.lift = lift + (destination-lift)*(1-Math.exp(-8.35*dt))
@@ -305,7 +334,8 @@ export class ChaseFlight {
     if(!this.enabled && shot.muzzleY!==undefined && shot.muzzleLift!==undefined)
       return shot.muzzleLift*Math.max(0,1-Math.abs(y-shot.muzzleY)/12)
     const path = this.trajectories.get(shot)
-    return path ? path.lift+(y-path.start)*path.slope : 0
+    if (path) return path.lift+(y-path.start)*path.slope
+    return shot.chasePath ? shot.chasePath[0]+y*shot.chasePath[1] : 0
   }
   separation(a: Vec, b: Vec, liftA: number, liftB: number) {
     return (a.x-b.x)**2 + (a.y-b.y)**2 + (liftA-liftB)**2

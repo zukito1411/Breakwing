@@ -105,5 +105,7 @@ export function readCoopInput(value:unknown):MultiplayerInput|null {
     keys:v.keys.slice(0,16).filter((key):key is string=>typeof key==='string' && key.length<=16),
     nuke:bounded(Math.trunc(v.nuke!),0,1e9),excalibur:v.excalibur===true,at:v.at!,shipSizeScale:v.shipSizeScale,
     excaliburCharge:Number.isFinite(v.excaliburCharge)?bounded(v.excaliburCharge!,0,1):undefined,
+    chase:typeof v.chase==='boolean'?v.chase:undefined,
+    positionChase:v.positionChase===true,
     seq:Number.isSafeInteger(v.seq)?v.seq:undefined}
 }

@@ -81,6 +81,8 @@ export type StructuralWear = {
 }
 
 export type Player = Vec & StructuralWear & {
+  /** Screen-space climb input; y remains distance along the flight path. */
+  chaseY?: number
   bayCycle?: number
   /** Cosmetic contact event, copied by host snapshots; it never changes collision or damage. */
   dodge?:number
@@ -145,6 +147,9 @@ export type Shot = Vec & {
   railSide?: -1 | 1
   epyonMini?: boolean
   epyonLift?: number
+  /** Compact remote reconstruction of the vertical projectile path. */
+  chasePath?: [offset: number, slope: number]
+  chaseBeam?: [ownerId: number, port: number, targetX: number, targetLift: number]
   muzzleLift?: number
   muzzleY?: number
   epyonAge?: number
@@ -469,6 +474,8 @@ export type Snapshot = {
 }
 
 export type MultiplayerInput = {
+  chase?: boolean
+  positionChase?: boolean
   seq?: number
   target: Vec | null
   pointer: Vec | null
@@ -482,6 +489,8 @@ export type MultiplayerInput = {
 }
 
 export type MultiplayerHostState = {
+  chase?: boolean
+  levelField?: boolean
   sentAt?: number
   guestInputAck?: {seq:number;x:number;y:number}
   sortie?: {report:import('./sortie').FlightReport;rescue:import('./sortie').Rescue}

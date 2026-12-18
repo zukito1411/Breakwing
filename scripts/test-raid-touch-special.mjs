@@ -39,7 +39,7 @@ const clearPointer=()=>{clears++;steeringPointerIdRef.current=null}
 ${pressSource}
 const useCallback=fn=>fn, foregroundDialog=()=>null
 const phase={current:false},document={hidden:false},progressRef={},multiplayerSessionRef={current:null}
-const carrierStopRef=phase, stageClearRef=phase,initialLaunchRef=phase
+const carrierStopRef=phase, stageClearRef=phase,initialLaunchRef=phase,burstIntroRef=phase
 export const playerRef={current:{hp:5}},remotePlayerRef={current:{hp:5}},actions=[]
 const getPlayerCoreLanderCombatModel=p=>p.model
 const specialPress=[new SpecialPress(),new SpecialPress()]

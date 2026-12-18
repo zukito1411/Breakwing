@@ -2,6 +2,7 @@ import { LIFTER_ICON_PATH, ASSAULT_ICON_PATH, DRAGOON_ICON_PATH, FULL_BURST_ICON
 import { createEmptyProgress, saveProgress } from '../src/progression'
 import ReactDOM from 'react-dom/client'
 import { GradiusRaid } from '../src/components/games/GradiusRaid'
+import type { RaidMultiplayerSession } from '../src/components/games/raid/types'
 import { RaidCarrierBriefing } from '../src/components/games/raid/RaidCarrierBriefing'
 import { SpaceDoorProvider } from '../src/components/ui/SpaceDoor'
 import '../src/index.css'
@@ -26,11 +27,22 @@ root.style.setProperty('--ui-full-burst', 'url("/' + FULL_BURST_ICON_PATH + '")'
 root.style.setProperty('--ui-hangar-art', 'url("/assets/ui/orbital-hangar-v1.png")')
 root.style.setProperty('--ui-console-texture', 'url("/assets/ui/console-plate-v1.png")')
 const briefing = params.get('briefing')
+// Only the browser test fixture supplies sessions directly. The socket itself
+// still uses the normal relay and the Raid runtime uses its real listeners.
+const coOpWindow = window as Window & {
+  mountRaidCoop?: (session: RaidMultiplayerSession) => void
+}
+const renderRoot = ReactDOM.createRoot(root)
+coOpWindow.mountRaidCoop = session => renderRoot.render(
+  <SpaceDoorProvider><GradiusRaid onClose={() => {}} playerName="Co-op QA" language="en"
+    multiplayerSession={session} initialShipKey={session.players.find(p=>p.id===session.peerId)?.shipKey} /></SpaceDoorProvider>,
+)
 const app = briefing
   ? <div className="raid raid--landscape" style={{ position: 'absolute', inset: 0 }}>
     <RaidCarrierBriefing language="en" mode="campaign" stage={briefing === 'ending' ? 15 : Number(briefing)}
       shipName="Interceptor" underway={false} canLaunch debrief={briefing === 'ending'} onInterception={() => {}}
       onLaunch={() => { root.dataset.briefingComplete = 'true' }} />
   </div>
-  : <SpaceDoorProvider><GradiusRaid onClose={() => {}} playerName="Presentation QA" language="en" initialMode={params.get('mode') === 'endless' ? 'endless' : 'campaign'} initialShipKey={previewModel ? 'coreLander' : undefined} /></SpaceDoorProvider>
-ReactDOM.createRoot(root).render(app)
+  : <SpaceDoorProvider><GradiusRaid onClose={() => {}} playerName="Presentation QA" language="en" initialMode={params.get('mode') === 'endless' ? 'endless' : 'campaign'} initialShipKey={params.has('shared') ? 'rocket' : previewModel ? 'coreLander' : undefined}
+    sameScreenCoop={params.has('shared')} sameScreenGuestShipKey={params.get('shared') ?? undefined} /></SpaceDoorProvider>
+if (!params.has('network')) renderRoot.render(app)

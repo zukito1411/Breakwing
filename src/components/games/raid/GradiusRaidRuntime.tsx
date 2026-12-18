@@ -126,7 +126,7 @@ import { clearRaidSpatialHash, createRaidSpatialHash, insertRaidSpatialHash, que
 import type { RaidViewportMetrics } from './graphics'
 import { clearPickupLoadout, extendLoadoutForSuperBoss, getPowerScore, resetStageLoadout } from './loadout'
 import { acquireHomingTarget, animateStageClearPlayer, orbitStation, applyStartingStageLevel, fullyBuffRaidPlayer, getCoreLanderFireInterval, getGodGundamBarrageBossDamage, getGodGundamBarrageDamageMultiplier, getGodGundamMeleeDamagePerSecond, getGodGundamMeleeRange, getGodGundamPassivePose, getGodGundamStageAttackBonus, getNukeBossDamage, getNukeCooldownSeconds, getPlayerBaseAttack, getSpiegelShadowCloneDamageMultiplier, hasSpiegelShadowClones, isCoreLanderBurning, levelUpPlayer, movePlayerWithInput, revivePlayerForBossClear, updatePlayerTimers } from './mechanics'
-import { clampNetworkVelocity, cloneAsteroid, cloneDerelictWreck, cloneEnemy, cloneIonStrike, cloneMeteor, cloneRaidRandomEvent, cloneVec, compactPlayer, compactVec, getBufferedAsteroidVisuals, getBufferedEnemyVisuals, getBufferedPlayerVisual, getConnectionLabel, getGuestShotTtlMs, getOwnCorrectionBlend, getPlayerPickupAudioKind, hasClearedRaidInProgress, isNetworkVisible, keepNetworkVisibleInPlace, reconcilePlayerVisual, updateDerelictWreckMotion } from './network'
+import { clampNetworkVelocity, cloneAsteroid, cloneDerelictWreck, cloneEnemy, cloneIonStrike, cloneMeteor, cloneRaidRandomEvent, cloneVec, compactMotion, compactPlayer, compactVec, getBufferedAsteroidVisuals, getBufferedEnemyVisuals, getBufferedPlayerVisual, getConnectionLabel, getGuestShotTtlMs, getOwnCorrectionBlend, getPlayerPickupAudioKind, hasClearedRaidInProgress, isNetworkVisible, keepNetworkVisibleInPlace, reconcilePlayerVisual, roundNetworkNumber, updateDerelictWreckMotion } from './network'
 import { getRaidBankingFrame } from './bankingArt'
 import { drawRaidOptions, drawRaidPlayer, getCoreBlastSprite, getMesiahEscortAim, getRaidPlayerFlightBank, updateMesiahDrones, updateMesiahScoutDrones, warmRaidBankingArt } from './playerRender'
 import { getRaidAssetPreloadInitialState, preloadGradiusRaidAssets, warmRaidGeneratedEffectSprites } from './preload'
@@ -245,6 +245,10 @@ export function GradiusRaid({
   const [touchStick] = useState(() => new ChaseTouchStick())
   const stickRingRef = useRef<HTMLDivElement | null>(null)
   const [flight] = useState(() => new ChaseFlight())
+  const [wingFlight] = useState(() => new ChaseFlight())
+  const guestChaseRef = useRef<boolean | undefined>(undefined)
+  const networkChaseRef = useRef<boolean | undefined>(undefined)
+  const networkLevelFieldRef = useRef(false)
   const [chaseCamera] = useState(() => new ChaseView(flight))
   const shipSize = useRaidShipSize()
   const shipSizeRef = useRef(shipSize)
@@ -705,28 +709,42 @@ export function GradiusRaid({
     }
   }, [])
 
+  const compactCombatShot = (shot: Shot): Shot => {
+    const path=guestChaseRef.current ? flight.shotPath(shot) : undefined
+    const compact=compactMotion(shot)
+    if (path) {
+      compact.chasePath=[roundNetworkNumber(path.lift-path.start*path.slope),Math.round(path.slope*10000)/10000]
+    } else {
+      compact.chasePath=undefined
+    }
+    const beam=guestChaseRef.current && flight.beamRay(shot)
+    if (beam) compact.chaseBeam=[beam.owner.id,roundNetworkNumber(beam.port),roundNetworkNumber(beam.target.x),roundNetworkNumber(beam.target.lift)]
+    return compact
+  }
   const buildMultiplayerState = useCallback((): MultiplayerHostState => ({
     seq: ++multiplayerStateSeqRef.current,
     sentAt: performance.now(),
+    chase: flight.enabled,
+    levelField: flight.levelField || undefined,
     guestInputAck: guestInputAckRef.current ? {...guestInputAckRef.current} : undefined,
     presentationEvents: scenePresentation.snapshot(),
     sortie:{report:sortie.report,rescue:sortie.rescue},
     phase: phaseRef.current,
     hostPlayer: compactPlayer(playerRef.current),
     guestPlayer: remotePlayerRef.current ? compactPlayer(remotePlayerRef.current) : null,
-    shots: takeLastFilteredMapped(shotsRef.current, MULTIPLAYER_MAX_SHOTS, isNetworkVisible, compactVec),
-    enemyShots: takeLastFilteredMapped(enemyShotsRef.current, MULTIPLAYER_MAX_ENEMY_SHOTS, isNetworkVisible, compactVec),
-    enemies: takeLastFilteredMapped(enemiesRef.current, MULTIPLAYER_MAX_ENEMIES, (enemy) => enemy.isBoss || isNetworkVisible(enemy), compactVec),
-    asteroids: takeLastFilteredMapped(asteroidsRef.current, MULTIPLAYER_MAX_ASTEROIDS, isNetworkVisible, compactVec),
+    shots: takeLastFilteredMapped(shotsRef.current, MULTIPLAYER_MAX_SHOTS, isNetworkVisible, compactCombatShot),
+    enemyShots: takeLastFilteredMapped(enemyShotsRef.current, MULTIPLAYER_MAX_ENEMY_SHOTS, isNetworkVisible, compactCombatShot),
+    enemies: takeLastFilteredMapped(enemiesRef.current, MULTIPLAYER_MAX_ENEMIES, (enemy) => enemy.isBoss || isNetworkVisible(enemy), compactMotion),
+    asteroids: takeLastFilteredMapped(asteroidsRef.current, MULTIPLAYER_MAX_ASTEROIDS, isNetworkVisible, compactMotion),
     incomingAsteroids: asteroidApproachRef.current.slice(0, MULTIPLAYER_MAX_ASTEROIDS).map(compactVec),
     asteroidApproachRemaining: asteroidSpawnDelayRef.current,
-    meteors: takeLastFilteredMapped(meteorsRef.current, MULTIPLAYER_MAX_METEORS, isNetworkVisible, compactVec),
+    meteors: takeLastFilteredMapped(meteorsRef.current, MULTIPLAYER_MAX_METEORS, isNetworkVisible, compactMotion),
     ionStrikes: ionStrikesRef.current
       .slice(-MULTIPLAYER_MAX_ION_STRIKES)
       .map(cloneIonStrike),
-    wrecks: takeLastFilteredMapped(wrecksRef.current, MULTIPLAYER_MAX_WRECKS, wreck => Boolean(wreck.entering) || isNetworkVisible(wreck), compactVec),
+    wrecks: takeLastFilteredMapped(wrecksRef.current, MULTIPLAYER_MAX_WRECKS, wreck => Boolean(wreck.entering) || isNetworkVisible(wreck), compactMotion),
     powerUps: takeLastFilteredMapped(powerUpsRef.current, MULTIPLAYER_MAX_POWERUPS, isNetworkVisible, compactVec),
-    sparks: takeLastFilteredMapped(sparksRef.current, MULTIPLAYER_MAX_SPARKS, isNetworkVisible, compactVec),
+    sparks: takeLastFilteredMapped(sparksRef.current, MULTIPLAYER_MAX_SPARKS, isNetworkVisible, compactMotion),
     ripples: takeLastFilteredMapped(ripplesRef.current, MULTIPLAYER_MAX_RIPPLES, isNetworkVisible, compactVec),
     wave: waveRef.current,
     stageTheme: stageRef.current,
@@ -798,20 +816,23 @@ export function GradiusRaid({
       multiplayerLastHostPacketTimeRef.current = now
     }
 
-    const prevHostPlayerForAudio = session && !session.isHost ? clonePlayer(playerRef.current) : null
-    const prevGuestPlayerForAudio = session && !session.isHost && remotePlayerRef.current ? clonePlayer(remotePlayerRef.current) : null
-    const prevEnemiesForAudio = session && !session.isHost ? enemiesRef.current.map(cloneEnemy) : []
+    const prevHostPlayerForAudio = session && !session.isHost ? playerRef.current : null
+    const prevGuestPlayerForAudio = session && !session.isHost && remotePlayerRef.current ? { ...remotePlayerRef.current } : null
+    const prevEnemiesForAudio = session && !session.isHost ? enemiesRef.current : []
 
     playerRef.current = session && !session.isHost
       ? reconcilePlayerVisual(playerRef.current, state.hostPlayer, MULTIPLAYER_REMOTE_CORRECTION_BLEND) ?? clonePlayer(state.hostPlayer)
       : clonePlayer(state.hostPlayer)
-    const nextGuestPlayer = state.guestPlayer ? clonePlayer(state.guestPlayer) : null
+    networkChaseRef.current = state.chase
+    networkLevelFieldRef.current = state.levelField === true
+    const nextGuestPlayer = state.guestPlayer
     if (session && !session.isHost) {
       const current = remotePlayerRef.current
       if (!nextGuestPlayer) {
         remotePlayerRef.current = null
         resetGuestPredictionState()
-      } else if (!current || current.hp <= 0 || nextGuestPlayer.hp <= 0) {
+      } else if (!current || current.hp <= 0 || nextGuestPlayer.hp <= 0 ||
+          (current.chaseY === undefined) !== (nextGuestPlayer.chaseY === undefined)) {
         // Death / respawn: accept the authoritative position immediately
         remotePlayerRef.current = clonePlayer(nextGuestPlayer)
         resetGuestPredictionState()
@@ -820,9 +841,11 @@ export function GradiusRaid({
         // Do NOT pull position toward the host's stale value every packet �
         // that would create a constant backward drag proportional to ping.
         // Instead, measure the error and drain it invisibly over ~125 ms.
+        const chaseAxis = nextGuestPlayer.chaseY !== undefined
+        if (chaseAxis) current.y = nextGuestPlayer.y
         const correction=state.guestInputAck
           ?coopLink.correction(state.guestInputAck)
-          :{x:nextGuestPlayer.x-current.x,y:nextGuestPlayer.y-current.y}
+          :{x:nextGuestPlayer.x-current.x,y:(nextGuestPlayer.chaseY ?? nextGuestPlayer.y)-(current.chaseY ?? current.y)}
         const errX = correction?.x ?? 0
         const errY = correction?.y ?? 0
         const errSq = errX * errX + errY * errY
@@ -830,7 +853,8 @@ export function GradiusRaid({
         if (errSq > MULTIPLAYER_GUEST_SNAP_DISTANCE_SQ) {
           // Extreme divergence only: snap immediately
           current.x = clamp(current.x+errX,4,96)
-          current.y = clamp(current.y+errY,13,93)
+          if (chaseAxis) wingFlight.correctControlY(current,(current.chaseY ?? 53)+errY)
+          else current.y = clamp(current.y+errY,13,93)
           guestPositionCorrectionRef.current = { x: 0, y: 0 }
         } else {
           // Accumulate a small fraction of the error; predictGuestPlayer drains it
@@ -893,7 +917,7 @@ export function GradiusRaid({
     compactInPlace(guestLocalShotsRef.current, (shot) => shot.spawnedAt > expiry)
       }
     } else {
-      remotePlayerRef.current = nextGuestPlayer
+      remotePlayerRef.current = nextGuestPlayer ? clonePlayer(nextGuestPlayer) : null
     }
     if (state.sortie?.report && state.sortie.rescue) {
       sortie.report={...state.sortie.report}
@@ -1102,13 +1126,17 @@ export function GradiusRaid({
     if (session.socket.bufferedAmount > coopLink.canQueueBytes) return
     multiplayerLastSendRef.current = time
 
+    const pilot = remotePlayerRef.current
+    const position = pilot ? {x:pilot.x,y:pilot.chaseY ?? pilot.y} : null
     sendGamePayload({
       type: 'input',
       input: {
-        seq: coopLink.remember(remotePlayerRef.current),
+        seq: coopLink.remember(position),
+        chase: flightViewRef.current === 'chase',
+        positionChase: pilot?.chaseY !== undefined || undefined,
         target: cloneVec(pointerTargetRef.current),
         pointer: cloneVec(pointerVisualRef.current),
-        position: remotePlayerRef.current ? compactVec({x:remotePlayerRef.current.x,y:remotePlayerRef.current.y}) : null,
+        position: position ? compactVec(position) : null,
         keys: [...keysRef.current],
         nuke: multiplayerLocalNukeRef.current,
         // Preserve the original co-op hold bit. The host selects the move by suit.
@@ -1149,12 +1177,20 @@ export function GradiusRaid({
       return
     }
 
+    const event = randomEventsRef.current.find(event => event.kind === 'rift')
+    const chaseSteering=guestPlayer.chaseY !== undefined
+    const x=guestPlayer.x, y=guestPlayer.y, lift=wingFlight.lift
+    if (chaseSteering) guestPlayer.y=wingFlight.controlY
     if (touchStick.active) pointerTargetRef.current = touchStick.targetFor(guestPlayer, GAMEPAD_POINTER_LEAD)
     movePlayerWithInput(guestPlayer, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(guestPlayer, progressRef.current))
-    const event = randomEventsRef.current.find(event => event.kind === 'rift')
+    if (chaseSteering) {
+      wingFlight.finishMove(guestPlayer,y,dt,x,Boolean(event && event.warning <= 0))
+      wingFlight.sight(guestPlayer,enemiesRef.current,(guestPlayer.x-x)/Math.max(.001,dt),
+        (wingFlight.lift-lift)/Math.max(.001,dt*.32),sampleCommandBossCloak)
+    }
     if (event && event.warning <= 0) pullIntoBlackHole(guestPlayer, getBlackHole(event), dt, 34)
     const isSmallViewport = Boolean(viewportMetricsRef.current && viewportMetricsRef.current.cssWidth < 640)
-    updatePlayerTimers(guestPlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
+    updatePlayerTimers(guestPlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, chaseSteering)
 
     // Drain accumulated position correction gradually so the fix is invisible
     const corr = guestPositionCorrectionRef.current
@@ -1163,7 +1199,8 @@ export function GradiusRaid({
       const applyX = corr.x * rate
       const applyY = corr.y * rate
       guestPlayer.x = clamp(guestPlayer.x + applyX, 4, 96)
-      guestPlayer.y = clamp(guestPlayer.y + applyY, 13, 93)
+      if (chaseSteering) wingFlight.correctControlY(guestPlayer,wingFlight.controlY + applyY)
+      else guestPlayer.y = clamp(guestPlayer.y + applyY, 13, 93)
       corr.x -= applyX
       corr.y -= applyY
       if (Math.abs(corr.x) < 0.001) corr.x = 0
@@ -1443,6 +1480,7 @@ export function GradiusRaid({
     multiplayerSessionRef.current = session
     if(coopLink.configure(session.connectionMode==='local',session.peerId+':'+session.roomCode)){
       guestInputAckRef.current=undefined;pendingCoopStateRef.current=null
+      guestChaseRef.current=networkChaseRef.current=undefined
       multiplayerLastAppliedSeqRef.current=0;multiplayerLastSendRef.current=0
       resetGuestPredictionState()
     }
@@ -1520,6 +1558,10 @@ export function GradiusRaid({
         const input = readCoopInput(payload.input)
         if(!input || !coopLink.acceptInput(input.seq))return
         multiplayerLastGuestInputAtRef.current = performance.now()
+        const previousView = guestChaseRef.current
+        guestChaseRef.current = input.chase
+        const chaseSteering = input.chase === true && !session.players.some(p => !supportsChase(p.shipKey))
+        const hasChangedView = previousView !== input.chase
         remotePointerTargetRef.current = cloneVec(input.target)
         remotePointerVisualRef.current = cloneVec(input.pointer)
         remoteKeysRef.current.clear()
@@ -1529,20 +1571,27 @@ export function GradiusRaid({
         remoteChargeRef.current = input.excaliburCharge ?? 0
         const remotePlayer = remotePlayerRef.current
         if (remotePlayer) remotePlayer.sizeScale = clampRaidShipSize(input.shipSizeScale)
-        if (remotePlayer && remotePlayer.hp > 0 && input.position) {
+        if (hasChangedView) guestInputAckRef.current=undefined
+        if (remotePlayer && remotePlayer.hp > 0 && input.position && !hasChangedView &&
+            Boolean(input.positionChase) === chaseSteering && (remotePlayer.chaseY !== undefined) === chaseSteering &&
+            phaseRef.current === 'playing' && stageEntryRef.current <= 0 && stageClearRef.current <= 0 &&
+            !carrierStopRef.current?.remaining && (remotePlayer.barrageRecovery ?? 0) <= 0 && remotePlayer.y <= HEIGHT) {
           const targetX = clamp(input.position.x, 4, 96)
           const targetY = clamp(input.position.y, 13, 93)
           const dx = targetX - remotePlayer.x
-          const dy = targetY - remotePlayer.y
+          const currentY = remotePlayer.chaseY ?? remotePlayer.y
+          const dy = targetY - currentY
           if (dx * dx + dy * dy > MULTIPLAYER_REMOTE_INPUT_SNAP_DISTANCE_SQ) {
             remotePlayer.x = targetX
-            remotePlayer.y = targetY
+            if (chaseSteering) wingFlight.correctControlY(remotePlayer,targetY)
+            else remotePlayer.y = targetY
           } else {
             remotePlayer.x += dx * MULTIPLAYER_REMOTE_INPUT_BLEND
-            remotePlayer.y += dy * MULTIPLAYER_REMOTE_INPUT_BLEND
+            if (chaseSteering) wingFlight.correctControlY(remotePlayer,currentY + dy * MULTIPLAYER_REMOTE_INPUT_BLEND)
+            else remotePlayer.y += dy * MULTIPLAYER_REMOTE_INPUT_BLEND
           }
+          if(input.seq!==undefined)guestInputAckRef.current={seq:input.seq,x:remotePlayer.x,y:remotePlayer.chaseY ?? remotePlayer.y}
         }
-        if(remotePlayer && input.seq!==undefined)guestInputAckRef.current={seq:input.seq,x:remotePlayer.x,y:remotePlayer.y}
       } else if (!session.isHost && payload.type === 'state' && payload.state) {
         const incoming=payload.state
         if(Number.isSafeInteger(incoming.seq) && incoming.seq>multiplayerLastAppliedSeqRef.current && incoming.seq>(pendingCoopStateRef.current?.seq ?? 0))pendingCoopStateRef.current=incoming
@@ -2016,7 +2065,7 @@ export function GradiusRaid({
       const combo=godBarrageRef.current
       // During a barrage the simulation parks the pilot offscreen. Keep
       // the lens on the launch plane through the dash and the return.
-      const follow=combo && isGodGundamBarragePilot(cameraPilot,progressRef.current) ? {x:cameraPilot.x,y:combo.startY} : cameraPilot
+      const follow=combo && isGodGundamBarragePilot(cameraPilot,progressRef.current) ? {x:cameraPilot.x,y:combo.startY,chaseY:cameraPilot.chaseY} : cameraPilot
       chase.update(time, sceneryRunTokenRef.current, follow, phaseRef.current === 'paused',
         reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
         (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START), pitch)
@@ -4236,14 +4285,10 @@ export function GradiusRaid({
       multiplayerConnectionQualityRef.current = 'good'
       setMultiplayerConnection({ quality: 'good', label: 'Link good', rtt: null })
       resetGuestPredictionState()
-      void preloadRaidAssetsForMenu(true).then(() => {
-        phaseRef.current = 'playing'
-        stopBGM()
-        startRaidBgmRef.current(stageRef.current, 'cruise')
-        syncSnapshot()
-      })
+      // Asset readiness is local; the host alone advances the match phase.
+      stopBGM()
     }
-  }, [multiplayerSession, preloadRaidAssetsForMenu, resetGame, resetGuestPredictionState, syncSnapshot])
+  }, [multiplayerSession, resetGame, resetGuestPredictionState])
 
   const spawnDevilEncounterAssist = useCallback((entryMode: 'stageEntry' | 'directEntry' = 'stageEntry') => {
     const isNormalBonusDevil = raidModeRef.current === 'campaign' && stageRef.current === NORMAL_RAID_DEVIL_BONUS_STAGE
@@ -4329,6 +4374,7 @@ export function GradiusRaid({
 
   const firePlayer = useCallback((sourcePlayer = playerRef.current) => {
     const player = sourcePlayer
+    const pilotFlight=player===remotePlayerRef.current ? wingFlight : flight
     if (isGodGundamBarragePilot(player, progressRef.current) && (player.godMeleeCloak ?? 0) > 0) return
     const stacks = player.weapons
     let totalStacks = 0
@@ -4343,6 +4389,14 @@ export function GradiusRaid({
     const followUp = !canFireMain && coreLanderCombatModel === 'godGundam' ? nextCoreRound(player) : undefined
     if (!canFireMain && !canFireMesiahDrones && !followUp && coreLanderCombatModel !== 'epyon') return
 
+    const useCoOpAltitude = isCoOpActive() && flight.enabled
+    const pushPilotShot=(shot:Omit<Shot,'id'>)=>{
+      if (useCoOpAltitude) {
+        if (pilotFlight.steering) pilotFlight.writeShotPath(shot,player)
+        else shot.chasePath=[0,0]
+      }
+      pushShot(shot)
+    }
     const baseDamage = getPlayerBaseAttack(player) + (coreLanderCombatModel ? getGodGundamStageAttackBonus(stageRef.current) : 0)
     const isArk = shipKey === 'dreadnought'
     const viewport = viewportMetricsRef.current
@@ -4357,7 +4411,7 @@ export function GradiusRaid({
     const muzzleTime = canFireMain || followUp ? performance.now() : 0
     const pushMainShot = (shot: Omit<Shot, 'id'>) => {
       if (shot.kind === 'rocket' || shot.kind === 'homing') player.bayCycle = .38
-      if (coreLanderCombatModel && viewport && !flight.chase && (shot.railSide || shot.kind==='coreBlast' || shot.kind==='spiegelKunai')) {
+      if (coreLanderCombatModel && viewport && !pilotFlight.chase && (shot.railSide || shot.kind==='coreBlast' || shot.kind==='spiegelKunai')) {
         const origin=shipsRef.current?.mechReleaseOffset(pilotColor,coreLanderCombatModel,shot.railSide)
         if (origin) {
           shot.x=player.x+origin.x*WIDTH/viewport.cssWidth
@@ -4365,15 +4419,15 @@ export function GradiusRaid({
         }
       }
       // Keep shots from the spread rifles close to the aiming lane on narrow screens.
-      if (shot.railSide && !flight.chase) {
+      if (shot.railSide && !pilotFlight.chase) {
         const dx=player.x-shot.x
         shot.vx = shot.kind==='freedomRay' ? clamp(dx*3.3,-48,48) : clamp(dx*2.2,-10,10)
       }
-      flight.launch(shot,player)
-      if (!flight.chase && shot.kind!=='epyonSlash') {
+      pilotFlight.launch(shot,player)
+      if (!pilotFlight.chase && shot.kind!=='epyonSlash') {
         recordRaidMuzzleFlash(muzzleFlashesRef.current, player, shot, muzzleTime, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT)
       }
-      pushShot(shot)
+      pushPilotShot(shot)
     }
     const emitMainShot = (canFireMain || followUp) && viewport
       ? createRaidMainShotEmitter(pushMainShot, player, shipKey, Boolean(coreLanderCombatModel),
@@ -4381,7 +4435,7 @@ export function GradiusRaid({
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
     if (coreLanderCombatModel === 'infiniteJustice') {
-      const cue=fireDuel(player,baseDamage,flight,enemiesRef.current,pushMainShot)
+      const cue=fireDuel(player,baseDamage,pilotFlight,enemiesRef.current,pushMainShot)
       if(cue==='laser')playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
     }
@@ -4395,8 +4449,8 @@ export function GradiusRaid({
       const held=ownPilot ? specialPress[0].fraction(performance.now())
         : player!==remotePlayerRef.current ? 0
         : sameScreenCoopRef.current ? specialPress[1].fraction(performance.now()) : remoteChargeRef.current
-      const cue = fireEpyon(player,enemiesRef.current,flight,baseDamage,shot=>{
-        if (shot.kind==='epyonLash') pushShot(shot)
+      const cue = fireEpyon(player,enemiesRef.current,pilotFlight,baseDamage,shot=>{
+        if (shot.kind==='epyonLash') pushPilotShot(shot)
         else pushMainShot(shot)
       },held)
       if (cue==='whip') playRaidCue('heavy',raidStereoPan(player.x,player.y,landscapeRef.current))
@@ -4419,7 +4473,7 @@ export function GradiusRaid({
       playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
     }
-    const defaultScoutOffset = flight.enabled ? 7.4 : isArk
+    const defaultScoutOffset = pilotFlight.steering ? 7.4 : isArk
       ? (isSmallViewport ? 14 : 7.4)
       : (isSmallViewport ? 12 : 5.6)
     const scoutScale = isArk ? 0.9 : 0.86
@@ -4517,7 +4571,7 @@ export function GradiusRaid({
     }
 
     emitters.forEach((emitter) => {
-      const emitShot = emitter.main ? emitMainShot : pushShot
+      const emitShot = emitter.main ? emitMainShot : pushPilotShot
       const damage = Math.max(1, Math.ceil(baseDamage * emitter.scale))
       const attackShipKey = emitter.attackShipKey ?? (isArk && !emitter.main ? 'rocket' : shipKey)
       const activeWeapons = emitter.laserOnly
@@ -5751,10 +5805,23 @@ export function GradiusRaid({
     nearMissCooldownRef.current = Math.max(0, nearMissCooldownRef.current - dt)
 
     const player = playerRef.current
-    // Online games use one host collision plane, including mixed-camera
-    // clients. In solo third person the pilot has a separate altitude.
+    // Physics stays host-authoritative. Each pilot uses the axes of their
+    // own camera; portrait and landscape retain their original controls.
     const chaseCombat = flightViewRef.current === 'chase'
-    flight.begin(player, sceneryRunTokenRef.current, chaseCombat && !isCoOpActive(), chaseCombat)
+    const session = multiplayerSessionRef.current
+    const ally = remotePlayerRef.current
+    const allyChase = Boolean(ally && (sameScreenCoopRef.current ? chaseCombat :
+      session && guestChaseRef.current === true && !session.players.some(p=>!supportsChase(p.shipKey))))
+    const altitudeCombat = chaseCombat || allyChase
+    // In mixed-camera rooms the common targets stay on the flat pilot's
+    // plane. Chase pilots can still climb, dodge and aim into that plane.
+    const levelField = Boolean(ally && chaseCombat !== allyChase)
+    flight.begin(player, sceneryRunTokenRef.current, altitudeCombat, chaseCombat, chaseCombat, levelField)
+    if (!chaseCombat) player.chaseY=undefined
+    if (ally) {
+      wingFlight.begin(ally, sceneryRunTokenRef.current, altitudeCombat, allyChase, allyChase, levelField)
+      if (!allyChase) ally.chaseY=undefined
+    }
     const scoreMult = scoreMultRef.current
     if(player.dragoonCooldown)player.dragoonCooldown=epyonCooldown(player.dragoonCooldown,dt)
     player.specialCooldown = player.epyon
@@ -5937,17 +6004,18 @@ export function GradiusRaid({
       if (initialLaunchRef.current) {
         const carrierKind = sortieCarrier(player.ship.key,remotePlayerRef.current?.ship.key)
         const underway = carrierKind === 'underway'
-        const pairedDeck = carrierKind === 'archangel' && !!remotePlayerRef.current
+        const pairedDeck = !!remotePlayerRef.current
+        const laneOffset = carrierKind === 'archangel' ? ARCHANGEL_LANE_OFFSET : 8
         const launchDuration = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS
         const age = launchDuration - stageEntryRef.current
         const flight = sampleCarrierLaunch(age, landscapeRef.current, prefersRaidReducedMotion(), (viewportMetricsRef.current?.cssHeight ?? 800) < 700, underway)
-        player.x = pairedDeck ? flight.x - ARCHANGEL_LANE_OFFSET : flight.x
+        player.x = pairedDeck ? flight.x - laneOffset : flight.x
         player.y = flight.y
         player.engineBoost = flight.engine * 1.2
         player.invuln = Math.max(player.invuln, .4)
         if (remotePlayerRef.current) {
-          remotePlayerRef.current.x = flight.x + (pairedDeck ? ARCHANGEL_LANE_OFFSET : 12 * (stageEntryRef.current / launchDuration))
-          remotePlayerRef.current.y = pairedDeck ? flight.y : flight.y + 2
+          remotePlayerRef.current.x = flight.x + laneOffset
+          remotePlayerRef.current.y = flight.y
           remotePlayerRef.current.engineBoost = player.engineBoost
           remotePlayerRef.current.invuln = Math.max(remotePlayerRef.current.invuln, .4)
         }
@@ -6014,10 +6082,10 @@ export function GradiusRaid({
     }
     if (player.hp > 0 && !playerInGodBarrage) {
       const beforeLift = flight.lift
-      if (flight.enabled) player.y = flight.controlY
+      if (flight.steering) player.y = flight.controlY
       if (touchStick.active) pointerTargetRef.current = touchStick.targetFor(player, GAMEPAD_POINTER_LEAD)
       movePlayerWithInput(player, dt, pointerTargetRef.current, keysRef.current, getPlayerCoreLanderCombatModel(player, progressRef.current))
-      if (flight.enabled) {
+      if (flight.steering) {
         flight.finishMove(player,previousPlayerY,dt,previousPlayerX,
           randomEventsRef.current.some(event => event.kind === 'rift' && event.warning <= 0))
         flight.sight(player,enemiesRef.current,(player.x-previousPlayerX)/Math.max(.001,dt),
@@ -6035,7 +6103,15 @@ export function GradiusRaid({
       remotePointerVisualRef.current = null
     }
     if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) {
+      const beforeLift=wingFlight.lift
+      if (wingFlight.steering) remotePlayer.y=wingFlight.controlY
       movePlayerWithInput(remotePlayer, dt, remotePointerTargetRef.current, remoteKeysRef.current, getPlayerCoreLanderCombatModel(remotePlayer, progressRef.current))
+      if (wingFlight.steering) {
+        wingFlight.finishMove(remotePlayer,previousRemoteY,dt,previousRemoteX,
+          randomEventsRef.current.some(event => event.kind === 'rift' && event.warning <= 0))
+        wingFlight.sight(remotePlayer,enemiesRef.current,(remotePlayer.x-previousRemoteX)/Math.max(.001,dt),
+          (wingFlight.lift-beforeLift)/Math.max(.001,dt*.32),sampleCommandBossCloak)
+      }
     }
     const devilAssistPlayer = devilAssistPlayerRef.current
     if (devilAssistPlayer && devilAssistPlayer.hp > 0) {
@@ -6117,8 +6193,8 @@ export function GradiusRaid({
     }
 
     const isSmallViewport = Boolean(viewportMetricsRef.current && viewportMetricsRef.current.cssWidth < 640)
-    if (player.hp > 0 && !playerInGodBarrage) updatePlayerTimers(player, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, flight.enabled)
-    if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) updatePlayerTimers(remotePlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
+    if (player.hp > 0 && !playerInGodBarrage) updatePlayerTimers(player, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, flight.steering)
+    if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage) updatePlayerTimers(remotePlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current, wingFlight.steering)
     if (devilAssistPlayer && devilAssistPlayer.hp > 0) updatePlayerTimers(devilAssistPlayer, dt, enemiesRef.current, isSmallViewport, landscapeRef.current)
     if (getPlayerCoreLanderCombatModel(player, progressRef.current)) clearPickupLoadout(player)
     if (remotePlayer && getPlayerCoreLanderCombatModel(remotePlayer, progressRef.current)) clearPickupLoadout(remotePlayer)
@@ -6456,8 +6532,8 @@ export function GradiusRaid({
     for (const shot of enemyShots) {
       // Once a round has cleared the cockpit it cannot turn back, split
       // behind the camera, or use up a slot for the next incoming volley.
-      if (flight.enabled && shot.kind !== 'beam' && shot.y > player.y + shot.radius + 4) continue
-      if (flight.enabled) flight.track(shot,true,player,enemiesRef.current)
+      if (flight.enabled && shot.kind !== 'beam' && shot.y > Math.max(player.y,remotePlayer?.y ?? player.y) + shot.radius + 4) continue
+      if (flight.enabled) flight.track(shot,true,getNearestLivingPlayerThisTick(shot),enemiesRef.current)
       if (shot.life !== undefined) {
         shot.life = Math.max(0, shot.life - dt)
         if (shot.life <= 0) {
@@ -6638,7 +6714,8 @@ export function GradiusRaid({
       const bossKind = enemy.bossKind ?? 'carrier'
       const bossRushAggressive = enemy.isBoss && raidModeRef.current === 'bossRush'
       const special = enemy.isBoss && !commandProfile
-      const pilot = special ? watchBossTarget(enemy,livingPlayersThisTick,player,dt) : player
+      const pilot = special ? watchBossTarget(enemy,livingPlayersThisTick,player,dt) :
+        isCoOpActive() ? getNearestLivingPlayerThisTick(enemy) : player
       if (special) enemy.bossEncounterAge = (enemy.bossEncounterAge ?? 0)+dt
       const bossMotionT = (special ? enemy.bossEncounterAge! : nowSeconds) *
         (bossRushAggressive ? BOSS_RUSH_MOTION_SCALE : 1) + enemy.phase
@@ -6883,7 +6960,7 @@ export function GradiusRaid({
             }
             chargeTimer = getDevilBossChargeDuration(chargePattern, skillVolleyActive)
             chargeLane = chargePattern === 'rotate' ? 50 : chargePattern === 'diagonal' ? clamp(target.x+dodge, 5, 95) : clamp(target.x + (specialRoll(enemy,4) - 0.5) * (chargePattern === 'horizontal' || chargePattern === 'cross' ? 8 : 3), 16, 84)
-            const aimY = flight.enabled && chargePattern==='horizontal' ? flight.controlY : target.y
+            const aimY = chargePattern==='horizontal' ? target.chaseY ?? target.y : target.y
             chargeTargetY = chargePattern === 'diagonal' ? clamp(aimY, 6, 95) : clamp(aimY + (specialRoll(enemy,5) - 0.5) * 8, 28, 84)
             chargeCooldown = 999
             if (chargePattern==='diagonal') {
@@ -6895,7 +6972,7 @@ export function GradiusRaid({
               addRipple(chargePattern === 'rotate' ? 50 : chargeLane, chargePattern === 'rotate' ? 50 : chargeTargetY, skillVolleyActive ? '#f87171' : '#ef4444', chargePattern === 'rotate' ? 27 : skillVolleyActive ? 21 : 18)
               spawnSparks(enemy.x, enemy.y + 8, skillVolleyActive ? '#fca5a5' : '#fb7185', skillVolleyActive ? 58 : 44, 8)
             }
-            chargeTimer = flight.windup(enemy,chargeTimer)
+            chargeTimer = flight.windup(enemy,chargeTimer,pilot)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -6974,13 +7051,13 @@ export function GradiusRaid({
             rapidCharge = beamVolleyLeft>0
             const windup = follow ? .99 : rapidCharge ? 1.24 : FINAL_BOSS_BEAM_CHARGE_SECONDS
             chargeTimer = windup + (raidDifficultyRef.current==='easy' ? .24 : 0)
-            chargeLane = mirageLane(chargePattern,pilot.x,flight.enabled ? flight.controlY : pilot.y,dodge)
+            chargeLane = mirageLane(chargePattern,pilot.x,pilot.chaseY ?? pilot.y,dodge)
             chargeCooldown = 999
             const laneCount = getFinalBossBeamLaneCount(chargePattern)
             if (flight.enabled) addRipple(enemy.x,enemy.y,'#38bdf8',10)
             else addRipple(chargeLane, 84, '#38bdf8', laneCount >= 4 ? 16 : laneCount === 3 ? 18 : laneCount === 2 ? 20 : 24)
             spawnSparks(enemy.x, flight.enabled ? enemy.y : enemy.y+6, '#38bdf8', flight.enabled ? 18 : 52, 8)
-            chargeTimer = flight.windup(enemy,chargeTimer)
+            chargeTimer = flight.windup(enemy,chargeTimer,pilot)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -7057,7 +7134,7 @@ export function GradiusRaid({
                 addRipple(chargeLane, chargeTargetY, '#f472b6', 15)
                 spawnSparks(chargeLane,chargeTargetY,'#f0abfc',18,5)
               }
-              chargeTimer = flight.windup(enemy,chargeTimer)
+              chargeTimer = flight.windup(enemy,chargeTimer,pilot)
               markBossAttack(enemy, 'charge', chargeTimer)
             }
           }
@@ -7144,7 +7221,7 @@ export function GradiusRaid({
             chargeCooldown = 999
             addRipple(chargeLane, chargePattern === 'horizontal' || chargePattern === 'cross' ? chargeTargetY : enemy.y + 32, chargePattern === 'horizontal' || chargePattern === 'cross' ? '#84cc16' : '#22d3ee', chargePattern === 'scatter' ? 20 : 17)
             spawnSparks(enemy.x, enemy.y + 3, '#38bdf8', 36, 7)
-            chargeTimer = flight.windup(enemy,chargeTimer)
+            chargeTimer = flight.windup(enemy,chargeTimer,pilot)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -7156,7 +7233,7 @@ export function GradiusRaid({
         if (event & COMMAND_WARNING) {
           if (flight.enabled) {
             const duration = enemy.bossWarningSeconds ?? 0
-            enemy.bossWarningSeconds = flight.windup(enemy,duration)
+            enemy.bossWarningSeconds = flight.windup(enemy,duration,pilot)
             enemy.bossAttackTimer = (enemy.bossAttackTimer ?? 0) + (enemy.bossWarningSeconds-duration)
             enemy.bossBurstInterval = (enemy.bossBurstInterval ?? .29) + .05
           }
@@ -7195,7 +7272,7 @@ export function GradiusRaid({
             chargeCooldown = enemy.chargeCooldown
             chargeLane = enemy.chargeLane
             chargeTargetY = enemy.chargeTargetY
-            chargeTimer = flight.windup(enemy,chargeTimer)
+            chargeTimer = flight.windup(enemy,chargeTimer,pilot)
             markBossAttack(enemy, 'charge', chargeTimer)
           }
         }
@@ -7225,7 +7302,7 @@ export function GradiusRaid({
       // Never release a salvo from behind the pilot, including during a rift.
       if (flight.chase && salvoStart < enemyShotsRef.current.length) {
         if (enemy.y >= (fighterTarget ?? (special ? pilot : eliteTarget)).y) enemyShotsRef.current.length = salvoStart
-        else flight.registerVolley(enemy, enemyShotsRef.current, salvoStart, player, enemies,
+        else flight.registerVolley(enemy, enemyShotsRef.current, salvoStart, pilot, enemies,
           releasing || enemy.cruiseManeuver === 'crossfire')
       }
 
@@ -8478,8 +8555,8 @@ export function GradiusRaid({
 
     const nearMissAlly = remotePlayerRef.current
     for (const enemyShot of enemyShotsRef.current) {
-      if (flight.enabled && enemyShot.kind !== 'beam' && enemyShot.y > player.y) continue
-      if (flight.enabled) flight.track(enemyShot,true,player,enemiesRef.current)
+      if (flight.enabled && enemyShot.kind !== 'beam' && enemyShot.y > Math.max(player.y,remotePlayer?.y ?? player.y)) continue
+      if (flight.enabled) flight.track(enemyShot,true,getNearestLivingPlayerThisTick(enemyShot),enemiesRef.current)
       if (nearMissCooldownRef.current <= 0) {
         const pilot = player.hp > 0 && player.invuln <= .1 && passesNearPilot(enemyShot, player, dt) ? player
           : nearMissAlly && nearMissAlly.hp > 0 && nearMissAlly.invuln <= .1 && passesNearPilot(enemyShot, nearMissAlly, dt) ? nearMissAlly
@@ -8782,7 +8859,7 @@ export function GradiusRaid({
         if (x || y) {
           const target = {
             x: clamp(pilotPlayer.x + (landscapeRef.current ? y : x) * GAMEPAD_POINTER_LEAD, 4, 96),
-            y: clamp((pilot==='p1' && flight.enabled ? flight.controlY : pilotPlayer.y) + (landscapeRef.current ? -x : y) * GAMEPAD_POINTER_LEAD, 13, 93),
+            y: clamp((pilotPlayer.chaseY ?? pilotPlayer.y) + (landscapeRef.current ? -x : y) * GAMEPAD_POINTER_LEAD, 13, 93),
           }
           targets[pilot] = target
           targetRef.current = target
@@ -8873,6 +8950,17 @@ export function GradiusRaid({
       if(session && !session.isHost && pendingCoopStateRef.current){
         const state=pendingCoopStateRef.current;pendingCoopStateRef.current=null
         applyMultiplayerState(state)
+      }
+      if (session && !session.isHost) {
+        const chaseView = flightViewRef.current === 'chase'
+        const enabled = networkChaseRef.current === true
+        flight.begin(playerRef.current,sceneryRunTokenRef.current,enabled,chaseView,false,networkLevelFieldRef.current)
+        const guest=remotePlayerRef.current
+        if (guest) {
+          const guestY=guest.chaseY
+          wingFlight.begin(guest,sceneryRunTokenRef.current,enabled,chaseView,guestY!==undefined,networkLevelFieldRef.current)
+          if (guestY!==undefined) wingFlight.correctControlY(guest,guestY)
+        }
       }
       pollRaidGamepads(time, doorSequence?.busy)
       pollSpecial(0)
@@ -9005,7 +9093,7 @@ export function GradiusRaid({
   useEffect(() => {
     const p1Keys = new Set(['w', 'a', 's', 'd'])
     const p2Keys = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
-    const worldKey = (key: string) => landscapeRef.current ? ({
+    const worldKey = (key: string) => flightViewRef.current === 'landscape' ? ({
       arrowup: 'arrowleft', arrowright: 'arrowup', arrowdown: 'arrowright', arrowleft: 'arrowdown',
       w: 'a', d: 'w', s: 'd', a: 's',
     } as Record<string, string>)[key] ?? key : key
@@ -9087,8 +9175,16 @@ export function GradiusRaid({
       keysRef.current.delete(worldKey(key))
     }
     const cancelPress=()=>{specialPress[0].cancel();specialPress[1].cancel()}
+    const clearMovement = () => {
+      keysRef.current.clear()
+      if (sameScreenCoopRef.current) remoteKeysRef.current.clear()
+    }
+    const hide = () => { if (document.hidden) clearMovement() }
+    clearMovement()
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
+    window.addEventListener('blur', clearMovement)
+    document.addEventListener('visibilitychange', hide)
     window.addEventListener('blur',cancelPress)
     document.addEventListener('visibilitychange',cancelPress)
     return () => {
@@ -9096,8 +9192,10 @@ export function GradiusRaid({
       document.removeEventListener('visibilitychange',cancelPress)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', clearMovement)
+      document.removeEventListener('visibilitychange', hide)
     }
-  }, [beginSpecial, pollSpecial, specialPress, exitRaid, moveRaidMenuFocus, pauseGame, resumeGame, syncSnapshot])
+  }, [beginSpecial, pollSpecial, specialPress, exitRaid, flightView, moveRaidMenuFocus, pauseGame, resumeGame, syncSnapshot])
 
   useEffect(() => {
     const syncCarrierAudio = () => {
@@ -9202,7 +9300,7 @@ export function GradiusRaid({
       pointerTargetRef.current = previous ? {
         x: clamp(current.x + (x - previous.x) * 1.45, 4, 96),
         y: clamp(current.y + (y - previous.y) * 1.25, 13, 93),
-      } : { x: own.x, y: flight.enabled ? flight.controlY : own.y }
+      } : { x: own.x, y: own.chaseY ?? own.y }
       pointerVisualRef.current = { x, y }
       return
     }

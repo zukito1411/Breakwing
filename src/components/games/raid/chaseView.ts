@@ -41,6 +41,7 @@ export class ChaseView {
   private ux = .047
   private du = STRIDE
   private station = 82
+  private liftScale = .043
   private horizon = .33
   private principal = .5
   private altitude = .4
@@ -75,7 +76,7 @@ export class ChaseView {
 
   reset() { this.time = -1; this.returning=false; this.contacts.clear(); this.bolts.length=0; this.beams.length=0 }
 
-  update(time: number, run: number, pilot: Vec, paused: boolean, reduced: boolean,
+  update(time: number, run: number, pilot: Vec & { chaseY?: number }, paused: boolean, reduced: boolean,
     shared: boolean, boost: number, launch?: number, approach?: number, aspect = 2, ignition = 1, ascent = 0) {
     this.contacts.clear()
     this.bolts.length=0
@@ -85,12 +86,12 @@ export class ChaseView {
       // The last live camera may be at the far edge of a bank or climb.
       const live=this.time>=0 && this.run===run && !this.deckView
       this.entryX=live ? this.xAt(pilot.x,pilot.y) : 50
-      this.entryY=live ? this.yAt(pilot.y,this.flight.lift) : 73.7
+      this.entryY=live ? this.yAt(pilot.y,(53-(pilot.chaseY ?? 53))*.32) : 73.7
     }
     this.returning=approach!==undefined
     const deck = this.deckView = launch !== undefined || this.returning
     const x = shared || deck ? 50 : pilot.x
-    const y = shared || deck || !this.flight.enabled ? 53 : this.flight.controlY
+    const y = shared || deck || !this.flight.enabled ? 53 : pilot.chaseY ?? 53
     const snap = this.time < 0 || run !== this.run || time < this.time || time-this.time > 450
     const dt = snap || paused ? 0 : Math.min(.08,(time-this.time)/1000)
     const lift = shared || deck ? 0 : (53-y)*.32
@@ -136,6 +137,7 @@ export class ChaseView {
     // lateral thrust and climb, leaving a little lead room in front of the nose.
     this.ux=shared ? aspect*.0083 : Math.min(.051,aspect*.026)
     this.du=shared ? .017 : STRIDE
+    this.liftScale=shared && !deck ? .014 : .043
     this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
     this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
     this.horizon = deck ? .33+.13*(approach!==undefined ? ease(approach/.78) : 1-ease((this.launch-.57)/.43))
@@ -145,7 +147,7 @@ export class ChaseView {
     if (!deck && !shared) {
       // Compress only the last part of the spring arm's travel. A fast
       // dive on touch must leave room for the engines and bottom HUD.
-      const displacement = this.horizon + this.altitude - lift*.043 - .737
+      const displacement = this.horizon + this.altitude - lift*this.liftScale - .737
       const room = displacement > 0 ? .081 : .166
       this.altitude += room*Math.tanh(displacement/room)-displacement
     }
@@ -181,7 +183,7 @@ export class ChaseView {
     return (this.principal + (x-this.center)*this.ux/this.aspect/this.range(y))*100
   }
   yAt(y: number, lift=0) {
-    return (this.horizon + (this.altitude-lift*.043)/this.range(y))*100
+    return (this.horizon + (this.altitude-lift*this.liftScale)/this.range(y))*100
   }
   get stride() { return this.du }
   // Sky layers move with lens attitude, while nearby objects also carry
@@ -236,18 +238,19 @@ export class ChaseView {
     return this.gate
   }
   // FlightBolt carries both endpoints in the same world frame used by
-  // the hulls. In shared flight the authority still owns a flat playfield.
-  // Intersect that field at the appropriate station for the co-op camera.
+  // the hulls. Older peers without beam altitude use the legacy flat projection.
   private projectBeam(s:FlightBolt,shot:Shot) {
     const ray=this.flight.beamRay(shot)
-    let source=ray?.owner
+    const wire=shot.chaseBeam
+    const wireSource=wire && this.contacts.get('enemy:'+wire[0])
+    let source=ray?.owner ?? (wireSource ? this.sources.get(wireSource) : undefined)
     if (!source) {
       for (const e of this.contacts.values()) if (e.isBoss) {
         source=this.sources.get(e)
         break
       }
     }
-    const hit=ray?.target ?? this.sharedBeam(shot.x,shot.y,shot.angle)
+    const hit=ray?.target ?? (wire ? {x:wire[2],lift:wire[3]} : this.sharedBeam(shot.x,shot.y,shot.angle))
     const target=hit.x
     const lift='lift' in hit ? hit.lift : 0
     const rail='y' in hit ? hit.y : this.station
@@ -255,11 +258,11 @@ export class ChaseView {
     const startLift=source ? this.flight.enemyLift(source) : 0
     // Place the muzzle just in front of the bow on its projected bearing.
     s.tailDistance=this.range(startY)*.89
-    const port=ray?.port ?? (source ? this.flight.beamPort(source,shot.x,shot.angle) : 0)
+    const port=ray?.port ?? wire?.[1] ?? (source ? this.flight.beamPort(source,shot.x,shot.angle) : 0)
     s.tailX=((source?.x ?? 50)+port-this.center)*this.ux*.89
-    s.tailY=(this.altitude-startLift*.043)*.89
+    s.tailY=(this.altitude-startLift*this.liftScale)*.89
     s.worldX=(target-this.center)*this.ux
-    s.worldY=this.altitude-lift*.043
+    s.worldY=this.altitude-lift*this.liftScale
     s.distance=this.range(rail)
     s.x=this.xAt(target,rail)
     s.y=this.yAt(rail,lift)
@@ -298,7 +301,7 @@ export class ChaseView {
     Object.assign(copy,source)
     copy.distance=this.range(source.y)
     copy.worldX=(source.x-this.center)*this.ux
-    copy.worldY=this.altitude-lift*.043
+    copy.worldY=this.altitude-lift*this.liftScale
     copy.x=(this.principal + copy.worldX/(this.aspect*copy.distance))*100
     copy.y=(this.horizon + copy.worldY/copy.distance)*100
     if (this.station-source.y < -.85/this.du) copy.y=300
@@ -395,7 +398,7 @@ export class ChaseView {
           const t=shot.vy<0 && !s.hostile ? Math.max(0,Math.min(exposure,(start-shot.y)/(-shot.vy))) : exposure
           const back=shot.y-shot.vy*t
           s.tailX=(shot.x-shot.vx*t-this.center)*this.ux
-          s.tailY=this.altitude-this.flight.shotLift(shot,back)*.043
+          s.tailY=this.altitude-this.flight.shotLift(shot,back)*this.liftScale
           s.tailDistance=this.range(back)
           this.bolts.push(s)
         }
@@ -434,7 +437,7 @@ export class ChaseView {
     for (const e of this.contacts.values()) {
       const dx=x-e.worldX, dz=distance-e.distance
       const d=dx*dx+dz*dz
-      if (d<best) { best=d; lift=(this.altitude-e.worldY)/.043 }
+      if (d<best) { best=d; lift=(this.altitude-e.worldY)/this.liftScale }
     }
     return lift
   }
