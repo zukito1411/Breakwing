@@ -29,6 +29,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      apk_artifact: ${{ steps.archive.outcome }}
+      apk_digest: ${{ steps.release.outputs.digest }}
+      asset_id: ${{ steps.release.outputs.asset_id }}
 
     steps:
       - name: Check out the code
@@ -218,13 +222,21 @@ jobs:
           mkdir -p release-output
           cp "$APK" "release-output/SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
 
+      # A full Actions storage quota must not block the signed release.
+      # The release upload and the final checksum check remain mandatory.
       - name: Upload independent 3D APK as workflow artifact
+        id: archive
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: SpaceImpactDefenders3D-APK-${{ github.run_number }}
           path: release-output/SpaceImpactDefenders3D-v${{ github.run_number }}-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
+
+      - name: Report unavailable Actions storage
+        if: steps.archive.outcome == 'failure'
+        run: echo "::warning::APK artifact upload failed. The itch.io job will verify the GitHub Release asset instead."
 
       - name: Publish missing media packs
         env:
@@ -252,6 +264,7 @@ jobs:
           fi
 
       - name: Publish one APK per release with explicit signing status
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -314,9 +327,14 @@ jobs:
             done
           fi
           if ! apk_uploaded; then
-            echo "::error::Signed APK is still missing from $TAG after retries; the workflow artifact remains available."
+            echo "::error::Signed APK is still missing from $TAG after retries."
             exit 1
           fi
+          asset_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
+            --jq ".[] | select(.name == \"$ASSET\" and .state == \"uploaded\") | .id")"
+          [[ "$asset_id" =~ ^[0-9]+$ ]]
+          echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum "$APK" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           gh release edit "$TAG" --latest
           echo "Published and verified $ASSET in release $TAG (id $RELEASE_ID)."
 
@@ -390,18 +408,40 @@ jobs:
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
 
-      # Consume the exact signed build verified and uploaded by the previous
-      # job. A GitHub Release read can lag even after publication succeeds.
       - name: Download the verified APK from this run
-        if: steps.freshness.outputs.publish == 'true'
+        if: steps.freshness.outputs.publish == 'true' && needs.signed-android-release.outputs.apk_artifact == 'success'
         uses: actions/download-artifact@v4
         with:
           name: SpaceImpactDefenders3D-APK-${{ github.run_number }}
           path: ${{ runner.temp }}/itch-download
 
+      # Use the exact asset ID from this run, never the latest release.
+      - name: Fetch the published asset when Actions storage is unavailable
+        if: steps.freshness.outputs.publish == 'true' && needs.signed-android-release.outputs.apk_artifact == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ needs.signed-android-release.outputs.asset_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/itch-download"
+          file="$RUNNER_TEMP/itch-download/SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
+          for attempt in {1..8}; do
+            if gh api -H 'Accept: application/octet-stream' \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$file" && test -s "$file"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Cannot fetch the signed APK from this release."
+          exit 1
+
       - name: Stage only the signed APK for itch.io
         if: steps.freshness.outputs.publish == 'true'
         id: apk
+        env:
+          APK_DIGEST: ${{ needs.signed-android-release.outputs.apk_digest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -409,6 +449,8 @@ jobs:
           download_dir="$RUNNER_TEMP/itch-download"
           upload_dir="$RUNNER_TEMP/itch-android"
           test -s "$download_dir/$apk"
+          [[ "$APK_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$APK_DIGEST" "$download_dir/$apk" | sha256sum --check --strict
           mkdir -p "$upload_dir"
           mv "$download_dir/$apk" "$upload_dir/SpaceImpactDefenders3D-release.apk"
           echo "upload_dir=$upload_dir" >> "$GITHUB_OUTPUT"
