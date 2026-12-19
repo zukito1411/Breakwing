@@ -366,6 +366,9 @@ public class LanRelayServer {
             case "create-room":
                 handleCreateRoom(peer, message);
                 break;
+            case "resume-room":
+                handleResume(peer, message);
+                break;
             case "join-room":
                 handleJoinRoom(peer, message);
                 break;
@@ -428,6 +431,10 @@ public class LanRelayServer {
                 sendError(peer.id, "Room not found.");
                 return;
             }
+            if (room.started) {
+                sendError(peer.id, "This room has already launched.");
+                return;
+            }
             if (room.peers.size() >= 2 && !room.peers.contains(peer.id)) {
                 sendError(peer.id, "Room is full.");
                 return;
@@ -469,7 +476,14 @@ public class LanRelayServer {
                     return;
                 }
             }
-            broadcast(room.code, new JSONObject().put("type", "game-started").put("room", snapshotRoom(room.code)), null);
+            if (room.started) return;
+            room.started = true;
+            room.ticket = randomId() + randomId() + randomId();
+            for (String id : new LinkedHashSet<>(room.peers)) {
+                JSONObject start = new JSONObject().put("type", "game-started").put("room", snapshotRoom(room.code));
+                if (!room.hostId.equals(id)) start.put("ticket", room.ticket);
+                send(id, start);
+            }
         }
     }
 
@@ -486,11 +500,52 @@ public class LanRelayServer {
         broadcast(room.code, outbound, peer.id);
     }
 
+    private void handleResume(Peer peer, JSONObject message) throws JSONException {
+        synchronized (roomLock) {
+            Room room = rooms.get(cleanRoomCode(message.optString("roomCode", "")));
+            if (peer.roomCode != null || room == null || room.seat == null ||
+                    room.until <= android.os.SystemClock.elapsedRealtime() ||
+                    !room.ticket.equals(message.optString("token", ""))) {
+                sendError(peer.id, "Seat unavailable.");
+                return;
+            }
+            peer.shipKey = room.seat.shipKey;
+            peer.visualShipKey = room.seat.visualShipKey;
+            peer.name = room.seat.name;
+            peer.roomCode = room.code;
+            peer.ready = true;
+            room.seat = null;
+            room.ticket = randomId() + randomId() + randomId();
+            room.peers.add(peer.id);
+            send(peer.id, new JSONObject().put("type", "room-resumed").put("peerId", peer.id)
+                .put("ticket", room.ticket).put("room", snapshotRoom(room.code)));
+            broadcastRoom(room.code);
+        }
+    }
+
     private void cleanupPeer(String id) {
         Peer peer = peers.remove(id);
         if (peer == null) return;
         String previousCode = peer.roomCode;
         synchronized (roomLock) {
+            Room room = previousCode == null ? null : rooms.get(previousCode);
+            if (running && room != null && room.started && !room.hostId.equals(id)) {
+                room.peers.remove(id);
+                room.seat = peer;
+                room.until = android.os.SystemClock.elapsedRealtime() + 20000;
+                try {
+                    send(room.hostId, new JSONObject().put("type", "peer-reconnecting"));
+                } catch (JSONException ignored) { }
+                new Thread(() -> {
+                    android.os.SystemClock.sleep(20000);
+                    synchronized (roomLock) {
+                        if (rooms.get(previousCode) != room || room.seat != peer) return;
+                        room.seat = null;
+                        broadcastRoom(previousCode);
+                    }
+                }, "Breakwing-seat-expiry").start();
+                return;
+            }
             leaveRoom(peer);
         }
         if (previousCode != null) broadcastRoom(previousCode);
@@ -502,7 +557,18 @@ public class LanRelayServer {
         Room room = rooms.get(peer.roomCode);
         if (room != null) {
             room.peers.remove(peer.id);
-            if (room.peers.isEmpty()) {
+            if (room.started && room.hostId.equals(peer.id)) {
+                for (String guestId : room.peers) {
+                    Peer guest = peers.get(guestId);
+                    if (guest != null) {
+                        guest.roomCode = null;
+                        try {
+                            send(guestId, new JSONObject().put("type", "room-update").put("room", JSONObject.NULL));
+                        } catch (JSONException ignored) { }
+                    }
+                }
+                rooms.remove(room.code);
+            } else if (room.peers.isEmpty()) {
                 rooms.remove(room.code);
             } else if (room.hostId.equals(peer.id)) {
                 String nextHostId = room.peers.iterator().next();
@@ -703,6 +769,10 @@ public class LanRelayServer {
         final String code;
         final LinkedHashSet<String> peers = new LinkedHashSet<>();
         String hostId;
+        boolean started;
+        String ticket;
+        long until;
+        Peer seat;
 
         Room(String code, String hostId) {
             this.code = code;

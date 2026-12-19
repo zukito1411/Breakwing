@@ -2,10 +2,10 @@ import type { LanguageCode } from '../../i18n'
 import { setRaidShipSize, useRaidShipSize } from '../games/raid/shipSize'
 
 const COPY = {
-  en: { title: 'Player ship size', warning: 'Larger ships have larger hitboxes and are easier to hit. Scouts change visually only.' },
-  ja: { title: '自機サイズ', warning: '機体を大きくすると当たり判定も大きくなります。護衛機は見た目だけが変わります。' },
-  ko: { title: '플레이어 기체 크기', warning: '기체가 커지면 피격 판정도 커집니다. 정찰기는 외형만 변경됩니다.' },
-  zh: { title: '玩家飞船大小', warning: '飞船越大，碰撞判定也越大。僚机仅改变外观。' },
+  en: { title: 'Player ship size', warning: "Visual size only. Hit detection and pickup range stay the same." },
+  ja: { title: '自機サイズ', warning: "見た目のサイズのみ変化します。当たり判定とアイテム取得範囲は一定です。" },
+  ko: { title: '플레이어 기체 크기', warning: "표시 크기만 바뀝니다. 피격 판정과 아이템 획득 범위는 유지됩니다." },
+  zh: { title: '玩家飞船大小', warning: "仅改变显示大小。受击和拾取范围保持不变。" },
 }
 export function ShipSizeControls({ language }: { language: LanguageCode }) {
   const value = useRaidShipSize()

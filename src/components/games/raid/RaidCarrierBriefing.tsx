@@ -21,7 +21,8 @@ function FactionEmblem({ red }: { red: boolean }) {
   </svg>
 }
 
-export function RaidCarrierBriefing({ archangel=false, language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack, onChangeGundam }: {
+export function RaidCarrierBriefing({ goal, archangel=false, language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack, onChangeGundam }: {
+  goal?: string
   archangel?: boolean; language: LanguageCode; mode: RaidMode; stage: number; shipName: string
   recoveryBoss?: BossKind; underway: boolean; canLaunch: boolean; onLaunch: () => void; onBack?: () => void
   firstInterception?: boolean; debrief?: boolean
@@ -101,6 +102,7 @@ export function RaidCarrierBriefing({ archangel=false, language, mode, stage, re
     <div className="raid__carrier-comms">
       <div className="raid__carrier-speaker"><div aria-hidden="true" className="raid__carrier-signal">{[0,1,2,3,4].map(i=><i key={i} style={{animationDelay:`${i * -.13}s`}} />)}</div><span>{carrierText(speakerLabel,archangel)}</span><small>{underway ? mission.bridgeHold : mission.docked} · {shipName}</small></div>
       <div key={beat} className="raid__carrier-transcript">
+        {!direction && goal && beat === 0 && !debrief && <div className="raid__carrier-stage-direction">{goal}</div>}
         {direction && <div className="raid__carrier-stage-direction">{carrierText(direction,archangel)}</div>}
         <p className="raid__briefing-copy" aria-label={body}><span aria-hidden="true">{visible}<i className="raid__carrier-cursor" /></span></p>
       </div>

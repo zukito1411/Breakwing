@@ -263,7 +263,7 @@ export function drawRescue(
     if (left > 0)
       tag(
         ctx,
-        r.status === 'delivered' ? words.delivered : words.aboard,
+        r.status === 'delivered' ? words.delivered : r.relayed && r.blocked !== undefined ? words.blocked : words.aboard,
         side ? w * 0.25 : w * 0.5,
         side ? h * 0.5 : h * 0.25,
         w,
@@ -320,8 +320,24 @@ export function drawRescue(
   ctx.fillRect(-s * 0.36, s * 0.23, s * 0.72, s * 0.19)
   flare(ctx, COMBAT_TILE.ionImpact, 0, s * 0.64, s * 0.96, s * 0.85, 0, 0.7)
   ctx.restore()
-  if (t < 4.8 || t > 7)
-    tag(ctx, words.sos, side ? x + (x < 88 ? 2.6 : -2.15) * s : x, side ? y : y - s * 2, w, h, side, '#86ffda', 0.91)
+  const objective = r.stage === 7 ? words.escort + ' · ' + Math.min(100, Math.floor((r.escort ?? 0) / 1.2 * 100)) + '%'
+    : r.relayed ? words.block : words.sos
+  if (r.relayed && r.supplyX !== undefined) {
+    const supply = r.supplyX * w / 100
+    ctx.save()
+    ctx.strokeStyle = '#ffd276'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(supply,y,s * 1.15,0,tau)
+    ctx.stroke()
+    ctx.fillStyle = '#ffd276'
+    ctx.fillRect(supply-s*.62,y-s*.13,s*1.24,s*.26)
+    ctx.fillRect(supply-s*.13,y-s*.62,s*.26,s*1.24)
+    ctx.restore()
+    tag(ctx, words.supply, side ? supply+2.6*s : supply, side ? y : y-s*2, w,h,side,'#ffd276',.96)
+  }
+  if (t < 4.8 || t > 7 || r.stage === 7 || r.stage === 12)
+    tag(ctx, objective, side ? x + (x < 88 ? 2.6 : -2.15) * s : x, side ? y : y - s * 2, w, h, side, '#86ffda', 0.91)
 }
 
 export function drawResponse(

@@ -1,3 +1,5 @@
+import { comfort, keyName } from './ComfortControls'
+import { guideText, modelGuide } from './flightGuide'
 import { getCommandText } from '../../../commandText'
 import { getRaidText, type LanguageCode } from '../../../i18n'
 import { GameDialog } from '../../ui/GameDialog'
@@ -8,8 +10,8 @@ import { flightSchoolText } from './flightSchoolText'
 import type { FlightSchool } from './flightSchool'
 import './flightSchool.css'
 
-export function FlightSchoolDialog({ language, complete, primary, secondary, back }: {
-  language: LanguageCode; complete?: boolean; primary: () => void; secondary: () => void; back: () => void
+export function FlightSchoolDialog({ language, complete, primary, secondary, back, quick }: {
+  language: LanguageCode; complete?: boolean; quick?: () => void; primary: () => void; secondary: () => void; back: () => void
 }) {
   const text = flightSchoolText[language]
   return (
@@ -26,6 +28,7 @@ export function FlightSchoolDialog({ language, complete, primary, secondary, bac
         </div>
         <div className="school-actions">
           <button type="button" data-dialog-initial-focus onClick={primary}>{complete ? text.launch : text.start}</button>
+          {quick && <button type="button" onClick={quick}>{guideText[language].quick}</button>}
           <button type="button" onClick={secondary}>{complete ? text.again : text.skip}</button>
         </div>
         <button className="school-back" type="button" aria-label={getRaidText(language).menu.back} data-dialog-dismiss onClick={back}>×</button>
@@ -51,11 +54,16 @@ export function FlightLesson({ course, language, controller, chase, side, pause 
   const { lesson, pickup, passed, model, index } = course
   const touch = window.matchMedia('(pointer: coarse)').matches
   const command = getCommandText(language)
-  const key = controller ? 'RB / R1' : touch ? text.special : 'Space'
+  const key = controller ? 'RB / R1' : touch ? text.special : keyName(comfort().special)
   let title: string, instruction: string
-  if (lesson === 'move') {
+  if (course.trial && model) {
+    title = modelGuide(model, language).keys
+    instruction = guideText[language].practice
+  } else if (lesson === 'move') {
     title = text.move
-    instruction = controller ? text.pad : touch ? chase ? command.steerStick : command.steerTouch : text.mouse
+    instruction = controller ? text.pad : touch ? chase ? comfort().swap
+      ? {en:'Hold and slide at the lower right to steer.',zh:'按住右下角并滑动摇杆来控制飞船。',ja:'右下を長押ししたままスライドして操縦。',ko:'오른쪽 아래를 누르고 밀어서 조종하세요.'}[language]
+      : command.steerStick : command.steerTouch : text.mouse
   } else if (lesson === 'aim') {
     title = text.aim
     instruction = model ? text.fixed : text.fire
@@ -69,12 +77,9 @@ export function FlightLesson({ course, language, controller, chase, side, pause 
     instruction = effect.trim()
   } else {
     const hold = lesson === 'hold'
-    const [skill, effect] = model === 'infiniteJustice' ? hold ? ['Infinite Assault', text.assault] : ['Fatum-01', text.lifter]
-      : model === 'strikeFreedom' ? hold ? ['Full Burst', text.burst] : ['DRAGOON', text.pods]
-      : model === 'epyon' ? hold ? ['Excalibur', text.blade] : [hud.dragon, text.dragon]
-      : model === 'ooRaiser' ? ['Trans-Am', text.raiser]
-      : model === 'wingGundam' ? [hud.buster, text.wing]
-      : model ? [hud.barrage, text.barrage] : [hud.nuke, text.nuke]
+    const moves = model && modelGuide(model, language)
+    const skill = moves ? (hold ? moves.hold : moves.tap) ?? moves.tap : hud.nuke
+    const effect = moves ? (hold ? moves.holdEffect : moves.tapEffect) ?? moves.tapEffect : text.nuke
     title = passed ? skill : (hold ? text.hold : text.tap) + ' ' + key + (hold ? ' · 3s' : '') + ' / ' + skill
     instruction = course.retry ? hold ? text.early : text.late : effect
   }
@@ -85,11 +90,11 @@ export function FlightLesson({ course, language, controller, chase, side, pause 
         {pickup && !passed ? <PickupPreviewCanvas type={pickup} /> : <svg viewBox="0 0 48 48"><path d={symbols[icon]} /></svg>}
       </div>
       <div>
-        <div className="school-channel">{String(index + 1).padStart(2, '0')} / {course.lessons.length} <i /> {passed ? text.done : pickup ? text.collect : text.training}</div>
+        <div className="school-channel">{course.trial ? course.remaining + 's' : String(index + 1).padStart(2, '0') + ' / ' + course.lessons.length} <i /> {passed ? text.done : pickup ? text.collect : text.training}</div>
         <strong>{title}</strong>
         <p>{instruction}</p>
       </div>
-      <div className="school-track" aria-hidden="true">
+      <div className="school-track" aria-hidden="true" style={course.trial ? { display: "none" } : undefined}>
         {course.lessons.map((item, i) => <i key={item} data-status={i < index || (i === index && passed) ? 'done' : i === index ? 'current' : undefined} />)}
       </div>
     </section>

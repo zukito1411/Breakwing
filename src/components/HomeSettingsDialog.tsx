@@ -1,3 +1,5 @@
+import { ComfortControls } from './games/raid/ComfortControls'
+import { OfflineInstall } from './OfflineInstall'
 import { useState } from 'react'
 import { getLanguageText, getRaidText, LANGUAGE_OPTIONS, type LanguageCode } from '../i18n'
 import { getGameAudioMixSettings, getGraphicsQuality, setGameAudioMixSettings, setGraphicsQuality, type AudioMixSettings, type GraphicsQuality } from './games/sound'
@@ -43,6 +45,7 @@ export function HomeSettingsDialog({ shipKey, language, onLanguageChange, onClos
           </label>
           <FlightViewControls chaseAllowed={chaseAllowed} language={language} view={flightView} onChange={setFlightView} />
           <ShipSizeControls language={language} />
+          <ComfortControls language={language} />
           <div className="raid__settings-section">
             <span className="raid__settings-heading">{text.graphics}</span>
             <div className="raid__gfx-row raid__gfx-row--settings" role="group" aria-label={text.graphics}>
@@ -51,6 +54,7 @@ export function HomeSettingsDialog({ shipKey, language, onLanguageChange, onClos
               ))}
             </div>
           </div>
+          <OfflineInstall language={language} />
           <div className="raid__settings-section home-settings__audio">
             <span className="raid__settings-heading">{text.audioSettings}</span>
             <div className="raid__volume-list">

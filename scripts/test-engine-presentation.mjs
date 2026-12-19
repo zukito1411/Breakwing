@@ -14,6 +14,7 @@ const WIDTH=100, HEIGHT=100, DEG=Math.PI/180, PLAYER_COLOR='#ef233c';
 const updateFlightPose=(pose)=>{pose.maneuverJet=globalThis.testManeuverJet??0;return 0};
 const GOD_GUNDAM_BURNING_BODY_SCALE=1.09,GOD_GUNDAM_BURNING_BODY_Y_OFFSET=-.064;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+${readFileSync(new URL('../src/components/games/raid/raiserTransAm.ts',import.meta.url),'utf8').split('// Repeat')[0].replace(/^import .*$/gm,'')}
 const isCoreLanderBurning=()=>false, getCoreLanderBurningRage=()=>0;
 const getCoreLanderFireInterval=()=>.5,sampleMechAttack=()=>({frame:3,stage:'idle'}),drawMechAction=()=>false,getMechActionAtlas=()=>({});
 const getShipCanvasSprite=()=>({});

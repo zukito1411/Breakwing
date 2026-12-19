@@ -13,8 +13,8 @@ function getView(): FlightView {
   if (cachedView) return cachedView
   try {
     const value = window.localStorage.getItem(STORAGE_KEY)
-    cachedView = value === 'landscape' || value === 'chase' ? value : 'vertical'
-  } catch { cachedView = 'vertical' }
+    cachedView = value === 'vertical' || value === 'landscape' ? value : 'chase'
+  } catch { cachedView = 'chase' }
   return cachedView
 }
 
@@ -52,12 +52,10 @@ export function resolveFlightView(view:FlightView, chaseAllowed:boolean): Flight
 }
 
 export function useRaidFlightView(chaseAllowed = true) {
-  const view = useSyncExternalStore(subscribe, getView, (): FlightView => 'vertical')
+  const view = useSyncExternalStore(subscribe, getView, (): FlightView => 'chase')
   return [resolveFlightView(view,chaseAllowed), setView] as const
 }
 
 export function restoreDisplayOrientation() {
-  try {
-    if (window.localStorage.getItem(STORAGE_KEY) !== null) void requestDisplayOrientation(getView() !== 'vertical')
-  } catch { /* keep the device's current orientation if storage is unavailable */ }
+  void requestDisplayOrientation(getView() !== 'vertical')
 }

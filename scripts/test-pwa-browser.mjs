@@ -18,7 +18,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 844, height: 390 } })
   const page = await context.newPage()
   // Install without racing the game's own media decoding. The worker still
-  // fetches the unchanged production index and every real production asset.
+  // fetches the production index and every precached shell asset.
   await page.route('**/pwa-probe', route => route.fulfill({ contentType: 'text/html',
     body: '<!doctype html><html><head><title>Offline check</title></head><body>Installing production assets</body></html>' }))
   await page.goto(`${base}/pwa-probe`)
@@ -38,7 +38,7 @@ try {
   await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' })
   await page.locator('#startup-splash').waitFor({ state: 'detached', timeout: 30000 })
   assert.equal(await page.locator('link[rel="manifest"]').count(), 1)
-  assert.ok(await page.getByRole('button', { name: /Air Raid|Ship Defense/ }).count() > 0)
+  assert.ok(await page.getByRole('button', { name: /Single Player/i }).count() > 0)
   mkdirSync('presentation-review', { recursive: true })
   await page.screenshot({ path: 'presentation-review/pwa-offline.png' })
   console.log(`PWA: ${cached} production cache entries, activated service worker and offline menu passed`)

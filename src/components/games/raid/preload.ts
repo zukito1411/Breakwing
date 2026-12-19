@@ -48,6 +48,21 @@ export let raidPixiAssetWarmPromise: Promise<void> | null = null
 
 export let raidPixiAssetWarmComplete = false
 
+// Shared combat sheets are prepared once. Encounter-specific sprites share the
+// renderer's existing cache and can be requested before the boss spawns.
+export function prepareSectorBosses(stage: number, mode: string) {
+  const stages = mode === 'bossRush' ? [5,10,15,stage] : [stage,stage+1]
+  for (const art of CAMPAIGN_BOSS_ART) if (stages.includes(art.stage) || mode === 'endless')
+    getGenericBossCanvasSprite(art.kind, art.stage)
+  if (stages.includes(5) || mode === 'endless') getSquidBossCanvasSprite()
+  if (stages.includes(10) || mode === 'endless') getCobraBossCanvasSprite()
+  if (stages.includes(15) || mode === 'endless') getFinalBossCanvasSprite()
+  if (stage >= 14 || mode === 'endless') for (const pose of RAID_DEVIL_BOSS_POSES) {
+    const sprite = getDevilBossCanvasSprite(pose)
+    void sprite.ready.then(() => warmShipProtection({ sprite, contain: true }))
+  }
+}
+
 export function warmRaidCanvasAssets() {
   const entries: CanvasSpriteEntry[] = []
   for (const key of Object.keys(MECH_REAR_PATHS)) {
@@ -58,14 +73,6 @@ export function warmRaidCanvasAssets() {
   // The animated body, launch and combo poses share geometry. Leave
   // the fallback sheets encoded until a Canvas-only view requests them.
   entries.push(getSpaceJetForceFieldSprite())
-  for (const art of CAMPAIGN_BOSS_ART) {
-    const sprite = getGenericBossCanvasSprite(art.kind, art.stage)
-    if (sprite) entries.push(sprite)
-  }
-  entries.push(getFinalBossCanvasSprite())
-  entries.push(getSquidBossCanvasSprite())
-  entries.push(getCobraBossCanvasSprite())
-  RAID_DEVIL_BOSS_POSES.forEach((pose) => entries.push(getDevilBossCanvasSprite(pose)))
   for (let variant = 0; variant < RAID_ALIEN_SPRITE_COUNT; variant += 1) entries.push(getNormalAlienCanvasSprite(variant))
   for (let variant = 0; variant < RAID_ELITE_SPRITE_COUNT; variant += 1) entries.push(getEliteAlienCanvasSprite(variant))
   for (const key of Object.keys(RAID_OTHER_ASSET_PATHS) as RaidOtherAssetKey[]) entries.push(getRaidOtherCanvasSprite(key))
@@ -297,7 +304,6 @@ export function preloadRaidCanvasAssets(onProgress?: (loaded: number, total: num
   }))).then(() => {
     if (!raidCanvasAssetWarmComplete) {
       warmRaidCanvasFilterVariants()
-      for (const pose of RAID_DEVIL_BOSS_POSES) warmShipProtection({ sprite: getDevilBossCanvasSprite(pose), contain: true })
       warmRaidGeneratedEffectSprites()
       raidCanvasAssetWarmComplete = true
     }
@@ -378,22 +384,19 @@ export function preloadGradiusRaidAssets(onProgress?: (loaded: number, total: nu
   }
   if (!raidPreloadPromise) {
     const canvasTotal = warmRaidCanvasAssets().length
-    const persistentTotal = getRaidPersistentAssetCount()
     const pixiTotal = getRaidPixiBackgroundAssetCount()
-    const total = Math.max(1, canvasTotal + persistentTotal + pixiTotal)
+    const total = Math.max(1, canvasTotal + pixiTotal)
     let canvasLoaded = raidCanvasAssetWarmComplete ? canvasTotal : 0
-    let persistentLoaded = raidPersistentAssetCacheComplete ? persistentTotal : 0
     let pixiLoaded = raidPixiAssetWarmComplete ? pixiTotal : 0
     const report = (loaded: number) => {
       raidPreloadProgress = { loaded: Math.min(loaded, total), total }
       for (const listener of raidPreloadListeners) listener(raidPreloadProgress.loaded, total)
     }
-    const reportCurrent = () => report(canvasLoaded + persistentLoaded + pixiLoaded)
+    const reportCurrent = () => report(canvasLoaded + pixiLoaded)
 
     reportCurrent()
     raidPreloadPromise = Promise.all([
       preloadRaidCanvasAssets(loaded => { canvasLoaded = loaded; reportCurrent() }),
-      warmRaidPersistentAssetCache(loaded => { persistentLoaded = loaded; reportCurrent() }),
       preloadRaidPixiBackgroundAssets(loaded => { pixiLoaded = loaded; reportCurrent() }),
     ]).then(() => report(total)).catch(error => {
       raidPreloadPromise = null
@@ -404,7 +407,7 @@ export function preloadGradiusRaidAssets(onProgress?: (loaded: number, total: nu
 }
 
 export function getRaidAssetPreloadInitialState(): RaidAssetPreloadState {
-  const total = Math.max(1, warmRaidCanvasAssets().length + getRaidPersistentAssetCount() + getRaidPixiBackgroundAssetCount())
-  const ready = raidCanvasAssetWarmComplete && raidPersistentAssetCacheComplete && raidPixiAssetWarmComplete
+  const total = Math.max(1, warmRaidCanvasAssets().length + getRaidPixiBackgroundAssetCount())
+  const ready = raidCanvasAssetWarmComplete && raidPixiAssetWarmComplete
   return { status: ready ? 'ready' : 'idle', loaded: ready ? total : 0, total }
 }

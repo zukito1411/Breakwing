@@ -11,8 +11,9 @@ export function clampRaidShipSize(value: unknown, fallback = 1): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(1, Math.min(1.5, value)) : fallback
 }
 
-export function getRaidPlayerHitRadius(player: Pick<Player, 'sizeScale'>): number {
-  return PLAYER_RADIUS * clampRaidShipSize(player.sizeScale)
+export function getRaidPlayerHitRadius(_player: Pick<Player, 'sizeScale'>): number {
+  // Keep the original default tuning for every pilot, including older network peers.
+  return PLAYER_RADIUS * DEFAULT_RAID_SHIP_SIZE
 }
 
 let cached: number | null = null

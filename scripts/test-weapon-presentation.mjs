@@ -9,7 +9,7 @@ const push = source.slice(source.indexOf('    const pushMainShot = '), source.in
 const bundle = await build({bundle:true,write:false,format:'esm',stdin:{
   loader:'ts',resolveDir:fileURLToPath(new URL('../src/components/games/raid/',import.meta.url)),contents:`
   import { ChaseFlight } from './chaseFlight'
-  const flight = new ChaseFlight()
+  const flight = new ChaseFlight(), pilotFlight = flight
   const WIDTH=100, HEIGHT=100, viewport={cssWidth:844,cssHeight:390}, muzzleTime=100
   export const player={x:50,y:80,ship:{key:'rocket'}}, muzzleFlashesRef={current:[]}, shots=[]
   let coreLanderCombatModel, pilotColor='pilot'
@@ -20,6 +20,8 @@ const bundle = await build({bundle:true,write:false,format:'esm',stdin:{
     flight.begin(player,1,chase)
   }
   const pushShot=shot=>shots.push(shot)
+  const useCoOpAltitude = false
+  ${source.slice(source.indexOf('    const pushPilotShot='), source.indexOf('    const baseDamage =', source.indexOf('    const pushPilotShot=')))}
   ${read('weaponPresentation.ts').replace(/^import .*\n/gm,'')}
   ${push}
   export { pushMainShot }

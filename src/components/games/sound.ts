@@ -362,7 +362,7 @@ function getKindBusGain(kind: GameSoundKind) {
     return mix.master * mix.explosion * kindGain
   }
   if (kind === 'shoot' || kind === 'rocket' || kind === 'artillery') {
-    return mix.master * mix.player * kindGain
+    return mix.master * mix.player * kindGain * (nowMs() < dangerUntil ? .48 : 1)
   }
   if (kind === 'laser') {
     return mix.master * mix.beam * kindGain
@@ -759,7 +759,9 @@ export function stopBGM() {
   }
 }
 
+let dangerUntil = 0
 const RAID_CUES = {
+  shieldBreak: [1280, 190, .24, .095, 'triangle', 'ui'],
   alarm: [420, 230, .3, .07, 'triangle', 'ui'],
   hydra: [280, 490, .32, .10, 'triangle', 'beam'],
   beamCharge: [76, 185, .86, .15, 'triangle', 'beam'],
@@ -780,6 +782,9 @@ export function playRaidCue(kind: keyof typeof RAID_CUES, pan = 0, delay = 0) {
     if (output <= .0001) return
     const ctx = getAudioContext()
     if (!ctx) return
+    if (kind === 'alarm' || kind === 'shieldBreak' || kind === 'beamCharge') {
+      dangerUntil = Math.max(dangerUntil, nowMs() + 1000 * (delay + duration))
+    }
     const start = ctx.currentTime + delay
     const oscillator = ctx.createOscillator()
     trackGameSoundSource(oscillator)

@@ -1,3 +1,4 @@
+import { guideText, modelGuide } from './flightGuide'
 import { getLanguageText, getReleaseText, type LanguageCode } from '../../../i18n'
 import {
   CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE, CORE_LANDER_MODELS, WING_GUNDAM_UNLOCK_SCORE,
@@ -31,9 +32,9 @@ export function GundamSwitch({ language, progress, selected, onSelect, onOpen }:
   </div>
 }
 
-export function GundamPicker({ language, progress, selected, onSelect, onBack }: PickerProps & { onBack: () => void }) {
+export function GundamPicker({ language, progress, selected, onSelect, onBack, trial = false }: PickerProps & { trial?: boolean; onBack: () => void }) {
   const text = getLanguageText(language).raidHangar
-  const title = getReleaseText(language).coreLanderModel
+  const title = trial ? guideText[language].trial + " · 45s" : getReleaseText(language).coreLanderModel
   const available = CORE_LANDER_MODELS.filter(model => isCoreLanderUnlocked(progress) && isCoreLanderModelUnlocked(progress, model))
   return <GameDialog className="gundam-picker" aria-label={title} onDismiss={onBack}>
     <section className="gundam-picker__panel">
@@ -48,17 +49,19 @@ export function GundamPicker({ language, progress, selected, onSelect, onBack }:
             const unlocked = available.includes(model)
             const active = selected === model
             return <button type="button" key={model} data-model={model} aria-pressed={active}
-              data-dialog-initial-focus={active && unlocked || undefined}
-              disabled={!unlocked} onClick={() => onSelect(model)}>
+              data-dialog-initial-focus={active && (trial || unlocked) || undefined}
+              disabled={!trial && !unlocked} onClick={() => onSelect(model)}>
               <RaidShipSprite shipKey={model} size={100} sideView={false} className="gundam-picker__art" />
               <strong>{getRaidGundamName(model)}</strong>
-              {!unlocked && <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              {trial && <small>{modelGuide(model, language).keys}</small>}
+              {!trial && !unlocked && <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <rect x="4" y="9" width="12" height="9" rx="2" /><path d="M6 9V6a4 4 0 0 1 8 0v3" />
               </svg>}
               {active && unlocked && <span aria-hidden="true">✓</span>}
             </button>
           })}
         </div>
+        {trial && <p>{guideText[language].practice}</p>}
         {!available.includes('spiegel') && <p>{text.coreModelUnlock.replace('{score}', CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE.toLocaleString())}</p>}
         {!available.includes('wingGundam') && <p>{text.wingUnlock.replace('{score}', WING_GUNDAM_UNLOCK_SCORE.toLocaleString())}</p>}
       </div>

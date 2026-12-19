@@ -338,7 +338,7 @@ async function handlePlayerNameRequest(req, res, url) {
       }
 
       const result = await savePlayerProgress(playerId, body.progress)
-      writeJson(res, result.saved ? 200 : 404, result)
+      writeJson(res, result.saved ? 200 : result.conflict ? 409 : 404, result)
       return
     }
   }
@@ -596,7 +596,10 @@ async function savePlayerProgress(playerId, progress) {
   )
   if (!playerExists.rows[0]) return { saved: false, reason: 'player_not_registered' }
 
-  await leaderboardPool.query(
+  // Compare and swap the revision in the same SQL statement as the update.
+  // A stale writer must rebase its local counters instead of replacing newer runs.
+  const syncRevision = randomBytes(16).toString('hex')
+  const updated = await leaderboardPool.query(
     `
       INSERT INTO player_progress (player_id, progress_json, updated_at)
       VALUES ($1, $2, NOW())
@@ -604,10 +607,13 @@ async function savePlayerProgress(playerId, progress) {
       DO UPDATE SET
         progress_json = EXCLUDED.progress_json,
         updated_at = NOW()
+      WHERE COALESCE(player_progress.progress_json->>'syncRevision', '') = $3
+      RETURNING player_id
     `,
-    [playerId, progress ?? {}],
+    [playerId, { ...progress, syncRevision }, progress?.syncRevision ?? ''],
   )
-  return { saved: true }
+  if (!updated.rowCount) return { saved: false, conflict: true, progress: await getPlayerProgress(playerId) }
+  return { saved: true, syncRevision }
 }
 
 async function getLeaderboardRows(mode) {
@@ -780,6 +786,23 @@ function handleMessage(id, message) {
       break
     }
 
+    case 'resume-room': {
+      const room = rooms.get(cleanRoomCode(message.roomCode))
+      const seat = room?.seat
+      if (peer.roomCode || !seat || seat.until <= Date.now() || !seat.token || message.token !== seat.token) {
+        send(id, { type: 'error', message: 'Seat unavailable.' })
+        return
+      }
+      clearTimeout(seat.timer)
+      room.seat = null
+      Object.assign(peer, seat.pilot, { roomCode: room.code, isHost: false, ready: true })
+      room.peers.add(id)
+      room.ticket = randomBytes(24).toString('hex')
+      send(id, { type: 'room-resumed', peerId: id, room: snapshotRoom(room.code), ticket: room.ticket })
+      broadcastRoom(room.code)
+      break
+    }
+
     case 'join-room': {
       const code = cleanRoomCode(message.roomCode)
       const room = rooms.get(code)
@@ -843,7 +866,11 @@ function handleMessage(id, message) {
 
       if(room.started)return
       room.started=true;scheduleDirectory()
-      broadcast(room.code, { type: 'game-started', room: snapshotRoom(room.code) })
+      room.ticket = randomBytes(24).toString('hex')
+      for (const player of players) {
+        send(player.id, { type: 'game-started', room: snapshotRoom(room.code),
+          ticket: player.id !== room.hostId ? room.ticket : undefined })
+      }
       break
     }
 
@@ -891,6 +918,21 @@ function cleanupPeer(id) {
   if (!peer) return
 
   const previousCode = peer.roomCode
+  const room = rooms.get(previousCode)
+  if (room?.started && room.ticket && room.hostId !== id && room.peers.has(room.hostId)) {
+    const { name, shipKey, visualShipKey } = peer
+    const seat = { token: room.ticket, pilot: { name, shipKey, visualShipKey }, until: Date.now() + 20000 }
+    room.seat = seat
+    room.peers.delete(id)
+    peers.delete(id)
+    send(room.hostId, { type: 'peer-reconnecting' })
+    seat.timer = setTimeout(() => {
+      if (room.seat !== seat) return
+      room.seat = null
+      broadcastRoom(room.code)
+    }, 20000)
+    return
+  }
   leaveRoom(peer)
   peers.delete(id)
 
@@ -904,7 +946,15 @@ function leaveRoom(peer) {
   if (room) {
     room.peers.delete(peer.id)
 
-    if (room.peers.size === 0) {
+    if (room.started && room.hostId === peer.id) {
+      clearTimeout(room.seat?.timer)
+      for (const guest of room.peers) {
+        send(guest, { type: 'room-update', room: null })
+        const other = peers.get(guest)
+        if (other) other.roomCode = null
+      }
+      rooms.delete(room.code)
+    } else if (room.peers.size === 0) {
       rooms.delete(room.code)
     } else if (room.hostId === peer.id) {
       const [nextHostId] = room.peers

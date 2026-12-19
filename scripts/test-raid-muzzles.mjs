@@ -10,7 +10,7 @@ const code = ts.transpileModule([
   read('coreVolley.ts'),
   read('wingBeam.ts'),
   section(read('state.ts'), 'export function isGodGundamBarragePilot', 'export function getGodGundamGameplayRenderSize'),
-  'const flight = new ChaseFlight()',
+  'const flight = new ChaseFlight(), wingFlight = new ChaseFlight(), isCoOpActive = () => Boolean(remotePlayerRef.current)',
   `
   const WIDTH = 100, HEIGHT = 100
   const useCallback = callback => callback

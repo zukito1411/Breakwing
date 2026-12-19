@@ -27,7 +27,7 @@ type RelayMessage =
   | { type: 'hello'; peerId: string; capabilities?: string[] }
   | { type:'room-list'; rooms:PublicRoom[] }
   | { type: 'room-created' | 'room-joined' | 'room-update'; room: RoomSnapshot | null }
-  | { type: 'game-started'; room: RoomSnapshot | null }
+  | { type: 'game-started'; ticket?: string; room: RoomSnapshot | null }
   | { type: 'game-message'; from: string; payload: unknown }
   | { type: 'left-room' }
   | { type: 'error'; message: string }
@@ -38,6 +38,7 @@ type PublicRoom = {code:string;hostName:string;shipKey:string;playerCount:number
 export type RaidMultiplayerSession = {
   connectionMode?: 'online' | 'local'
   socket: WebSocket
+  ticket?: string
   peerId: string
   roomCode: string
   isHost: boolean
@@ -351,6 +352,7 @@ export function RaidMultiplayerLobby({ playerName, language, connectionMode, onB
         socket,
         connectionMode,
         peerId: currentPeerId,
+        ticket: message.ticket,
         roomCode: startedRoom.code,
         isHost: ownPlayer.host,
         players: startedRoom.players,

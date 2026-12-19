@@ -287,7 +287,7 @@ export async function restorePlayerName(value: string, recoveryCodeValue: string
   }
 }
 
-export async function uploadPlayerProgress(progress: unknown): Promise<{ saved: boolean; error?: string }> {
+export async function uploadPlayerProgress(progress: unknown): Promise<{ saved: boolean; error?: string; conflict?: unknown; syncRevision?: string }> {
   const apiBase = getLeaderboardApiBase()
   if (!apiBase) return { saved: false }
 
@@ -297,9 +297,10 @@ export async function uploadPlayerProgress(progress: unknown): Promise<{ saved: 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ playerId: getOrCreateStoredPlayerId(), progress }),
     })
+    if (response.status === 409) return { saved: false, conflict: (await response.json()).progress }
     if (!response.ok) return { saved: false, error: 'Progress was not saved.' }
     const data = await response.json().catch(() => ({}))
-    return { saved: Boolean(data.saved) }
+    return { saved: Boolean(data.saved), syncRevision: data.syncRevision }
   } catch {
     return { saved: false, error: 'Progress was not saved.' }
   }

@@ -15,19 +15,19 @@ export class ChaseTouchStick {
 
   get active() { return this.ring !== null }
 
-  begin(ring: HTMLDivElement | null, bounds: DOMRect, x: number, y: number) {
+  begin(ring: HTMLDivElement | null, bounds: DOMRect, x: number, y: number, swap = false, sensitivity = 100) {
     const left = x - bounds.left, top = y - bounds.top
-    if (!ring || left > bounds.width * .4 || top < bounds.height * .45) return false
+    if (!ring || (swap ? left < bounds.width * .6 : left > bounds.width * .4) || top < bounds.height * .45) return false
     this.ring = ring
     this.originX = x
     this.originY = y
     this.x = this.y = 0
     ring.dataset.active = 'true'
     const radius = ring.offsetWidth / 2
-    this.reach = Math.max(1, radius * .7)
+    this.reach = Math.max(1, radius * .7 * 100 / sensitivity)
     // Keep the ring on screen, but measure from the actual thumb-down
     // position so a tap beside a screen edge never moves the ship.
-    ring.style.left = Math.max(0, left - radius) + 'px'
+    ring.style.left = Math.max(0, Math.min(bounds.width - 2 * radius, left - radius)) + 'px'
     ring.style.top = Math.min(bounds.height - 2 * radius, top - radius) + 'px'
     return true
   }

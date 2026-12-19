@@ -13,6 +13,7 @@ import './game-ui.css'
 import './landscape-ui.css'
 import './coop-ui.css'
 import './compact-screens.css'
+import './flightDeckUpdate.css'
 
 const root = document.getElementById('root')!
 
@@ -63,7 +64,7 @@ if (
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
   window.isSecureContext &&
-  (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
+  (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
 ) {
   if (isAndroidWebView()) {
     window.addEventListener('load', () => {

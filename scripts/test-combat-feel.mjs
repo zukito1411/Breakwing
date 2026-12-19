@@ -41,8 +41,9 @@ assert.equal(rippleReplacement([{size:15},{size:12}],2),-1,'tiny hits must not e
 assert.equal(rippleReplacement([{size:15},{size:3}],12),1,'replace the weakest effect first')
 
 const audioSource = readFileSync(new URL('../src/components/games/sound.ts', import.meta.url), 'utf8')
-const cueStart = audioSource.indexOf('const RAID_CUES =')
+const cueStart = audioSource.indexOf('let dangerUntil =')
 const mockAudio = `
+const nowMs = () => 1000
 export const events = [];
 export const config = { enabled: true, pan: true, master: 1 };
 const MAX_SFX_OUTPUT = .5;
@@ -67,6 +68,8 @@ playRaidCue('hydra', .6, .22)
 assert.deepEqual(events.splice(0), [['route', 'stereo'], ['start', 2.22]])
 config.pan = false
 playRaidCue('beamCharge', .6)
+assert.deepEqual(events.splice(0), [['route', 'speaker'], ['start', 2]])
+playRaidCue('shieldBreak')
 assert.deepEqual(events.splice(0), [['route', 'speaker'], ['start', 2]])
 config.enabled = false
 playRaidCue('flyby')

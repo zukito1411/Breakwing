@@ -1,0 +1,92 @@
+/* The roster and primary launch controls stay outside the scrolling details. */
+#root .start-screen__shortcuts { width: min(390px,100%); gap:clamp(3px,1vw,7px) }
+#root .start-screen__shortcuts > .game-button { min-width:0; align-content:center; gap:4px; padding:4px 1px; }
+#root .start-screen__shortcuts .start-screen__shortcut-label {
+  position:static; transform:none; visibility:visible; background:none; border:none;
+  padding:0; font:600 clamp(9px,2.45vw,12px)/1.2 var(--ui-font); color:#c5eaf6;
+  text-transform:none; white-space:normal; overflow-wrap:anywhere; letter-spacing:0;
+}
+#root .start-screen__shortcuts .game-button:nth-child(3) { border-color:#66ddd7; background:#103442 }
+#root .raid-hangar__panel .raid-hangar__details {
+  display:flex; flex-direction:column; overflow:auto; min-height:0; align-items:stretch; gap:8px; touch-action:pan-y;
+}
+#root .raid-hangar__panel .raid-hangar__details > * { flex-shrink:0 }
+#root .raid-hangar .raid-hangar__panel button { min-height:44px }
+#root .raid-hangar .raid-hangar__details button { font-size:max(12px,.78rem) }
+#root .raid-hangar .gundam-switch button:not(.gundam-switch__open) { font-size:22px }
+.hangar-model-actions { display:flex; align-items:stretch; gap:7px; flex-wrap:wrap }
+.hangar-model-actions .gundam-switch {flex:3 1 215px}
+#root .trial-button, #root .trial-loading { flex:1 1 112px; min-height:44px; background:#0a2c3f; border:1px solid #458ba1; color:#85f4e1;
+  padding:6px 10px; font:700 13px/1.2 var(--ui-font); border-radius:5px; cursor:pointer }
+#root .trial-button:focus-visible, #root .trial-button:hover { background:#16465f; border-color:#89dfec }
+#root .trial-loading { position:absolute; top:40%; left:50%; transform:translateX(-50%); z-index:90 }
+.trial-end { color:white; text-align:center; padding:22px; background:#081926; border:1px solid #488899; border-top:3px solid #6decda; width:min(440px,95%); max-height:100%; overflow:auto }
+.trial-end button {margin:5px}
+.trial-end h2 {margin:12px 0}
+.model-record,.pilot-guide,.trial-end small,.raid__launch-ship-copy small,.gundam-picker__grid small { color:#8edcda; font:600 12px/1.35 var(--ui-font) }
+#root .raid .launch-deck { width:min(790px,100%); grid-template-columns:minmax(0,1fr) minmax(0,.84fr); gap:12px; padding:16px; }
+#root .launch-deck .raid__launch-heading,#root .launch-deck .raid__launch-actions { grid-column:1/-1 }
+#root .launch-deck .raid__launch-ship { grid-column:1; grid-row:2 / span 2; grid-template-columns: minmax(0,1fr) 20px; gap:5px; align-content:center; }
+#root .launch-deck .raid__ship-preview {grid-column:1/-1; height:clamp(65px,17dvh,136px)}
+#root .launch-deck .launch-camera {grid-column:2;align-self:center}
+#root .launch-deck .launch-camera .raid__settings-section { margin:0; padding:0; border:none; background:transparent }
+#root .launch-deck .launch-camera .raid__gfx-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#root .launch-deck .launch-camera button { display:grid; justify-items:center; align-content:center; gap:6px; padding:7px 1px; min-height:64px; text-transform:none; font-size:12px; letter-spacing:0; line-height:1.1; white-space:normal; }
+.launch-camera svg {width:39px;height:27px}
+#root .launch-deck .launch-camera button[aria-pressed="true"] {background:#0b393f; border-color:#b7ffed; color:#90fff0; box-shadow:inset 0 -4px #72ebd5}
+#root .launch-deck .trial-button {grid-column:2}
+#root .raid .launch-deck .raid__launch-actions .raid__launch-primary:enabled { background:linear-gradient(110deg,#ffc275,#ffa44b); border:1px solid #ffd49d; color:#141c28; text-shadow:none }
+#root .school-dialog .school-actions:has(button:nth-child(3)) {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#root .school-actions button {white-space:normal; min-height:44px}
+@media (max-width:570px) {
+  #root .raid .launch-deck { grid-template-columns:minmax(0,1fr); gap:9px;padding:12px }
+  #root .raid .launch-deck > * {grid-column:1;grid-row:auto}
+  #root .launch-deck .raid__launch-ship {grid-row:auto}
+}
+@media (max-height:420px) {
+  #root .raid .launch-deck {gap:7px;padding:9px}
+  #root .launch-deck .raid__launch-heading {padding-bottom:5px}
+  #root .launch-deck .raid__launch-ship {grid-template-columns:minmax(56px,.85fr) minmax(0,1fr) 10px; padding:6px; gap:4px}
+  #root .launch-deck .raid__ship-preview {grid-column:auto; height:clamp(70px,22dvh,100px)}
+  #root .start-screen__actions:has(button:nth-child(4)) {gap:4px}
+  #root .start-screen__actions:has(button:nth-child(4)) > button { min-height:44px; padding-block:3px }
+}
+.rejoin-status { position:absolute; z-index:120; top:32%; left:50%; transform:translateX(-50%); background:#071724f2; color:white; border:1px solid #5896b0; padding:18px; text-align:center; display:grid; gap:12px }
+@media(max-width:380px) {
+  #root .raid-hangar .raid-hangar__details .screen-sections button { padding-inline:1px; letter-spacing:0; font-size:11px }
+}
+.mission-pin,.boss-drill select,.flight-comfort select {
+  background:#0f2b3e; color:#c2eeff; border:1px solid #426981; font:600 13px var(--ui-font); min-height:44px;
+  border-radius:4px; padding:5px 9px;
+}
+.mission-pin[aria-pressed=true] { color:#071325; background:#74e7d4 }
+#root .mission-card:has(.mission-pin) { min-height:62px }
+.boss-drill { display:flex; align-items:stretch; gap:7px }
+.boss-drill button { flex:1 }
+.run-feedback { grid-column:1/-1; display:grid; gap:4px; font:500 14px/1.35 var(--ui-font); color:#80e2e3; padding:6px 0 }
+.run-feedback strong { color:#ffd296 }
+#root .flight-comfort { display:block; min-height:44px; height:auto; overflow:visible }
+.flight-comfort summary,.flight-comfort label { min-height:44px; font:600 14px/1.3 var(--ui-font); color:#d2f3ff; cursor:pointer }
+.flight-comfort summary { padding:12px 2px; color:#70eed7 }
+.flight-comfort label {display:flex; align-items:center; gap:12px; border-top:1px solid #294353}
+.flight-comfort input { width:19px; height:19px; accent-color:#5ef1cb }
+.flight-comfort select { margin-left:auto }
+#root .raid[data-swap] .raid__flight-stick:not([data-active]) {left:auto;right:max(5.5vw,env(safe-area-inset-right,0px))}
+#root .raid[data-swap]:not(.raid--same-screen) > .raid__nuke-quick {right:auto;left:max(14px,env(safe-area-inset-left,0px))}
+#root .raid[data-swap] .raid__hold-meter {right:auto;left:calc(max(14px,env(safe-area-inset-left,0px)) + 72px)}
+#root .raid[data-dim] .raid__stage-flash:not([style*="background"]) { display:none }
+#root .raid[data-large-hud] .raid__hud .raid__stat b {font-size:clamp(14px,2.4vmin,19px)}
+#root .raid[data-large-hud] .raid__hud .raid__stat span {font-size:clamp(11px,1.85vmin,14px)}
+#root .raid[data-large-hud] .raid__crew-level { font-size:14px }
+@media(max-height:480px) {
+  #root .raid__launch-panel--setup .raid__launch-options {overflow-y:auto;min-height:0;max-height:calc(100dvh - 119px)}
+  #root .raid__launch-panel--setup .raid__launch-options > * { flex-shrink:0 }
+}
+
+#root .same-screen-briefing .same-screen-briefing__card { text-align:left; cursor:pointer; color:white; min-height:48px }
+#root .same-screen-briefing .same-screen-briefing__card[aria-pressed=true] {border-color:#81efdb;box-shadow:inset 3px 0 #61e9d8}
+#root .raid .launch-camera .raid__gfx-btn[aria-pressed=true] { color:#affff1; text-shadow:none; box-shadow:inset 0 -4px #72ebd5 }
+
+#root .home-settings__sections {grid-auto-rows:max-content;align-items:start}
+#root .raid__panel--settings > .flight-comfort,#root .home-settings__sections > .flight-comfort { min-height:max-content; width:100%; flex:none }
+#root .home-settings__sections > .trial-button {width:100%}

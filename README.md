@@ -15,12 +15,12 @@ Game updates pushed to `main` publish a production-signed Android APK and preser
 ## Getting Started
 
 ### Prerequisites
-- Node.js 16+ with npm
+- Node.js 22 with npm
 
 ### Installation
 
 ```bash
-npm install
+npm ci
 ```
 
 ### Development
@@ -45,52 +45,25 @@ Output goes to the `dist/` directory.
 npm run preview
 ```
 
-## Game Mechanics
+## Flight guide
 
-### Wave Progression
-- 5 waves per stage
-- 10 stages total
-- Wave 5 of each stage has a boss enemy
-- Stage 10 final boss destroys towers and requires more strategy
+Third Person is the default for new players. Choose Portrait, Landscape (side view) or Third Person on the launch screen. Your camera choice is remembered on this device. If your browser blocks automatic rotation, turn the phone to landscape for Third Person.
 
-### Enemy Types
-- **Normal Enemies**: Standard enemies with varying stats
-- **Boss Enemies**: High HP, reduced speed, tower destruction ability (stage 10)
+- The full Flight School and the Quick Course run before Stage 1. Skipping dismisses the first-run prompt permanently. Both are available in Flight Setup.
+- In the Hangar, use Test flight to try any Gundam for 45 seconds. Trials use Third Person and keep your save and camera preference intact.
+- Epyon, Strike Freedom and Infinite Justice have a second action. Hold Special for three seconds to trigger it. Use a short press for the primary action.
+- Clear the campaign to open Endless and Boss Rush. Existing unlocks carry over. Accumulate 5 million Endless points to open God Gundam, then earn 1 million shared Gundam points for Spiegel and 5 million for the remaining models.
+- Flight Setup offers practice with cleared bosses and a weekly three-boss route after campaign victory. These flights are unranked and grant no rewards.
+- Track a mission in Missions to see the goal in the pause menu. The size slider changes the visual model. Damage and pickup reach stay the same.
+- In Shared Screen select either pilot card to change ships. If a network guest disconnects during a game, updated relays reserve the seat for 20 seconds. The host can continue alone.
 
-### Towers
-- Click a tower button and place on the grid
-- Click existing tower to select and see upgrade/sell options
-- Upgrade increases damage and fire rate
-- Sell returns 70% of tower cost
+## Offline play
 
-### Resources
-- **Gold**: Earned from defeating enemies, spent on towers and upgrades
-- **Lives**: Start with 20, lose lives when enemies reach the end
-- **Score**: Accumulated from enemy rewards
-
-## Architecture
-
-Built with:
-- **React 19**: UI framework with hooks
-- **TypeScript**: Type-safe game logic
-- **Vite 7**: Build tool and dev server
-- **Web Audio API**: Procedural sound generation
-
-### Key Components
-- `SpaceImpactDefense.tsx`: Main game orchestration component
-- `sound.ts`: Audio engine with 13+ sound effects
-- `types.ts`: Shared TypeScript types
-
-## Performance
-
-- 60 FPS game loop using requestAnimationFrame
-- Frame time capped at 100ms to prevent simulation jumps
-- Efficient ref-based state management for game data
-- ~187KB gzipped bundle size
+In a supported browser, open Settings and select **Save for offline play**. Leave the tab open until **Offline ready** appears. Recheck this after an update. Quota limits and clearing browser storage can remove files. The Android build checks available space and offers a Wi-Fi-only option before downloading missing packs.
 
 ## Controls
 
-- **Keyboard** — Arrow keys or WASD to fly, Space for your special, and Esc to pause. In Shared Screen, Pilot 1 uses WASD and Space. Pilot 2 uses the arrow keys and Shift.
+- **Keyboard** — Arrow keys or WASD to fly, Space by default for your special, and Esc to pause. In Shared Screen, Pilot 1 uses WASD and the configured special key. Pilot 2 uses the arrow keys and Shift.
 - **Touch or mouse** — Drag or point to steer. Use the HUD buttons for your special and pause.
 - **Controller** — Use the left stick or D-pad to fly and navigate menus, A / Cross to confirm, B / Circle to go back, Menu / Options to pause or resume, and RB / R1 or RT / R2 for your special. Shared Screen supports two controllers, one per pilot.
 
@@ -101,7 +74,3 @@ MIT
 ## Author
 
 nbernardo1411
-
----
-
-**Deploy to Netlify**: Add `_redirects` file or configure `netlify.toml` for SPA routing.

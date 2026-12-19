@@ -42,6 +42,10 @@ final class GameAssetStore {
         void update(long done, long total, String message);
     }
 
+    interface ConnectionCheck {
+        void check() throws IOException;
+    }
+
     private final File directory;
     private final Map<String, String> paths = new HashMap<>();
     private final Map<String, Long> sizes = new HashMap<>();
@@ -128,24 +132,37 @@ final class GameAssetStore {
 
     JSObject status() throws Exception {
         long bytes = 0;
+        long largestPack = 0;
+        long missing = 0;
+        for (String hash : sizes.keySet()) {
+            if (!present(hash)) missing += sizes.get(hash);
+        }
         for (int i = 0; i < packs.length(); i++) {
             JSONObject pack = packs.getJSONObject(i);
-            if (needed(pack)) bytes += pack.getLong("bytes");
+            if (needed(pack)) {
+                bytes += pack.getLong("bytes");
+                largestPack = Math.max(largestPack, pack.getLong("bytes"));
+            }
         }
         JSObject result = new JSObject();
         result.put("bytes", bytes);
+        // Packs are unpacked and deleted one at a time. Allow for filesystem overhead.
+        result.put("required", bytes == 0 ? 0 : missing + largestPack + 8L * 1024 * 1024);
+        result.put("available", directory.getParentFile().getUsableSpace());
         result.put("ready", bytes == 0);
         return result;
     }
 
-    void install(Progress progress) throws Exception {
+    void install(Progress progress, ConnectionCheck network) throws Exception {
         synchronized (INSTALL_LOCK) {
             checkInterrupted();
-            installMissingPacks(progress);
+            JSObject space = status();
+            if (space.getLong("available") < space.getLong("required")) throw new IOException("GAME_STORAGE");
+            installMissingPacks(progress, network);
         }
     }
 
-    private void installMissingPacks(Progress progress) throws Exception {
+    private void installMissingPacks(Progress progress, ConnectionCheck network) throws Exception {
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Could not create game storage");
         long total = status().getLong("bytes");
         long done = 0;
@@ -156,7 +173,7 @@ final class GameAssetStore {
             long bytes = pack.getLong("bytes");
             File part = new File(directory, hash + ".part");
             if (part.length() > bytes) delete(part);
-            if (part.length() < bytes) download(hash, bytes, part, done, total, progress);
+            if (part.length() < bytes) download(hash, bytes, part, done, total, progress, network);
             progress.update(done + bytes, total, "Checking game files");
             if (part.length() != bytes || !hash.equals(digest(part))) {
                 delete(part);
@@ -175,7 +192,8 @@ final class GameAssetStore {
         }
     }
 
-    private void download(String hash, long size, File part, long done, long total, Progress progress) throws IOException {
+    private void download(String hash, long size, File part, long done, long total, Progress progress, ConnectionCheck network) throws IOException {
+        network.check();
         long offset = part.length();
         HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + hash + ".zip").openConnection();
         connection.setConnectTimeout(30000);
@@ -201,6 +219,7 @@ final class GameAssetStore {
                     out.write(buffer, 0, bytes);
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastUpdate >= 150) {
+                        network.check();
                         progress.update(done + offset, total, "Downloading game files");
                         lastUpdate = now;
                     }

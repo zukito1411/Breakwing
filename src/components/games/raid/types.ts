@@ -109,6 +109,7 @@ export type Player = Vec & StructuralWear & {
   specialCooldown: number
   weaponCooldowns: Record<WeaponKey, number>
   score: number
+  partnerPoints?: number
   rank: number
   ship: ShipOption
   visualShipKey: string
@@ -569,6 +570,8 @@ export type BriefingBossKind = Extract<BossKind, 'squid' | 'snake' | 'final' | '
 export type RaidMultiplayerSession = {
   connectionMode?: 'online' | 'local'
   socket: WebSocket
+  ticket?: string
+  rejoinUntil?: number
   peerId: string
   roomCode: string
   isHost: boolean

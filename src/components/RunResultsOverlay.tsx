@@ -1,3 +1,6 @@
+import { hitTip, goalText } from './games/raid/sortieGoals'
+import { guideText } from './games/raid/flightGuide'
+import { CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE, WING_GUNDAM_UNLOCK_SCORE, isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked } from '../progression'
 import { getRaidGundamName } from './games/raid/state'
 import { RaidShipSprite, useLandscapeScreen } from './games/RaidShipSprite'
 import { getLanguageText, getRaidText, getReleaseText, type LanguageCode } from '../i18n'
@@ -20,14 +23,21 @@ type RunResultsOverlayProps = {
   language: LanguageCode
   onClose: () => void
   onExit: () => void
+  onChangeLoadout?: () => void
   onRetry?: () => void
 }
 
-export function RunResultsOverlay({ result, update, language, onClose, onExit, onRetry }: RunResultsOverlayProps) {
+export function RunResultsOverlay({ result, update, language, onClose, onExit, onRetry, onChangeLoadout }: RunResultsOverlayProps) {
   const landscape = useLandscapeScreen()
   const [section, setSection] = useState<'summary' | 'pilots' | 'rewards' | 'flight'>('summary')
   const [confirmingExit, setConfirmingExit] = useState(false)
   const text = getReleaseText(language)
+  const {progress} = update
+  const score = progress.shipMastery.coreLander?.totalScore ?? 0
+  const unlock = !isGradiusRaidEndlessUnlocked(progress) ? undefined
+    : !isCoreLanderUnlocked(progress) ? ['God Gundam',progress.gradiusEndlessTotalScore, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE] as const
+    : score < CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE ? ['Spiegel',score,CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE] as const
+    : score < WING_GUNDAM_UNLOCK_SCORE ? ['Wing + 4',score,WING_GUNDAM_UNLOCK_SCORE] as const : undefined
   const flight = result.flightReport
   const log = flightText(language)
   const dealt = flight ? damageSources.reduce((total,key) => total + flight[key], 0) : 0
@@ -64,6 +74,11 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
         </div>
 
         <div className="result-overlay__report">
+          {section === 'summary' && (defeated || result.practice) && <div className="run-feedback">
+            {result.lastHit && <strong>{hitTip(result.lastHit,language)}</strong>}
+            {result.practice ? guideText[language].practice : goalText(progress,language) ||
+              (unlock && <span>{unlock[0]} · {unlock[1].toLocaleString()} / {unlock[2].toLocaleString()}</span>)}
+          </div>}
           {section === 'flight' && flight && (
             <section className="flight-readout" aria-label={log.record}>
               <div>
@@ -89,7 +104,7 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
                 {typeof result.wave === 'number' ? <div><b>{text.wave}</b><strong>{result.wave}</strong></div> : null}
                 <div><b>{text.duration}</b><strong>{formatDuration(result.durationMs ?? 0)}</strong></div>
                 {result.difficulty ? <div><b>{text.difficulty}</b><strong>{formatDifficulty(result.difficulty)}</strong></div> : null}
-                {mvpPilot ? <div><b>{text.mvpPilot}</b><strong>{mvpPilot.label} - {mvpPilot.score.toLocaleString()}</strong></div> : null}
+                {mvpPilot ? <div><b>{text.mvpPilot}</b><strong>{result.pilots?.filter(pilot => pilot.score === mvpPilot.score).map(pilot => pilot.label).join(' + ')} · {mvpPilot.score.toLocaleString()}</strong></div> : null}
                 {shipName ? <div><b>{text.ship}</b><strong>{shipName}</strong></div> : null}
                 <div><b>{text.enemies}</b><strong>{result.enemiesDestroyed ?? 0}</strong></div>
                 <div><b>{text.bosses}</b><strong>{result.bossesDefeated ?? 0}</strong></div>
@@ -165,6 +180,7 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
               {section === 'rewards' ? text.compactSections.summary : text.compactSections.rewards}
             </GameButton>
           )}
+          {defeated && onChangeLoadout && <GameButton onClick={onChangeLoadout}>{guideText[language].change}</GameButton>}
           {defeated ? (
             <>
               <GameButton aria-haspopup="dialog" data-dialog-dismiss data-dialog-initial-focus={!onRetry || undefined} onClick={dismiss}>{commands.exit}</GameButton>

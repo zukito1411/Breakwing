@@ -1,3 +1,5 @@
+import { trackMission, trackedMission } from './games/raid/sortieGoals'
+import { guideText } from './games/raid/flightGuide'
 import { getRaidSideShipNozzles, getRaidSideShipSpriteUrl } from './games/raid/sideArtwork'
 import { getDefaultPlayerVisualShipKey, getRaidGundamName } from './games/raid/state'
 import { getRaidExhaustScale, getRaidShipBaseVisualKey, getRaidShipNozzles } from './games/raid/shipArtwork'
@@ -436,7 +438,7 @@ export function ProgressionScreen({
               />
             )}
 
-            {view === 'missions' && <MissionBoard text={text} progress={progress} />}
+            {view === 'missions' && <MissionBoard language={language} text={text} progress={progress} />}
 
             {view === 'codex' && (
               <div className="codex-tab-content">
@@ -598,8 +600,9 @@ function CodexCutsceneLauncher({
   )
 }
 
-function MissionBoard({ text, progress }: { text: ReturnType<typeof getReleaseText>; progress: ProgressState }) {
-  const activeMissions = getActiveMissionDefinitions()
+function MissionBoard({ language, text, progress }: { language: LanguageCode; text: ReturnType<typeof getReleaseText>; progress: ProgressState }) {
+  const [tracked,setTracked] = useState(() => trackedMission(progress))
+  const activeMissions = getActiveMissionDefinitions(new Date(), progress)
   const completedCount = activeMissions.filter((mission) => isMissionComplete(progress, mission.id)).length
   return (
     <section className="mission-board" aria-label={text.missionsBoard.title}>
@@ -618,7 +621,11 @@ function MissionBoard({ text, progress }: { text: ReturnType<typeof getReleaseTe
                 <strong>{copy.title}</strong>
                 <p>{copy.desc}</p>
               </div>
-              <b>{complete ? text.complete : text.incomplete}</b>
+              {complete ? <b>{text.complete}</b> : <button type="button" className="mission-pin"
+                aria-pressed={tracked === mission.id} onClick={() => {
+                  const next = tracked === mission.id ? undefined : mission.id
+                  if (trackMission(next)) setTracked(next)
+                }}>{tracked === mission.id ? guideText[language].tracked : guideText[language].track}</button>}
             </article>
           )
         })}

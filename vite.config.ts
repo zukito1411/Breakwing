@@ -1,11 +1,35 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// Build a versioned media index for the optional full offline install. Workbox
+// precaches the shell and also serves individual media requests on demand.
+const media = readdirSync('public', { recursive: true, encoding: 'utf8' })
+  .map(entry => entry.replace(/\\/g, '/'))
+  .filter(path => !/^assets\/(ui|brand)\/[^/]+\.(png|webp)$/i.test(path))
+  .filter(path => /^(assets|audio)\/.+\.(png|webp|jpe?g|wav|ogg|mp3|glb)$/i.test(path)).sort()
+const revision = createHash('sha256')
+let bytes = 0
+for (const path of media) {
+  const data = readFileSync('public/' + path)
+  bytes += data.length
+  revision.update(path).update(data)
+}
+const cacheName = 'breakwing-media-' + revision.digest('hex').slice(0, 16)
 
 export default defineConfig({
   base: './',
   plugins: [
     react(),
+    {
+      name: 'breakwing-offline-catalog',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ cacheName, media, bytes }) })
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
@@ -39,7 +63,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,mp3,ogg,wav,json,glb,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,ico,svg,json,webmanifest}', '*.png', 'assets/brand/*.png', 'assets/ui/*.{png,webp}'],
         // Keep the old sheets in source history/comparisons without fetching
         // both artwork generations during offline installation.
         globIgnores: ['assets/raid-fx/combat-atlas-v1.png', 'assets/raid-fx/explosion-atlas-v1.png'],
@@ -49,40 +73,9 @@ export default defineConfig({
         skipWaiting: true,
         runtimeCaching: [
           {
-            urlPattern: ({url})=>url.pathname.includes('/assets/ships/models/'),
-            handler:'CacheFirst',
-            options:{cacheName:'space-defender-raid-models-v1',expiration:{maxEntries:40},cacheableResponse:{statuses:[0,200]}},
-          },
-          {
-            urlPattern: ({ request, url }) =>
-              request.destination === 'image' ||
-              url.pathname.includes('/assets/ships/') ||
-              url.pathname.includes('/assets/aliens/') ||
-              url.pathname.includes('/assets/others/'),
+            urlPattern: ({url, sameOrigin}) => sameOrigin && /\.(png|webp|jpe?g|wav|ogg|mp3|glb)$/i.test(url.pathname),
             handler: 'CacheFirst',
-            options: {
-              cacheName: 'space-defender-raid-images-v1',
-              expiration: {
-                maxEntries: 128,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: ({ request, url }) =>
-              request.destination === 'audio' || url.pathname.includes('/audio/'),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'space-defender-audio-v1',
-              expiration: {
-                maxEntries: 32,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
+            options: { cacheName, rangeRequests: true, cacheableResponse: { statuses: [200] } },
           },
         ],
       },

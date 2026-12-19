@@ -99,3 +99,53 @@ assert.equal(released.getPendingProgressSyncToken(), null)
 assert.equal(window.localStorage.getItem('gradiusRaidCheckpointStage'), null)
 assert.equal(window.localStorage.getItem('gradiusRaidUnlockedStage'), null)
 console.log('Release-mode progression, independent cosmetic choices, and new account isolation passed')
+
+// Two installations start from the same pre-ledger account. Retrying either
+// upload must neither lose the other run nor credit the common baseline twice.
+storage.clear()
+window.location.hostname = 'localhost'
+const baseline = { ...released.createEmptyProgress(), totalRuns: 10, totalScore: 11000 }
+function flight(installation, score, status, stage, mode = 'gradius_solo', start = baseline) {
+  storage.set('breakwing-counter-installation', installation)
+  released.saveProgress(start, false)
+  released.recordRunResult({mode, score, status, stage, playerName:'Pilot', raidMode:'campaign',
+    shipKey:'coreLander', visualShipKey:'epyon', durationMs:12000, enemiesDestroyed:7})
+  return released.loadProgress()
+}
+const first = flight('pilot-A-1234', 1000, 'gameover', 15)
+const second = flight('pilot-B-1234', 2000, 'gameover', 14)
+for (const p of [first, second]) assert.equal(released.isGradiusRaidEndlessUnlocked(p), false)
+assert.equal(released.isGradiusRaidEndlessUnlocked(flight('pilot-B-1234', 2000, 'victory', 15)), true)
+assert.equal(released.isGradiusRaidEndlessUnlocked(flight('pilot-A-1234', 1000, 'victory', 15, 'gradius_multiplayer')), true)
+const old = structuredClone(first)
+delete old.campaignGate
+storage.set(released.PROGRESS_STORAGE_KEY, JSON.stringify(old))
+assert.equal(released.isGradiusRaidEndlessUnlocked(released.loadProgress()), true)
+const merged = released.mergeProgressForSync(first,second)
+for (const result of [merged, released.mergeProgressForSync(second,first),
+  released.mergeProgressForSync(first,merged),released.mergeProgressForSync(merged,merged)]) {
+  assert.equal(result.totalRuns,12)
+  assert.equal(result.totalScore,14000)
+  assert.equal(result.shipMastery.coreLander.runs,2)
+  assert.equal(result.shipMastery['model.epyon'].totalScore,3000)
+  assert.equal(result.shipMastery['model.epyon'].bestScore,2000)
+  assert.equal(result.enemiesDestroyed,14)
+}
+const third = flight('pilot-A-1234', 300, 'gameover', 1, 'gradius_solo', merged)
+assert.equal(released.mergeProgressForSync(third,first).totalScore,14300)
+for (let date = 1; date <= 31; date++) {
+  const slots = released.getActiveMissionDefinitions(new Date(2026, 11, date), baseline)
+  assert.equal(slots.length,8)
+  assert.ok(slots.every(m => !/endless|boss_rush/.test(m.id)))
+}
+console.log('Campaign gate, returning saves, starter missions and concurrent offline devices passed')
+
+const untouched = JSON.stringify([...storage.entries()])
+released.recordRunResult({mode:'gradius_boss_rush',practice:true,status:'victory',stage:15,score:500000,shipKey:'rocket'})
+assert.equal(JSON.stringify([...storage.entries()]),untouched)
+const backdated = storage.get('space-impact-release-progress')
+const beforeToken = released.getPendingProgressSyncToken()
+released.markProgressSyncPending()
+assert.equal(released.clearPendingProgressSyncToken(beforeToken), false)
+assert.ok(released.getPendingProgressSyncToken())
+assert.equal(storage.get('space-impact-release-progress'),backdated)

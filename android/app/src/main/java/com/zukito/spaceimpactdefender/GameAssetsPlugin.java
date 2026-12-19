@@ -1,5 +1,8 @@
 package com.zukito.spaceimpactdefender;
 
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import java.io.IOException;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -36,6 +39,7 @@ public final class GameAssetsPlugin extends Plugin {
             call.reject("A download is already running.");
             return;
         }
+        boolean wifiOnly = Boolean.TRUE.equals(call.getBoolean("wifiOnly", false));
         worker.execute(() -> {
             Exception failure = null;
             try {
@@ -46,6 +50,13 @@ public final class GameAssetsPlugin extends Plugin {
                     progress.put("total", total);
                     progress.put("message", message);
                     notifyListeners("progress", progress);
+                }, () -> {
+                    if (!wifiOnly) return;
+                    ConnectivityManager manager = getContext().getSystemService(ConnectivityManager.class);
+                    NetworkCapabilities caps = manager == null ? null : manager.getNetworkCapabilities(manager.getActiveNetwork());
+                    if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        throw new IOException("GAME_WIFI");
+                    }
                 });
             } catch (Exception error) {
                 failure = error;

@@ -214,3 +214,21 @@ for (const locale of ['en', 'zh', 'ja', 'ko']) {
 console.log(
   'Verified tactical orders, cover, repair, co-op, rescues, flight report, hit cues and 60 localized briefings.',
 )
+for (const hz of [30,60,120]) {
+  for (const route of ['escort','shield','block']) {
+    const journey = new Sortie()
+    const stage = route === 'escort' ? 7 : 12
+    const pilot = { x:24, y:24, hp:10, shield:0 }
+    for (let frame=0; frame<3*hz && journey.rescue.status !== 'aboard'; frame++) {
+      journey.update(stage,8+frame/hz,1/hz,true,[pilot])
+      pilot.x = journey.rescue.relayed && route === 'shield' ? 24 : journey.rescue.x
+      pilot.y = journey.rescue.y
+    }
+    assert.equal(journey.rescue.status,'aboard',route)
+    if (route === 'escort') assert.ok(journey.rescue.escort >= 1.19)
+    assert.equal(journey.consumeEscortBlock(stage),route==='block')
+    assert.equal(journey.consumeEscortBlock(stage),false)
+    journey.update(stage+1,.1,.1,true,[pilot])
+    assert.equal(pilot.shield,route==='block' ? 0 : 2)
+  }
+}

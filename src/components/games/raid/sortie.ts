@@ -16,6 +16,10 @@ export type Rescue = {
   age: number
   status: 'waiting' | 'sos' | 'aboard' | 'lost' | 'delivered'
   rescuedAt: number
+  escort?: number
+  relayed?: boolean
+  supplyX?: number
+  blocked?: boolean
 }
 export function damageSource(kind: Shot['kind']): DamageSource {
   switch (kind) {
@@ -69,6 +73,11 @@ export class Sortie {
     this.rescue = beacon(0)
     this.due = 0
   }
+  consumeEscortBlock(stage: number) {
+    if (stage !== 12 || this.rescue.stage !== stage || !this.rescue.blocked) return false
+    this.rescue.blocked = false
+    return true
+  }
   damage(enemy: Enemy, amount: number, source: DamageSource, minimum = 0) {
     const effective = Math.max(0, Math.min(amount, enemy.hp - minimum))
     this.report[source] += effective
@@ -110,20 +119,44 @@ export class Sortie {
     if (r.status === 'lost') return
     r.age += dt
     if (r.status === 'aboard') return
-    r.x = (stage % 2 === 0 ? 24 : 76) + Math.sin(r.age * 0.7 + stage) * 4
+    // The first act teaches interception. Later routes reward holding a
+    // formation and moving between two pods. Both pilots can contribute.
+    r.x = (r.relayed ? 65 : stage % 2 === 0 ? 24 : 76) + Math.sin(r.age * 0.7 + stage) * 4
     r.y = 24 + r.age * 6.3
     if (r.y > 103) {
       r.status = 'lost'
       return
     }
-    for (const p of pilots)
-      if (p.hp > 0 && (r.x - p.x) ** 2 + (r.y - p.y) ** 2 <= 8 ** 2) {
+    const radius = stage === 7 ? 11 : 8
+    const nearby = pilots.some(p => p.hp > 0 && (r.x - p.x) ** 2 + (r.y - p.y) ** 2 <= radius ** 2)
+    if (stage === 12 && r.relayed && !nearby) {
+      r.supplyX = 24
+      if (pilots.some(p => p.hp > 0 && (24 - p.x) ** 2 + (r.y - p.y) ** 2 <= 8 ** 2)) {
         r.status = 'aboard'
         r.rescuedAt = r.age
         this.due = stage
         this.report.rescues++
-        break
       }
+      return
+    }
+    if (!nearby) return
+    if (stage === 7) {
+      r.escort = (r.escort ?? 0) + dt
+      if (r.escort + 1e-6 < 1.2) return
+    }
+    if (stage === 12 && !r.relayed) {
+      r.relayed = true
+      r.age = 0
+      r.x = 65
+      r.supplyX = 24
+      r.y = 24
+      return
+    }
+    r.status = 'aboard'
+    r.rescuedAt = r.age
+    if (r.relayed) r.blocked = true
+    else this.due = stage
+    this.report.rescues += r.relayed ? 2 : 1
   }
 }
 

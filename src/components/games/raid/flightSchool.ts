@@ -27,21 +27,26 @@ export class FlightSchool {
   private target?: Enemy
   private origin?: { x: number; y: number }
 
-  constructor(model: CoreLanderCombatModel | null) {
+  readonly trial: boolean
+  get remaining() { return Math.ceil(Math.max(0, 45 - this.age)) }
+
+  constructor(model: CoreLanderCombatModel | null, mode: 'full' | 'quick' | 'trial' = 'full') {
+    this.trial = mode === 'trial'
     this.model = model
-    this.lessons = ['move', 'aim', 'dodge', 'repair', 'shield', 'forcefield',
+    this.lessons = mode === 'quick' ? ['move', 'aim', 'dodge', 'shield', 'tap'] : ['move', 'aim', 'dodge', 'repair', 'shield', 'forcefield',
       ...(model ? [] : shipDrops), 'levelup', 'tap']
     if (model === 'infiniteJustice' || model === 'strikeFreedom' || model === 'epyon') this.lessons.push('hold')
   }
 
   get lesson(): Lesson | undefined { return this.lessons[this.index] }
   get complete() { return this.index >= this.lessons.length }
-  get canUseSpecial() { return !this.passed && (this.lesson === 'tap' || this.lesson === 'hold') }
+  get canUseSpecial() { return this.trial ? !this.complete : !this.passed && (this.lesson === 'tap' || this.lesson === 'hold') }
   get pickup(): PowerKind | undefined {
     const key = this.lesson
     return key === 'move' || key === 'aim' || key === 'dodge' || key === 'tap' || key === 'hold' ? undefined : key
   }
   accepts(held: boolean) {
+    if (this.trial) return !this.complete
     if (!this.canUseSpecial) return false
     this.retry = held !== (this.lesson === 'hold')
     return !this.retry
@@ -53,6 +58,24 @@ export class FlightSchool {
     targetAt: (x: number, y: number) => Enemy, nextId: () => number, specialRunning: boolean, lift = 0) {
     if (this.complete) return
     this.age += dt
+    if (this.trial) {
+      if (this.age >= 45) { this.index = this.lessons.length; return }
+      if (this.age >= this.nextVolley) {
+        this.nextVolley += 2.6
+        const center = Math.max(21, Math.min(79, pilot.x))
+        for (const offset of [-5, 0, 5]) bullets.push({ id: nextId(), kind: 'enemy',
+          x: center + offset, y: Math.max(0, pilot.y - 48), vx: 0, vy: 27,
+          damage: 1, radius: 1.45, chasePath: [lift, 0] })
+      }
+      if (!enemies.some(e => e.hp > 0)) {
+        const center = Math.max(22, Math.min(78, pilot.x))
+        for (const dx of [-18, -9, 0, 9, 18]) {
+          const drone = targetAt(center + dx, Math.max(4, pilot.y - 35 - Math.abs(dx)))
+          drone.hp = drone.maxHp = 160
+        }
+      }
+      return
+    }
     const y = pilot.chaseY ?? pilot.y
     if (this.passed) {
       this.successTime += dt

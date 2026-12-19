@@ -31,6 +31,7 @@ async function open(view,query) {
       export const getRaidAssetPreloadInitialState=()=>({status:'ready',loaded:1,total:1})
       export const preloadGradiusRaidAssets=async (progress)=>progress?.(1,1)
       export const preloadRaidCanvasAssets=async ()=>{}
+      export const prepareSectorBosses=()=>{}
       export const warmRaidGeneratedEffectSprites=()=>{}
     `}))
   }
@@ -147,9 +148,9 @@ async function connect(host,guest,mode,hostView,guestView){
   await host.waitForFunction(()=>window.coopMessages.some(m=>m.type==='room-update'&&m.room?.players.length===2&&m.room.players.every(p=>p.ready)))
   await send(host,{type:'start-game'})
   for (const [page,isHost,view] of [[host,true,hostView],[guest,false,guestView]]) {
-    const {room}=await get(page,'game-started')
-    await page.evaluate(({room,isHost,mode})=>window.mountRaidCoop({roomCode:room.code,players:room.players,connectionMode:mode,
-      isHost,peerId:window.coopMessages.find(m=>m.type==='hello').peerId,socket:window.coopSocket}),{room,isHost,mode})
+    const {room,ticket}=await get(page,'game-started')
+    await page.evaluate(({room,isHost,mode,ticket})=>window.mountRaidCoop({ticket,roomCode:room.code,players:room.players,connectionMode:mode,
+      isHost,peerId:window.coopMessages.find(m=>m.type==='hello').peerId,socket:window.coopSocket}),{room,isHost,mode,ticket})
     await start(page,view)
   }
 }
@@ -174,6 +175,19 @@ try{
     await guest.waitForFunction(()=>window.coopRefs.phaseRef.current==='playing' && !window.coopRefs.stageEntryRef.current,undefined,{timeout:120000})
     if(guestView==='chase') {await isChase(host,1);await isChase(guest,1)}
     await movement(host,host,0,hostView,'w',guestView==='chase')
+    if (mode === 'online' && guestView === 'chase') {
+      const guestId = await guest.evaluate(() => window.coopRefs.multiplayerSessionRef.current.peerId)
+      await guest.evaluate(() => window.coopSocket.close())
+      await guest.waitForFunction(id => {
+        const session = window.coopRefs.multiplayerSessionRef.current
+        return session && session.peerId !== id && !session.rejoinUntil
+      },guestId,{timeout:25000})
+      await host.waitForFunction(id => {
+        const session = window.coopRefs.multiplayerSessionRef.current
+        return session && !session.rejoinUntil && session.players.length === 2 && session.players.every(p => p.id !== id)
+      },guestId)
+      console.log('Resumed guest and host in the same sortie')
+    }
     await movement(host,guest,1,guestView,'w',false)
     if(guestView==='chase') {
       const [h,g]=await Promise.all([coords(host),coords(guest)])

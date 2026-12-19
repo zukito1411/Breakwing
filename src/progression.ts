@@ -16,6 +16,8 @@ export type RunResultPilot = {
 }
 
 export type RunResult = {
+  lastHit?: 'shot' | 'impact' | 'beam' | 'debris' | 'storm'
+  practice?: boolean
   mode: LeaderboardMode
   status: RunStatus
   playerName: string
@@ -54,6 +56,8 @@ export type MissionId =
   | 'weekly_boss_rush_clear'
   | 'weekly_endless_push'
   | 'weekly_expert_contract'
+  | 'weekly_patrol'
+  | 'weekly_supply'
 
 export type MissionCadence = 'daily' | 'weekly'
 
@@ -212,6 +216,9 @@ export type CoreLanderModel = typeof CORE_LANDER_MODELS[number]
 
 export type ProgressState = {
   version: 1
+  campaignGate?: 2
+  syncRevision?: string
+  runCounters?: Record<string, Record<string, number>>
   towerDefenseEndlessUnlocked: boolean
   gradiusRaidEndlessUnlocked: boolean
   raidTutorial?: 'skipped' | 'completed'
@@ -523,15 +530,22 @@ export const WEEKLY_MISSION_DEFINITIONS: MissionDefinition[] = [
   { id: 'weekly_expert_contract', cadence: 'weekly', target: 1 },
 ]
 
+const STARTER_WEEKLIES: MissionDefinition[] = [
+  { id: 'weekly_patrol', cadence: 'weekly', target: 1 },
+  { id: 'weekly_supply', cadence: 'weekly', target: 1 },
+]
+
 export const DAILY_MISSION_COUNT = 5
 
 export const MISSION_DEFINITIONS: MissionDefinition[] = [
   ...DAILY_MISSION_POOL,
   ...WEEKLY_MISSION_DEFINITIONS,
+  ...STARTER_WEEKLIES,
 ]
 
-export function getActiveDailyMissionDefinitions(date = new Date()) {
-  const pool = DAILY_MISSION_POOL
+export function getActiveDailyMissionDefinitions(date = new Date(), unlocked = true) {
+  const pool = unlocked ? DAILY_MISSION_POOL : DAILY_MISSION_POOL.filter(m =>
+    m.id !== 'daily_endless_probe' && m.id !== 'daily_boss_rush_drill')
   const count = Math.min(DAILY_MISSION_COUNT, pool.length)
   const start = getStableDailyMissionIndex(getMissionDateKey(date), pool.length)
   const stride = getDailyMissionStride(start, pool.length)
@@ -542,10 +556,15 @@ export function getActiveDailyMissionDefinitions(date = new Date()) {
   return active
 }
 
-export function getActiveMissionDefinitions(date = new Date()) {
+export function getActiveMissionDefinitions(date = new Date(), progress = loadProgress()) {
+  const unlocked = isGradiusRaidEndlessUnlocked(progress)
+  const weeklies = WEEKLY_MISSION_DEFINITIONS.map((mission, i) => {
+    const starter = STARTER_WEEKLIES[i]
+    return starter && (!unlocked || isMissionComplete(progress, starter.id, date)) ? starter : mission
+  })
   return [
-    ...getActiveDailyMissionDefinitions(date),
-    ...WEEKLY_MISSION_DEFINITIONS,
+    ...getActiveDailyMissionDefinitions(date, unlocked),
+    ...weeklies,
   ]
 }
 
@@ -559,6 +578,7 @@ export const WING_GUNDAM_UNLOCK_SCORE = 5_000_000
 export function createEmptyProgress(): ProgressState {
   return {
     version: 1,
+    campaignGate: 2,
     towerDefenseEndlessUnlocked: getStoredTowerDefenseEndlessUnlock(),
     gradiusRaidEndlessUnlocked: false,
     mesiahShipColor: 'black',
@@ -588,6 +608,7 @@ export function createEmptyProgress(): ProgressState {
       gradius_boss_rush: 0,
       gradius_multiplayer: 0,
     },
+    runCounters: {},
     missions: {},
     achievements: {},
     codex: {},
@@ -609,6 +630,15 @@ export function loadProgress(): ProgressState {
 }
 
 const PROGRESS_SYNC_PENDING_KEY = 'space-defenders-progress-sync-pending-v1'
+
+const PROGRESS_STAMP_KEY = 'breakwing-progress-written'
+
+export function progressTimestamp(locale: string) {
+  if (typeof window === 'undefined') return ''
+  const stamp = Number(window.localStorage.getItem(PROGRESS_STAMP_KEY))
+  if (!stamp || !Number.isFinite(new Date(stamp).getTime())) return ''
+  return new Date(stamp).toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
 
 export function getPendingProgressSyncToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -636,11 +666,13 @@ export function saveProgress(progress: ProgressState, markForCloudSync = true) {
   syncTowerDefenseEndlessUnlockStorage(normalized.towerDefenseEndlessUnlocked)
   window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(normalized))
   if (markForCloudSync) markProgressSyncPending()
+  try { window.localStorage.setItem(PROGRESS_STAMP_KEY, String(Date.now())) } catch { /* stamp is optional */ }
 }
 
 export function resetProgressForNewAccount(markForCloudSync = true): ProgressState {
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(ENDLESS_UNLOCK_STORAGE_KEY)
+    window.localStorage.removeItem('breakwing-objective')
     window.localStorage.removeItem(RAID_CHECKPOINT_STORAGE_KEY)
     window.localStorage.removeItem(RAID_UNLOCK_STORAGE_KEY)
     window.localStorage.removeItem(PROGRESS_SYNC_PENDING_KEY)
@@ -654,6 +686,9 @@ export function resetProgressForNewAccount(markForCloudSync = true): ProgressSta
 }
 
 export function recordRunResult(result: RunResult): ProgressUpdate {
+  if (result.practice) return {
+    progress: loadProgress(), unlockedAchievements: [], unlockedCodex: [], completedMissions: [], shipLevelUp: false,
+  }
   const progress = loadProgress()
   const unlockedAchievements: AchievementId[] = []
   const unlockedCodex: CodexId[] = []
@@ -661,6 +696,8 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
   const nowDate = new Date()
   const now = nowDate.toISOString()
 
+  const activeMissionIds = new Set(getActiveMissionDefinitions(nowDate, progress).map(m => m.id))
+  const before = counterSnapshot(progress)
   progress.totalRuns += 1
   progress.totalScore += Math.max(0, Math.floor(result.score))
   progress.totalPlaySeconds += Math.max(0, Math.floor((result.durationMs ?? 0) / 1000))
@@ -672,7 +709,7 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
   if (result.mode === 'ship_defense_normal' && result.status === 'victory') {
     progress.towerDefenseEndlessUnlocked = true
   }
-  if ((result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && result.status === 'victory') {
+  if ((result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && (result.raidMode ?? 'campaign') === 'campaign' && result.status === 'victory') {
     progress.gradiusRaidEndlessUnlocked = true
   }
 
@@ -697,18 +734,29 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
     progress.equippedCosmetics[result.shipKey] = autoEquipNewCosmetics(progress.equippedCosmetics[result.shipKey], current)
     shipLevelUp = current.level > previousLevel
     shipLevel = current.level
+    if (result.shipKey === 'coreLander' && result.visualShipKey &&
+        CORE_LANDER_MODELS.includes(result.visualShipKey as CoreLanderModel)) {
+      const key = 'model.' + result.visualShipKey
+      const record = progress.shipMastery[key] ?? { xp: 0, level: 1, runs: 0, bestScore: 0, totalScore: 0, victories: 0 }
+      record.runs++
+      record.bestScore = Math.max(record.bestScore, runScore)
+      record.totalScore += runScore
+      if (result.status === 'victory') record.victories++
+      record.xp += getShipMasteryXp(result)
+      record.level = getShipMasteryLevelFromXp(record.xp)
+      progress.shipMastery[key] = record
+    }
   }
 
   const isGradiusRun = result.mode === 'gradius_solo' || result.mode === 'gradius_endless' || result.mode === 'gradius_boss_rush' || result.mode === 'gradius_multiplayer'
   const isGradiusEndlessRun = result.mode === 'gradius_endless' || (isGradiusRun && result.raidMode === 'endless')
   const isGradiusBossRushRun = result.mode === 'gradius_boss_rush' || result.raidMode === 'bossRush'
-  const isGradiusCampaignRun = (result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && result.raidMode === 'campaign'
-  const activeMissionIds = new Set(getActiveMissionDefinitions(nowDate).map((mission) => mission.id))
+  const isGradiusCampaignRun = (result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && (result.raidMode ?? 'campaign') === 'campaign'
   if (isGradiusEndlessRun) {
     progress.gradiusEndlessTotalScore += Math.max(0, Math.floor(result.score))
   }
 
-  const shipMasteries = Object.values(progress.shipMastery)
+  const shipMasteries = Object.entries(progress.shipMastery).filter(([key]) => !key.startsWith('model.')).map(([, value]) => value)
   const coreLanderMastery = progress.shipMastery.coreLander
   const mesiahMastery = progress.shipMastery.mesiah
   const coreLanderAwakened = progress.gradiusEndlessTotalScore >= CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE || (coreLanderMastery?.runs ?? 0) > 0
@@ -733,7 +781,7 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
 
   unlockAchievement('first_sortie', progress.totalRuns >= 1)
   unlockAchievement('defense_clear', result.mode === 'ship_defense_normal' && result.status === 'victory')
-  unlockAchievement('raid_clear', isGradiusRun && result.status === 'victory')
+  unlockAchievement('raid_clear', gradiusCampaignCleared)
   unlockAchievement('boss_breaker', progress.bossesDefeated >= 10)
   unlockAchievement('defense_veteran', progress.bestStageByMode.ship_defense_normal >= 10)
   unlockAchievement('defense_legend', result.mode === 'ship_defense_normal' && result.status === 'victory' && result.score >= 15000)
@@ -803,7 +851,7 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
   unlockAchievement('squid_breaker', (isGradiusCampaignRun || isGradiusBossRushRun) && (result.stage >= 6 || result.status === 'victory'))
   unlockAchievement('serpent_breaker', (isGradiusCampaignRun || isGradiusBossRushRun) && result.stage >= 10)
   unlockAchievement('serpent_slayer', (isGradiusCampaignRun || isGradiusBossRushRun) && (result.stage >= 11 || result.status === 'victory'))
-  unlockAchievement('fortress_fall', (result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && result.status === 'victory')
+  unlockAchievement('fortress_fall', gradiusCampaignCleared)
   unlockAchievement('fortress_ace', (result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && result.status === 'victory' && result.score >= 30000)
   unlockAchievement('campaign_marathon', (result.mode === 'gradius_solo' || result.mode === 'gradius_multiplayer') && result.stage >= 12 && (result.durationMs ?? 0) >= 600000)
   unlockAchievement('arsenal_runner', progress.pickupsCollected >= 50)
@@ -880,9 +928,12 @@ export function recordRunResult(result: RunResult): ProgressUpdate {
   completeMission('daily_stage_surge', isGradiusRun && result.stage >= 10)
   completeMission('weekly_boss_rush_clear', isGradiusBossRushRun && result.status === 'victory')
   completeMission('weekly_endless_push', isGradiusEndlessRun && result.stage >= 15)
+  completeMission('weekly_patrol', isGradiusRun && result.stage >= 3)
+  completeMission('weekly_supply', isGradiusRun && (result.pickupsCollected ?? 0) >= 12)
   completeMission('weekly_expert_contract', isGradiusRun && result.status === 'victory' && (result.difficulty === 'hard' || result.difficulty === 'expert'))
   unlockCodex('mission_contracts', completedMissions.length > 0 || Object.keys(progress.missions).length > 0)
 
+  recordCounterDeltas(progress, before)
   saveProgress(progress)
   return { progress, unlockedAchievements, unlockedCodex, completedMissions, shipLevelUp, shipLevel }
 }
@@ -962,9 +1013,7 @@ export function isGradiusRaidEndlessUnlocked(progress: ProgressState) {
   return Boolean(
     progress.gradiusRaidEndlessUnlocked ||
     progress.achievements.raid_clear ||
-    progress.achievements.fortress_fall ||
-    (progress.bestStageByMode.gradius_solo ?? 0) >= 15 ||
-    (progress.bestStageByMode.gradius_multiplayer ?? 0) >= 15
+    progress.achievements.fortress_fall
   )
 }
 
@@ -1097,8 +1146,9 @@ export function normalizeProgress(value: unknown): ProgressState {
     ...empty,
     ...data,
     version: 1,
+    campaignGate: 2,
     towerDefenseEndlessUnlocked: Boolean(data.towerDefenseEndlessUnlocked || getStoredTowerDefenseEndlessUnlock()),
-    gradiusRaidEndlessUnlocked: Boolean(data.gradiusRaidEndlessUnlocked || data.achievements?.raid_clear || data.achievements?.fortress_fall || (data.bestStageByMode?.gradius_solo ?? 0) >= 15 || (data.bestStageByMode?.gradius_multiplayer ?? 0) >= 15),
+    gradiusRaidEndlessUnlocked: Boolean(data.gradiusRaidEndlessUnlocked || data.achievements?.raid_clear || data.achievements?.fortress_fall || (data.campaignGate !== 2 && ((data.bestStageByMode?.gradius_solo ?? 0) >= 15 || (data.bestStageByMode?.gradius_multiplayer ?? 0) >= 15))),
     ...(raidTutorial === 'completed' || raidTutorial === 'skipped' ? { raidTutorial } : {}),
     mesiahShipColor: data.mesiahShipColor === 'white' ? 'white' : 'black',
     coreLanderModel: getCoreLanderModel({ ...empty, ...data, shipMastery }),
@@ -1116,6 +1166,7 @@ export function normalizeProgress(value: unknown): ProgressState {
     victories: Math.max(0, Math.floor(Number(data.victories) || 0)),
     bestScoreByMode: { ...empty.bestScoreByMode, ...(data.bestScoreByMode ?? {}) },
     bestStageByMode: { ...empty.bestStageByMode, ...(data.bestStageByMode ?? {}) },
+    runCounters: validCounters(data.runCounters),
     missions: data.missions ?? {},
     achievements: data.achievements ?? {},
     codex: data.codex ?? {},
@@ -1124,15 +1175,67 @@ export function normalizeProgress(value: unknown): ProgressState {
   }
 }
 
-// Preserve progress made on either device while avoiding double counting run totals.
-// Counters use maxima; individual runs would need server-issued IDs for additive merges.
+const cumulativeKeys = [
+  'gradiusEndlessTotalScore', 'totalRuns', 'totalScore', 'totalPlaySeconds',
+  'enemiesDestroyed', 'bossesDefeated', 'pickupsCollected', 'nukesUsed', 'victories',
+] as const
+const masteryKeys = ['xp', 'runs', 'totalScore', 'victories'] as const
+
+// A run is identified by (installation, monotonically increasing local run count).
+// Keep only that installation's high water marks. Replaying a sync is idempotent.
+function counterSnapshot(progress: ProgressState) {
+  const counts: Record<string, number> = {}
+  for (const key of cumulativeKeys) counts[key] = progress[key]
+  for (const [ship, record] of Object.entries(progress.shipMastery)) {
+    for (const key of masteryKeys) counts[ship + ':' + key] = record[key]
+  }
+  return counts
+}
+
+function recordCounterDeltas(progress: ProgressState, before: Record<string, number>) {
+  if (typeof window === 'undefined') return
+  const storage = window.localStorage
+  const key = 'breakwing-counter-installation'
+  let id = storage.getItem(key)
+  if (!id) {
+    id = window.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+    storage.setItem(key, id)
+  }
+  const ledger = progress.runCounters ??= {}
+  const local = ledger[id] ??= {}
+  for (const [name, total] of Object.entries(counterSnapshot(progress))) {
+    const delta = total - (before[name] ?? 0)
+    if (delta > 0) local[name] = (local[name] ?? 0) + delta
+  }
+}
+
+function validCounters(value: unknown): NonNullable<ProgressState['runCounters']> {
+  const clean: NonNullable<ProgressState['runCounters']> = {}
+  if (value && typeof value === 'object') for (const [id, entries] of Object.entries(value)) {
+    if (!/^[a-z0-9-]{8,64}$/i.test(id) || !entries || typeof entries !== 'object') continue
+    const record: Record<string, number> = {}
+    for (const [key, n] of Object.entries(entries)) {
+      if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && !Object.hasOwnProperty.call(Object.prototype, key)) record[key] = n
+    }
+    clean[id] = record
+  }
+  return clean
+}
+
 export function mergeProgressForSync(localValue: ProgressState, remoteValue: ProgressState): ProgressState {
   const local = normalizeProgress(localValue)
   const remote = normalizeProgress(remoteValue)
-  const numericKeys = [
-    'gradiusEndlessTotalScore', 'totalRuns', 'totalScore', 'totalPlaySeconds',
-    'enemiesDestroyed', 'bossesDefeated', 'pickupsCollected', 'nukesUsed', 'victories',
-  ] as const
+  const ledger = validCounters(remote.runCounters)
+  for (const [id, stats] of Object.entries(local.runCounters ?? {})) {
+    const entry = ledger[id] ??= {}
+    for (const [key, value] of Object.entries(stats)) entry[key] = Math.max(value, entry[key] ?? 0)
+  }
+  // Imported totals predate the ledger. Only the greater legacy baseline is counted.
+  function mergedCount(key: string, a: number, b: number) {
+    const sum = (table: ProgressState['runCounters']) =>
+      Object.values(table ?? {}).reduce((n, row) => n + (row[key] ?? 0), 0)
+    return Math.max(0, a - sum(local.runCounters), b - sum(remote.runCounters)) + sum(ledger)
+  }
   const combined: ProgressState = {
     ...remote,
     towerDefenseEndlessUnlocked: local.towerDefenseEndlessUnlocked || remote.towerDefenseEndlessUnlocked,
@@ -1149,7 +1252,8 @@ export function mergeProgressForSync(localValue: ProgressState, remoteValue: Pro
     shipMastery: { ...remote.shipMastery },
     equippedCosmetics: { ...remote.equippedCosmetics },
   }
-  for (const key of numericKeys) combined[key] = Math.max(local[key], remote[key])
+  combined.runCounters = ledger
+  for (const key of cumulativeKeys) combined[key] = mergedCount(key, local[key], remote[key])
   for (const mode of Object.keys(combined.bestScoreByMode) as LeaderboardMode[]) {
     combined.bestScoreByMode[mode] = Math.max(local.bestScoreByMode[mode] ?? 0, remote.bestScoreByMode[mode] ?? 0)
     combined.bestStageByMode[mode] = Math.max(local.bestStageByMode[mode] ?? 0, remote.bestStageByMode[mode] ?? 0)
@@ -1164,12 +1268,12 @@ export function mergeProgressForSync(localValue: ProgressState, remoteValue: Pro
     const current = local.shipMastery[key]
     const other = remote.shipMastery[key]
     combined.shipMastery[key] = other ? {
-      xp: Math.max(current.xp, other.xp),
+      xp: mergedCount(key + ':xp', current.xp, other.xp),
       level: Math.max(current.level, other.level),
-      runs: Math.max(current.runs, other.runs),
+      runs: mergedCount(key + ':runs', current.runs, other.runs),
       bestScore: Math.max(current.bestScore, other.bestScore),
-      totalScore: Math.max(current.totalScore, other.totalScore),
-      victories: Math.max(current.victories, other.victories),
+      totalScore: mergedCount(key + ':totalScore', current.totalScore, other.totalScore),
+      victories: mergedCount(key + ':victories', current.victories, other.victories),
     } : current
   }
   for (const [key, value] of Object.entries(local.equippedCosmetics)) {

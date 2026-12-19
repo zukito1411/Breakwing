@@ -14,7 +14,7 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`)
 assert.equal(m.getRaidShipSize(),1.2)
 for (const [value,expected] of [[undefined,1],[NaN,1],[0,1],[1,1],[1.2,1.2],[1.5,1.5],[8,1.5]]) {
   close(m.clampRaidShipSize(value),expected)
-  close(m.getRaidPlayerHitRadius({sizeScale:value}),3.2*expected)
+  close(m.getRaidPlayerHitRadius({sizeScale:value}),3.2*1.2)
   for (const landscape of [false,true]) {
     close(m.getRaidPlayerHullSize('rocket',390,landscape,expected),m.getRaidPlayerHullSize('rocket',390,landscape,1)*expected)
   }
@@ -70,3 +70,13 @@ const [,w,h]=css.match(/\.progress-ship-preview__art\s*\{[^}]*aspect-ratio:\s*(\
 assert.ok(profile.includes('const SHIP_PREVIEW_CANVAS_WIDTH = '+w))
 assert.ok(profile.includes('const SHIP_PREVIEW_CANVAS_HEIGHT = '+h))
 assert.match(css,/\.progress-ship-preview__canvas\s*\{[^}]*width:\s*100%;\s*height:\s*100%;/)
+
+// A fresh pilot starts behind the ship. A returning pilot keeps their own view.
+const viewSource = strip(read('src/components/games/raid/flightView.ts')) + '\nexport { getView }'
+const viewJS = ts.transpileModule(viewSource, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+for (const [stored, expected] of [[null,'chase'],['invalid','chase'],['chase','chase'],['vertical','vertical'],['landscape','landscape'],['blocked','chase']]) {
+  const storage = 'const window={localStorage:{getItem(){' + (stored === 'blocked' ? 'throw Error()' : 'return ' + JSON.stringify(stored)) + '}}};'
+  const view = await import('data:text/javascript;base64,' + Buffer.from(storage + viewJS).toString('base64'))
+  assert.equal(view.getView(), expected)
+  assert.equal(view.resolveFlightView(view.getView(), false), expected === 'chase' ? 'landscape' : expected)
+}

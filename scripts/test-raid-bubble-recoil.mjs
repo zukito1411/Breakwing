@@ -8,7 +8,7 @@ const start = runtime.indexOf("      if (shot.kind === 'squidBubble') {\n       
 const end = runtime.indexOf('      const shotX = shot.x, shotY = shot.y', start)
 assert.ok(start >= 0 && end > start)
 const code = ts.transpileModule([
-  read('chaseFlight.ts'),
+  read('chaseFlight.ts').replace(/^import .*\n/gm, ''),
   'const flight = new ChaseFlight()',
   read('bubbleRecoil.ts').replace(/^import .*\n/gm, ''),
   'export function advanceBubble(shot, dt, target) { const getNearestLivingPlayerThisTick = () => target;',
@@ -65,5 +65,5 @@ const dying = { ...sample, hp: 0, bubbleRecoilHits: 7 }
 assert.equal(hit(dying), false)
 assert.equal(dying.vy, sample.vy)
 assert.match(runtime, /bubble\.hp = \(bubble\.hp \?\? 1\) - bubbleDamage\s+if \(registerSquidBubbleHit\(bubble, shot\.vx, shot\.vy, bubbleDamage\)\)/)
-assert.match(runtime, /bubble\.hp = splitHp - damage\s+if \(registerSquidBubbleHit\(bubble, bubble\.x - player\.x, bubble\.y - player\.y, damage\)\)/)
+assert.match(runtime, /bubble\.hp = splitHp - damage\s+if \(registerSquidBubbleHit\(bubble, bubble\.x - caster\.x, bubble\.y - caster\.y, damage\)\)/)
 console.log('Bubble recoil: size-based hit thresholds, volley recovery, sustained fire and homing at 30/60/120 FPS passed')
