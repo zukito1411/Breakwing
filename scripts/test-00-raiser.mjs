@@ -30,7 +30,7 @@ for(const {array} of Object.values(g.attributes))assert.ok(array.every(Number.is
 assert.ok(g.attributes.uv.array.every(v=>v>=0 && v<=1))
 assert.equal(new Set(g.attributes.mechPivot.array).size,panels.length)
 for(const p of panels)assert.ok(p.userData.panel.index.array.every(i=>i<p.userData.panel.attributes.position.count))
-const tip=()=>frame.getObjectByName('swordIII').localToWorld(new T.Vector3(13,-125,-2))
+const tip=()=>frame.getObjectByName('swordIII').localToWorld(new T.Vector3(-1,-8.56,-161))
 const binder=()=>frame.getObjectByName('binder').localToWorld(new T.Vector3(0,-109,0))
 poseRaiser(frame)
 assert.ok(tip().y<-50 && binder().y<0)

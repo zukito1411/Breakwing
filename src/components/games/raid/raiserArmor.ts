@@ -5,16 +5,19 @@ import { tallFrame } from './mechStance'
 import { raiserHead } from './raiserHead'
 import { Kit, white, pearl, mist, seam, royal, blue, indigo, azur, ruby, red, gold, sun, black, gap, ink, steel, alloy, jade, axle, strut } from './raiserKit'
 
+// Keep the belt pivot at the standard deck height. The extra distance to
+// the shoulder line belongs to the abdomen, clear of both hip sockets.
+const midriff=6
 function breast(){
   const a=new Kit()
-  a.hull(ink,[[.2,20,16],[6,26,20],[16,35,26],[22,42,25],[31,44,25],[37,37,24]],.36)
+  a.hull(ink,[[-midriff,22,17],[.2,24,18],[6,26,20],[16,35,26],[22,42,25],[31,44,25],[37,37,24]],.36)
   a.curve(steel,[[32,29,25],[35,26,23],[38,21,21],[39,17,17]],.74)
   a.curve(black,[[37,16,15],[39,13,13],[43,12,12],[46,14,14]],.84)
   for(let i=0;i<3;i++)a.tube(i===1?jade:ink,[0,40+i,0],[0,40.77+i,0],6.56)
   a.hull(gold,[[31,25,13,0,6],[37.5,26,16,0,6],[40,21,14,0,6]],.28)
-  a.hull(indigo,[[2,8,10,0,-7],[12,14.5,16,0,-9],[22,18,18,0,-10],[31,21,16,0,-9]],.27)
+  a.hull(indigo,[[-4,7,9,0,-7],[2,10,12,0,-7],[12,14.5,16,0,-9],[22,18,18,0,-10],[31,21,16,0,-9]],.27)
   a.foldedPanel([[29,-9,9,-14,-14,-6],[23,-8.1,8.1,-15,-15,-7.4],[17,-6.7,6.7,-13,-13,-7.45],
-    [5,-4.6,4.6,-10.1,-10.1,-4.62],[3.37,-3.86,3.86,-10,-10,-3.6]],
+    [2,-4.92,4.92,-11,-11,-4.62],[-2,-4.2,4.2,-10.5,-10.5,-3.8],[-3.3,-3.56,3.56,-10,-10,-3.23]],
     [[0,.29,indigo],[.16,.83,blue],[.5,1,royal],[.84,.83,indigo],[1,.29,indigo]],indigo)
   // A high, open neck guard folds into the long narrow white chest plate.
   a.foldedPanel([[35,-10.1,10.1,-13,-13,-4.2],[31,-8.95,8.95,-14.4,-14.4,-5],
@@ -24,8 +27,11 @@ function breast(){
   const h=new Kit()
   h.plate(steel,-10.38,5,[[5,24],[19.1,24],[17.8,15.2],[12,10.6],[7,10]],.12,.13)
   h.plate(ink,-12.97,.52,[[13.6,18],[14.67,18.8],[14.1,15.21],[10,12.18],[8,12.18],[8,12.82],[10,12.82],[13.48,15.55]],.1,.13)
-  h.hull(red,[[-.51,11.72,21,10.8,0],[3.4,13,23.6,10.5,0],[11.6,11,22.5,10.78,0],[14.8,8,14,11.1,1]],.34)
-  h.plate(ruby,-11.96,.5,[[7,3.5],[12,7.6],[12.28,9.8],[12.68,9.8],[12.36,7.39],[7,3.01]],.1,0,.019)
+  h.hull(red,[[-midriff,10.8,19.9,10,0],[-4.3,12.6,22.1,10.52,0],
+    [.4,13.6,24.4,10.76,0],[8.4,11.7,23.2,10.66,0],[14.8,8,14,11.1,1]],.32)
+  h.hull(ruby,[[-6.6,10.32,18.28,9.76,0],[-5.77,11.08,20.17,10,0]],.36)
+  h.plate(red,-11.56,1.7,[[4.7,-3.7],[6.3,9.74],[11.84,10.22],[13.44,4.08],[12.5,-1.98],[9.79,-4.53]],.1,0,-.035)
+  h.line(ruby,.12,[5.3,-2.91,-12.28],[9.45,.84,-12.51],[12.48,6.2,-12.71])
   h.hull(blue,[[18,7.5,16,19,1],[24,10,25,19,1],[33,11,27,18,1],[37,8,22,17,1]],.26)
   h.tube(steel,[18,31,0],[30,31,0],6.8)
   for(let i=0;i<4;i++)h.tube(black,[22+1.5*i,31,0],[23+1.5*i,31,0],7.13)
@@ -49,7 +55,9 @@ function breast(){
   a.line(seam,.064,[-3.86,25.29,-21.16],[0,25.29,-21.81],[3.86,25.29,-21.16])
   a.line(indigo,.121,[-4.31,17,-20.03],[0,17,-20.46],[4.31,17,-20.03])
   a.recess(0,38,-6,15)
-  return a
+  const chest=new Kit()
+  chest.fit(a,[0,midriff,0])
+  return chest
 }
 
 function pelvis(){
@@ -57,17 +65,23 @@ function pelvis(){
   a.curve(ink,[[-20,19,16],[-13,31,21],[-4,29,20],[2,23,19],[6,21,17]],.5)
   a.curve(steel,[[-4,26,21],[-3,28,22],[-1,28,22],[.3,26,21]],.68)
   a.tube(black,[-20,-9,0],[20,-9,0],6.2)
-  a.hull(white,[[-21,6.81,8,0,-9.9],[-17,12,11,0,-10],[-11,15.8,11,0,-10],[-4,13,7,0,-9.38]],.4)
-  a.hull(red,[[-14,5.8,2.9,0,-14.59],[-7,11.5,6,0,-14],[-4.8,9.3,5,0,-13]],.35)
-  a.caution(-1.53,-7.2,-17.06,.87,white)
-  a.caution(-1.3,-15.5,-15.6,.72,alloy)
+  a.hull(white,[[-29,5,6.8,0,-12],[-25.2,10.5,9,0,-12.6],[-18,14.8,12,0,-11.8],
+    [-11,16.7,13,0,-11.1],[-4,13.5,8,0,-10]],.38)
+  a.foldedPanel([[-16.8,-6.5,6.5,-15.7,-15.7,-3.6],[-20,-6,6,-16.4,-16.4,-3.1],
+    [-25,-4.6,4.6,-15,-15,-2.7],[-29.4,-1.4,1.4,-14,-14,-1.6]],
+    [[0,.04,mist],[.21,.75,pearl],[.5,1,white],[.79,.75,pearl],[1,.04,mist]],mist)
+  a.hull(red,[[-17.6,6.1,4.6,0,-16.54],[-9.1,12.45,7,0,-15.65],[-4.6,10.3,5.27,0,-14.77]],.31)
+  a.caution(-1.53,-9.5,-19.23,.87,white)
+  a.caution(-1.3,-20.2,-19.75,.72,alloy)
   const h=new Kit()
-  h.plate(pearl,-14.37,8,[[2,-18],[5.42,-7.44],[10,-5],[19,-2],[22,-5],[20,-9],[10.5,-12.3],[5.2,-19]],.16,.36)
-  h.plate(white,-18.19,.89,[[5.06,-16.73],[6.55,-8.3],[18.21,-3],[19.84,-7.74],[9,-11.54]],.09,.36)
-  h.hull(pearl,[[-21,4.11,10,25.71,1],[-17,7.5,16,24.41,1],[-7,7.62,19,21.62,0],[-3,5.35,15,19.88,0]],.32)
-  h.plate(white,-7.2,4.1,[[17.8,-4],[21.5,-3.2],[26.28,-10.6],[27.18,-20.06],[23.7,-18],[20.1,-9.1]])
-  for(const y of [-9,-12.54])h.plate(ink,-9.31,.42,[[21.73,y],[24.85,y+.9],[25.11,y-.81],[22.17,y-1.65]])
-  h.plate(white,10.9,6.7,[[2,-3],[15,-3],[21,-12],[17,-21],[8,-20],[2,-12]])
+  h.plate(pearl,-14.37,8,[[2,-24],[5.42,-7.44],[10,-5],[19,-2],[22,-5],[20.7,-11],[11.4,-15.35],[6.1,-25]],.16,.36)
+  h.plate(white,-18.19,.89,[[5.4,-23.2],[6.55,-8.3],[18.21,-3],[19.84,-9.85],[10.37,-14.55]],.09,.36)
+  h.line(mist,.107,[15.8,-4.8,-18.71],[17,-9.3,-18.72],[17.92,-10.36,-18.72])
+  h.caution(9.74,-9.25,-18.71,.79,seam,.39)
+  h.hull(pearl,[[-29,3.81,9,28.01,1],[-22,7.5,16,25.41,1],[-7,7.62,19,21.62,0],[-3,5.35,15,19.88,0]],.32)
+  h.plate(white,-7.2,4.1,[[17.8,-4],[21.5,-3.2],[26.28,-10.6],[29.2,-27.76],[24.9,-24.4],[20.1,-9.1]])
+  for(const y of [-10,-13.54])h.plate(ink,-9.31,.42,[[21.73,y],[24.85,y+.9],[25.11,y-.81],[22.17,y-1.65]])
+  h.plate(white,10.9,6.7,[[2,-3],[15,-3],[21,-12],[18,-27],[8,-25],[2,-14]])
   h.profile(indigo,16,4,[[10,-4],[18,-7],[20,-32],[17,-34],[12,-22]])
   h.tube(steel,[15,-4,13],[15,-20,23],2.59)
   h.tube(white,[15,-16,20.5],[15,-36,33],1.98,1.23)
@@ -215,17 +229,22 @@ function forearm(){
   a.recess(0,0,0,9)
   return a
 }
-function hand(){
+function hand(gripping:boolean){
   const a=new Kit()
   a.tube(black,[0,2,0],[0,-4,0],4.6)
-  a.hull(ink,[[-11,7.51,9.5],[-6,8.97,11.02],[-2,7,9]],.26)
+  if(gripping){
+    // Hollow under the knuckles leaves a channel along Z for the hilt.
+    a.hull(ink,[[-9.45,3.36,10,2.77],[-6.6,5.16,11,1.94],[-4.77,8.97,11.02],[-2,7,9]],.26)
+    a.tube(steel,[-4.09,-6,-3.74],[-4.16,-10.96,-3.89],1.71,1.46,8)
+    a.tube(ink,[-4.16,-10.96,-3.89],[-1.66,-12.56,-3.89],1.47,1.24,8)
+  }else a.hull(ink,[[-11,7.51,9.5],[-6,8.97,11.02],[-2,7,9]],.26)
   a.hull(steel,[[-10,4,4,-4,-1],[-7.48,4.67,5.21,-4.34,-2.93],[-3.16,4,4.76,-3,-3]],.41)
   a.profile(white,4.31,2.05,[[-5.86,-3.4],[4.7,-2.04],[5.51,-7.73],[4.6,-10.53],[-5.22,-9.82]])
   a.profile(ink,5.4,.25,[[-3.37,-8.27],[2.91,-8.75],[2.91,-9.34],[-3.37,-8.92]])
   return a
 }
 
-// Curl each finger around the transverse handle. The free hand opens as
+// Curl each finger around the longitudinal grip. The free hand opens as
 // the blade draws back. The knuckles have their own hinges, not a hand swap.
 function fingers(fist:Group){
   for(let i=0;i<4;i++){
@@ -248,8 +267,8 @@ export function raiserFrame(){
   frame.name='mech'
   const body=breast().mount(frame,'chest',0,belt)
   pelvis().mount(frame,'waist',0,belt)
-  raiserHead().mount(body,'head',0,neck-3,-2.95)
-  const pack=boat().mount(body,'pack',0,29,23.5)
+  raiserHead().mount(body,'head',0,neck+midriff-3,-2.95)
+  const pack=boat().mount(body,'pack',0,29+midriff,23.5)
   pack.rotation.x=-.21
   jets().mount(pack,'engines',0,-22,-5)
   const mirror=(parent:Group,name:string,s:number)=>{
@@ -261,12 +280,14 @@ export function raiserFrame(){
   }
   for(const s of [1,-1]){
     const side=mirror(body,'side',s)
-    const shoulder=yoke().mount(side,'shoulder',18,32,0)
+    const shoulder=yoke().mount(side,'shoulder',18,32+midriff,0)
     const gn=drive().mount(shoulder,'drive',31,8,-2)
     binder().mount(gn,'binder',24,-1,1.4)
-    const upper=arm().mount(side,'arm',30,31,0)
+    const upper=arm().mount(side,'arm',30,31+midriff,0)
     const elbow=forearm().mount(upper,'elbow',0,-29)
-    const fist=hand().mount(elbow,'hand',0,-30)
+    const fist=hand(s>0).mount(elbow,'hand',0,-30)
+    // Different palm geometry must have an independent atlas chart.
+    if(s>0)fist.userData.panel.name='grippingPalm'
     fingers(fist)
     if(s>0)swordIII().mount(fist,'swordIII')
     const root=mirror(frame,'hip',s)
@@ -292,16 +313,15 @@ export function poseRaiser(frame:Group,flight=0,sweep=0){
     side.getObjectByName('shoulder')!.rotation.z=.17*flight
     side.getObjectByName('drive')!.rotation.z=.41+.61*flight
     side.getObjectByName('binder')!.rotation.set(-.24-1.29*flight,.41-.31*flight,-.085+.05*flight+(right?.19:-.14)*sweep,'ZXY')
-    side.getObjectByName('arm')!.rotation.set(-.053+(right?.92:-.49)*flight+(right?-.68:.98)*sweep,
-      (right?-.18:.34)*sweep,.206+(right?.4:.69)*flight+(right?.95:-.29)*sweep,'ZXY')
+    side.getObjectByName('arm')!.rotation.set(-.053+(right?.44:-.49)*flight+(right?-.68:.98)*sweep,
+      (right?-.18:.34)*sweep,.206+(right?.17:0)+(right?.23:.69)*flight+(right?.95:-.29)*sweep,'ZXY')
     side.getObjectByName('elbow')!.rotation.x=.31+(right?.34:.47)*flight-(right?.51:.06)*sweep
-    side.getObjectByName('hand')!.rotation.z=right?.042:-.094
+    side.getObjectByName('hand')!.rotation.set(right?-.81-.1*flight:0,right?-.32+.3*flight-.31*sweep:0,right?.1:-.094,'YXZ')
     const open=right?0:flight
     for(let i=0;i<4;i++){
       side.getObjectByName('digit'+i)!.rotation.set((.025+.17*open)*(1.5-i),0,-.12+.26*open)
       side.getObjectByName('joint'+i)!.rotation.z=-1.55+open*(1.37-.087*i)
     }
-    if(right)joint('swordIII').rotation.set(.48-.33*flight-.28*sweep,.06+.31*sweep,.24-.35*flight+.28*sweep,'ZXY')
   }
   frame.updateMatrixWorld(true)
 }

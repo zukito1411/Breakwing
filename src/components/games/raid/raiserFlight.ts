@@ -165,8 +165,17 @@ export function jets(){
 
 export function swordIII(){
   const a=new Kit()
-  a.tube(steel,[-5.9,-6.81,0],[9.8,-6.81,0],1.6)
-  a.tube(ink,[6.61,-6.81,0],[9.91,-6.81,0],3.87,4.1)
+  // The grip runs through the fist. Both the barrel and its blue shroud
+  // sit beyond the thumb, leaving the wrist and forearm unobstructed.
+  const handle=new Kit()
+  handle.tube(black,[0,9,0],[0,-11,0],1.73,1.73,16)
+  for(let i=-5;i<=5;i++)handle.tube(ink,[0,i*1.27,0],[0,i*1.27+.78,0],1.94,1.94,12)
+  handle.tube(alloy,[0,7,0],[0,8,0],2.26,2.26,16)
+  handle.tube(steel,[0,8,0],[0,10.4,0],3.05,2.64,12)
+  handle.tube(ink,[0,10.3,0],[0,10.82,0],2.4,2.33,12)
+  handle.tube(alloy,[0,-7,0],[0,-8.24,0],2.45,2.45,16)
+  handle.hull(ink,[[-14,10,9],[-11,13,10],[-9,9,8],[-8,6,6]],.32)
+  handle.hull(steel,[[-11.9,14,10],[-10.8,14,10]],.32)
   // Hilt rails, GN rifle muzzles and the tapered blue forearm shield.
   const h=new Kit()
   h.hull(black,[[-28,17.2,10,0,0],[-14,19,13],[-4,16,12],[10,13,10],[23,9.2,8]],.18)
@@ -207,6 +216,7 @@ export function swordIII(){
     face.caution(-2.18,-34.1,-4.26,1.19,indigo)
     h.fit(face,[0,0,0],[0,s>0?0:Math.PI,0])
   }
-  a.fit(h,[13,0,-2],[0,-1.01,0])
+  handle.fit(h,[0,-36,0],[0,-.26,0])
+  a.fit(handle,[-1,-8.56,0],[Math.PI/2,0,0])
   return a
 }
