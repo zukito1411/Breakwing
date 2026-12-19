@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           npx tsc -b
-          npx vite build --base /Space-Impact-Defenders-3D-/
+          npx vite build --base "/${GITHUB_REPOSITORY#*/}/"
           node scripts/verify-ui-artwork.mjs
 
       - name: Verify deployed URL paths and SPA fallback
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s dist/index.html
-          grep -q '/Space-Impact-Defenders-3D-/assets/' dist/index.html
+          grep -Fq "/${GITHUB_REPOSITORY#*/}/assets/" dist/index.html
           test -s dist/assets/ui/orbital-hangar-v1.png
           test -s dist/assets/ui/console-plate-v1.png
           cp dist/index.html dist/404.html

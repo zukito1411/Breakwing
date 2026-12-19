@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 RELEASE = "android-3d-assets-v2"
-BASE_URL = f"https://github.com/zukito1411/Space-Impact-Defenders-3D-/releases/download/{RELEASE}/"
+BASE_URL = f"https://github.com/zukito1411/Breakwing/releases/download/{RELEASE}/"
 MEDIA_METADATA_SUFFIXES = {".txt", ".json"}
 
 # The studio logo displays while the app downloads the game files.

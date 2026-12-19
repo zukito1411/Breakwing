@@ -7,7 +7,7 @@ from struct import unpack
 ROOT = Path(__file__).resolve().parent.parent
 APP_ID = "com.zukito.spaceimpactdefender3d"
 APP_NAME = "Breakwing"
-MEDIA_URL = "https://github.com/zukito1411/Space-Impact-Defenders-3D-/releases/download/android-3d-assets-v2/"
+MEDIA_URL = "https://github.com/zukito1411/Breakwing/releases/download/android-3d-assets-v2/"
 
 def source(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8")
@@ -44,7 +44,7 @@ assert release_actions <= {"create", "download", "list", "upload", "view"}, rele
 assert "--clobber" not in workflow
 assert "--cleanup-tag" not in workflow
 assert MEDIA_URL in native_assets
-assert "Space-Impact-Defenders-3D-/releases/download/{RELEASE}/" in packager
+assert "Breakwing/releases/download/{RELEASE}/" in packager
 assert 'RELEASE = "android-3d-assets-v2"' in packager
 assert '"game-assets-v1"' in native_assets  # Keep installed, hash-addressed media across release tags.
 assert "Breakwing-release.apk" in workflow
@@ -52,6 +52,7 @@ assert "Breakwing-release.apk" in verify
 assert 'TAG="android-3d-v${GITHUB_RUN_NUMBER}"' in workflow
 assert "com.zukito.spaceimpactdefender3d" in workflow
 assert "publish-itch-android:" in workflow
+assert 'target="zukiaoki/breakwing:$ITCH_ANDROID_CHANNEL"' in workflow
 build_job, itch_job = workflow.split("  publish-itch-android:", 1)
 artifact_name = "name: Breakwing-APK-${{ github.run_number }}"
 assert artifact_name in build_job and artifact_name in itch_job

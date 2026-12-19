@@ -399,6 +399,6 @@ jobs:
             echo "::error::The repository Actions secret BUTLER_API_KEY is required to publish to itch.io."
             exit 1
           fi
-          target="zukiaoki/spaceimpactdefender:$ITCH_ANDROID_CHANNEL"
+          target="zukiaoki/breakwing:$ITCH_ANDROID_CHANNEL"
           butler push "$APK_DIRECTORY" "$target" --userversion "1.0.${GITHUB_RUN_NUMBER}"
           echo "Pushed Android 1.0.${GITHUB_RUN_NUMBER} to $target." >> "$GITHUB_STEP_SUMMARY"

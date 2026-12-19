@@ -1,6 +1,6 @@
 # Stellar lighting in Breakwing
 
-[Android releases](https://github.com/zukito1411/Space-Impact-Defenders-3D-/releases) · [Play the web build](https://zukito1411.github.io/Space-Impact-Defenders-3D-/) · [Rendering changes](https://github.com/zukito1411/Space-Impact-Defenders-3D-/commit/0424dbcace72abde34ac83e05c9952ff534915be) · [Campaign measurements](campaign-checks.csv)
+[Android releases](https://github.com/zukito1411/Breakwing/releases) · [Play the web build](https://zukito1411.github.io/Breakwing/) · [Rendering changes](https://github.com/zukito1411/Breakwing/commit/0424dbcace72abde34ac83e05c9952ff534915be) · [Campaign measurements](campaign-checks.csv)
 
 ## Stellar Nursery
 

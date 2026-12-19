@@ -27,7 +27,7 @@ If the vault is missing or made public after APKs have shipped, stop releasing, 
 ## itch.io Android delivery
 
 The 3D workflow downloads the same verified, permanently signed APK from the release for the current
-run and publishes it to the [itch.io game page](https://zukiaoki.itch.io/spaceimpactdefender).
+run and publishes it to the [itch.io game page](https://zukiaoki.itch.io/breakwing).
 Configure the repository Actions secret `BUTLER_API_KEY` with a key for the game
 owner, in **this 3D repository**. The job uses the `android` channel by default. If the game already has a
 Butler-managed Android channel under another name, set the repository Actions
@@ -44,8 +44,8 @@ In Air Raid, open **Pause → Settings → Show FPS and performance timings (Air
 
 ## Links
 
-- [Latest Android releases](https://github.com/zukito1411/Space-Impact-Defenders-3D-/releases)
-- [Build and signature verification](https://github.com/zukito1411/Space-Impact-Defenders-3D-/actions/workflows/android-release.yml)
+- [Latest Android releases](https://github.com/zukito1411/Breakwing/releases)
+- [Build and signature verification](https://github.com/zukito1411/Breakwing/actions/workflows/android-release.yml)
 
 ## Android asset downloads
 
