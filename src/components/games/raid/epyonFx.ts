@@ -255,52 +255,26 @@ export function drawEpyonCharge(ctx:CanvasRenderingContext2D,state:import('./epy
 }
 
 export function drawExcalibur(ctx:CanvasRenderingContext2D,state:import('./epyon').EpyonState,
-  x:number,y:number,w:number,h:number,held:number,reduced:boolean,side:boolean,blade?:Blade) {
+  x:number,y:number,w:number,h:number,reduced:boolean,blade?:Blade) {
   const age=state.excaliburAge
-  if(!held && age===undefined)return
+  if(age===undefined)return
   ctx.save()
   const radius=Math.min(78,Math.max(32,Math.min(w,h)*.101))
-  if(held && age===undefined) {
-    ctx.translate(x,y)
-    if(side)ctx.rotate(-Math.PI/2)
-    const cooling=Math.ceil(state.excaliburCooldown??0)
-    ctx.lineCap='round'
-    ctx.beginPath()
-    ctx.arc(0,0,radius,0,Math.PI*2)
-    ctx.strokeStyle='rgba(5,18,28,.74)'
-    ctx.lineWidth=6
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(0,0,radius,-Math.PI/2,Math.PI*(held*2-.5))
-    ctx.lineWidth=3.5
-    ctx.strokeStyle=cooling?'#ffa942':'#8affae'
-    ctx.stroke()
-    ctx.textAlign='center'
-    ctx.font='bold 11px system-ui'
-    ctx.lineWidth=3
-    ctx.strokeStyle='#071420'
-    ctx.fillStyle='#f1fff1'
-    const label='EXCALIBUR  '+(cooling?cooling+'s':Math.floor(held*100)+'%')
-    ctx.strokeText(label,0,-radius-8)
-    ctx.fillText(label,0,-radius-8)
-  }
-  if(age!==undefined){
-    ctx.globalCompositeOperation='lighter'
-    const t=age-excaliburContact
-    const fade=Math.max(0,1-Math.abs(t)/.48)
-    if(t<0 && !reduced){
-      ctx.globalAlpha=fade
-      for(let i=0;i<26;i++){
-        const a=i*2.4+t*2, r=radius*(.3+((-t*2+i*.38)%1)*2)
-        ctx.beginPath()
-        ctx.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r)
-        ctx.lineTo(x+Math.cos(a)*r*.64,y+Math.sin(a)*r*.64)
-        ctx.strokeStyle=i%2?'#56ff8e':'#cfff6c'
-        ctx.lineWidth=1.6
-        ctx.stroke()
-      }
+  ctx.globalCompositeOperation='lighter'
+  const t=age-excaliburContact
+  const fade=Math.max(0,1-Math.abs(t)/.48)
+  if(t<0 && !reduced){
+    ctx.globalAlpha=fade
+    for(let i=0;i<26;i++){
+      const a=i*2.4+t*2, r=radius*(.3+((-t*2+i*.38)%1)*2)
+      ctx.beginPath()
+      ctx.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r)
+      ctx.lineTo(x+Math.cos(a)*r*.64,y+Math.sin(a)*r*.64)
+      ctx.strokeStyle=i%2?'#56ff8e':'#cfff6c'
+      ctx.lineWidth=1.6
+      ctx.stroke()
     }
-    if(blade)drawSweep(ctx,blade,age,reduced)
   }
+  if(blade)drawSweep(ctx,blade,age,reduced)
   ctx.restore()
 }

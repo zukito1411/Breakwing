@@ -81,7 +81,10 @@ for(const [side,chase] of [[true,false],[false,false],[false,true]]){
   const path=[]
   const ctx={canvas:{width:800,height:400},save(){},restore(){},beginPath(){path.length=0},
     moveTo(x,y){path.push([x,y])},lineTo(x,y){path.push([x,y])},fill(){},stroke(){}}
-  const sweep=(key,age,tx,ty)=>drawExcalibur(ctx,{excaliburAge:age},401,310,800,400,0,false,false,
+  // The hold ring belongs to the HUD, never the pilot's canvas position.
+  drawExcalibur(ctx,{excaliburCharge:.5},401,310,800,400,false)
+  assert.deepEqual(path,[])
+  const sweep=(key,age,tx,ty)=>drawExcalibur(ctx,{excaliburAge:age},401,310,800,400,false,
     {key,x:413,y:273,tx,ty})
   const a={}, b={}
   sweep(a,.78,623,103)

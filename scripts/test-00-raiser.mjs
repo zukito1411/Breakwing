@@ -7,15 +7,17 @@ import {build} from 'esbuild'
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games/raid',contents:`
   export * from './raiserArmor'
   export * from './raiserTransAm'
-  export {movePlayerWithInput} from './mechanics'
+  export {movePlayerWithInput,updatePlayerTimers} from './mechanics'
+  export {getInitialPlayer} from './state'
   export {RaiserWake} from './raiserWake'
   export {ChaseFlight} from './chaseFlight'
-  export {advanceDuel,beginDuel,fireDuel,SLASH,FINISH,contacts} from './duel'
+  export {advanceDuel,beginDuel,clearStageDuel,isDuelBurst,fireDuel,SLASH,FINISH,contacts} from './duel'
   export {rigMechHull,poseMechHull} from './mechHullRig'
   export {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
   export * as T from 'three'
 `},bundle:true,write:false,format:'esm',platform:'browser',define:{'import.meta.env.BASE_URL':'"/"','import.meta.env.DEV':'false'}})
-const {T,RaiserWake,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH,contacts,RAISER_BURST_SECONDS,raiserBurstContacts,raiserBurstPoseTime,isRaiserTransAm,movePlayerWithInput}=await import(
+const {T,RaiserWake,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH,contacts,RAISER_BURST_SECONDS,raiserBurstContacts,raiserBurstPoseTime,isRaiserTransAm,movePlayerWithInput,
+  getInitialPlayer,updatePlayerTimers,clearStageDuel,isDuelBurst}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 const model=buildRaiser(new T.MeshStandardMaterial({vertexColors:true}))
@@ -134,7 +136,7 @@ assert.equal(trail(160,40),1)
 assert.equal(trail(240,40),0)
 assert.ok(trail(280,0)>0)
 assert.equal(p.fireCooldown,7)
-assert.equal(p.invuln,FINISH,'a longer attack must not grant seven seconds of immunity')
+assert.equal(p.invuln,RAISER_BURST_SECONDS,'protect the whole physical rush')
 const comboHits=[]
 const damage=(e,power,kind)=>{comboHits.push(power);hit(e,power,kind)}
 let elapsed=0
@@ -186,6 +188,7 @@ for(const hp of [3,4]){
   fireDuel(normal,16,view,[far],s=>strengths.push(s.damage))
   fireDuel(melee,16,view,[near],()=>{})
   advanceDuel(melee,.19,view,[near],(_,power)=>strengths.push(power))
+  assert.ok(!isDuelBurst(melee) && !melee.invuln && !normal.invuln,'passive Trans-Am does not block hits')
   assert.deepEqual(strengths,hp===3?[19,95]:[16,83])
 }
 for(const pointer of [null,{x:70,y:82}]){
@@ -202,6 +205,40 @@ const chaseStep=hp=>{
   return p.x-50
 }
 assert.ok(Math.abs(chaseStep(3)/chaseStep(4)-1.12)<1e-8,'chase cap scales with low-HP speed')
+// The host ticks protection before resolving the physical strikes for each pilot.
+for(const key of ['ooRaiser','infiniteJustice']){
+  const duration=key==='ooRaiser'?RAISER_BURST_SECONDS:FINISH
+  const start=()=>{
+    const owner=getInitialPlayer({key:'coreLander',speed:1,hp:6},key)
+    owner.invuln=0
+    assert.ok(beginDuel(owner,key==='infiniteJustice',16,23))
+    return owner
+  }
+  const tick=(owner,dt)=>{
+    updatePlayerTimers(owner,dt,[],false)
+    advanceDuel(owner,dt,view,[],()=>assert.fail('no targets'))
+  }
+  for(const fps of [30,60,120]){
+    const owner=start()
+    for(let i=0;i<Math.ceil(fps*duration);i++){
+      assert.ok(isDuelBurst(owner) && owner.invuln>0)
+      tick(owner,1/fps)
+    }
+    assert.ok(!isDuelBurst(owner))
+    assert.equal(owner.invuln,0)
+  }
+  const interrupted=start(), protectedAlly=start()
+  tick(interrupted,.25)
+  clearStageDuel(interrupted)
+  assert.equal(interrupted.invuln,0)
+  assert.ok(isDuelBurst(protectedAlly))
+  protectedAlly.invuln=duration+1
+  clearStageDuel(protectedAlly)
+  assert.equal(protectedAlly.invuln,duration+1)
+}
+const sortie=pilot(6,'infiniteJustice')
+assert.ok(beginDuel(sortie,false,16,23))
+assert.ok(!isDuelBurst(sortie) && !sortie.invuln,'Fatum-01 tap does not shield the pilot')
 for(const key of ['ooRaiser','infiniteJustice']){
   const owner=pilot(3,key), power=[]
   const capital={...far,isBoss:true,maxHp:10000,hp:10000}

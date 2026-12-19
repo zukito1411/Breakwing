@@ -1,10 +1,10 @@
 import { devilFrame } from './devilFraming'
-import { advanceDuel, beginDuel, duelReady, fireDuel } from './duel'
+import { advanceDuel, beginDuel, clearStageDuel, duelReady, fireDuel, isDuelBurst } from './duel'
 import { drawJusticeFx } from './justiceFx'
 import { advanceBurstIntro, burstModel, burstSeconds, burstFocus, type BurstIntro } from './burstIntro'
 import { beginChaseStrike, sampleChaseStrike, trackChaseStrike } from './chaseStrikePath'
 import { startFreedom, freedomReady, advanceDragoons, fireFreedomRifles, HUNT_START } from './dragoons'
-import { SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
+import { EXCALIBUR_HOLD_MS, SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
 import { drawChaseWave, drawEpyonWave, drawExcalibur } from './epyonFx'
 import { epyonWave, waveSpan } from './epyonWave'
 import { advanceWingBeam, startWingBeam, wingFiring, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
@@ -207,6 +207,34 @@ function getNormalRaidDevilAssistModel(player: Player, progress: ReturnType<type
 function strikePoint(strike:NukeStrike) {
   return strike.startLift===undefined ? getNukeMissilePoint(strike)
     : sampleChaseStrike(strike,strike.age/strike.duration,{x:0,y:0,lift:0})
+}
+
+// Sample the same press as the activation check. Only this small readout
+// changes while charging, regardless of the main HUD's snapshot cadence.
+function SpecialHoldMeter({press, pilot, side}: {press:SpecialPress; pilot:Player; side:'P1'|'P2'}) {
+  const [tenths,setTenths]=useState(0)
+  useEffect(()=>{
+    press.onProgress=fraction=>setTenths(Math.floor((fraction ?? 0)*EXCALIBUR_HOLD_MS/100))
+    return ()=>{press.onProgress=undefined}
+  },[press])
+  if(!tenths || pilot.hp<=0 || pilot.specialCooldown>0)return null
+  const model=pilot.visualShipKey
+  const skill=model==='infiniteJustice'?'Infinite Assault':model==='strikeFreedom'?'Full Burst'
+    :model==='epyon' && !pilot.epyon?.excaliburCooldown?'Excalibur':null
+  if(!skill)return null
+  const seconds=tenths/10, duration=EXCALIBUR_HOLD_MS/1000
+  return (
+    <div className="raid__hold-meter" data-pilot={side} role="progressbar"
+      data-skill={model} aria-label={side+' '+skill}
+      aria-valuemin={0} aria-valuemax={duration} aria-valuenow={seconds}>
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="19" />
+        <circle cx="22" cy="22" r="19" pathLength="1" strokeDasharray="1"
+          strokeDashoffset={1-seconds/duration} transform="rotate(-90 22 22)" />
+      </svg>
+      <strong>{seconds.toFixed(1)}</strong><small>/ {duration}s</small>
+    </div>
+  )
 }
 
 export function GradiusRaid({
@@ -3242,9 +3270,7 @@ export function GradiusRaid({
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
         chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
       if (!shotIntro && source.epyon && pilot.hp>0 && !captured && !stageClearActive) {
-        const hold = source===ownShipRef ? specialPress[0] : sameScreenIdentityAura ? specialPress[1] : undefined
-        drawExcalibur(ctx,source.epyon,pilotX(pilot.x),pilotY(pilot.y),cssWidth,cssHeight,
-          hold?.fraction(time)??0,reducedMotion,landscapeRef.current&&!chase,
+        drawExcalibur(ctx,source.epyon,pilotX(pilot.x),pilotY(pilot.y),cssWidth,cssHeight,reducedMotion,
           source.epyon.excaliburAge===undefined ? undefined : shipsRef.current?.epyonBlade(color))
       }
       if (!shotIntro && source.duel && pilot.hp>0 && !captured && !stageClearActive) {
@@ -3526,7 +3552,7 @@ export function GradiusRaid({
       ctx.globalAlpha = 1
     }
     costs.canvasMs = measured ? Math.max(0, performance.now() - canvasStart - (shipsRef.current?.getCpuSubmissionMs() ?? 0)) : 0
-  }, [specialPress])
+  }, [])
 
   const spawnSparks = useCallback((x: number, y: number, color: string, count: number, size = 5, direction?: number, lift?: number) => {
     const profile = getRaidGraphicsProfile(graphicsQualityRef.current, false, isCoOpActive())
@@ -6424,12 +6450,12 @@ export function GradiusRaid({
           blackHole = getBlackHole(activeRandomEvent)
           const from = { x: previousPlayerX, y: previousPlayerY }
           const remoteFrom = { x: previousRemoteX, y: previousRemoteY }
-          if (player.hp > 0 && !playerInGodBarrage
+          if (player.hp > 0 && !playerInGodBarrage && !isDuelBurst(player)
             && (crossesEventHorizon(blackHole, from, player) || pullIntoBlackHole(player, blackHole, dt, 34))) {
             recordBlackHoleCapture(activeRandomEvent, blackHole, { kind: 'pilot', body: compactPlayer(player), remote: false }, player, from)
             destroyPlayer(player, blackHole)
           }
-          if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage
+          if (remotePlayer && remotePlayer.hp > 0 && !remotePlayerInGodBarrage && !isDuelBurst(remotePlayer)
             && (crossesEventHorizon(blackHole, remoteFrom, remotePlayer) || pullIntoBlackHole(remotePlayer, blackHole, dt, 34))) {
             recordBlackHoleCapture(activeRandomEvent, blackHole, { kind: 'pilot', body: compactPlayer(remotePlayer), remote: true }, remotePlayer, remoteFrom)
             destroyPlayer(remotePlayer, blackHole)
@@ -8475,9 +8501,9 @@ export function GradiusRaid({
     compactInPlace(shotsRef.current, (shot) => shot.y > -50)
     if (bossDefeatedThisFrame) {
       player.dragoons = undefined
-      player.duel = undefined
+      clearStageDuel(player)
       player.wingBeam = undefined
-      if (remotePlayer) { remotePlayer.duel = undefined; remotePlayer.dragoons = undefined; remotePlayer.wingBeam = undefined }
+      if (remotePlayer) { clearStageDuel(remotePlayer); remotePlayer.dragoons = undefined; remotePlayer.wingBeam = undefined }
       if(player.epyon)player.epyon.excaliburAge=undefined
       if(remotePlayer?.epyon)remotePlayer.epyon.excaliburAge=undefined
       collectPendingLevelUpRewards()
@@ -8613,7 +8639,7 @@ export function GradiusRaid({
       if (enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
       const armoredElite = enemy.isMiniBoss || enemy.eliteFighter
       for (const targetPlayer of livingPlayersThisTick) {
-        if (targetPlayer.hp <= 0 || (targetPlayer.barrageRecovery ?? 0) > 0 || (enemy.eliteFighter && targetPlayer.invuln > 0)) continue
+        if (targetPlayer.hp <= 0 || (targetPlayer.barrageRecovery ?? 0) > 0 || isDuelBurst(targetPlayer) || (enemy.eliteFighter && targetPlayer.invuln > 0)) continue
         const hitRange = enemy.radius + getRaidPlayerHitRadius(targetPlayer)
         if (
           Math.abs(enemy.x - targetPlayer.x) <= hitRange &&
@@ -9736,6 +9762,10 @@ export function GradiusRaid({
         </div>
       )}
 
+      {snapshot.phase==='playing' && !nukeStageLocked && (
+        <SpecialHoldMeter press={specialPress[0]} pilot={player} side="P1" />
+      )}
+      {secondSpecial && <SpecialHoldMeter press={specialPress[1]} pilot={coopAlly} side="P2" />}
       {secondSpecial && (
         <button className="raid__nuke-quick raid__blade-p2" data-mech-skill={coopAlly.visualShipKey}
           data-freedom-action={secondFreedom?.action} data-charging={secondFreedom?.charging || undefined}

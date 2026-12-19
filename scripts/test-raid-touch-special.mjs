@@ -27,7 +27,7 @@ assert.equal(quickHandlers.expression.getText(source),'specialControls(0)')
 const specialSource=readFileSync(new URL('../src/components/games/raid/epyon.ts', import.meta.url),'utf8')
 const pressSource=specialSource.slice(specialSource.indexOf('export const EXCALIBUR_HOLD_MS'),specialSource.indexOf('export function startExcalibur'))
 const inputSource=sourceText.slice(sourceText.indexOf('  const specialPilot ='),sourceText.indexOf('  const prepareSortie ='))
-const pointerSource=sourceText.slice(sourceText.indexOf('  const specialControls='),sourceText.indexOf('  const specialLabel ='))
+const pointerSource=sourceText.slice(sourceText.indexOf('  const specialControls='),sourceText.indexOf('  const transAm ='))
 const obj=(node, props)=>props.map(name=>name+':'+handler(node,name)).join(',')
 const harness = `
 const stageEntryRef={current:0};
@@ -44,6 +44,8 @@ export const playerRef={current:{hp:5}},remotePlayerRef={current:{hp:5}},actions
 const getPlayerCoreLanderCombatModel=p=>p.model
 const specialPress=[new SpecialPress(),new SpecialPress()]
 export const icon=(slot,state)=>specialPress[slot].icon(state)
+export const progress=[null,null]
+specialPress.forEach((press,i)=>press.onProgress=fraction=>progress[i]=fraction)
 let now=0
 const performance={now:()=>now}
 const activateNuke=(who,slash=false)=>{launches++;actions.push([who,slash])}
@@ -93,6 +95,7 @@ assert.equal(h.icon(0),'dragon')
 assert.equal(h.icon(0,{dragon:true}),'suit')
 h.quick.onPointerDown(second)
 h.step(2999)
+assert.equal(h.progress[0],2999/3000)
 assert.equal(h.icon(0),'excalibur')
 assert.equal(h.icon(0,{dragon:true,excaliburCooldown:5}),'suit')
 assert.equal(h.launches,2)
@@ -107,6 +110,7 @@ h.quick.onClick(second)
 assert.equal(h.launches,4,'one hold must not transform on release or repeat')
 h.quick.onPointerDown(second)
 h.quick.onPointerCancel(second)
+assert.equal(h.progress[0],null)
 assert.equal(h.icon(0),'dragon')
 h.step(3100)
 assert.equal(h.launches,4)
@@ -117,8 +121,11 @@ assert.equal(h.icon(1,{dragon:true}),'excalibur')
 assert.equal(h.icon(0),'dragon')
 h.quick.onPointerDown(first)
 h.step(250)
+assert.deepEqual(h.progress,[250/3000,250/3000])
 h.quick.onPointerUp(first)
+assert.deepEqual(h.progress,[null,250/3000])
 h.step(2750)
+assert.deepEqual(h.progress,[null,null])
 assert.deepEqual(h.actions.slice(-2),[[h.playerRef.current,false],[h.remotePlayerRef.current,true]])
 assert.match(sourceText,/\{nukeReady\s*&&\s*\(/,'quick control must only appear when ready')
 assert.match(sourceText,/RAID_OTHER_ASSET_PATHS\.nukeMissile/,'quick control must use the nuke artwork')

@@ -129,6 +129,7 @@ export const EXCALIBUR_HOLD_MS = 3000
 export class SpecialPress {
   source=''
   private started=0
+  onProgress?: (fraction:number|null)=>void
   begin(source:string,now:number) {
     if(this.source)return
     this.source=source
@@ -141,11 +142,19 @@ export class SpecialPress {
     if(this.source && !state?.excaliburCooldown)return 'excalibur'
     return state?.dragon ? 'suit' : 'dragon'
   }
-  cancel() {this.source=''}
+  cancel() {
+    if(!this.source)return
+    this.source=''
+    this.onProgress?.(null)
+  }
   poll(now:number,release?:string) {
     if(!this.source || (release && release!==this.source))return
-    const full=this.fraction(now)>=1
-    if(!full && !release)return
+    const fraction=this.fraction(now)
+    const full=fraction>=1
+    if(!full && !release){
+      this.onProgress?.(fraction)
+      return
+    }
     this.cancel()
     return full?'hold':'tap'
   }

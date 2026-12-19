@@ -668,6 +668,43 @@
   border-color: #fff;
 }
 
+/* Keep the clock beside the thumb button, below the chase tutorial. */
+.raid__hold-meter {
+  position: absolute;
+  z-index: 25;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 8px);
+  right: calc(max(12px, env(safe-area-inset-right)) + 72px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border-radius: 50%;
+  background: #03111feb;
+  color: #fff;
+  font: 700 13px/1 var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.raid__hold-meter[data-pilot="P2"] {
+  right: auto;
+  left: calc(max(12px, env(safe-area-inset-left)) + 72px);
+}
+@media (orientation: portrait) {
+  .raid__hold-meter {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 5px);
+    right: auto;
+    left: calc(50% + 42px);
+  }
+  .raid__hold-meter[data-pilot="P2"] { left: calc(max(12px, env(safe-area-inset-left)) + 64px); }
+}
+.raid__hold-meter svg { position: absolute; inset: 0; width: 100%; fill: none; stroke: #384957; stroke-width: 3; }
+.raid__hold-meter circle + circle { stroke: #7ee5ff; stroke-linecap: round; }
+.raid__hold-meter[data-skill="epyon"] circle + circle { stroke: #8affae; }
+.raid__hold-meter[data-skill="infiniteJustice"] circle + circle { stroke: #ff99be; }
+.raid__hold-meter small { color: #c2d5e7; font: 600 9px/1.2 var(--ui-mono); }
+.raid[data-burst] .raid__hold-meter { display: none; }
+
 /* Keep the stick measurable so the very first touch can steer again. */
 #root .raid[data-controller-active] > :is(.raid__flight-stick, .raid__nuke-quick) {
   visibility: hidden;

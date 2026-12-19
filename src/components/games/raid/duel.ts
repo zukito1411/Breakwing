@@ -29,6 +29,20 @@ type Impact=(enemy:Enemy,power:number,kind:'slash'|'kick'|'finish'|'beam')=>void
 
 function state(p:Player):Duel{return p.duel??={cooldown:0,next:0}}
 function point(p:Player):Lock{return {id:-1,x:p.x,y:Math.max(0,p.y-20),lift:0}}
+// Boss contact and event horizons bypass the ordinary damage timer.
+export function isDuelBurst(p:Player){
+  return p.duel?.cut?.burst===true
+}
+function endCut(p:Player){
+  // A boss kill can end a burst early and pause the timers between stages.
+  // Release the attack's immunity without shortening a longer protection.
+  if(isDuelBurst(p) && p.invuln<=p.fireCooldown+1e-8)p.invuln=0
+  if(p.duel)p.duel.cut=undefined
+}
+export function clearStageDuel(p:Player){
+  endCut(p)
+  p.duel=undefined
+}
 export function duelReady(p:Player,held?:boolean){
   const s=p.duel
   if(p.hp<=0 || s?.cut?.burst || s?.flight)return false
@@ -42,8 +56,9 @@ export function beginDuel(p:Player,held:boolean,attack:number,cooldown:number){
     // Trans-Am starts on the fully extended pose from the camera move.
     if(raiser)d.blade=1
     d.cut={...point(p),power,age:0,burst:true,move:0,hits:0}
-    p.invuln=Math.max(p.invuln,FINISH)
-    p.fireCooldown=raiser?RAISER_BURST_SECONDS:FINISH
+    const duration=raiser?RAISER_BURST_SECONDS:FINISH
+    p.invuln=Math.max(p.invuln,duration)
+    p.fireCooldown=duration
     p.specialCooldown=cooldown
   }else{
     d.flight={...point(p),age:0,shots:0,power,px:p.x,py:p.y,altitude:0,flash:0}
@@ -140,5 +155,5 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
     hit(e,damage,
       finish?'finish':p.visualShipKey!=='ooRaiser' && (c.burst?step:c.move)===2?'kick':'slash')
   }
-  if(c.age+1e-8>=(raiserBurst?RAISER_BURST_SECONDS:c.burst?FINISH:SLASH))d.cut=undefined
+  if(c.age+1e-8>=(raiserBurst?RAISER_BURST_SECONDS:c.burst?FINISH:SLASH))endCut(p)
 }
