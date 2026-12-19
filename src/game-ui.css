@@ -426,36 +426,17 @@
 }
 
 
-/* 3D edition mark belongs to the real in-game title logo, not the studio splash. */
-#root .start-screen__game-logo {
-  position: relative;
-  width: fit-content;
+/* Keep the wordmark inside the landscape title column. */
+#root .start-screen__title-lockup .start-screen__game-logo {
+  width: min(100%, 8.1em);
   max-width: 100%;
-  padding-bottom: 0.25em;
+  margin: 0;
 }
-#root .start-screen__game-logo-3d {
-  position: absolute;
-  z-index: 1;
-  right: -0.06em;
-  bottom: -0.04em;
-  display: inline-block;
-  padding: 0.06em 0.24em 0.12em;
-  border: 0.055em solid #e6a33a;
-  border-radius: 0.14em;
-  background: linear-gradient(175deg, #ffe590 0%, #ffb72d 40%, #cf6714 72%, #5b2f13 100%);
-  box-shadow: inset 0 0.04em 0 #fff4b5, 0 0.09em 0 #55270b, 0 0.16em 0.4em #000a, 0 0 0.25em #ffb72d44;
-  color: #261307;
-  font: italic 1000 0.40em/1 var(--ui-display);
-  letter-spacing: -0.055em;
-  text-shadow: 0 0.025em 0 #fff8b4a0;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transform: skewX(-9deg);
-  pointer-events: none;
-}
-@media (orientation: portrait) and (max-width: 480px) {
-  #root .start-screen__game-logo { padding-bottom: 0.30em; }
-  #root .start-screen__game-logo-3d { right: 0.02em; bottom: 0; }
+.start-screen__game-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 3px 0 #07152a) drop-shadow(0 3px 12px #040715bd);
 }
 
 /* Reveal the cosmos through combat panels without fading their text or icons. */

@@ -136,7 +136,11 @@ try{
      assert.ok(dock.every(box => box.x >= navBounds.x - .5 &&
        box.x + box.width <= navBounds.x + navBounds.width + .5),
        `Shortcut buttons spill outside the dock at ${width}×${height}`)
-     await story.locator('.start-screen__title-lockup h1').tap()
+     const logo = story.getByRole('heading', { name: 'Breakwing', exact: true })
+     await logo.locator('img').evaluate(image => image.decode())
+     const wordmark = await logo.boundingBox()
+     assert.ok(wordmark.width > 150 && wordmark.x >= 0 && wordmark.x + wordmark.width <= width)
+     await logo.tap()
      await story.waitForFunction(() => document.documentElement.dataset.menuInput === 'pointer')
      assert.deepEqual(await mainActions.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).fill)),
        Array(3).fill('rgb(101, 223, 233)'))
@@ -161,6 +165,7 @@ try{
        const nav = story.getByRole('navigation', { name: title, exact: true })
        await nav.waitFor()
        assert.deepEqual(await nav.locator('button strong').allTextContents(), labels)
+       if (title === 'Single Player') await nav.getByText('The Pelagic Front', {exact:true}).waitFor()
        const boxes = await checkBounds(nav.getByRole('button'), width, height)
        if (width > height) {
          assert.ok(boxes.every(box => box.y === boxes[0].y && box.height === boxes[0].height),

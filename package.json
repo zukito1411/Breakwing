@@ -1,8 +1,8 @@
 {
-  "name": "space-defender-impact",
+  "name": "breakwing",
   "private": true,
   "version": "1.0.0",
-  "description": "Deploy warships, defend Earth, and break alien fleets across shifting space lanes.",
+  "description": "Launch from a carrier, fly a fighter or a mech, and defend Pelagic solo or with a wingman.",
   "author": "Zukito",
   "type": "module",
   "main": "electron/main.cjs",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.zukito.spaceimpactdefender",
-    "productName": "SpaceImpactDefender",
+    "productName": "Breakwing",
     "directories": {
       "output": "release/desktop"
     },
@@ -51,7 +51,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SpaceImpactDefender"
+      "shortcutName": "Breakwing"
     }
   },
   "dependencies": {

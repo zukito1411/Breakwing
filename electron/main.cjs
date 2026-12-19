@@ -1,6 +1,11 @@
 const { app, BrowserWindow, Menu, shell } = require('electron')
 const path = require('path')
 
+// Electron derives the Chromium profile from productName. Retain existing saves.
+const profilePath = path.join(app.getPath('appData'), 'SpaceImpactDefender')
+require('node:fs').mkdirSync(profilePath, { recursive: true })
+app.setPath('userData', profilePath)
+
 const APP_ORIGIN_PROTOCOLS = new Set(['file:', 'app:'])
 let mainWindow = null
 
@@ -14,7 +19,7 @@ function createMainWindow() {
     height: 768,
     minWidth: 960,
     minHeight: 600,
-    title: 'SpaceImpactDefender',
+    title: 'Breakwing',
     backgroundColor: '#050816',
     autoHideMenuBar: true,
     icon: resolveAppPath('dist', 'pwa-512x512.png'),

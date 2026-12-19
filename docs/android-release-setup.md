@@ -1,6 +1,6 @@
-# Android APK release signing — permanent key
+# Breakwing Android updates
 
-**Current setup (November 2026):** Android APKs are built with `assembleRelease`, and a single signing certificate is persisted in a **private, unpublished GitHub draft release** named `space-impact-3d-private-signing-vault-v1`. Future workflows always restore that exact signing key. The user's old `ANDROID_DEBUG_KEYSTORE_BASE64` value (a fingerprint) is intentionally ignored.
+Breakwing retains the 3D app ID `com.zukito.spaceimpactdefender3d` and release certificate. The installer filename is independent of both. Preserve the existing vault tag, archive and keystore names. The signed workflow will stop if the vault is unavailable.
 
 ## Why v19 and earlier cannot update normally
 
@@ -10,11 +10,11 @@ Once a persistent-key APK is installed, higher-version-code APKs signed with thi
 
 ## How permanent signing works
 
-1. The first workflow run creates a 3072-bit RSA PKCS12 Android signing key with a random password (or imports four complete production Actions secrets if supplied at first initialization).
-2. The key, alias and passwords are saved as a single asset on an **unpublished draft GitHub Release**. The asset is not included in the public APK releases.
-3. Every subsequent run checks that the vault is still a **draft**, downloads the key, checks that it can be opened, and signs the APK with it.
-4. `apksigner verify` and a comparison against the keytool certificate fingerprint must succeed before publishing.
-5. Only the three latest published releases tagged `android-3d-vN` are kept; the vault is on a separate tag and is excluded from cleanup.
+1. The signed workflow checks that the original signing vault is still a draft and restores its keystore.
+2. The APK must pass `apksigner verify`. Its signing certificate must match both the restored keystore and the public SHA-256 fingerprint recorded for Android release 266.
+3. Publishing a build preserves previously released APKs and tags. The signing vault has a separate tag.
+
+To regenerate the launcher resources from `public/pwa-512x512.png`, run `bash scripts/build-launcher-icons.sh` with ImageMagick 7 and commit the outputs. The Android job checks their dimensions after Capacitor sync.
 
 Workflow: `.github/workflows/android-release.yml`
 
@@ -32,13 +32,13 @@ Configure the repository Actions secret `BUTLER_API_KEY` with a key for the game
 owner, in **this 3D repository**. The job uses the `android` channel by default. If the game already has a
 Butler-managed Android channel under another name, set the repository Actions
 variable `ITCH_ANDROID_CHANNEL` to that channel. The job uploads one file with a
-stable name and stamps it with the Android release version. The existing `android` channel is replaced with `SpaceImpactDefenders3D-release.apk`;
+stable name and stamps it with the Android release version. The existing `android` channel is replaced with `Breakwing-release.apk`;
 the original 2D application ID and signing identity remain separate. Disable the
 old repository’s itch.io publishing job so later 2D builds cannot overwrite this channel.
 
 ## Performance diagnostics
 
-Air Raid presents at the display's native requestAnimationFrame cadence, without an application FPS cap, automatic 30 FPS fallback, or automatic resolution reduction. Generated combat atlases and warm sprite reserves move common projectile/effect work into shared GPU batches. Quality follows the player's explicit graphics setting. Actual FPS still depends on device and display capability.
+Breakwing presents at the display's native requestAnimationFrame cadence, without an application FPS cap, automatic 30 FPS fallback, or automatic resolution reduction. Generated combat atlases and warm sprite reserves move common projectile/effect work into shared GPU batches. Quality follows the player's explicit graphics setting. Actual FPS still depends on device and display capability.
 
 In Air Raid, open **Pause → Settings → Show FPS and performance timings (Air Raid)**. The overlay reports actual displayed FPS, average simulation CPU time, average render CPU time, the maximum frame interval over a one-second window, and p50/p95/p99 callback intervals over the latest 256 samples. These help distinguish logic/CPU costs from drawing/GPU/thermal limits; the build process cannot measure physical-device FPS.
 

@@ -1,4 +1,4 @@
-# Gradius Raid hybrid foreground renderer
+# Breakwing hybrid foreground renderer
 
 One Pixi/WebGL application draws scenery and the foreground. A transparent Canvas overlay keeps the existing player presentation, animated bosses, scripted attacks and warning telegraphs.
 

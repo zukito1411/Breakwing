@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 632 85" role="img" aria-label="Breakwing">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".52" stop-color="#e3faff"/>
+      <stop offset="1" stop-color="#81d9ef"/>
+    </linearGradient>
+    <linearGradient id="flare" x2="0" y2="1">
+      <stop stop-color="#ffdb81"/><stop offset=".48" stop-color="#ff9b41"/>
+      <stop offset="1" stop-color="#ff5624"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(17 6) skewX(-12)" fill-rule="evenodd">
+    <g fill="url(#ice)">
+      <path d="M0 0H51L62 11V29L55 35 62 42V60L50 72H0ZM18 15V29H42L45 26V18L42 15ZM18 43V57H42L45 54V46L42 43Z"/>
+      <path d="M69 72V0H121L132 11V38L120 49H114L136 72H112L92 48H87V72ZM87 16V33H111L114 30V19L111 16Z"/>
+      <path d="M141 0H200L193 16H159V28H192V43H159V56H195L188 72H141Z"/>
+      <path d="M194 72L225 0H249L274 72H254L250 59H219L214 72ZM225 44H245L236 17Z"/>
+      <path d="M278 0H296V28H302L325 0H348L318 35L349 72H325L302 44H296V72H278Z"/>
+    </g>
+    <g fill="url(#flare)">
+      <path d="M349 0H368L374 46L389 12H403L416 46L423 0H442L427 72H408L396 40L382 72H363Z"/>
+      <path d="M448 0H467V72H448Z"/>
+      <path d="M475 72V0H493L524 41V0H542V72H524L493 31V72Z"/>
+      <path d="M562 0H612L605 16H572L568 20V52L572 56H594V44H578V29H612V72H562L550 60V12Z"/>
+    </g>
+  </g>
+</svg>

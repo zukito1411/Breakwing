@@ -44,7 +44,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach {
-            outputFileName = "SpaceImpactDefenders3D-${variant.name}.apk"
+            outputFileName = "Breakwing-${variant.name}.apk"
         }
     }
 }

@@ -1,6 +1,6 @@
-# Space Impact Defenders 3D
+# Breakwing
 
-Gradius Raid is a scrolling space shooter. Fly the story campaign, survive Endless Mode, or take on the Boss Rush. Co-op supports Same Wi-Fi play, Online Co-op, and a shared screen.
+Breakwing is a 3D space shooter. Fly a fighter or a mech in **The Pelagic Front**, survive Endless Mode, or take on the Boss Rush. Co-op supports Same Wi-Fi play, Online Co-op, and a shared screen.
 
 Open the Command Deck for your profile, achievements, missions, hangar, Codex, and Almanac. Leaderboards are available directly from the title screen.
 
@@ -8,7 +8,7 @@ Enemy wings bank across the screen and set up timed crossfire. The lead fighter 
 
 ## Signed Android APK releases
 
-Game updates pushed to `main` publish a production-signed Android APK and keep the **three latest Android releases**. Changes limited to workflow files, documentation, or review captures skip the APK release and Pages deployment. Both workflows can also be run manually. See [Android release setup](docs/android-release-setup.md) for signing and update requirements.
+Game updates pushed to `main` publish a production-signed Android APK and preserve previously published releases. Changes limited to documentation or review captures skip the APK release and Pages deployment. Both workflows can also be run manually. See [Android release setup](docs/android-release-setup.md) for signing and update requirements.
 
 ## Getting Started
 

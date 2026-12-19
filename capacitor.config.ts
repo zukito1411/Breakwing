@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.zukito.spaceimpactdefender3d',
-  appName: 'Space Impact Defenders 3D',
+  appName: 'Breakwing',
   webDir: 'dist',
   android: {
     allowMixedContent: true,

@@ -1,4 +1,4 @@
-name: Signed Space Impact Defenders 3D APK Release
+name: Signed Breakwing APK Release
 
 on:
   push:
@@ -15,11 +15,11 @@ on:
       - '.github/workflows/android-release.yml'
   workflow_dispatch:
 
-# Releases and their tags are created/removed by the built-in GitHub token.
+# Publish the new build without removing earlier releases or tags.
 permissions:
   contents: write
 
-# Never race two pushes while initializing the permanent signing key.
+# Serialize releases across the rename. Keep the original concurrency group.
 concurrency:
   group: space-impact-defenders-3d-android-signed-main
   cancel-in-progress: false
@@ -73,26 +73,12 @@ jobs:
       - name: Copy web assets and sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Build game-branded 3D Android launcher icons
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Use an isolated wheel target; works on runners with externally
-          # managed system Python without changing the Android toolchain.
-          python3 -m pip install --disable-pip-version-check --quiet \
-            --target "$RUNNER_TEMP/icon-pillow" "Pillow>=10,<13"
-          PYTHONPATH="$RUNNER_TEMP/icon-pillow" python3 scripts/build-3d-android-launcher-icons.py
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+      - name: Check Breakwing app identity and launcher resources
+        run: python3 scripts/test-3d-android-identity.py
 
       - name: Restore persistent Android signing identity
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -111,50 +97,12 @@ jobs:
               exit 1
             fi
             echo "Restoring permanent signing key from existing private draft."
-            gh release download "$VAULT_TAG" --pattern "$VAULT_ASSET" --dir "$RUNNER_TEMP" --clobber
+            gh release download "$VAULT_TAG" --pattern "$VAULT_ASSET" --dir "$RUNNER_TEMP"
             test -s "$VAULT_ARCHIVE"
             tar -xzf "$VAULT_ARCHIVE" -C "$VAULT_DIR"
           else
-            echo "Creating the first permanent Android signing key."
-            if [[ -n "$RELEASE_KEYSTORE_BASE64" ]]; then
-              if [[ -z "$RELEASE_STORE_PASSWORD" || -z "$RELEASE_KEY_ALIAS" || -z "$RELEASE_KEY_PASSWORD" ]]; then
-                echo "::error::Optional permanent signing secrets are incomplete."
-                exit 1
-              fi
-              printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-              STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
-              KEY_ALIAS="$RELEASE_KEY_ALIAS"
-              KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
-            else
-              # Ignore ANDROID_DEBUG_KEYSTORE_BASE64, which previously held
-              # a fingerprint and cannot sign or update an Android APK.
-              STORE_PASSWORD="$(openssl rand -hex 32)"
-              KEY_ALIAS="spaceimpactdefenders3d"
-              KEY_PASSWORD="$STORE_PASSWORD"
-              echo "::add-mask::$STORE_PASSWORD"
-              keytool -genkeypair -noprompt -storetype PKCS12 \
-                -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" \
-                -keyalg RSA -keysize 3072 -validity 10000 \
-                -dname "CN=Space Impact Defenders 3D, O=Space Impact Defenders" \
-                -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD"
-            fi
-            echo "::add-mask::$STORE_PASSWORD"
-            echo "::add-mask::$KEY_PASSWORD"
-            printf '%s' "$STORE_PASSWORD" > "$VAULT_DIR/store-password"
-            printf '%s' "$KEY_ALIAS" > "$VAULT_DIR/key-alias"
-            printf '%s' "$KEY_PASSWORD" > "$VAULT_DIR/key-password"
-            chmod 600 "$KEYSTORE_PATH"
-            tar -czf "$VAULT_ARCHIVE" -C "$VAULT_DIR" \
-              SpaceImpactDefenders3D-release.jks store-password key-alias key-password
-            gh release create "$VAULT_TAG" "$VAULT_ARCHIVE" \
-              --target "$GITHUB_SHA" --draft \
-              --title "PRIVATE ANDROID SIGNING VAULT - DO NOT PUBLISH" \
-              --notes "CONTAINS PRIVATE SIGNING KEY AND PASSWORD. NEVER PUBLISH, SHARE OR DELETE."
-            if [[ "$(gh release view "$VAULT_TAG" --json isDraft --jq '.isDraft')" != "true" ]]; then
-              echo "::error::Unable to confirm private signing vault."
-              exit 1
-            fi
-            echo "Permanent certificate saved for all subsequent builds."
+            echo "::error::Existing signing vault unavailable. Refusing to generate a replacement key."
+            exit 1
           fi
           for item in SpaceImpactDefenders3D-release.jks store-password key-alias key-password; do
             test -s "$VAULT_DIR/$item" || { echo "::error::Corrupt signing vault: missing $item"; exit 1; }
@@ -197,14 +145,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/SpaceImpactDefenders3D-release.apk"
+          APK="android/app/build/outputs/apk/release/Breakwing-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           # Reject a build that would overwrite the separately installed 2D game.
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zukito.spaceimpactdefender3d'"
 
-          # Verify the APK uses the exact selected certificate, whether the
-          # temporary development fallback or the permanent production key.
+          # Pin the public signing certificate from the last pre-rebrand APK (v266).
           EXPECTED_CERT="$(
             keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" \
               -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD |
@@ -214,13 +161,14 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" |
               awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}'
           )"
-          if [[ -z "$EXPECTED_CERT" || "$EXPECTED_CERT" != "$ACTUAL_CERT" ]]; then
-            echo "::error::Release APK signing certificate differs from selected keystore."
+          INSTALLED_CERT="9189cd4fe6076d0aea65dc8077f3f323c72d1c93ead256bb5d10a7255f3fbd41"
+          if [[ "$EXPECTED_CERT" != "$ACTUAL_CERT" || "$ACTUAL_CERT" != "$INSTALLED_CERT" ]]; then
+            echo "::error::APK certificate must match both the existing app and the signing keystore."
             exit 1
           fi
 
           mkdir -p release-output
-          cp "$APK" "release-output/SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
+          cp "$APK" "release-output/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
 
       # A full Actions storage quota must not block the signed release.
       # The release upload and the final checksum check remain mandatory.
@@ -229,8 +177,8 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: SpaceImpactDefenders3D-APK-${{ github.run_number }}
-          path: release-output/SpaceImpactDefenders3D-v${{ github.run_number }}-release.apk
+          name: Breakwing-APK-${{ github.run_number }}
+          path: release-output/Breakwing-v${{ github.run_number }}-release.apk
           if-no-files-found: error
           retention-days: 3
 
@@ -246,7 +194,7 @@ jobs:
           set -euo pipefail
           TAG="$(jq -er '.baseUrl | capture("/download/(?<tag>android-3d-assets-v[0-9]+)/$").tag' dist/native-assets.json)"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Space Impact Defenders 3D Android media' \
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Breakwing Android media' \
               --notes 'Immutable 3D game media packs for this repository only.' --prerelease --latest=false
           fi
           RELEASE_ID="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')"
@@ -260,7 +208,7 @@ jobs:
             fi
           done < <(jq -r '.packs[].hash + ".zip"' dist/native-assets.json)
           if (( ${#missing[@]} > 0 )); then
-            gh release upload "$TAG" "${missing[@]}" --clobber
+            gh release upload "$TAG" "${missing[@]}"
           fi
 
       - name: Publish one APK per release with explicit signing status
@@ -271,18 +219,23 @@ jobs:
         run: |
           set -euo pipefail
           TAG="android-3d-v${GITHUB_RUN_NUMBER}"
-          APK="release-output/SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
+          APK="release-output/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
           ASSET="$(basename "$APK")"
           test -s "$APK"
-          RELEASE_NOTES="Standalone Space Impact Defenders 3D APK from commit ${GITHUB_SHA}. Package com.zukito.spaceimpactdefender3d installs alongside the original 2D app. Game media downloads from this 3D repository only. Signed with the 3D repository permanent certificate."
+          RELEASE_NOTES="Breakwing for Android, built from ${GITHUB_SHA}. Install over the previous 3D release to keep your progress. The original 2D game remains separate."
 
           # Creating a release and uploading the APK in one gh command can fail
           # with an uploads.github.com 404 before the new release propagates.
           # Create the metadata first; never remove a release on upload failure.
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" --json targetCommitish --jq '.targetCommitish' > "$RUNNER_TEMP/apk-target"; then
+            if [[ "$(cat "$RUNNER_TEMP/apk-target")" != "$GITHUB_SHA" ]]; then
+              echo "::error::This tag already belongs to a different build."
+              exit 1
+            fi
+          else
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Space Impact Defenders 3D Android 1.0.${GITHUB_RUN_NUMBER}" \
+              --title "Breakwing Android 1.0.${GITHUB_RUN_NUMBER}" \
               --notes "$RELEASE_NOTES" \
               --latest
           fi
@@ -313,7 +266,7 @@ jobs:
           if ! apk_uploaded; then
             for attempt in {1..10}; do
               echo "Uploading signed APK to $TAG (attempt $attempt/10)."
-              if gh release upload "$TAG" "$APK" --clobber && apk_uploaded; then
+              if gh release upload "$TAG" "$APK" && apk_uploaded; then
                 break
               fi
               # A successful upload may have an unconfirmed response; check
@@ -335,42 +288,7 @@ jobs:
           [[ "$asset_id" =~ ^[0-9]+$ ]]
           echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum "$APK" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-          gh release edit "$TAG" --latest
           echo "Published and verified $ASSET in release $TAG (id $RELEASE_ID)."
-
-      - name: Remove inherited 2D APK releases from this 3D repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The 3D repo originally inherited an android-v* release from 2D.
-          # Delete it HERE only; never touch releases in the original repository.
-          mapfile -t inherited_2d_tags < <(
-            gh release list --limit 1000 --json tagName,isDraft |
-            jq -r '.[] | select(.isDraft == false and (.tagName | test("^android-v[0-9]+$"))) | .tagName'
-          )
-          for tag in "${inherited_2d_tags[@]}"; do
-            echo "Removing copied 2D APK release from 3D repository: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done
-
-      - name: Retain only the latest three APK releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Manage only releases created by this Android workflow.
-          # Other project releases (e.g. desktop) are intentionally untouched.
-          mapfile -t old_tags < <(
-            gh release list --limit 1000 --json tagName,isDraft,publishedAt |
-            jq -r '[.[] | select(.isDraft == false and (.tagName | test("^android-3d-v[0-9]+$")))] | sort_by(.publishedAt) | reverse | .[3:] | .[].tagName'
-          )
-          for tag in "${old_tags[@]}"; do
-            echo "Removing old APK release and tag: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done
 
   publish-itch-android:
     name: Publish signed APK to itch.io
@@ -412,7 +330,7 @@ jobs:
         if: steps.freshness.outputs.publish == 'true' && needs.signed-android-release.outputs.apk_artifact == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: SpaceImpactDefenders3D-APK-${{ github.run_number }}
+          name: Breakwing-APK-${{ github.run_number }}
           path: ${{ runner.temp }}/itch-download
 
       # Use the exact asset ID from this run, never the latest release.
@@ -426,7 +344,7 @@ jobs:
           set -euo pipefail
           [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
           mkdir -p "$RUNNER_TEMP/itch-download"
-          file="$RUNNER_TEMP/itch-download/SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
+          file="$RUNNER_TEMP/itch-download/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
           for attempt in {1..8}; do
             if gh api -H 'Accept: application/octet-stream' \
               "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$file" && test -s "$file"; then
@@ -445,14 +363,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="SpaceImpactDefenders3D-v${GITHUB_RUN_NUMBER}-release.apk"
+          apk="Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
           download_dir="$RUNNER_TEMP/itch-download"
           upload_dir="$RUNNER_TEMP/itch-android"
           test -s "$download_dir/$apk"
           [[ "$APK_DIGEST" =~ ^[a-f0-9]{64}$ ]]
           printf '%s  %s\n' "$APK_DIGEST" "$download_dir/$apk" | sha256sum --check --strict
           mkdir -p "$upload_dir"
-          mv "$download_dir/$apk" "$upload_dir/SpaceImpactDefenders3D-release.apk"
+          mv "$download_dir/$apk" "$upload_dir/Breakwing-release.apk"
           echo "upload_dir=$upload_dir" >> "$GITHUB_OUTPUT"
 
       - name: Install itch.io Butler

@@ -9602,7 +9602,7 @@ export function GradiusRaid({
     if (!showLaunchMenu) setLaunchMenu(null)
   }, [showLaunchMenu])
   const modeText = getLanguageText(language).rocketMode
-  const launchTitle = isMultiplayer ? modeText.coop : isBossRushRun ? modeText.bossRush : isEndlessRun ? modeText.endless : modeText.story
+  const launchTitle = isMultiplayer ? modeText.coop : isBossRushRun ? modeText.bossRush : isEndlessRun ? modeText.endless : modeText.campaign
   const primaryRaidMenuLabel = isBossRushRun ? menuText.startBossRushRaid : isEndlessRun ? menuText.startEndlessRaid : menuText.startRaid
   const startCurrentRaidMode = () => {
     setLaunchMenu(null)

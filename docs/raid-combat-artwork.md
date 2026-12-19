@@ -1,4 +1,4 @@
-# Gradius Raid combat artwork
+# Breakwing combat artwork
 
 The runtime now uses [version 2](raid-combat-artwork-v2.md). The version 1 assets and prompts below are retained as artwork history.
 

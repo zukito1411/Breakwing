@@ -1,4 +1,4 @@
-# Gradius Raid rendering and performance
+# Breakwing rendering and performance
 
 The visible game submits one WebGL presentation and its Canvas overlay per native `requestAnimationFrame` callback. There is no application 60 FPS cap, no automatic 30 FPS fallback, and no automatic render-resolution reduction. The browser, display refresh rate and hardware still determine the attainable frame rate. Hidden tabs suspend the loop, and the existing 33 ms simulation-delta guard prevents a large resume jump.
 

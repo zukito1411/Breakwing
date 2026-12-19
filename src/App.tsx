@@ -896,7 +896,9 @@ function App() {
             </div>
             <div className="start-screen__title-lockup">
               <div className="start-screen__eyebrow">{text.title.eyebrow}</div>
-              <h1 className="start-screen__game-logo">{text.title.name}<span className="start-screen__game-logo-3d" aria-label="3D edition">3D</span></h1>
+              <h1 className="start-screen__game-logo">
+                <img src={getPublicAssetUrl('breakwing.svg')} alt={text.title.name} draggable={false} />
+              </h1>
               <p>{text.title.subtitle}</p>
             </div>
 
@@ -1298,7 +1300,7 @@ function App() {
           </header>
           {solo ? (
             <nav className="mode-screen__actions mode-screen__actions--raid" aria-label={title}>
-              <GameMenuAction data-menu-default label={text.rocketMode.story} onClick={() => startRocketRaidSingle('campaign')} />
+              <GameMenuAction data-menu-default label={text.rocketMode.story} detail={text.rocketMode.campaign} onClick={() => startRocketRaidSingle('campaign')} />
               <GameMenuAction label={text.rocketMode.endless} detail={!canPlayGradiusEndless ? text.rocketMode.endlessLocked : undefined} disabled={!canPlayGradiusEndless} onClick={() => startRocketRaidSingle('endless')} />
               <GameMenuAction label={text.rocketMode.bossRush} detail={!canPlayGradiusEndless ? text.rocketMode.bossRushLocked : undefined} disabled={!canPlayGradiusEndless} onClick={() => startRocketRaidSingle('bossRush')} />
             </nav>

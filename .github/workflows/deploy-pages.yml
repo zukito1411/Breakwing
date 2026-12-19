@@ -1,4 +1,4 @@
-name: Deploy Space Impact Defenders to GitHub Pages
+name: Deploy Breakwing to GitHub Pages
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build website for /Space-Impact-Defenders-3D-/
+    name: Build Breakwing website
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
