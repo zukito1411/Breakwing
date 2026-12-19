@@ -93,12 +93,21 @@ export class ArchangelFlight {
     const x=width*mix(wide ? .51 : .495,side && !paired ? .39 : .5,close)-(side?width*1.85*pan:0)
     const y=height*mix(wide ? .538 : .49,.51,close)+(side?0:height*1.95*pan)
     root.position.set(side?y:x,side?x:h-y,0).sub(this.point)
-    for(const {s,sled,locks,signals} of this.model.rails){
+    // Retract both gun pairs along their bores before lowering the mounts
+    // into their wells. Leave the view from behind either catapult clear.
+    const retract=ease(close/.24)
+    const lower=ease((close-.12)/.25)
+    for(const {s,sled,locks,signals,guides,guns} of this.model.rails){
       const active=s===1 || paired
       const at=active ? track : dock
       sled.position.set(s*TRACK_X,at,trackZ(at)+.5)
       sled.rotation.x=TRACK_ANGLE
-      signals.material.color.setHex(active && release>.55 ? 0x53ffcf : 0xffab28)
+      const signal=active ? release>.55 ? 0x53ffcf : 0xffab28 : 0x5489b5
+      signals.material.color.setHex(signal)
+      // The guide lights fill from the gate to the bow at ignition, then
+      // extinguish from the bow on recovery. Seek and pause use the same cue.
+      guides.illuminate(active ? release : 0,signal)
+      guns.stow(retract,lower)
       for(const [i,lock] of locks.entries()){
         lock.position.x=(i?1:-1)*(6.45+4.35*(active?release:0))
         lock.position.z=active ? -release*2.44 : 0

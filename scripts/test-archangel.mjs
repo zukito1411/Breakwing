@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 
 const bundle = await build({
   stdin:{ resolveDir:process.cwd()+'/src/components/games/raid',contents:`
-    export { Group, PerspectiveCamera, Vector3 } from 'three'
+    export { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three'
     export * from './carrierLaunch'
     export * from './carrierRecovery'
     export { getCarrierMission } from './carrierMission'
@@ -15,7 +15,7 @@ const bundle = await build({
   `},bundle:true,write:false,format:'esm',platform:'browser',
 })
 const {
-  Group,PerspectiveCamera,Vector3,sortieCarrier,CARRIER_LAUNCH_SECONDS:duration,
+  Group,PerspectiveCamera,Raycaster,Vector3,sortieCarrier,CARRIER_LAUNCH_SECONDS:duration,
   CARRIER_DEPARTURE_START:departure,CARRIER_RECOVERY_SECONDS:recovery,getCarrierMission,
   archangelCue,archangelLane,ArchangelFlight,launchReach,stance,
   buildMechHull,buildEpyon,rigMechHull,poseMechHull,
@@ -39,6 +39,7 @@ assert.equal(archangelLane(true,false),-1)
 assert.equal(archangelLane(true,true),1)
 const flight = new ArchangelFlight()
 const point = new Vector3()
+const sight = new Raycaster()
 const camera = new PerspectiveCamera(35,1,1,20000)
 const group = new Group()
 const dock = archangelCue(0,0,false,false)
@@ -84,19 +85,33 @@ for (const [mode,width,height] of [
     flight.root.updateMatrixWorld(true)
   }
   update(dock)
-  const mesh=flight.root.getObjectByName('Armour'), attr=mesh.geometry.attributes.position
+  // Include the gun assemblies, both moving shoes and the lit geometry.
+  // A turret tip can leave the frame even when the chassis still fits.
   let x0=1,y0=1,x1=-1,y1=-1
-  for(let i=0;i<attr.count;i++){
-    point.fromBufferAttribute(attr,i).applyMatrix4(mesh.matrixWorld).project(camera)
-    x0=Math.min(x0,point.x);x1=Math.max(x1,point.x)
-    y0=Math.min(y0,point.y);y1=Math.max(y1,point.y)
-  }
+  flight.root.traverseVisible(mesh=>{
+    if(!mesh.isMesh)return
+    const attr=mesh.geometry.attributes.position
+    for(let i=0;i<attr.count;i++){
+      point.fromBufferAttribute(attr,i).applyMatrix4(mesh.matrixWorld).project(camera)
+      x0=Math.min(x0,point.x);x1=Math.max(x1,point.x)
+      y0=Math.min(y0,point.y);y1=Math.max(y1,point.y)
+    }
+  })
   const label=mode+' '+width+'x'+height
   assert.ok(Math.max(-x0,x1,-y0,y1)<.995,label+' clips a tip '+[x0,x1,y0,y1])
   assert.ok(Math.max(x1-x0,y1-y0)>1.6,label+' too small')
   for(const paired of [false,true])for(const age of [0,5,6.1,6.7,-3.85,-4.3,-5.8]){
     const cue=archangelCue(age,age<0?recovery+age:0,paired,false)
     update(cue)
+    for(const rail of flight.model.rails){
+      const guides=rail.guides.lights
+      assert.equal(guides.visible,(paired || rail.s===1) && cue.release>0)
+      if(guides.visible){
+        const {drawRange,attributes}=guides.geometry
+        assert.ok(drawRange.count>0 && drawRange.count<=attributes.position.count)
+        if(cue.release===1)assert.equal(drawRange.count,attributes.position.count)
+      }
+    }
     for(const s of paired ? [1,-1,1] : [1]){
       group.position.set(w/2,h/2,0)
       group.quaternion.identity()
@@ -111,6 +126,29 @@ for (const [mode,width,height] of [
       point.copy(group.position).project(camera)
       assert.ok(Math.abs(point.x)<.96 && Math.abs(point.y)<.96,label+' lost a rider')
     }
+  }
+  // Sightlines to the pilot's boots, torso and head must all clear both
+  // retracting guns, even while the close-up rotates behind the pilot.
+  for(const paired of [false,true])for(const age of [2.7,3.2,3.6,4,4.5,5.2,5.9,-4.4,-5.2]){
+    const cue=archangelCue(age,age<0?recovery+age:0,paired,false)
+    update(cue)
+    for(const rail of flight.model.rails){
+      if(!paired && rail.s<0)continue
+      for(const height of [2,15,27]){
+        const target=rail.sled.localToWorld(point.set(0,0,height))
+        sight.far=target.distanceTo(camera.position)
+        sight.set(camera.position,target.sub(camera.position).normalize())
+        for(const {guns} of flight.model.rails){
+          assert.equal(sight.intersectObject(guns.turret,true).length,0,
+            label+' obstructed at '+age+' in bay '+rail.s+' at height '+height)
+        }
+      }
+    }
+  }
+  update(archangelCue(5,0,true,true))
+  for(const {guns,guides} of flight.model.rails){
+    assert.ok(guns.turret.position.z===0)
+    assert.equal(guides.lights.visible,false)
   }
   update(undefined)
   assert.equal(flight.root.visible,false)
