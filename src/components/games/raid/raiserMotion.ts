@@ -7,36 +7,36 @@ import { FINISH, SLASH } from './duel'
 // right & left knee lift, and binder spread. Negative time is the camera cue.
 // The same release key drives the last cinematic frame and first dash frame.
 const assault=[
-  [0,   -.38, -.68,  .31, .26, 1.23, .4,1.21, -.6,1.7, .86],
+  [0,   -.38, -.68,  .31, .26, 1.23, .4,1.21, -.23, 1.35, .86],
   // Cross the chest, lift through the return, then roll into a backhand.
-  [.09, -.46, -.49,  .21, .51,  .96, .3, .67, -.4,1.4, .71],
-  [contacts[0],-.52,.19,-.14,.03,-.09,.12,-.5,.23,.48,.47],
-  [.26, -.26,  .78, -.46,-.53,-1.05, .5,-.62, 1.4,-.4, .33],
-  [.34, -.06,   .6, -.34,-.91, -.53, .9, -.4, 1.6,-.4, .49],
-  [contacts[1],.15,-.12,.28,.09,.23,.22,.63,1.02,-.25,.84],
-  [.51,  .22, -.49,  .58, .92,  .81, .4, .86, .21,1.3, .94],
-  [.59, -.32, -.33,  .39, .25, 1.43, .8, .49, 1.5,1.4, .18],
-  [contacts[2],-.29,.36,-.51,0,-.22,.09,-.87,-.5,1.45,.94],
-  [.79, -.31,  .71, -.69,-.27,-1.03, .5,-.71, .13,1.7, .81],
+  [.09, -.46, -.49,  .21, .51,  .96, .3, .67, -.28, 1.55, .71],
+  [contacts[0],-.52,.19,-.14,.03,-.09,.12,-.5, -.45, 1.61,.47],
+  [.26, -.26,  .78, -.46,-.53,-1.05, .5,-.62, -.35,  .87, .33],
+  [.34, -.06,   .6, -.34,-.91, -.53, .9, -.4,  .67,  .14, .49],
+  [contacts[1],.15,-.12,.28,.09,.23,.22,.63, 1.42, -.38,.84],
+  [.51,  .22, -.49,  .58, .92,  .81, .4, .86,  1.6, -.28, .94],
+  [.59, -.32, -.33,  .39, .25, 1.43, .8, .49, 1.22,  .32, .18],
+  [contacts[2],-.29,.36,-.51,0,-.22,.09,-.87,  .11, 1.36,.94],
+  [.79, -.31,  .71, -.69,-.27,-1.03, .5,-.71, -.28, 1.52, .81],
   // Pull the rifle back to the ribs, pierce, vault and cleave down.
-  [.89, -.14, -.59, -.23, -.2,  .46,1.7,1.32,1.62, .5, .24],
-  [contacts[3],-.64,.49,.05,.02,-.08,.035,-1,-.64,-.38,.11],
-  [1.05,-.61,  .46,  .12, .11, -.12, .1,-.87, -.6,-.2, .21],
-  [1.18, .28, -.38,  .29,1.42,  .35, .6, .53, 1.3,1.8,   1],
-  [contacts[4],-.48,.21,-.08,-.07,.06,.12,-.8,1.25,-.52,.56],
-  [1.39,-.63,  .45,  -.3,-1.09,-.46,.22,-.94, 1.7,-.6, .34],
-  [FINISH,-.2, .13, -.08,-.65, -.18, .6, .15,  .7, .1, .31],
+  [.89, -.14, -.59, -.23, -.2,  .46,1.7,1.32, -.11, 1.21, .24],
+  [contacts[3],-.64,.49,.05,.02,-.08,.035,-1,  -.4,  .45,.11],
+  [1.05,-.61,  .46,  .12, .11, -.12, .1,-.87, -.53,  .18, .21],
+  [1.18, .28, -.38,  .29,1.42,  .35, .6, .53,  .12, 1.47,   1],
+  [contacts[4],-.48,.21,-.08,-.07,.06,.12,-.8, 1.45, -.24,.56],
+  [1.39,-.63,  .45,  -.3,-1.09,-.46,.22,-.94, 1.63, -.43, .34],
+  [FINISH,-.2, .13, -.08,-.65, -.18, .6, .15,  .52, -.15, .31],
 ]
 const cuts=[
-  [[.065,-.12,-.62,.27,.71,1.04,.58,.83,-.43,1.4,.7],
-   [.19,-.46,.17,-.14,.02,-.08,.12,-.55,.18,.65,.41],
-   [.29,-.28,.62,-.36,-.66,-.94,.39,-.67,1.25,-.36,.53]],
-  [[.075,-.31,.58,-.41,-.95,-.47,.84,-.51,1.53,-.34,.29],
-   [.19,.07,-.08,.25,.07,.13,.16,.52,1.08,-.46,.73],
-   [.31,.18,-.62,.51,1.02,.85,.5,.84,-.19,1.31,.95]],
-  [[.09,-.11,-.63,-.18,-.28,.59,1.66,1.21,1.36,.32,.58],
-   [.19,-.62,.51,.11,.01,-.08,.04,-1.03,-.61,-.36,.12],
-   [.275,-.53,.39,.17,.07,-.17,.17,-.66,-.42,.61,.22]],
+  [[.065,-.12,-.62,.27,.71,1.04,.58,.83, -.12, 1.32,.7],
+   [.19,-.46,.17,-.14,.02,-.08,.12,-.55, -.43, 1.62,.41],
+   [.29,-.28,.62,-.36,-.66,-.94,.39,-.67, -.33, 1.15,.53]],
+  [[.075,-.31,.58,-.41,-.95,-.47,.84,-.51, 1.18, -.13,.29],
+   [.19,.07,-.08,.25,.07,.13,.16,.52, 1.49, -.34,.73],
+   [.31,.18,-.62,.51,1.02,.85,.5,.84, 1.65, -.18,.95]],
+  [[.09,-.11,-.63,-.18,-.28,.59,1.66,1.21, 1.34,  .08,.58],
+   [.19,-.62,.51,.11,.01,-.08,.04,-1.03,  .58, -.54,.12],
+   [.275,-.53,.39,.17,.07,-.17,.17,-.66,  .33, -.48,.22]],
 ]
 const q=new Quaternion(),rot=new Euler(),aim=new Quaternion()
 const angle=(x:number,y:number,z:number)=>q.setFromEuler(rot.set(x,y,z,'YXZ'))
@@ -50,6 +50,9 @@ export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boole
   sampleJointTrack(burst?assault:cuts[move%3],time,pose)
   const [lean,turn,roll,elev,sweep,flex,guard,right,left,flare]=pose
   const weight=burst?ease(-.68,-.33,time)*(1-ease(1.4,FINISH,time)):ease(0,.08,time)*(1-ease(.29,SLASH,time))
+  // Carry the lead knee through contact. Let the boots settle a little
+  // later than the shoulders as the pilot returns to the flight pose.
+  const legs=burst?weight:ease(0,.115,time)*(1-ease(.265,SLASH,time))
   const motion=weight*(reduced?.47:1)
   const flight=burst?ease(-.18,.09,time):1
   const pitch=chase?Math.PI-.45*climb:side?Math.PI/2:2.74
@@ -79,10 +82,14 @@ export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boole
       p.elbow.quaternion.slerp(angle(.64+.48*guard,0,-.22),weight)
       p.hand.quaternion.slerp(angle(-.16,.17,-.32),weight)
     }
-    // One knee leads the cut, the other leg extends to counter the blade.
-    p.thigh.quaternion.slerp(angle(lift,-.18,.32+.26*Math.abs(roll)),weight)
-    p.knee.quaternion.slerp(angle(-.35-.87*Math.max(0,lift),0,0),weight)
-    p.boot.quaternion.slerp(angle(-.71+.39*ease(0,1,lift),-.18,0),weight)
+    // Roll around the hip after pitching the thigh. A tucked shin folds
+    // back toward the hip while the trailing leg keeps a long thrust line.
+    const tuck=ease(-.25,1.55,lift)
+    const bend=.105+1.84*tuck
+    const spread=.115+.145*tuck-.06*Math.abs(roll)
+    p.thigh.quaternion.slerp(q.setFromEuler(rot.set(lift,-.16*tuck,spread,'ZXY')),legs)
+    p.knee.quaternion.slerp(angle(-bend,0,0),legs)
+    p.boot.quaternion.slerp(angle(-.69+.26*tuck,-.14,-.07*tuck),legs)
   }
 
   if(time<0)raiseRiserSword(rig,time+1,chase)
