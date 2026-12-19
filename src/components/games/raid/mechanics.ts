@@ -160,7 +160,7 @@ export function fullyBuffRaidPlayer(player: Player) {
 }
 
 export function isCoreLanderBurning(player: Player) {
-  return player.ship.key === 'coreLander' && player.visualShipKey !== 'epyon' && player.visualShipKey !== 'strikeFreedom' && player.visualShipKey !== 'infiniteJustice' && player.hp > 0 && player.hp <= 3
+  return player.ship.key === 'coreLander' && player.visualShipKey !== 'epyon' && player.visualShipKey !== 'strikeFreedom' && player.visualShipKey !== 'infiniteJustice' && player.visualShipKey !== 'ooRaiser' && player.hp > 0 && player.hp <= 3
 }
 
 export function getCoreLanderBurningRage(player: Player) {
@@ -170,7 +170,7 @@ export function getCoreLanderBurningRage(player: Player) {
 
 export function getCoreLanderFireInterval(player: Player) {
   const model = getPlayerCoreLanderCombatModel(player)
-  if (model === 'wingGundam' || model === 'strikeFreedom' || model === 'infiniteJustice') return .10
+  if (model === 'wingGundam' || model === 'strikeFreedom' || model === 'infiniteJustice' || model === 'ooRaiser') return .10
   if (!isCoreLanderBurning(player)) return CORE_LANDER_FIRE_INTERVAL_SECONDS
   return Math.max(
     0.2,

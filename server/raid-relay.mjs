@@ -1162,7 +1162,7 @@ function cleanVisualShipKey(value, shipKey) {
       ? visualShipKey : 'mesiah'
   }
   if (shipKey === 'coreLander') {
-    return visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' ? visualShipKey : 'godGundam'
+    return visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' ? visualShipKey : 'godGundam'
   }
   return visualShipKey === `${shipKey}Elite` ? visualShipKey : shipKey
 }

@@ -5,7 +5,7 @@ import { contacts, LAND, RETURN, type Duel } from './duel'
 // physical parts of the rig. Only trace a small proxy during WebGL recovery.
 export function drawJusticeFx(ctx:CanvasRenderingContext2D,d:Duel,view:ChaseView|undefined,
   w:number,h:number,ox:number,oy:number,fallback:boolean,reduced:boolean){
-  const f=d.flight, c=d.cut
+  const f=d.flight, c=d.cut, gn=d.blade!==undefined
   if(!c && !(f && fallback))return
   const scale=Math.min(w,h)/480
   ctx.save()
@@ -40,22 +40,22 @@ export function drawJusticeFx(ctx:CanvasRenderingContext2D,d:Duel,view:ChaseView
     if(t<1){
       // The rig draws each moving edge. Put a brief, expanding contact
       // flash on the struck surface, only after the damage tick.
-      const end=c.burst && c.hits===contacts.length, kick=(c.burst?c.hits-1:c.move)===2
+      const end=c.burst && c.hits===contacts.length, kick=!gn && (c.burst?c.hits-1:c.move)===2
       const radius=(end?65:kick?42:c.burst?33:19)*scale
       ctx.translate(x,y)
       ctx.globalCompositeOperation='lighter'
       ctx.globalAlpha*=(1-t)*(1-t)*(reduced?.4:1)
       const hot=ctx.createRadialGradient(0,0,0,0,0,radius)
       hot.addColorStop(0,'#fff6ff')
-      hot.addColorStop(.13,'#ffc2e4')
-      hot.addColorStop(.32,'#ff3268a8')
-      hot.addColorStop(1,'#d1055500')
+      hot.addColorStop(.13,gn?'#baffee':'#ffc2e4')
+      hot.addColorStop(.32,gn?'#1afca9aa':'#ff3268a8')
+      hot.addColorStop(1,gn?'#01bd8200':'#d1055500')
       ctx.fillStyle=hot
       ctx.fillRect(-radius,-radius,2*radius,2*radius)
       ctx.rotate(kick?-.18:(c.hits+c.move)%2?.71:-.82)
       if(!reduced){
         const r=radius*(.38+2.08*(1-(1-t)**3))
-        ctx.strokeStyle='#ff7ab18c'
+        ctx.strokeStyle=gn?'#7affe58c':'#ff7ab18c'
         ctx.lineWidth=scale*(end?3:1.38)*(1-t)
         ctx.beginPath()
         ctx.ellipse(0,0,r,r*(end?.92:.47),.26,0,Math.PI*2)
@@ -64,7 +64,7 @@ export function drawJusticeFx(ctx:CanvasRenderingContext2D,d:Duel,view:ChaseView
       for(let i=0;i<(end?2:1);i++){
         if(i)ctx.rotate(1.48)
         const l=radius*(reduced?1.3:1.45+2.45*t)
-        ctx.fillStyle='#ffecfb'
+        ctx.fillStyle=gn?'#e4fffb':'#ffecfb'
         ctx.beginPath()
         ctx.moveTo(-l,0);ctx.lineTo(0,-2.51*scale);ctx.lineTo(l,0);ctx.lineTo(0,2.51*scale)
         ctx.fill()

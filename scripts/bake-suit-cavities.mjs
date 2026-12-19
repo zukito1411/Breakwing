@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./justiceMotion','./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
+  if(!['./raiserKit','./raiserFlight','./raiserHead','./raiserArmor','./raiserRig','./archangelPose','./justiceMotion','./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}
@@ -45,8 +45,8 @@ function raster(x,y,indices,res,plot){
 }
 
 function bake(ninja,wing=false,epyon=false,devil=false){
-  const justice=wing==='infiniteJustice', freedom=wing==='strikeFreedom'
-  const model=devil?load('./devilHull').buildDevilHull(null):epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing)
+  const raiser=wing==='ooRaiser', justice=wing==='infiniteJustice', freedom=wing==='strikeFreedom'
+  const model=raiser?load('./raiserArmor').buildRaiserHull(null):devil?load('./devilHull').buildDevilHull(null):epyon?load('./epyonArmor').buildEpyon(null):buildMechHull(ninja,null,wing)
   const geom=model.children.find(item=>item.isMesh).geometry
   const {position,normal,uv,mechPivot,devilPart}=geom.attributes
   const pivots=[]
@@ -60,7 +60,7 @@ function bake(ninja,wing=false,epyon=false,devil=false){
     })
   }else{
     const rig=rigMechHull(model)
-    poseMechHull(rig,{key:justice?'infiniteJustice':freedom?'strikeFreedom':epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
+    poseMechHull(rig,{key:raiser?'ooRaiser':justice?'infiniteJustice':freedom?'strikeFreedom':epyon?'epyon':wing?'wingGundam':ninja?'spiegel':'godGundam',inspection:{},burning:1},false,0,0)
     if(justice){
       // Bake hidden weapon sockets at full scale, including both stored grips.
       for(const {bone} of rig.transforms)if(bone.scale.x===0)bone.scale.setScalar(1)
@@ -185,11 +185,12 @@ function bake(ninja,wing=false,epyon=false,devil=false){
     stripe(tile,8,21,46,29)
     for(let i=0;i<3;i++)stripe(tile,68,21+i*12,172-i*33,5)
   }
-  const path=justice?'public/assets/ships/infinite-justice-cavity-v3.webp':devil?'public/assets/GundamEnemy/colony-cavity-v2.webp':'public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
+  const path=raiser?'public/assets/ships/00-raiser-cavity-v1.webp':justice?'public/assets/ships/infinite-justice-cavity-v3.webp':devil?'public/assets/GundamEnemy/colony-cavity-v2.webp':'public/assets/ships/'+(freedom?'strike-freedom':epyon?'epyon':wing?'wing-gundam':ninja?'spiegel':'god-gundam')+(freedom?'-cavity-v6.webp':ninja?'-cavity-v5.webp':epyon||wing?'-cavity-v9.webp':'-cavity-v8.webp')
   execFileSync('magick',['-size',width+'x'+width,'-depth','8','gray:-','-quality','91',path],{input:result})
   console.log(path,readFileSync(path).length+' bytes')
 }
 if(process.argv.includes('--devil'))bake(false,false,false,true)
+else if(process.argv.includes('--raiser'))bake(false,'ooRaiser')
 else if(process.argv.includes('--justice'))bake(false,'infiniteJustice')
 else if(process.argv.includes('--freedom'))bake(false,'strikeFreedom')
 else if(process.argv.includes('--spiegel'))bake(true)

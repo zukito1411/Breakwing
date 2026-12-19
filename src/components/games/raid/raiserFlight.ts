@@ -163,43 +163,53 @@ export function jets(){
   return a
 }
 
+// Hand space. The fingers close around Z, the rifle fires along -Y.
+// The barrel, pistol grip, wrist brace and axle always move together.
+export const gnMuzzle=[-1,-36,0] as const
+export const gnHinge=[10.8,-24,7.8] as const
 export function swordIII(){
   const a=new Kit()
-  // The grip runs through the fist. Both the barrel and its blue shroud
-  // sit beyond the thumb, leaving the wrist and forearm unobstructed.
-  const handle=new Kit()
-  handle.tube(black,[0,9,0],[0,-11,0],1.73,1.73,16)
-  for(let i=-5;i<=5;i++)handle.tube(ink,[0,i*1.27,0],[0,i*1.27+.78,0],1.94,1.94,12)
-  handle.tube(alloy,[0,7,0],[0,8,0],2.26,2.26,16)
-  handle.tube(steel,[0,8,0],[0,10.4,0],3.05,2.64,12)
-  handle.tube(ink,[0,10.3,0],[0,10.82,0],2.4,2.33,12)
-  handle.tube(alloy,[0,-7,0],[0,-8.24,0],2.45,2.45,16)
-  handle.hull(ink,[[-14,10,9],[-11,13,10],[-9,9,8],[-8,6,6]],.32)
-  handle.hull(steel,[[-11.9,14,10],[-10.8,14,10]],.32)
-  // Hilt rails, GN rifle muzzles and the tapered blue forearm shield.
+  a.tube(black,[-1,-8.56,-9],[-1,-8.56,6.2],1.8)
+  for(let i=-4;i<=4;i++)a.tube(ink,[-1,-8.56,i*1.25],[-1,-8.56,i*1.25+.8],1.97,1.97,12)
+  // Rails over the thumb, connecting the wrist cuff to the breech.
+  a.hull(ink,[[-20,9,7,-1,-8],[-11,8.4,6,-1,-8.4],[-4,7,5,-1,-9],[4,7,4,-1,-9]],.26)
+  a.hull(steel,[[-16,6,3,-1,-11],[-12,7,3,-1,-11],[1,6,2,-1,-11],[5,5,2,-1,-9]],.3)
+  a.block(alloy,-1,-6,-12.57,4.3,4,.4)
+  a.block(steel,-1,-8.56,6,6,4,1.85)
+  a.block(ink,4,-8.56,6,7,3.5,2.1)
+  a.tube(ink,[-1,-12,-4],[-1,-16,-4],.82)
+  a.hull(black,[[-34,9.5,15,-1],[-24,12,19,-1],[-18,11,19,-1],[-15.5,9,13,-1,-1]],.24)
+  for(const z of [-4.35,4.35]){
+    a.hull(steel,[[-35.5,9,7.7,-1,z],[-33,10,8.1,-1,z],[-23,11,8.6,-1,z],[-18,10,8.4,-1,z]],.23)
+    a.block(ink,-1,-35.61,z,7.1,.5,5.9)
+    a.block(gap,-1,-35.92,z,5.96,.18,4.7)
+    a.block(glass,-1,-36.04,z,4.9,.12,2.6)
+    a.block(aqua,-1,-36.12,z,3.6,.08,.58)
+  }
+  a.hull(ink,[[-33,6,3,-1,-8],[-29,7,3,-1,-9],[-19,7,5,-1,-9],[-16,6,4,-1,-8]],.2)
+  for(let i=0;i<4;i++)a.block(steel,-1,-28+i*2.4,-10.75,5.2,1.4,1.2)
+  a.caution(-2,-18,-11.6,.64,white)
+  // The outer blue cuff floats clear of the knuckles. An inset white
+  // spar stops at the drive ring, leaving the lower blade rail exposed.
+  a.block(ink,6,-23,0,6,12,13)
+  a.profile(indigo,10,4,[[-6,22],[-9,-11],[-11,-16],[-10,-26],[-5,-32],[6,-32],[10,-25],[9,-14],[6,-8],[5,22]])
+  a.profile(royal,12.1,2.4,[[-5,23],[-8,-11],[-11,-16],[-9,-26],[-5,-31],[6,-31],[10,-24],[9,-15],[5,-10],[4,23]])
+  a.profile(blue,12.4,2,[[7,16],[7,-16],[12,-22],[14,-14],[11,13]])
+  for(const [r,x,c] of [[8.3,13.6,indigo],[7.22,13.95,black],[6.82,14.18,alloy],[6.2,14.41,steel],[4.7,14.66,ink]]){
+    a.tube(c,[x-.5,-19,0],[x,-19,0],r,r,12)
+  }
+  a.profile(pearl,14.8,1.4,[[-2.9,17],[-4.7,-9],[-3,-13],[-3.7,-25],[-2,-28],[3.7,-27],[3,-12],[4.85,-8],[2.52,17]])
+  a.profile(white,15.53,.44,[[-2.45,15],[-3.41,-8],[-1.8,-12],[-2.26,-24],[.26,-26],[.8,15]])
+  for(const y of [7,10])a.profile(seam,15.82,.15,[[-1.86,y],[.12,y],[.12,y-1],[-1.86,y-1]])
+  const [x,y,z]=gnHinge
+  a.tube(black,[x-4,y,z],[x+3.5,y,z],3.72,3.72,16)
+  a.tube(alloy,[x+3.5,y,z],[x+4,y,z],2.67,2.67,16)
+  a.tube(ink,[x+4,y,z],[x+4.2,y,z],1.97,1.97,8)
+  return a
+}
+
+export function gnBlade(){
   const h=new Kit()
-  h.hull(black,[[-28,17.2,10,0,0],[-14,19,13],[-4,16,12],[10,13,10],[23,9.2,8]],.18)
-  h.hull(steel,[[-26,6.4,11],[-14,7.3,14],[-5,6.5,14],[9,5,11]],.21)
-  h.plate(ink,-6.22,3.29,[[-4.41,6],[4.41,6],[5.41,-16],[2.47,-24.1],[-2.47,-24.1],[-5.41,-16]])
-  h.plate(steel,-7.94,1.41,[[-3.71,-7.91],[3.71,-7.91],[3.85,-17],[2.2,-22.5],[-2.2,-22.5],[-3.85,-17]])
-  for(let i=0;i<4;i++)h.block(black,0,-13.16-i*1.36,-8.76,4.51,.8,.54)
-  const rail=new Kit()
-  rail.hull(ink,[[-31,5.67,9.44,8.4],[-28,6.57,10.6,8.31],[-19,6.57,11.42,8.31],[-14,6.19,10.76,8],[-8,4.22,9.43,7.4],[1,3.62,8.59,6.4]],.15)
-  rail.block(steel,8.37,-30,0,6.18,3.46,9.93)
-  rail.block(gap,8.41,-31.81,0,4.47,.45,7.94)
-  rail.block(alloy,8.41,-32.11,0,2.96,.29,6.68)
-  rail.block(black,8.41,-32.31,0,2.33,.16,5.88)
-  rail.block(steel,8.56,-20.83,-5.8,4.6,5.37,1.19)
-  rail.caution(6.8,-19.81,-6.56,.93,white)
-  for(let i=0;i<3;i++)rail.block(steel,10.63,-16+i*3,0,1.7,2.11,7.81)
-  h.pair(rail)
-  h.hull(indigo,[[-14,10,5,0,-8],[-5,20,6,0,-8],[18,15,7,0,-6.23],[27,7.44,5,0,-5]],.33)
-  h.foldedPanel([[28,-3.72,3.72,-6.44,-6.44,-3.31],[21,-7.48,7.48,-7,-7,-5.2],
-    [2,-11.53,11.53,-7.21,-7.21,-6.2],[-10,-8.5,8.5,-8,-8,-5.72],[-17,-4.7,4.7,-8,-8,-3.81]],
-    [[0,.19,indigo],[.22,.82,blue],[.5,1,royal],[.78,.82,azur],[1,.19,blue]],indigo)
-  h.socket(0,8,-13.21,4.47,[[1,.65,black],[1,.05,steel],[.87,0,black],[.73,.07,glass],[.58,-.11,jade],[.36,-.24,glass],[.22,-.3,aqua]],28)
-  h.caution(-2.34,-5.5,-13.91,1.19,pearl)
-  h.line(indigo,.17,[-7.48,-8,-11.09],[-3.1,-9.9,-13.09],[.01,-9.9,-13.87],[3.1,-9.9,-13.09],[7.48,-8,-11.09])
   // The green material wraps both edges and continues past the white spine.
   h.hull(glass,[[-125,.26,.24],[-116,4.3,1.55],[-93,13.4,2.84],[-59,19.64,3.44],[-35,20.47,3.5],[-29,17.52,3.7],[-23,15,3.9]],.68)
   for(const s of [-1,1]){
@@ -216,7 +226,11 @@ export function swordIII(){
     face.caution(-2.18,-34.1,-4.26,1.19,indigo)
     h.fit(face,[0,0,0],[0,s>0?0:Math.PI,0])
   }
-  handle.fit(h,[0,-36,0],[0,-.26,0])
-  a.fit(handle,[-1,-8.56,0],[Math.PI/2,0,0])
-  return a
+  // Offset from the axle so a half-turn moves the edge from the
+  // barrel centerline to a parallel channel beneath the forearm.
+  const blade=new Kit()
+  blade.fit(h,[0,23,-gnHinge[2]],[0,Math.PI/2,0])
+  blade.profile(steel,0,4.2,[[-13,-5],[-12,2],[-2,4],[3,1],[3,-3],[-2,-9]])
+  blade.profile(ink,2.16,.6,[[-12,-4],[-10,1],[-4,2],[-2,-1],[-5,-5]])
+  return blade
 }

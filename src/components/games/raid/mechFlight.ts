@@ -22,6 +22,10 @@ export const MECH_FLIGHT_ANCHORS = {
     shoulders: [[.06,-.12],[.25,-.05]],
     nozzles: [[-.14,-.13,.022],[-.17,-.08,.022]],
   },
+  ooRaiser: {
+    head:[.23,-.14], hand:[.43,.07], shoulders:[[.08,-.08],[.26,-.06]],
+    nozzles:[[-.12,-.09,.019],[-.17,-.06,.019]],
+  },
   infiniteJustice: {
     head:[.19,-.16], hand:[.42,-.08], shoulders:[[.07,-.08],[.25,-.08]],
     nozzles:[[-.11,-.09,.024],[-.17,-.06,.024]],

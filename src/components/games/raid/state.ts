@@ -92,7 +92,7 @@ export function sanitizePlayerVisualShipKey(shipKey: string, visualShipKey?: str
       : 'mesiahBlack'
   }
   if (shipKey === 'coreLander') {
-    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' || baseKey === 'infiniteJustice' ? baseKey : 'godGundam'
+    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' || baseKey === 'infiniteJustice' || baseKey === 'ooRaiser' ? baseKey : 'godGundam'
   }
   return baseKey === shipKey ? visualKey : shipKey
 }
@@ -239,11 +239,11 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'ooRaiser' ? '00 Raiser' : visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {
-  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' ? visualShipKey : null
+  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' ? visualShipKey : null
 }
 
 export function getPlayerCoreLanderCombatModel(player: Player, progress?: ReturnType<typeof loadProgress>): CoreLanderCombatModel | null {

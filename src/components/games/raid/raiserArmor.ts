@@ -1,5 +1,5 @@
-import { yoke, drive, binder, boat, jets, swordIII } from './raiserFlight'
-import { Group, type MeshStandardMaterial } from 'three'
+import { yoke, drive, binder, boat, jets, swordIII, gnBlade, gnHinge } from './raiserFlight'
+import { Group, MeshStandardMaterial, type Texture } from 'three'
 import { packMech } from './mechBody'
 import { tallFrame } from './mechStance'
 import { raiserHead } from './raiserHead'
@@ -233,7 +233,7 @@ function hand(gripping:boolean){
   const a=new Kit()
   a.tube(black,[0,2,0],[0,-4,0],4.6)
   if(gripping){
-    // Hollow under the knuckles leaves a channel along Z for the hilt.
+    // Hollow under the knuckles leaves a channel along Z for the pistol grip.
     a.hull(ink,[[-9.45,3.36,10,2.77],[-6.6,5.16,11,1.94],[-4.77,8.97,11.02],[-2,7,9]],.26)
     a.tube(steel,[-4.09,-6,-3.74],[-4.16,-10.96,-3.89],1.71,1.46,8)
     a.tube(ink,[-4.16,-10.96,-3.89],[-1.66,-12.56,-3.89],1.47,1.24,8)
@@ -244,7 +244,7 @@ function hand(gripping:boolean){
   return a
 }
 
-// Curl each finger around the longitudinal grip. The free hand opens as
+// Curl each finger around the pistol grip. The free hand opens as
 // the blade draws back. The knuckles have their own hinges, not a hand swap.
 function fingers(fist:Group){
   for(let i=0;i<4;i++){
@@ -289,7 +289,10 @@ export function raiserFrame(){
     // Different palm geometry must have an independent atlas chart.
     if(s>0)fist.userData.panel.name='grippingPalm'
     fingers(fist)
-    if(s>0)swordIII().mount(fist,'swordIII')
+    if(s>0){
+      const rifle=swordIII().mount(fist,'swordIII')
+      gnBlade().mount(rifle,'gnBlade',...gnHinge)
+    }
     const root=mirror(frame,'hip',s)
     const leg=thigh().mount(root,'thigh',12,hip)
     const knee=shin().mount(leg,'knee',0,-thighLength)
@@ -300,6 +303,7 @@ export function raiserFrame(){
 
 export function poseRaiser(frame:Group,flight=0,sweep=0){
   const joint=(name:string)=>frame.getObjectByName(name)!
+  joint('gnBlade').rotation.x=-Math.PI*(1-Math.min(1,sweep*2))
   joint('head').rotation.set(-.053+.21*flight,-.37*flight+.45*sweep,.11*sweep)
   joint('chest').rotation.set(-.04-.31*flight,.44*flight-.93*sweep,-.2*flight-.16*sweep)
   for(const s of [1,-1]){
@@ -316,7 +320,7 @@ export function poseRaiser(frame:Group,flight=0,sweep=0){
     side.getObjectByName('arm')!.rotation.set(-.053+(right?.44:-.49)*flight+(right?-.68:.98)*sweep,
       (right?-.18:.34)*sweep,.206+(right?.17:0)+(right?.23:.69)*flight+(right?.95:-.29)*sweep,'ZXY')
     side.getObjectByName('elbow')!.rotation.x=.31+(right?.34:.47)*flight-(right?.51:.06)*sweep
-    side.getObjectByName('hand')!.rotation.set(right?-.81-.1*flight:0,right?-.32+.3*flight-.31*sweep:0,right?.1:-.094,'YXZ')
+    side.getObjectByName('hand')!.rotation.set(right?.06+.28*flight:0,right?-.08-.31*sweep:0,right?-.08:-.094,'YXZ')
     const open=right?0:flight
     for(let i=0;i<4;i++){
       side.getObjectByName('digit'+i)!.rotation.set((.025+.17*open)*(1.5-i),0,-.12+.26*open)
@@ -324,6 +328,10 @@ export function poseRaiser(frame:Group,flight=0,sweep=0){
     }
   }
   frame.updateMatrixWorld(true)
+}
+
+export function buildRaiserHull(map:Texture|null){
+  return buildRaiser(new MeshStandardMaterial({map,transparent:true,vertexColors:true,metalness:.22,roughness:.52}))
 }
 
 export function buildRaiser(material:MeshStandardMaterial){

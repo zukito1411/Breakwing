@@ -7,7 +7,7 @@ import type { Player, Enemy, Shot } from './types'
 type Lock={ id:number; x:number; y:number; lift:number }
 type Cut=Lock & {age:number; power:number; burst:boolean; move:number; hits:number}
 type Sortie=Lock & {age:number; power:number; shots:number; flash:number; px:number; py:number; altitude:number}
-export type Duel={cooldown:number; next:number; flight?:Sortie; cut?:Cut}
+export type Duel={cooldown:number; next:number; blade?:number; flight?:Sortie; cut?:Cut}
 export const SORTIE_COOLDOWN=13, RETURN=3.42, LAND=3.92, FINISH=1.58, SLASH=.39
 // Open the arms before Fatum leaves, and seat it before easing back to
 // flight. Keep both transitions inside the sortie, clear of all eight shots.
@@ -34,9 +34,12 @@ export function duelReady(p:Player,held?:boolean){
   return held===undefined ? !s?.cooldown || !p.specialCooldown : held ? !p.specialCooldown : !s?.cooldown
 }
 export function beginDuel(p:Player,held:boolean,attack:number,cooldown:number){
-  if(!duelReady(p,held))return false
+  const raiser=p.visualShipKey==='ooRaiser'
+  if(!duelReady(p,raiser || held))return false
   const d=state(p), power=attack+9
-  if(held){
+  if(raiser || held){
+    // Trans-Am starts on the fully extended pose from the camera move.
+    if(raiser)d.blade=1
     d.cut={...point(p),power,age:0,burst:true,move:0,hits:0}
     p.invuln=Math.max(p.invuln,FINISH)
     p.fireCooldown=FINISH
@@ -74,10 +77,13 @@ export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly E
   if(enemy){
     d.cut={...point(p),power:attack+9,age:0,burst:false,move:d.next,hits:0}
     track(d.cut,enemy,view)
-    d.next=(d.next+1)%3
+    d.next=(d.next+1)%(p.visualShipKey==='ooRaiser'?2:3)
     p.fireCooldown=SLASH
     return 'cut'
   }
+  // Keep the sword out between linked cuts. Give the edge time to
+  // clear the bore when the last nearby target drops out of reach.
+  if(d.blade)return
   emit({kind:'freedomRay',railSide:1,x:p.x+1.8,y:p.y-4,vx:0,vy:-158,radius:1.7,damage:Math.ceil((attack+9)*.64)})
   p.fireCooldown=.1
   return 'laser'
@@ -111,6 +117,9 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
     if(f.age>=LAND-1e-8)d.flight=undefined
   }
   const c=d.cut
+  if(p.visualShipKey==='ooRaiser'){
+    d.blade=Math.min(1,Math.max(0,(d.blade??0)+(c?dt/.105:-dt/.095)))
+  }
   if(!c)return
   c.age+=dt
   const limit=c.burst?contacts.length:1
@@ -123,7 +132,7 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
     const base=c.power*(c.burst?finish?22:11:3.3)
     const ratio=c.burst?(finish?.20:.10):0
     hit(e,Math.ceil(Math.max(base,e.isBoss?e.maxHp*ratio:0)),
-      finish?'finish':(c.burst?step:c.move)===2?'kick':'slash')
+      finish?'finish':p.visualShipKey!=='ooRaiser' && (c.burst?step:c.move)===2?'kick':'slash')
   }
   if(c.age+1e-8>=(c.burst?FINISH:SLASH))d.cut=undefined
 }

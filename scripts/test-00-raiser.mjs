@@ -6,11 +6,13 @@ import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games/raid',contents:`
   export * from './raiserArmor'
-  export {rigMechHull} from './mechHullRig'
+  export {ChaseFlight} from './chaseFlight'
+  export {advanceDuel,beginDuel,fireDuel,SLASH,FINISH} from './duel'
+  export {rigMechHull,poseMechHull} from './mechHullRig'
   export {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
   export * as T from 'three'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {T,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull}=await import(
+const {T,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 const model=buildRaiser(new T.MeshStandardMaterial({vertexColors:true}))
@@ -30,19 +32,61 @@ for(const {array} of Object.values(g.attributes))assert.ok(array.every(Number.is
 assert.ok(g.attributes.uv.array.every(v=>v>=0 && v<=1))
 assert.equal(new Set(g.attributes.mechPivot.array).size,panels.length)
 for(const p of panels)assert.ok(p.userData.panel.index.array.every(i=>i<p.userData.panel.attributes.position.count))
-const tip=()=>frame.getObjectByName('swordIII').localToWorld(new T.Vector3(-1,-8.56,-161))
+const blade=frame.getObjectByName('gnBlade')
+const tip=()=>blade.localToWorld(new T.Vector3(0,-102,-7.8))
+const inGun=()=>blade.parent.worldToLocal(tip())
 const binder=()=>frame.getObjectByName('binder').localToWorld(new T.Vector3(0,-109,0))
 poseRaiser(frame)
-assert.ok(tip().y<-50 && binder().y<0)
+assert.ok(inGun().y>75 && binder().y<0)
 for(const s of [-1,1]){
   const boot=frame.getObjectByName('hip'+s).getObjectByName('boot')
   const foot=boot.localToWorld(new T.Vector3(0,0,-21)).sub(boot.getWorldPosition(new T.Vector3()))
   assert.ok(Math.abs(foot.y)<.001 && foot.x*s>0)
 }
 poseRaiser(frame,1)
-assert.ok(tip().z<-140 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
+assert.ok(inGun().y>75 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
 poseRaiser(frame,1,1)
-assert.ok(tip().x>145)
+assert.ok(inGun().y<-125 && Math.abs(inGun().z)<1e-4)
+const p={visualShipKey:'ooRaiser',x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0}
+const view=new ChaseFlight(), far={id:1,x:50,y:16,hp:5000,maxHp:5000,radius:5}
+const near={...far,id:2,y:69}
+const shots=[], hits=[]
+const emit=s=>shots.push(s), hit=(e,power,kind)=>hits.push([e.id,kind])
+const rifle=rig.sides[1].rail
+assert.equal(rifle,rig.raiser.blade.parent)
+function checkPose(open){
+  for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
+    poseMechHull(rig,{key:'ooRaiser',landscape,duel:p.duel},chase,.36,120,.23)
+    assert.equal(rifle.position.length(),0)
+    assert.ok(Math.abs(rig.raiser.blade.rotation.x+(open?0:Math.PI))<1e-6)
+    assert.ok(rig.transforms.every(j=>j.local.elements.every(Number.isFinite)))
+  }
+}
+assert.equal(fireDuel(p,16,view,[far],emit),'laser')
+assert.equal(shots[0].railSide,1)
+checkPose(false)
+for(let k=0;k<2;k++){
+  p.fireCooldown=0
+  assert.equal(fireDuel(p,16,view,[far,near],emit),'cut')
+  assert.equal(p.duel.cut.move,k)
+  advanceDuel(p,.05,view,[near],hit)
+  if(!k)assert.ok(p.duel.blade>0 && p.duel.blade<1)
+  advanceDuel(p,.14,view,[near],hit)
+  checkPose(true)
+  advanceDuel(p,SLASH-.19,view,[near],hit)
+}
+assert.deepEqual(hits,[[2,'slash'],[2,'slash']])
+p.fireCooldown=0
+fireDuel(p,16,view,[far],emit)
+assert.equal(shots.length,1,'wait for the blade to clear the muzzle')
+advanceDuel(p,.1,view,[far],hit)
+assert.equal(fireDuel(p,16,view,[far],emit),'laser')
+checkPose(false)
+assert.ok(beginDuel(p,false,16,23))
+assert.ok(!p.duel.flight && p.duel.cut.burst)
+advanceDuel(p,FINISH,view,[far],hit)
+assert.deepEqual(hits.slice(2).map(h=>h[1]),['slash','slash','slash','slash','finish'])
+assert.ok(!beginDuel(p,false,16,23))
 console.log('00 Raiser |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
 
 if(process.argv[2]){
@@ -65,7 +109,7 @@ if(process.argv[2]){
     for(let i=0;i<geometry.index.count;i+=3){
       const tri=geometry.index.array.subarray(i,i+3),j=tri[0]
       const r=color.getX(j),g=color.getY(j),b=color.getZ(j)
-      const finish=g>.65 && r<.12 && b>.28 ? 6 : g>.07 && g>r*1.26 && g>b*1.08 ? (p.name==='swordIII'?7:5)
+      const finish=g>.65 && r<.12 && b>.28 ? 6 : g>.07 && g>r*1.26 && g>b*1.08 ? (p.name==='gnBlade'?7:5)
         : r>.21 && r>b*2 ? (g>.115 ? 4:3) : b>.1 && b>g*2.14 ? 1 : b<.37 ? 2 : 0
       batches[finish].push(...tri)
     }

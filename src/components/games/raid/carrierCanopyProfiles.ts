@@ -60,6 +60,7 @@ const profiles: Record<string, Views> = {
 // access panels sit in the chest armor, measured on frame 1 of the dock atlas.
 const mechPanels: Record<string, Canopy> = {
   godGundam: canopy([[127,119],[136,120],[139,126],[136,133],[130,135],[124,130],[124,124]], [126,130], true),
+  ooRaiser: canopy([[131,95],[144,88],[156,96],[154,112],[137,118],[127,107]], [142,103], true),
   infiniteJustice: canopy([[129,93],[142,88],[154,98],[151,112],[136,117],[124,106]], [136,104], true),
   strikeFreedom: canopy([[126,94],[139,90],[152,99],[149,112],[135,116],[125,108]], [134,104], true),
   epyon: canopy([[129,99],[143,93],[157,100],[153,114],[137,116]], [142,108], true),

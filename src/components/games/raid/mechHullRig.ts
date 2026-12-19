@@ -1,5 +1,6 @@
 import type { ArchangelCue } from './archangelFlight'
 import { poseArchangelPilot } from './archangelPose'
+import { poseRaiserCombat, raiserJoints } from './raiserRig'
 import { justiceJoints, poseJustice } from './justiceRig'
 import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
 import { Vector3, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
@@ -33,7 +34,7 @@ const limb = (root:Object3D,side:number) => {
     elbow:arm.getObjectByName('elbow')!, hand:arm.getObjectByName('hand')!,
     thigh:leg.getObjectByName('thigh')!, knee:leg.getObjectByName('knee')!, boot:leg.getObjectByName('boot')!,
     talons:arm.getObjectByName('talons'),
-    rail:arm.getObjectByName('rail'), arch:hinge?.getObjectByName('arch'),
+    rail:arm.getObjectByName('rail')??arm.getObjectByName('swordIII'), arch:hinge?.getObjectByName('arch'),
     fan:hinge?.getObjectByName('fan'), mantle:hinge?.getObjectByName('mantle'),
     sail:hinge?.getObjectByName('sail'), vane:hinge?.getObjectByName('vane'),
     hinge, binders:freedomJoints(hinge), upper:hinge?.getObjectByName('upper'), middle:hinge?.getObjectByName('middle'), lower:hinge?.getObjectByName('lower'),
@@ -126,7 +127,7 @@ export function rigMechHull(object:Object3D) {
     pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
     target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
   } : undefined
-  return {frame,transforms,justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
+  return {frame,transforms,raiser:raiserJoints(frame),justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     freedom:frame.getObjectByName('hipRails') ? {pose:0,pulse:0,elapsed:0,impacts:Array.from({length:4},()=>new Vector3())} : undefined,
     hipRails:frame.getObjectByName('hipRails'),waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
@@ -161,7 +162,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const pitch=chase ? .89 : view ? -.79 : -.08
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
-  const wing=draw.key==='wingGundam' || draw.key === 'strikeFreedom' || draw.key === 'infiniteJustice'
+  const wing=draw.key==='wingGundam' || draw.key === 'strikeFreedom' || draw.key === 'infiniteJustice' || draw.key === 'ooRaiser'
   const {belt,hip,shinLength,crouchOffset,spreadCorrection}=rig.hatch ? godFit : tallFit
   // The folding rig sets its own hip, waist and chest positions in poseDragon.
   if(!rig.dragon) {
@@ -239,7 +240,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
       .10*reach+(rig.hatch ? .24*display : 0),-(ninja ? .177 : rig.hatch ? .055 : .14)*display-.06*cock)
     p.hand.rotation.set(-.11+.16*reach-.24*cock+.19*follow,-.26*reach,0)
 
-    if(p.rail) {
+    if(p.rail && !rig.raiser) {
       // Forward aim is relative to the current camera and torso pitch.
       // At rest the rifles hang below the fists, angled clear of the deck.
       const aim=view ? 1.57 : chase ? Math.PI-.45*climb : 2.60
@@ -430,6 +431,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
+  if(rig.raiser)poseRaiserCombat(rig,draw,chase,climb,reduced,dragoonView)
   if(launch?.follow && !rig.dragon)poseArchangelPilot(rig,draw.key,launch)
   if(rig.justice)poseJustice(rig,draw,chase,reduced,dragoonView)
   if(draw.key==='strikeFreedom'){

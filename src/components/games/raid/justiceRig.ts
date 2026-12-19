@@ -34,8 +34,8 @@ function bend(joint:Object3D,x:number,y:number,z:number,u:number){
 }
 // Stage the five strikes around the lock. Vary approach height and distance
 // on a continuous curve. On a kill, bridge the old and new target positions.
-function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<LiveHullDraw['duel']>['cut']>,stroke:number){
-  const j=rig.justice!, t=cut.age
+export function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<LiveHullDraw['duel']>['cut']>,stroke:number){
+  const j=rig.justice??rig.raiser!, t=cut.age
   rig.frame.parent!.updateWorldMatrix(true,false)
   inv.copy(rig.frame.parent!.matrixWorld).invert()
   weaponWorld(point,view,cut.x,cut.y,cut.lift)

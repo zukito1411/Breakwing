@@ -61,6 +61,7 @@ const RAID_SHIP_NOZZLES: Partial<Record<string, readonly ReturnType<typeof nozzl
   coreLanderBurningElite: [nozzle(144, 228, 21)],
   godGundam: [nozzle(139, 94, 7), nozzle(149, 94, 7)],
   godGundamBurning: [nozzle(139, 111, 7), nozzle(149, 111, 7)],
+  ooRaiser: [nozzle(134,117,6),nozzle(154,117,6)],
   infiniteJustice: [nozzle(134,118,9),nozzle(154,118,9)],
   strikeFreedom: [nozzle(137,112,9),nozzle(151,112,9)],
   epyon: [nozzle(136,115,7),nozzle(152,115,7)],
@@ -75,11 +76,11 @@ export function getRaidShipNozzles(key: string) {
 export function usesRaidRemasteredHullArt(key: string) {
   // Keep the original sprite filters for the legacy Core Lander and Gundam PNGs.
   return key !== 'coreLander' && key !== 'coreLanderBurning' &&
-    key !== 'godGundam' && key !== 'godGundamBurning' && key !== 'spiegel' && key !== 'wingGundam' && key !== 'epyon' && key !== 'strikeFreedom' && key !== 'infiniteJustice' && !!getRaidShipNozzles(key)
+    key !== 'godGundam' && key !== 'godGundamBurning' && key !== 'spiegel' && key !== 'wingGundam' && key !== 'epyon' && key !== 'strikeFreedom' && key !== 'infiniteJustice' && key !== 'ooRaiser' && !!getRaidShipNozzles(key)
 }
 
 export function getRaidExhaustScale(key: string, outletCount: number) {
-  if (key === 'godGundam' || key === 'godGundamBurning' || key === 'spiegel' || key === 'wingGundam' || key === 'epyon' || key === 'strikeFreedom' || key === 'infiniteJustice') return .28
+  if (key === 'godGundam' || key === 'godGundamBurning' || key === 'spiegel' || key === 'wingGundam' || key === 'epyon' || key === 'strikeFreedom' || key === 'infiniteJustice' || key === 'ooRaiser') return .28
   const base = getRaidShipBaseVisualKey(key)
   if (base === 'coreLander') return .74
   if (base === 'coreLanderBurning') return .62

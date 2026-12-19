@@ -2,6 +2,7 @@ import { ArchangelFlight, type ArchangelCue } from './archangelFlight'
 import { BurstCamera } from './burstCamera'
 import type { BurstIntro } from './burstIntro'
 import { JusticeLight } from './justiceLight'
+import { gnMuzzle } from './raiserFlight'
 import { justiceTip } from './justiceArmor'
 import { fullBurstPose } from './dragoons'
 import { DragoonBeams } from './dragoonBeams'
@@ -648,7 +649,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     if(railSide){
       const rail=sides[railSide<0 ? 0 : 1].rail
       if(!rail)return
-      const muzzle=key==='infiniteJustice'?justiceTip:key==='strikeFreedom'?freedomTip:railTip
+      const muzzle=key==='ooRaiser'?gnMuzzle:key==='infiniteJustice'?justiceTip:key==='strikeFreedom'?freedomTip:railTip
       const tip=this.nozzlePoint.set(muzzle[0],muzzle[1],muzzle[2]).applyMatrix4(rail.matrixWorld).project(this.camera)
       return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
     }
@@ -840,6 +841,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
     } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
       orientSideMech(group.rotation,angle,dock,draw.dragoons ? fullBurstPose(draw.dragoons) : draw.wingBrace)
+      // Expose the rifle side and visor between the forward GN binders.
+      if(node.rig.raiser)group.rotation.y-=.32*(1-dock)
       // A folded dragon flies along +Y like a fighter. Transfer both
       // the view and roll to the fighter basis during the same fold.
       if (dragon) group.quaternion.slerp(this.viewTurn.copy(this.headingTurn).multiply(this.flightViewTurn),dragon)

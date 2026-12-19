@@ -3792,7 +3792,7 @@ export function GradiusRaid({
       syncSnapshot()
       return
     }
-    if (model === 'infiniteJustice') {
+    if (model === 'infiniteJustice' || model === 'ooRaiser') {
       if(stageEntryRef.current>0 || windUp())return
       const attack=getPlayerBaseAttack(sourcePlayer)+getGodGundamStageAttackBonus(stageRef.current)
       if(!beginDuel(sourcePlayer,held,attack,getNukeCooldownSeconds(stageRef.current)))return
@@ -4434,7 +4434,7 @@ export function GradiusRaid({
         viewport.cssWidth, viewport.cssHeight, firingPose || reducedFlightMotion ? 0 : bank, landscapeRef.current,
         player.sizeScale, coreLanderCombatModel, firingPose?.wing)
       : pushMainShot
-    if (coreLanderCombatModel === 'infiniteJustice') {
+    if (coreLanderCombatModel === 'infiniteJustice' || coreLanderCombatModel === 'ooRaiser') {
       const cue=fireDuel(player,baseDamage,pilotFlight,enemiesRef.current,pushMainShot)
       if(cue==='laser')playGameSound('laser',raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
@@ -7788,7 +7788,7 @@ export function GradiusRaid({
     }
     const spawnGodGundamPassiveStrike = (owner: Player, target: Vec & { radius: number }, visualIndex: number, sourceOverride?: Vec, preserveChain = false, attackSideOverride?: -1 | 1) => {
       const model = getPlayerCoreLanderCombatModel(owner, progressRef.current) ?? 'godGundam'
-      if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom' || model === 'infiniteJustice') return
+      if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom' || model === 'infiniteJustice' || model === 'ooRaiser') return
       const sourceX = sourceOverride?.x ?? owner.godMeleeChainX ?? owner.x
       const sourceY = sourceOverride?.y ?? owner.godMeleeChainY ?? owner.y
       const side = sourceX <= target.x ? -1 : 1
@@ -8043,7 +8043,7 @@ export function GradiusRaid({
           const hit:Shot={id:shotId++,kind:beam?'freedomRay':'epyonSlash',x,y,vx:x-owner.x,vy:y-owner.y,radius:3,damage:power}
           const blocked=isRaidBossShielded(enemy)
           recordBossImpact(enemy,hit,blocked,flight.enabled?0:undefined)
-          spawnSparks(x,y,blocked?'#ffcd64':beam?'#70ffe4':'#ff679f',final?30:beam?4:10,final?9:5,undefined,flight.enemyLift(enemy))
+          spawnSparks(x,y,blocked?'#ffcd64':beam || owner.visualShipKey==='ooRaiser'?'#70ffe4':'#ff679f',final?30:beam?4:10,final?9:5,undefined,flight.enemyLift(enemy))
           if(beam)playGameSound('laser',raidAudioPosition(x,y,landscapeRef.current,player))
           else playRaidCue('heavy',raidStereoPan(x,y,landscapeRef.current))
           if(final)triggerScreenShake(3,230)
@@ -9436,12 +9436,13 @@ export function GradiusRaid({
       },
     }
   }
-  const specialLabel = epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
+  const transAm = specialModel === 'ooRaiser'
+  const specialLabel = transAm ? 'Trans-Am' : epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
     : epyonAction === 'dragon' ? hudText.dragon : specialModel==='infiniteJustice' ? 'FATUM-01' : usingFreedom ? 'DRAGOON' : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
-  const specialLaunchLabel = freedom ? freedom.title : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
-  const specialLockedLabel = specialModel==='infiniteJustice' ? 'Fatum-01 · Infinite Assault' : usingFreedom ? hudText.dragoonLocked : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
-  const specialCoolingLabel = specialModel==='infiniteJustice' ? 'Infinite Assault '+hudText.cooldown : usingFreedom ? 'Full Burst '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
-  const specialAvailableLabel = usingFreedom || usingEpyon ? specialLaunchLabel : usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
+  const specialLaunchLabel = transAm ? 'Trans-Am' : freedom ? freedom.title : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
+  const specialLockedLabel = transAm ? 'Trans-Am' : specialModel==='infiniteJustice' ? 'Fatum-01 · Infinite Assault' : usingFreedom ? hudText.dragoonLocked : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
+  const specialCoolingLabel = transAm ? 'Trans-Am '+hudText.cooldown : specialModel==='infiniteJustice' ? 'Infinite Assault '+hudText.cooldown : usingFreedom ? 'Full Burst '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
+  const specialAvailableLabel = transAm || usingFreedom || usingEpyon ? specialLaunchLabel : usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
   const nukeDisplay = freedom ? freedom.tapText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
   const nukeHint = freedom ? freedom.holdText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown
     : usingEpyon ? bladeHint : controllerActive ? 'RB / R1' : hudText.space
@@ -9550,7 +9551,7 @@ export function GradiusRaid({
     }
     const charging = hudPlayer === player ? epyonAction === 'excalibur'
       : sameScreenCoop ? specialPress[1].icon(hudPlayer.epyon) === 'excalibur' : Boolean(hudPlayer.epyon?.excaliburCharge)
-    const label = model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
+    const label = model==='ooRaiser' ? 'Trans-Am' : model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
       ? hudText.buster : usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0

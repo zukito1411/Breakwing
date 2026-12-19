@@ -641,7 +641,8 @@ public class LanRelayServer {
         if ("coreLander".equals(shipKey)) {
             return ("coreLander".equals(visualShipKey) || "coreLanderBurning".equals(visualShipKey)
                 || "coreLanderElite".equals(visualShipKey) || "coreLanderBurningElite".equals(visualShipKey)
-                || "godGundam".equals(visualShipKey) || "godGundamBurning".equals(visualShipKey) || "spiegel".equals(visualShipKey))
+                || "godGundam".equals(visualShipKey) || "godGundamBurning".equals(visualShipKey) || "spiegel".equals(visualShipKey)
+                || "ooRaiser".equals(visualShipKey))
                 ? visualShipKey
                 : "coreLander";
         }

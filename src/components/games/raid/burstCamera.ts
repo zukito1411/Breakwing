@@ -36,7 +36,10 @@ export class BurstCamera {
 
   prepare(draw:LiveHullDraw,intro:BurstIntro){
     const t=intro.age/burstSeconds[intro.model]
-    if(intro.model==='infiniteJustice'){
+    if(intro.model==='ooRaiser'){
+      draw.swordWindup=ease(.16,.59,t)
+      draw.duel=undefined
+    }else if(intro.model==='infiniteJustice'){
       draw.justiceWindup=t
       draw.duel=undefined
     }else if(intro.model==='wingGundam'){
@@ -60,7 +63,7 @@ export class BurstCamera {
   pose(rig:MechRig,intro:BurstIntro){
     const {model}=intro, t=intro.age/burstSeconds[model]
     const focus=burstFocus(t), draw=ease(.015,.39,t), snap=ease(.37,.62,t)
-    if(model==='epyon' || model==='infiniteJustice')return // Each suit's own rig handles its blade pose.
+    if(model==='ooRaiser' || model==='epyon' || model==='infiniteJustice')return // Each suit's own rig handles its blade pose.
     if(model==='strikeFreedom'){
       this.bend(rig.hipRails!,1.59,0,0,focus)
       this.bend(rig.head,-.09,.18*(1-snap),0,focus)
@@ -140,7 +143,7 @@ export class BurstCamera {
     this.skyPower=sky.intensity
 
     const justice=model==='infiniteJustice'
-    const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon'
+    const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon' || model==='ooRaiser'
     const reveal=ease(.27,.66,t), strike=ease(.68,.85,t)
     // Start just off the cheek, follow the saber coupling, then crane down
     // to frame the full staff as the knee lifts. Track the pilot in the live scene.

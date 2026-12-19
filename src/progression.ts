@@ -207,7 +207,7 @@ export type ShipMasteryRecord = {
 export type ShipCosmeticKey = 'trail' | 'aura' | 'frame'
 export type ShipCosmeticEquipState = Partial<Record<ShipCosmeticKey, boolean>>
 export type MesiahShipColor = 'black' | 'white'
-export const CORE_LANDER_MODELS = ['godGundam', 'spiegel', 'wingGundam', 'epyon', 'strikeFreedom','infiniteJustice'] as const
+export const CORE_LANDER_MODELS = ['godGundam', 'spiegel', 'wingGundam', 'epyon', 'strikeFreedom','infiniteJustice','ooRaiser'] as const
 export type CoreLanderModel = typeof CORE_LANDER_MODELS[number]
 
 export type ProgressState = {
@@ -979,7 +979,7 @@ export function isCoreLanderGodGundamUnlocked(progress: ProgressState) {
 
 export function isCoreLanderModelUnlocked(progress: ProgressState, model: CoreLanderModel) {
   if (model === 'spiegel') return isCoreLanderGodGundamUnlocked(progress)
-  if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom' || model === 'infiniteJustice') return hasProgressionUnlockOverride() ||
+  if (model === 'wingGundam' || model === 'epyon' || model === 'strikeFreedom' || model === 'infiniteJustice' || model === 'ooRaiser') return hasProgressionUnlockOverride() ||
     (progress.shipMastery.coreLander?.totalScore ?? 0) >= WING_GUNDAM_UNLOCK_SCORE
   return model === 'godGundam'
 }

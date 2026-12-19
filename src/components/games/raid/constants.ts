@@ -176,7 +176,7 @@ export function getShipSpriteSize(shipKey: string, context: 'player' | 'option' 
   if (shipKey === 'mesiahRaptorBlack' || shipKey === 'mesiahRaptorWhite') return context === 'player' ? 74 : context === 'option' ? 36 : 80
   if (shipKey === 'godGundam') return context === 'player' ? 122 : context === 'option' ? 40 : 116
   if (shipKey === 'godGundamBurning') return context === 'player' ? 122 : context === 'option' ? 40 : 116
-  if (shipKey === 'spiegel' || shipKey === 'wingGundam' || shipKey === 'epyon' || shipKey === 'strikeFreedom' || shipKey === 'infiniteJustice') return context === 'player' ? 122 : context === 'option' ? 40 : 116
+  if (shipKey === 'spiegel' || shipKey === 'wingGundam' || shipKey === 'epyon' || shipKey === 'strikeFreedom' || shipKey === 'infiniteJustice' || shipKey === 'ooRaiser') return context === 'player' ? 122 : context === 'option' ? 40 : 116
   if (shipKey === 'coreLanderBurning') return context === 'player' ? 116 : context === 'option' ? 46 : 112
   if (shipKey === 'coreLander') return context === 'player' ? 110 : context === 'option' ? 44 : 108
   if (shipKey === 'dreadnought') return context === 'player' ? 88 : context === 'option' ? 40 : 88
