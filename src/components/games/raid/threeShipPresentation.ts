@@ -16,6 +16,7 @@ import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
 import { HullDestructionBatch } from './hullDestruction'
+import { RaiserWake } from './raiserWake'
 import { WingFeathers } from './wingFeathers'
 import { HullExhaust, fighterSockets } from './hullExhaust'
 import { HullLampBatch } from './hullLampBatch'
@@ -46,7 +47,7 @@ import { bindLiveHulls, unbindLiveHulls, type LiveHullDraw, type LiveHullDestruc
 
 const needsProtectionContour = (key: string) => !isRaidMech(key) && (!ENEMY_HULL_SPECS[key] || SHIELDED_FIGHTER_HULLS.has(key))
 
-type HullNode = { devil?: ReturnType<typeof prepareHullSurfaces>['devil']; rig?: MechRig; exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
+type HullNode = { wake?: RaiserWake; devil?: ReturnType<typeof prepareHullSurfaces>['devil']; rig?: MechRig; exhaustPaint?: string; engineWear?: LiveHullDraw['wear']; ports: number[][]; thrust: number; bossForceField: number; pilotProtection?: PilotFieldFrame; lamps: HullLampBinding[]; lampSize: number; lampOpacity: number; bankPose?: EnemyBankPose; body?: Mesh; hit: number; key: string; group: Group; object: Object3D; used: number; materials: Material[]; surfaces: HullSurfaceBinding[]; transient?: boolean }
 
 /** Live player, support, fighter and cosmetic-copy meshes share one transparent layer.
  * Pixi owns scenery GLBs and Canvas retains the HUD and fallback effects. */
@@ -342,6 +343,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         node.group.visible = false
         node.group.removeFromParent()
         if (!admitted) {
+          node.wake?.dispose()
           for (const material of node.materials) material.dispose()
           releaseHull(key, node.object)
         }
@@ -707,7 +709,11 @@ export class ThreeShipPresentation implements LiveHullSink {
     let body: Mesh | undefined
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     const ports = key.startsWith('fighter') && body ? fighterSockets(body,key) : asset.registration.nozzles
-    return { devil: prepared.devil, rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
+    // The wake is a sibling of the hull, outside the protection-mask layer.
+    const wake=prepared.rig?.raiser && body && !this.inspection
+      ? new RaiserWake(prepared.rig,body.geometry) : undefined
+    if(wake)group.add(wake.root)
+    return { wake, devil: prepared.devil, rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
       materials: prepared.owned, surfaces: prepared.bindings }
   }
 
@@ -740,6 +746,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.hulls.set(draw.id,node)
     }
     node.lampSize=draw.size;node.lampOpacity=draw.alpha
+    if(node.wake && node.used<this.frame-1)node.wake.reset()
     node.used = this.frame
     if (node.body) node.body.visible = true
     node.transient=draw.id.startsWith('fx:')
@@ -1088,6 +1095,11 @@ export class ThreeShipPresentation implements LiveHullSink {
       for (const node of this.hulls.values()) {
         if (!node.group.visible) continue
         if (!node.transient) this.lamps.addPrepared(node.lamps,node.lampSize,node.lampOpacity)
+        if(node.wake && node.rig){
+          if(!node.transient && node.thrust && node.rig.airborne>.01 && !this.reduced.matches){
+            node.wake.update(node.rig,this.fieldTime,!!this.chase,this.sideView,node.lampOpacity*node.rig.airborne)
+          }else if(node.wake.root.visible)node.wake.reset()
+        }
         if(node.rig?.justice && !node.transient){
           this.justiceLight?.add(node.rig,this.reduced.matches)
           this.dragoons?.addFatum(node.rig,this.exhaust,this.fieldTime,node.lampOpacity)
@@ -1162,6 +1174,7 @@ export class ThreeShipPresentation implements LiveHullSink {
 
   private releaseNode(node: HullNode) {
     node.bankPose = undefined
+    node.wake?.reset()
     const pool = this.nodePools.get(node.key)
     const limit=8
     if (!this.disposed && pool && pool.length < limit) {
@@ -1169,6 +1182,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       pool.push(node)
       return
     }
+    node.wake?.dispose()
     for (const material of node.materials) material.dispose()
     releaseHull(node.key, node.object)
     node.group.removeFromParent()

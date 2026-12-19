@@ -9,7 +9,7 @@ type Track=readonly (readonly number[])[]
 function tangent(a:number,b:number){
   return a*b>0 ? 2*a*b/(a+b) : 0
 }
-function sample(keys:Track,t:number,out:Float32Array){
+export function sampleJointTrack(keys:Track,t:number,out:Float32Array){
   let j=1
   while(j<keys.length-1 && t>keys[j][0])j++
   const a=keys[j-1],b=keys[j],prev=keys[j-2],next=keys[j+1]
@@ -109,9 +109,9 @@ export function newPose(){
   return {body:new Float32Array(7),arms:[new Float32Array(7),new Float32Array(7)],legs:[new Float32Array(4),new Float32Array(4)]}
 }
 export function sampleJustice(pose:ReturnType<typeof newPose>,t:number){
-  sample(body,t,pose.body)
-  sample(right,t,pose.arms[1])
-  sample(left,t,pose.arms[0])
-  sample(rightLeg,t,pose.legs[1])
-  sample(leftLeg,t,pose.legs[0])
+  sampleJointTrack(body,t,pose.body)
+  sampleJointTrack(right,t,pose.arms[1])
+  sampleJointTrack(left,t,pose.arms[0])
+  sampleJointTrack(rightLeg,t,pose.legs[1])
+  sampleJointTrack(leftLeg,t,pose.legs[0])
 }

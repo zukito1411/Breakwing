@@ -591,12 +591,7 @@
 .raid [data-mech-skill="wingGundam"] { --skill-tile: 100% 0; --skill-rim: #77edff; }
 .raid [data-mech-skill="strikeFreedom"] { --skill-rim: #7cffbe; }
 .raid [data-mech-skill="infiniteJustice"] { --skill-rim: #fc879d; }
-.raid [data-mech-skill="ooRaiser"] { --skill-rim: #60ffe0; }
-.raid [data-mech-skill="ooRaiser"]::before {
-  background: radial-gradient(circle at 50% 50%, #d3fff9 0 8%, #10bd95 10% 18%, #021f35 21% 25%, #51f5ce 27% 30%, transparent 33%),
-    linear-gradient(135deg, transparent 41%, #13af9e 42%, #efffff 47% 53%, #58ffcf 57%, transparent 59%),
-    radial-gradient(ellipse, #08717c, #0b2443 59%, transparent 68%);
-}
+.raid [data-mech-skill="ooRaiser"] { --skill-rim: #ff5277; }
 .raid [data-mech-skill="epyon"] { --skill-rim: #86f6ab; }
 .raid [data-epyon-action="dragon"] { --skill-tile: 0 100%; }
 .raid [data-epyon-action="suit"] { --skill-tile: 50% 100%; }
@@ -625,6 +620,7 @@
 .raid [data-freedom-action="burst"]::before {
   background: var(--ui-full-burst) center / contain no-repeat;
 }
+.raid [data-mech-skill="ooRaiser"]::before { background: var(--ui-trans-am) center / contain no-repeat; }
 .raid [data-mech-skill="infiniteJustice"]::before { background: var(--ui-lifter) center / contain no-repeat; }
 .raid [data-mech-skill="infiniteJustice"][data-freedom-action="burst"] { --skill-rim: #ffb8d6; }
 .raid [data-mech-skill="infiniteJustice"][data-freedom-action="burst"]::before { background: var(--ui-assault) center / contain no-repeat; }

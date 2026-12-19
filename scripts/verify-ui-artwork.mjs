@@ -9,9 +9,9 @@ const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser']
 const required = [
   'assets/ships/00-raiser-cavity-v1.webp',
-  'assets/ships/sideview/00-raiser-launch-v1.webp',
-  'assets/ships/sideview/00-raiser-rear-v1.webp',
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='ooRaiser'?1:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
+  'assets/ships/sideview/00-raiser-launch-v2.webp',
+  'assets/ships/sideview/00-raiser-rear-v2.webp',
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
   'assets/GundamEnemy/colony-cavity-v2.webp',
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v4.webp`),
   'assets/ships/wing-gundam-cavity-v9.webp',
@@ -21,6 +21,7 @@ const required = [
   'assets/ships/sideview/infinite-justice-launch-v3.webp',
   'assets/ships/sideview/infinite-justice-rear-v4.webp',
   'assets/ui/infinite-justice-assault-v1.svg',
+  'assets/ui/00-raiser-trans-am-v1.svg',
   'assets/ui/infinite-justice-lifter-v1.svg',
   'assets/ships/strike-freedom-cavity-v6.webp',
   'assets/ships/sideview/strike-freedom-launch-v6.webp',

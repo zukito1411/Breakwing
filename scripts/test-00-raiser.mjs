@@ -6,13 +6,14 @@ import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games/raid',contents:`
   export * from './raiserArmor'
+  export {RaiserWake} from './raiserWake'
   export {ChaseFlight} from './chaseFlight'
   export {advanceDuel,beginDuel,fireDuel,SLASH,FINISH} from './duel'
   export {rigMechHull,poseMechHull} from './mechHullRig'
   export {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
   export * as T from 'three'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {T,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH}=await import(
+const {T,RaiserWake,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 const model=buildRaiser(new T.MeshStandardMaterial({vertexColors:true}))
@@ -65,7 +66,8 @@ function checkPose(open){
 assert.equal(fireDuel(p,16,view,[far],emit),'laser')
 assert.equal(shots[0].railSide,1)
 checkPose(false)
-for(let k=0;k<2;k++){
+const strikes=[]
+for(let k=0;k<3;k++){
   p.fireCooldown=0
   assert.equal(fireDuel(p,16,view,[far,near],emit),'cut')
   assert.equal(p.duel.cut.move,k)
@@ -73,9 +75,11 @@ for(let k=0;k<2;k++){
   if(!k)assert.ok(p.duel.blade>0 && p.duel.blade<1)
   advanceDuel(p,.14,view,[near],hit)
   checkPose(true)
+  strikes.push(rig.chest.quaternion.clone())
   advanceDuel(p,SLASH-.19,view,[near],hit)
 }
-assert.deepEqual(hits,[[2,'slash'],[2,'slash']])
+assert.deepEqual(hits,[[2,'slash'],[2,'slash'],[2,'slash']])
+for(const [i,q] of strikes.entries())for(const other of strikes.slice(0,i))assert.ok(q.angleTo(other)>.1)
 p.fireCooldown=0
 fireDuel(p,16,view,[far],emit)
 assert.equal(shots.length,1,'wait for the blade to clear the muzzle')
@@ -84,8 +88,26 @@ assert.equal(fireDuel(p,16,view,[far],emit),'laser')
 checkPose(false)
 assert.ok(beginDuel(p,false,16,23))
 assert.ok(!p.duel.flight && p.duel.cut.burst)
+const wake=new RaiserWake(rig,g)
+const trail=(time,x)=>{
+  poseMechHull(rig,{key:'ooRaiser',landscape:true,duel:p.duel},false,0,time)
+  model.position.x=x
+  model.updateMatrixWorld(true)
+  wake.update(rig,time,false,true,1)
+  return wake.root.children.slice(1).filter(e=>e.visible).length
+}
+assert.equal(trail(0,0),0)
+assert.equal(rig.power.value,1)
+assert.equal(trail(40,40),1)
+assert.ok(wake.root.children[0].geometry.instanceCount>2)
+assert.equal(trail(160,40),1)
+assert.equal(trail(240,40),0)
+assert.ok(trail(280,0)>0)
 advanceDuel(p,FINISH,view,[far],hit)
-assert.deepEqual(hits.slice(2).map(h=>h[1]),['slash','slash','slash','slash','finish'])
+assert.equal(trail(320,0),0)
+assert.equal(rig.power.value,0)
+wake.dispose()
+assert.deepEqual(hits.slice(3).map(h=>h[1]),['slash','slash','slash','slash','finish'])
 assert.ok(!beginDuel(p,false,16,23))
 console.log('00 Raiser |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
 

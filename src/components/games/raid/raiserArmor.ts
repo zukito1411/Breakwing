@@ -269,6 +269,8 @@ export function raiserFrame(){
   pelvis().mount(frame,'waist',0,belt)
   raiserHead().mount(body,'head',0,neck+midriff-3,-2.95)
   const pack=boat().mount(body,'pack',0,29+midriff,23.5)
+  // Keep the docking point fixed and carry the jet sockets with the hull.
+  pack.scale.set(1.2,1.18,1.14)
   pack.rotation.x=-.21
   jets().mount(pack,'engines',0,-22,-5)
   const mirror=(parent:Group,name:string,s:number)=>{
@@ -282,7 +284,7 @@ export function raiserFrame(){
     const side=mirror(body,'side',s)
     const shoulder=yoke().mount(side,'shoulder',18,32+midriff,0)
     const gn=drive().mount(shoulder,'drive',31,8,-2)
-    binder().mount(gn,'binder',24,-1,1.4)
+    binder().mount(gn,'binder',24,-1,1.4).scale.set(1.06,1.07,1.06)
     const upper=arm().mount(side,'arm',30,31+midriff,0)
     const elbow=forearm().mount(upper,'elbow',0,-29)
     const fist=hand(s>0).mount(elbow,'hand',0,-30)

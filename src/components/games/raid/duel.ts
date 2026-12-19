@@ -77,7 +77,7 @@ export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly E
   if(enemy){
     d.cut={...point(p),power:attack+9,age:0,burst:false,move:d.next,hits:0}
     track(d.cut,enemy,view)
-    d.next=(d.next+1)%(p.visualShipKey==='ooRaiser'?2:3)
+    d.next=(d.next+1)%3
     p.fireCooldown=SLASH
     return 'cut'
   }

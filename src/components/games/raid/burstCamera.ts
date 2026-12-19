@@ -37,7 +37,7 @@ export class BurstCamera {
   prepare(draw:LiveHullDraw,intro:BurstIntro){
     const t=intro.age/burstSeconds[intro.model]
     if(intro.model==='ooRaiser'){
-      draw.swordWindup=ease(.16,.59,t)
+      draw.raiserWindup=t
       draw.duel=undefined
     }else if(intro.model==='infiniteJustice'){
       draw.justiceWindup=t
@@ -142,21 +142,22 @@ export class BurstCamera {
     this.fillPower=fill.intensity
     this.skyPower=sky.intensity
 
-    const justice=model==='infiniteJustice'
-    const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon' || model==='ooRaiser'
-    const reveal=ease(.27,.66,t), strike=ease(.68,.85,t)
+    const justice=model==='infiniteJustice',raiser=model==='ooRaiser'
+    const freedom=model==='strikeFreedom', wing=model==='wingGundam', saber=model==='epyon'
+    const reveal=raiser?ease(.245,.55,t)*(1-ease(.76,.97,t)):ease(.27,.66,t), strike=ease(.68,.85,t)
     // Start just off the cheek, follow the saber coupling, then crane down
     // to frame the full staff as the knee lifts. Track the pilot in the live scene.
     const draw=ease(.27,.46,t), open=ease(.46,.66,t)
-    const angle=justice ? -.44+.32*draw-.25*open+.21*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
-    const pitch=justice ? .06-.17*draw+.17*open+.015*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
-    const bank=justice ? -.11+.19*draw-.27*open+.02*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
+    const angle=raiser ? -.29+.24*reveal+.36*strike : justice ? -.44+.32*draw-.25*open+.21*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
+    const pitch=raiser ? .04-.08*reveal : justice ? .06-.17*draw+.17*open+.015*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
+    const bank=raiser ? -.07+.07*reveal : justice ? -.11+.19*draw-.27*open+.02*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
     const aspect=side?1/camera.aspect:camera.aspect
     const focal=this.projection.elements[side?0:5]
-    const height=justice ? 76+91*draw+90*open : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
-    const width=justice ? 69+189*draw+88*open : mix(114,freedom?345:saber?226:wing?223:187,reveal)
-    const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?24+32*draw:freedom?86:wing?69:27))
-    if(justice)this.focus.set(16*open,96-38*draw-51*open,-14-12*draw+29*open).applyMatrix4(frame)
+    const height=raiser ? 158+478*reveal+162*strike : justice ? 76+91*draw+90*open : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
+    const width=raiser ? 218+106*reveal+145*strike : justice ? 69+189*draw+88*open : mix(114,freedom?345:saber?226:wing?223:187,reveal)
+    const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?24+32*draw:raiser?51:freedom?86:wing?69:27))
+    if(raiser)this.focus.set(10+6*reveal,74+102*reveal-32*strike,-19).applyMatrix4(frame)
+    else if(justice)this.focus.set(16*open,96-38*draw-51*open,-14-12*draw+29*open).applyMatrix4(frame)
     else this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)
     this.dir.set(Math.sin(angle),pitch,-Math.cos(angle)).transformDirection(frame)
     this.up.set(0,1,0).transformDirection(frame)
@@ -182,7 +183,7 @@ export class BurstCamera {
     key.position.lerp(this.dir.set(-.48,.89,-1).transformDirection(frame).multiplyScalar(1800).add(key.target.position),f)
     fill.position.lerp(this.dir.set(.94,.28,.71).transformDirection(frame).multiplyScalar(1800).add(fill.target.position),f)
     key.color.lerp(this.keyColorScratch.setHex(0xfff1df),f)
-    fill.color.lerp(this.keyColorScratch.setHex(justice?0xff86ca:saber?0x77ffba:model==='godGundam'?0xff9846:0x79c7ff),f)
+    fill.color.lerp(this.keyColorScratch.setHex(raiser?0xff3b67:justice?0xff86ca:saber?0x77ffba:model==='godGundam'?0xff9846:0x79c7ff),f)
     key.intensity=mix(this.keyPower,3.64,f)
     fill.intensity=mix(this.fillPower,2.96,f)
     sky.intensity=mix(this.skyPower,1.28,f)

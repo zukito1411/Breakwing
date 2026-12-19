@@ -9564,7 +9564,7 @@ export function GradiusRaid({
   const ownPilotKey: 'p1' | 'p2' = isNetworkMultiplayer && !multiplayerSession?.isHost ? 'p2' : 'p1'
   const coopAlly = isMultiplayer ? snapshot.allyPlayer : null
   const secondFreedom=sameScreenCoop && (coopAlly?.visualShipKey==='strikeFreedom' || coopAlly?.visualShipKey==='infiniteJustice') ? freedomHud(coopAlly,1) : undefined
-  const secondSpecial = sameScreenCoop && coopAlly && (coopAlly.visualShipKey==='epyon' || secondFreedom) && coopAlly.hp>0 &&
+  const secondSpecial = sameScreenCoop && coopAlly && (coopAlly.visualShipKey==='epyon' || coopAlly.visualShipKey==='ooRaiser' || secondFreedom) && coopAlly.hp>0 &&
     (secondFreedom?.ready ?? !coopAlly.specialCooldown) && snapshot.phase==='playing' && !nukeStageLocked
   const secondCooldown=Math.ceil(coopAlly?.epyon?.excaliburCooldown??0)
   const renderPilotHud = (hudPlayer: Player, pilotKey: 'p1' | 'p2') => {
@@ -9739,7 +9739,7 @@ export function GradiusRaid({
         <button className="raid__nuke-quick raid__blade-p2" data-mech-skill={coopAlly.visualShipKey}
           data-freedom-action={secondFreedom?.action} data-charging={secondFreedom?.charging || undefined}
           data-epyon-action={coopAlly.visualShipKey==='epyon' ? specialPress[1].icon(coopAlly.epyon) : undefined} type="button" {...specialControls(1)}
-          aria-label={secondFreedom ? 'P2 '+secondFreedom.title : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
+          aria-label={coopAlly.visualShipKey==='ooRaiser' ? 'P2 Trans-Am' : secondFreedom ? 'P2 '+secondFreedom.title : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
           {secondFreedom && <small className="raid__blade-hint">{secondFreedom.hint}</small>}
           {coopAlly.visualShipKey==='epyon' && <small className="raid__blade-hint">{secondCooldown ? '⚔ '+secondCooldown+'s' : hudText.holdExcalibur}</small>}
           <b>P2</b>

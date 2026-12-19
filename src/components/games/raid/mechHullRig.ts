@@ -54,11 +54,11 @@ export function rigMechHull(object:Object3D) {
     for(const child of bone.children)bind(child,local)
   }
   bind(frame,new Matrix4())
-  const power={value:0}
+  const power={value:0}, raiser=raiserJoints(frame)
   object.traverse(child=>{
     if(!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial))return
     const material=child.material
-    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length
+    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length+(raiser?'-trans-am':'')
     material.onBeforeCompile=shader=>{
       shader.uniforms.mechJoints={value:palette}
       shader.uniforms.mechPower=power
@@ -113,8 +113,21 @@ export function rigMechHull(object:Object3D) {
         totalEmissiveRadiance += diffuseColor.rgb * .052;
         if(vMechLight > 3.5) totalEmissiveRadiance += diffuseColor.rgb*2.6;
         else if(vMechLight > 2.5) diffuseColor.rgb *= .08;
-        else if(vMechLight > 1.5) totalEmissiveRadiance += mechPower*vec3(.01,.48,.2);
+        else if(vMechLight > 1.5) totalEmissiveRadiance += mechPower*${raiser?'vec3(.01,.61,.32)':'vec3(.01,.48,.2)'};
         else if(vMechLight > .5) totalEmissiveRadiance += diffuseColor.rgb*2.6/max(.25,access);
+      `)
+      // Tint the lit surface so panel lines, specular highlights and the
+      // brighter GN edge survive the change from cobalt to hot crimson.
+      if(raiser)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float energy = dot(outgoingLight,vec3(.28,.5,.22));
+        float edge = 1.-abs(dot(normal,normalize(vViewPosition)));
+        float violet = smoothstep(.04,.21,diffuseColor.b-diffuseColor.r);
+        vec3 dye = mix(vec3(1.7,.23,.40),vec3(1.46,.21,2.55),violet);
+        vec3 crimson = dye*(energy+.023*access);
+        crimson += vec3(.25,.91,.88)*max(0.,energy-.55);
+        crimson += vec3(.91,.092,.21)*edge*edge*edge;
+        outgoingLight = mix(outgoingLight,crimson,mechPower);
+        #include <opaque_fragment>
       `)
     }
   })
@@ -127,7 +140,7 @@ export function rigMechHull(object:Object3D) {
     pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
     target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
   } : undefined
-  return {frame,transforms,raiser:raiserJoints(frame),justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
+  return {frame,transforms,raiser,justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     freedom:frame.getObjectByName('hipRails') ? {pose:0,pulse:0,elapsed:0,impacts:Array.from({length:4},()=>new Vector3())} : undefined,
     hipRails:frame.getObjectByName('hipRails'),waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}

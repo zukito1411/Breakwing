@@ -119,7 +119,7 @@ export class BurstCharge {
     u.side.value=Number(side)
     u.power.value=ease(.16,.76,t)*(.91+.45*ease(.79,.94,t))*(1-ease(.96,1,t))
     for(const p of rig.sides){
-      if(rig.raiser)this.add(rig.raiser.drives[p.side<0?0:1].drive,0,0,0,mint,scale*48)
+      if(rig.raiser)this.add(rig.raiser.drives[p.side<0?0:1].binder,0,-34,0,mint,scale*54)
       if(key==='infiniteJustice' && rig.justice){
         const j=rig.justice, i=p.side<0?0:1
         this.add(j.wings[i].grip,0,-22,0,red,scale*44*ease(.24,.35,t))

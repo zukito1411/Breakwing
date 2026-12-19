@@ -89,6 +89,15 @@ for(const [model,ports] of Object.entries(expected)){
           }
         }
       }
+      if(model==='ooRaiser' && i>=34 && i<=45){
+        // The shoulder binders, sword tip and both feet should fit together.
+        const project=(joint,y,z=0)=>new Vector3(0,y,z).applyMatrix4(joint.matrixWorld).project(camera)
+        const tip=project(rig.raiser.blade,-325,-7.8), base=project(rig.raiser.blade,0,-7.8)
+        const across=v=>side?v.y:v.x, up=v=>side?-v.x:v.y
+        assert.ok(Math.abs(across(tip)-across(base))<.08 && up(tip)>up(base)+.54,view+' sword upright')
+        for(const v of [tip,...rig.sides.map(p=>project(p.boot,-16,-18)),...rig.raiser.drives.map(p=>project(p.binder,-109))])
+          assert.ok(Math.max(Math.abs(v.x),Math.abs(v.y))<1,view+' burst outside lens at '+i)
+      }
       if(i===42){
         const geo=orbit.charge.mesh.geometry
         assert.equal(geo.drawRange.count,ports*23*6)
