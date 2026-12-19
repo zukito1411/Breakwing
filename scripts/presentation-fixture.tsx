@@ -1,4 +1,4 @@
-import { TRANS_AM_ICON_PATH, LIFTER_ICON_PATH, ASSAULT_ICON_PATH, DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH } from '../src/components/games/raid/mechArtwork'
+import { MECH_SPECIALS_PATH, TRANS_AM_ICON_PATH, LIFTER_ICON_PATH, ASSAULT_ICON_PATH, DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH } from '../src/components/games/raid/mechArtwork'
 import { createEmptyProgress, saveProgress } from '../src/progression'
 import ReactDOM from 'react-dom/client'
 import { GradiusRaid } from '../src/components/games/GradiusRaid'
@@ -20,6 +20,7 @@ if (previewModel === 'godGundam' || previewModel === 'spiegel' || previewModel =
   saveProgress(progress, false)
 }
 const root = document.getElementById('root')!
+root.style.setProperty('--ui-mech-specials', 'url("/' + MECH_SPECIALS_PATH + '")')
 root.style.setProperty('--ui-trans-am', 'url("/' + TRANS_AM_ICON_PATH + '")')
 root.style.setProperty('--ui-lifter', 'url("/' + LIFTER_ICON_PATH + '")')
 root.style.setProperty('--ui-assault', 'url("/' + ASSAULT_ICON_PATH + '")')

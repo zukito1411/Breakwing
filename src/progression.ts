@@ -214,6 +214,7 @@ export type ProgressState = {
   version: 1
   towerDefenseEndlessUnlocked: boolean
   gradiusRaidEndlessUnlocked: boolean
+  raidTutorial?: 'skipped' | 'completed'
   mesiahShipColor: MesiahShipColor
   coreLanderModel: CoreLanderModel
   gradiusEndlessTotalScore: number
@@ -1090,7 +1091,7 @@ export function normalizeProgress(value: unknown): ProgressState {
   const empty = createEmptyProgress()
   if (!value || typeof value !== 'object') return empty
 
-  const data = value as Partial<ProgressState>
+  const { raidTutorial, ...data } = value as Partial<ProgressState>
   const shipMastery = normalizeShipMastery(data.shipMastery ?? {})
   return {
     ...empty,
@@ -1098,6 +1099,7 @@ export function normalizeProgress(value: unknown): ProgressState {
     version: 1,
     towerDefenseEndlessUnlocked: Boolean(data.towerDefenseEndlessUnlocked || getStoredTowerDefenseEndlessUnlock()),
     gradiusRaidEndlessUnlocked: Boolean(data.gradiusRaidEndlessUnlocked || data.achievements?.raid_clear || data.achievements?.fortress_fall || (data.bestStageByMode?.gradius_solo ?? 0) >= 15 || (data.bestStageByMode?.gradius_multiplayer ?? 0) >= 15),
+    ...(raidTutorial === 'completed' || raidTutorial === 'skipped' ? { raidTutorial } : {}),
     mesiahShipColor: data.mesiahShipColor === 'white' ? 'white' : 'black',
     coreLanderModel: getCoreLanderModel({ ...empty, ...data, shipMastery }),
     gradiusEndlessTotalScore: Math.max(
@@ -1135,6 +1137,8 @@ export function mergeProgressForSync(localValue: ProgressState, remoteValue: Pro
     ...remote,
     towerDefenseEndlessUnlocked: local.towerDefenseEndlessUnlocked || remote.towerDefenseEndlessUnlocked,
     gradiusRaidEndlessUnlocked: local.gradiusRaidEndlessUnlocked || remote.gradiusRaidEndlessUnlocked,
+    raidTutorial: local.raidTutorial === 'completed' || remote.raidTutorial === 'completed'
+      ? 'completed' : local.raidTutorial ?? remote.raidTutorial,
     mesiahShipColor: local.mesiahShipColor,
     coreLanderModel: local.coreLanderModel,
     bestScoreByMode: { ...remote.bestScoreByMode },

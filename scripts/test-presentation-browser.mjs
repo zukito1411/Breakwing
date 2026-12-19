@@ -107,6 +107,7 @@ try {
       await page.getByRole('dialog', { name: 'Flight Setup' }).getByRole('button', { name: 'Back', exact: true }).click()
     }
     await page.locator('button.raid__start').first().click({timeout:120000})
+    if (!item.model) await page.getByRole('button', { name: 'Skip tutorial', exact: true }).click({timeout:120000})
     await page.locator('.raid__carrier-briefing').waitFor({timeout:30000})
     await page.waitForTimeout(1200)
     const deck=page.locator('.raid__carrier-deck')

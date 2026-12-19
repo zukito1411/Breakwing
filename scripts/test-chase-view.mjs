@@ -8,10 +8,14 @@ const moduleUrl = code => 'data:text/javascript;base64,'+Buffer.from(ts.transpil
   compilerOptions: { module:ts.ModuleKind.ESNext, target:ts.ScriptTarget.ES2022 },
 }).outputText).toString('base64')
 const run = code => import(moduleUrl(code))
+const raiserUrl = JSON.stringify(moduleUrl(src('raiserTransAm')
+  .replace("'./justiceMotion'", JSON.stringify(moduleUrl(src('justiceMotion'))))))
 const duelSource = src('duel')
+  .replace("'./raiserTransAm'", raiserUrl)
   .replace("'./justiceMotion'", JSON.stringify(moduleUrl(src('justiceMotion'))))
   .replace("'./stageEncounters'", JSON.stringify(moduleUrl(src('stageEncounters'))))
 const flightSource = src('chaseFlight')
+  .replace("'./raiserTransAm'", raiserUrl)
   .replace("'./duel'", JSON.stringify(moduleUrl(duelSource)))
   .replace("'./dragoons'", JSON.stringify(moduleUrl(src('dragoons'))))
 const { ChaseView, ChaseFlight, inChaseFiringArc, CHASE_FOV, chasePilotScale, SpaceCamera } = await run(
@@ -28,6 +32,7 @@ for (const [w,h] of [[844,390],[1024,768],[1920,1080],[2460,1080]]) {
   for (const x of [4,50,96]) for (const y of [13,53,93]) {
     pilot.x=x
     flight.controlY=y
+    close(flight.enemyLift({ ...fighter(x, 46), trainingTarget: true }), flight.lift)
     view.reset()
     view.update(123,1,pilot,false,false,false,0,undefined,undefined,w/h)
     const cx=view.eyeX(w),cy=view.eyeY(h)

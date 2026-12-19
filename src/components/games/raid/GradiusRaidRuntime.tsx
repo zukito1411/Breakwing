@@ -1,3 +1,6 @@
+import { FlightSchool, needsFlightSchool } from './flightSchool'
+import { FlightLesson, FlightSchoolDialog } from './FlightSchoolHud'
+import { flightSchoolText } from './flightSchoolText'
 import { devilFrame } from './devilFraming'
 import { advanceDuel, beginDuel, clearStageDuel, duelReady, fireDuel, isDuelBurst } from './duel'
 import { drawJusticeFx } from './justiceFx'
@@ -82,7 +85,7 @@ import { FleetAudio } from '../fleetAudio'
 import { FleetRadio } from '../FleetRadio'
 import type { LanguageCode } from '../../../i18n'
 import { isCreatorPlayerName, submitLeaderboardScore } from '../../../leaderboards'
-import { getEquippedShipCosmetics, hasProgressionUnlockOverride, isCoreLanderUnlocked, loadProgress } from '../../../progression'
+import { getEquippedShipCosmetics, hasProgressionUnlockOverride, isCoreLanderUnlocked, loadProgress, saveProgress } from '../../../progression'
 import type { RunResult, RunStatus, ShipCosmeticEquipState } from '../../../progression'
 import { RAID_ELITE_SPRITE_COUNT, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, RaidShipPickerPreview, RaidShipSprite } from '../RaidShipSprite'
 import { getGameAudioMixSettings, getGameSoundBgmDuckProfile, getGameSoundEnabled, getGraphicsQuality, getPublicAssetUrl, playGameSound, playRaidCue, registerGameSoundDucker, setGameAudioMixSettings, setGraphicsQuality, stopBGM, stopGameSounds } from '../sound'
@@ -331,6 +334,13 @@ export function GradiusRaid({
   const controllerTargetsRef = useRef<{ p1: Vec | null; p2: Vec | null }>({ p1: null, p2: null })
   const selectedShipRef = useRef<ShipOption>(initialShip)
   const progressRef = useRef(loadProgress())
+  const rememberTutorial = useCallback((choice: 'skipped' | 'completed') => {
+    const progress = loadProgress()
+    if (progress.raidTutorial === 'completed' || progress.raidTutorial === choice) return
+    progress.raidTutorial = choice
+    progressRef.current = progress
+    try { saveProgress(progress) } catch { /* Keep playing if storage is unavailable. */ }
+  }, [])
   const shipCosmeticsCacheRef = useRef(new Map<string, { progress: ReturnType<typeof loadProgress>, cosmetics: Required<ShipCosmeticEquipState> }>())
   const [coopLink] = useState(() => new CoopLink())
   const pendingCoopStateRef = useRef<MultiplayerHostState|null>(null)
@@ -479,7 +489,8 @@ export function GradiusRaid({
   const unlockedStageRef = useRef(getUnlockedStage())
   const [carrierAudio] = useState(() => new CarrierAudio())
   const [fleetAudio] = useState(() => new FleetAudio())
-  const [openingCue, setOpeningCue] = useState<'departure' | 'steer' | 'charge' | 'recovery' | null>(null)
+  const [openingCue, setOpeningCue] = useState<'departure' | 'charge' | 'recovery' | null>(null)
+  const schoolRef = useRef<FlightSchool | null>(null)
   const coachOpeningRef = useRef(false)
   const firstCounterattackRef = useRef(false)
   const command = getCommandText(language)
@@ -516,7 +527,7 @@ export function GradiusRaid({
   }, [landscape, selectedShipKey])
   const pendingCarrierLaunchRef = useRef<{ startStage: number; fullyBuffed: boolean; mode: RaidMode }>({ startStage: 1, fullyBuffed: false, mode: initialRaidMode })
   const [stagePickerOpen, setStagePickerOpen] = useDoorState(false)
-  const [launchMenu, setLaunchMenu] = useState<'setup' | 'ships' | null>(null)
+  const [launchMenu, setLaunchMenu] = useState<'setup' | 'ships' | 'tutorial' | null>(null)
   const { sequence: doorSequence } = useSpaceDoor()
   const [settingsOpen, setSettingsOpen] = useDoorState(false)
   const [difficultyOpen, setDifficultyOpen] = useDoorState(false)
@@ -599,7 +610,9 @@ export function GradiusRaid({
     const asteroidWarningBucket = asteroidWarningRef.current > 0 ? Math.ceil(asteroidWarningRef.current * 4) : 0
     const randomEvent = randomEventsRef.current[0]
     const randomEventBucket = randomEvent ? `${randomEvent.kind}:${Math.ceil(randomEvent.warning * 4)}:${Math.ceil(randomEvent.age * 2)}` : ''
+    const school = schoolRef.current
     const snapshotKey = [
+      school?.index, school?.passed, school?.retry,
       phaseRef.current,
       Boolean(carrierStopRef.current?.remaining),
       initialLaunchRef.current,
@@ -3783,6 +3796,7 @@ export function GradiusRaid({
 
   const activateNuke = useCallback((sourcePlayer = playerRef.current, held = false, release = false) => {
     if (burstIntroRef.current) return
+    if (schoolRef.current && !schoolRef.current.accepts(held)) return
     const session = multiplayerSessionRef.current
     const guest = session && !session.isHost
     if (phaseRef.current !== 'playing' || carrierStopRef.current?.remaining || initialLaunchRef.current || stageClearRef.current > 0) return
@@ -3973,6 +3987,7 @@ export function GradiusRaid({
   },[])
 
   const canPressSpecial = useCallback((p:Player) => {
+    if (schoolRef.current && !schoolRef.current.canUseSpecial) return false
     const model=getPlayerCoreLanderCombatModel(p,progressRef.current)
     return !burstIntroRef.current && phaseRef.current==='playing' && !document.hidden && !carrierStopRef.current?.remaining &&
       !initialLaunchRef.current && stageEntryRef.current<=0 && stageClearRef.current<=0 &&
@@ -4004,7 +4019,7 @@ export function GradiusRaid({
 
   const prepareSortie = async (
     startStage: number = 1, fullyBuffed: boolean = false, mode: RaidMode = raidModeRef.current, launchDirectly = false,
-    onStarted?: () => void,
+    onStarted?: () => void, training = false,
   ) => {
     const session = multiplayerSessionRef.current
     const sameScreen = sameScreenCoopRef.current
@@ -4042,6 +4057,20 @@ export function GradiusRaid({
       return
     }
     if (!rootRef.current?.isConnected) return
+    if (schoolRef.current) {
+      // Nothing from a drill should follow the pilot onto the carrier.
+      schoolRef.current = null
+      specialPress[0].cancel()
+      keysRef.current.clear()
+      clearPointer()
+      burstIntroRef.current = null
+      godBarrageRef.current = null
+      nukeStrikeRef.current = null
+      nukeFlashRef.current = 0
+      enemiesRef.current.length = shotsRef.current.length = enemyShotsRef.current.length = powerUpsRef.current.length = 0
+      recycleSparkList(sparksRef.current)
+      recycleRippleList(ripplesRef.current)
+    }
     if (launchDirectly) {
       pendingCarrierLaunchRef.current = { startStage, fullyBuffed, mode }
       carrierStopRef.current = null
@@ -4154,7 +4183,7 @@ export function GradiusRaid({
       if (remotePlayerRef.current) fullyBuffRaidPlayer(remotePlayerRef.current)
     }
     const diffCfg = DIFFICULTY_CONFIGS[raidDifficultyRef.current]
-    scoreMultRef.current = diffCfg.scoreMult
+    scoreMultRef.current = training ? 0 : diffCfg.scoreMult
     enemyHpMultRef.current = diffCfg.enemyHpMult
     enemyDamageMultRef.current = diffCfg.damageMult
     if (diffCfg.oneHp) {
@@ -4187,7 +4216,7 @@ export function GradiusRaid({
     scoutCruiseRef.current = createRaidScoutCruise()
     waveRef.current = stage
     const guidedOpening = stage === 1 && mode === 'campaign' && !session && !sameScreen
-    coachOpeningRef.current = guidedOpening
+    coachOpeningRef.current = guidedOpening && !training
     firstCounterattackRef.current = false
     fleetAudio.stop()
     spawnTimerRef.current = guidedOpening ? 9 : 3.2
@@ -4210,8 +4239,16 @@ export function GradiusRaid({
     const launchOffset = guidedOpening && launchDirectly && launchCarrier==='mesiah' ? CARRIER_IGNITION_START : 0
     stageEntryRef.current = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS - launchOffset
     initialLaunchRef.current = true
-    if (guidedOpening) fleetAudio.signal()
-    setOpeningCue(guidedOpening ? 'departure' : null)
+    if (training) {
+      schoolRef.current = new FlightSchool(getPlayerCoreLanderCombatModel(playerRef.current, progressRef.current))
+      sceneryRunTokenRef.current = performance.now()
+      stageEntryRef.current = 0
+      initialLaunchRef.current = false
+      keysRef.current.clear()
+      clearPointer()
+    }
+    if (coachOpeningRef.current) fleetAudio.signal()
+    setOpeningCue(coachOpeningRef.current ? 'departure' : null)
     if (stageEntryRef.current > 0) {
       const dock = sampleCarrierLaunch(launchOffset, landscapeRef.current, prefersRaidReducedMotion(), (viewportMetricsRef.current?.cssHeight ?? 800) < 700, underway)
       playerRef.current.x = dock.x
@@ -4281,7 +4318,7 @@ export function GradiusRaid({
     highScoreRef.current = getHighScore()
     unlockedStageRef.current = getUnlockedStage()
     stopBGM()
-    startRaidBgm(stageRef.current, 'hangar')
+    startRaidBgm(stageRef.current, training ? 'cruise' : 'hangar')
     syncSnapshot()
     onStarted?.()
   }
@@ -4348,6 +4385,15 @@ export function GradiusRaid({
   }, [])
 
   const openBriefing = () => resetGame(1, false, 'campaign')
+  const startTraining = () => {
+    setLaunchMenu(null)
+    resetGame(1, false, 'campaign', true, undefined, true)
+  }
+  const skipTraining = () => {
+    rememberTutorial('skipped')
+    setLaunchMenu(null)
+    openBriefing()
+  }
 
   const chooseShip = useCallback((ship: ShipOption) => {
     const session = multiplayerSessionRef.current
@@ -4378,7 +4424,7 @@ export function GradiusRaid({
   const resumeGame = useDoorCallback(() => {
     const session = multiplayerSessionRef.current
     if (session && !session.isHost) return
-    if (phaseRef.current !== 'paused') return
+    if (phaseRef.current !== 'paused' || schoolRef.current?.complete) return
     phaseRef.current = 'playing'
     lastTimeRef.current = performance.now()
     const activeBoss = enemiesRef.current.find((enemy) => enemy.isBoss) ?? null
@@ -5351,7 +5397,7 @@ export function GradiusRaid({
   }, [])
 
   const dropEnemyPowerUp = useCallback((enemy: Enemy) => {
-    if (enemy.isBoss || enemy.rewardScoutWing) return
+    if (enemy.isBoss || enemy.rewardScoutWing || enemy.trainingTarget) return
     const guaranteed = enemy.cruiseEliteAge !== undefined
       || Boolean((enemy.isMiniBoss || enemy.eliteFighter) && Math.random() < ELITE_POWER_DROP_CHANCE)
     spawnPowerUp(enemy.x, enemy.y, guaranteed)
@@ -5393,7 +5439,7 @@ export function GradiusRaid({
 
   const submitRaidLeaderboardScore = useCallback((score: number) => {
     const session = multiplayerSessionRef.current
-    if (session && !session.isHost) return
+    if (schoolRef.current || (session && !session.isHost)) return
     if (leaderboardSubmittedRef.current || score <= 0) return
 
     const coOpRun = coOpRunRef.current
@@ -5414,7 +5460,7 @@ export function GradiusRaid({
   }, [playerName])
 
   const reportRaidRunComplete = useCallback((status: RunStatus) => {
-    if (runReportedRef.current) return
+    if (schoolRef.current || runReportedRef.current) return
     const player = playerRef.current
     const remotePlayer = remotePlayerRef.current
     const score = Math.max(player.score, remotePlayer?.score ?? 0)
@@ -5497,7 +5543,7 @@ export function GradiusRaid({
     } else if (defeated) {
       submitRaidLeaderboardScore(score)
       reportRaidRunComplete('gameover')
-    } else if (phaseRef.current === 'playing' || phaseRef.current === 'paused') {
+    } else if (!schoolRef.current && (phaseRef.current === 'playing' || phaseRef.current === 'paused')) {
       if (!coOpRunRef.current && score > highScoreRef.current) {
         highScoreRef.current = score
         saveHighScore(score)
@@ -5513,7 +5559,7 @@ export function GradiusRaid({
 
   const damagePlayer = useCallback((amount: number, targetPlayer = playerRef.current, contact?: Vec) => {
     const player = targetPlayer
-    if (burstIntroRef.current || player.hp <= 0 || player.invuln > 0) return
+    if (schoolRef.current || burstIntroRef.current || player.hp <= 0 || player.invuln > 0) return
     const scaledAmount = Math.max(1, Math.round(amount * enemyDamageMultRef.current))
     if(player.forceField>0 || player.shield>0) {
       player.waveTime=.38
@@ -5827,7 +5873,8 @@ export function GradiusRaid({
       }
       return
     }
-    if (!stop) journeyStageAgeRef.current += dt
+    const school = schoolRef.current
+    if (!stop && !school) journeyStageAgeRef.current += dt
     nearMissCooldownRef.current = Math.max(0, nearMissCooldownRef.current - dt)
 
     const player = playerRef.current
@@ -6050,7 +6097,7 @@ export function GradiusRaid({
           carrierStopRef.current = null
           startRaidBgm(stageRef.current, 'cruise')
           if (!stop) journeyStageAgeRef.current = 0
-          if (coachOpeningRef.current && stageRef.current === 1) setOpeningCue('steer')
+          if (coachOpeningRef.current) setOpeningCue(null)
           syncSnapshot()
         }
         pointerTargetRef.current = null
@@ -6093,9 +6140,6 @@ export function GradiusRaid({
       updateRipplesInPlace(ripplesRef.current, dt)
       return
     }
-
-    if (coachOpeningRef.current && stageRef.current === 1 && journeyStageAgeRef.current >= 9.5
-      && journeyStageAgeRef.current - dt < 9.5) setOpeningCue(null)
 
     const previousPlayerX = player.x
     const previousPlayerY = player.y
@@ -6246,23 +6290,23 @@ export function GradiusRaid({
     }
 
     const scoutCruise = scoutCruiseRef.current
-    scoutCruise.age += dt
+    if (!school) scoutCruise.age += dt
     const scoutOpening = raidModeRef.current !== 'bossRush' && scoutCruise.age + 1e-6 < RAID_SCOUT_OPENING_SECONDS
     spawnLockRef.current = Math.max(0, spawnLockRef.current - dt)
-    const canSpawnStageEnemies = raidModeRef.current !== 'bossRush' && spawnLockRef.current <= 0 && stageClearRef.current <= 0
+    const canSpawnStageEnemies = !school && raidModeRef.current !== 'bossRush' && spawnLockRef.current <= 0 && stageClearRef.current <= 0
     const events = randomEventsRef.current
     const ambushActive = events.some(event => event.kind === 'ambush')
     const eventBlocksBoss = ambushActive || ionStrikesRef.current.length > 0 ||
       events.some(event => event.kind === 'rift' || event.kind === 'solar' || event.kind === 'ion')
-    if (!ambushActive) {
+    if (!school && !ambushActive) {
       spawnTimerRef.current -= dt
       formationTimerRef.current -= dt
     }
     let bossActive = enemiesRef.current.some((enemy) => enemy.isBoss)
-    if (!bossActive && !ambushActive) {
+    if (!school && !bossActive && !ambushActive) {
       bossTimerRef.current = Math.max(0, bossTimerRef.current - dt)
     }
-    if(raidModeRef.current==='campaign')sortie.update(stageRef.current,journeyStageAgeRef.current,dt,
+    if(!school && raidModeRef.current==='campaign')sortie.update(stageRef.current,journeyStageAgeRef.current,dt,
       !bossActive && bossTimerRef.current>CRUISE_BOSS_APPROACH_SECONDS,livingPlayersThisTick)
     const activeBossForBgm = bossActive ? enemiesRef.current.find((enemy) => enemy.isBoss) ?? null : null
     const desiredBgmMode: RaidBgmMode = bossActive ? 'boss' : enemiesRef.current.length > 0 ? 'combat' : 'cruise'
@@ -6298,7 +6342,7 @@ export function GradiusRaid({
       bossAlertRef.current = Math.max(0, bossAlertRef.current - dt)
     }
 
-    if (bossTimerRef.current <= 0 && !bossActive && !eventBlocksBoss && !scoutOpening) {
+    if (!school && bossTimerRef.current <= 0 && !bossActive && !eventBlocksBoss && !scoutOpening) {
       const boss = queuedBossRef.current ?? resolveBossKind()
       if (!queuedBossRef.current && raidModeRef.current === 'endless' && shouldRecoverBeforeEndlessBoss(boss)) {
         beginCarrierRecovery(stageRef.current, boss)
@@ -6713,6 +6757,11 @@ export function GradiusRaid({
           enemies[liveEnemyCount] = enemy
           liveEnemyCount += 1
         }
+        continue
+      }
+      if (enemy.trainingTarget) {
+        enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
+        enemies[liveEnemyCount++] = enemy
         continue
       }
       if (blackHole && !enemy.isBoss && crossesEventHorizon(blackHole, enemy)) {
@@ -8636,7 +8685,7 @@ export function GradiusRaid({
     spawnedSquidBubbles.length = 0
 
     for (const enemy of enemiesRef.current) {
-      if (enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
+      if (enemy.trainingTarget || enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
       const armoredElite = enemy.isMiniBoss || enemy.eliteFighter
       for (const targetPlayer of livingPlayersThisTick) {
         if (targetPlayer.hp <= 0 || (targetPlayer.barrageRecovery ?? 0) > 0 || isDuelBurst(targetPlayer) || (enemy.eliteFighter && targetPlayer.invuln > 0)) continue
@@ -8817,13 +8866,29 @@ export function GradiusRaid({
     }
     compactInPlace(powerUpsRef.current, (powerUp) => powerUp.y < HEIGHT + 20)
 
+    if (school) {
+      player.score = 0
+      const casting = Boolean(burstIntroRef.current || nukeStrikeRef.current || godBarrageRef.current ||
+        player.wingBeam || player.duel?.flight || player.duel?.cut?.burst || player.dragoons ||
+        player.epyon?.excaliburAge !== undefined || (school.lesson === 'tap' && player.epyon && player.specialCooldown > 0))
+      school.tick(dt, player, enemiesRef.current, enemyShotsRef.current, powerUpsRef.current, (x, y) => {
+        const drone = spawnEnemyAt(x, y, 1, 0, 0, { variant: 0, speed: 0 }, null)
+        drone.trainingTarget = true
+        return drone
+      }, () => shotId++, casting, flight.pilotLift(player))
+      if (school.complete) {
+        rememberTutorial('completed')
+        pauseFlight()
+      }
+      return
+    }
     if (player.score > highScoreRef.current) {
       highScoreRef.current = player.score
     }
     if (remotePlayerRef.current && remotePlayerRef.current.score > highScoreRef.current) {
       highScoreRef.current = remotePlayerRef.current.score
     }
-  }, [activateNuke, addRipple, beginCarrierRecovery, dropEnemyPowerUp, collectLevelUpReward, collectPendingLevelUpRewards, emitCommandBossShot, damagePlayer, destroyPlayer, detonateNuke, finishBarrage, devilMuzzle, fireEnemy, firePlayer, getLivingPlayers, getNearestLivingPlayer, showRaidVictory, spawnAsteroidCluster, planAsteroidCluster, spawnBoss, spawnCruiseEncounter, spawnEnemyAt, spawnFormation, spawnScoutWing, spawnPowerUp, spawnLevelUpPowerUp, spawnSparks, scenePresentation, startRaidBgm, startRandomRaidEvent, stopRaidBgm, submitRaidLeaderboardScore, syncBossRushStageLevel, syncSnapshot, resolveBossKind, triggerScreenShake])
+  }, [pauseFlight, rememberTutorial, activateNuke, addRipple, beginCarrierRecovery, dropEnemyPowerUp, collectLevelUpReward, collectPendingLevelUpRewards, emitCommandBossShot, damagePlayer, destroyPlayer, detonateNuke, finishBarrage, devilMuzzle, fireEnemy, firePlayer, getLivingPlayers, getNearestLivingPlayer, showRaidVictory, spawnAsteroidCluster, planAsteroidCluster, spawnBoss, spawnCruiseEncounter, spawnEnemyAt, spawnFormation, spawnScoutWing, spawnPowerUp, spawnLevelUpPowerUp, spawnSparks, scenePresentation, startRaidBgm, startRandomRaidEvent, stopRaidBgm, submitRaidLeaderboardScore, syncBossRushStageLevel, syncSnapshot, resolveBossKind, triggerScreenShake])
 
   const getRaidMenuScope = useCallback(() => {
     const root = rootRef.current
@@ -9356,6 +9421,8 @@ export function GradiusRaid({
   )
 
   const player = snapshot.player
+  const school = schoolRef.current
+  const tutorialText = flightSchoolText[language]
   const briefingCarrier = sortieCarrier(player.ship.key,snapshot.allyPlayer?.ship.key)
   const mesiahUnderway = briefingCarrier === 'underway'
   const playerBaseAttack = getPlayerBaseAttack(player)
@@ -9422,7 +9489,7 @@ export function GradiusRaid({
       document.removeEventListener('visibilitychange', cancel)
     }
   }, [showFlightStick, clearPointer])
-  const nukeReady = snapshot.phase === 'playing' && !nukeStageLocked && (freedom?.ready ?? (snapshot.nukeCooldown <= 0))
+  const nukeReady = (!school || school.canUseSpecial) && snapshot.phase === 'playing' && !nukeStageLocked && (freedom?.ready ?? (snapshot.nukeCooldown <= 0))
   useEffect(() => {
     if (snapshot.phase !== 'playing') return
     if (snapshot.nukeCooldown > 0 && !nukeReady) {
@@ -9504,6 +9571,10 @@ export function GradiusRaid({
     }
     if (isEndlessRun) {
       resetGame(1, false, 'endless')
+      return
+    }
+    if (!isMultiplayer && needsFlightSchool(loadProgress(), snapshot.unlockedStage)) {
+      setLaunchMenu('tutorial')
       return
     }
     openBriefing()
@@ -9622,6 +9693,7 @@ export function GradiusRaid({
   return (
     <div
       className={`raid raid--theme-${((snapshot.stageTheme - 1) % RAID_BACKGROUND_THEME_COUNT) + 1}${sameScreenCoop ? ' raid--same-screen' : ''}${isMultiplayer ? ' raid--coop' : ''}${landscape ? ' raid--landscape' : ''}`}
+      data-training={school ? true : undefined}
       data-launch-menu={showLaunchMenu || undefined}
       data-controller-active={controllerActive || undefined}
       ref={rootRef}
@@ -9659,7 +9731,10 @@ export function GradiusRaid({
         <p>{shipRendererError}</p>
         <button type="button" onClick={() => window.location.reload()}>Reload ship renderer</button>
       </div>}
-      {coopAlly ? (
+      {school ? (
+        snapshot.phase === 'playing' && <FlightLesson course={school} language={language} controller={controllerActive}
+          chase={flightView === 'chase'} side={flightView === 'landscape'} pause={pauseGame} />
+      ) : coopAlly ? (
         <div className={`raid__hud raid__hud--crew${sameScreenCoop?' raid__hud--same-screen':''}`} inert={snapshot.phase !== 'playing'}>
           <div className="raid__crew-mission">
             <span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M1 9 8 2 15 9 8 14Z M4.5 6 8 9 11.5 6" /></svg>{hudText.stage}</span><b>{snapshot.stageTheme}</b>
@@ -9737,7 +9812,7 @@ export function GradiusRaid({
       </div>
       {showPerfHud && landscape && <div ref={perfHudRef} className="raid__perf-hud" aria-hidden="true">Measuring FPS…</div>}
 
-      <CosmosPresentation
+      {!school && <CosmosPresentation
         stageClear={snapshot.stageClear}
         stage={snapshot.stageTheme}
         phase={initialLaunchRef.current || carrierStop?.remaining ? 'briefing' : snapshot.phase}
@@ -9746,7 +9821,7 @@ export function GradiusRaid({
         encounterDetail={snapshot.raidMode !== 'bossRush' && snapshot.stageTheme <= MAX_RAID_STAGE
           ? raidText.hud.formationIntel[getCruiseOpeningLayout(snapshot.stageTheme)]
           : undefined}
-      />
+      />}
 
       {bossEntranceSlamActive && (
         <div
@@ -9780,15 +9855,16 @@ export function GradiusRaid({
         <button
           className="raid__nuke-quick"
           data-mech-skill={specialModel}
-          data-epyon-action={epyonAction}
-          data-freedom-action={freedom?.action} data-charging={freedom?.charging || undefined}
+          data-epyon-action={usingEpyon && school?.lesson === 'hold' ? 'excalibur' : epyonAction}
+          data-freedom-action={usingFreedom && school?.lesson === 'hold' ? 'burst' : freedom?.action} data-charging={freedom?.charging || undefined}
           type="button"
           {...specialControls(0)}
           aria-label={specialLaunchLabel}
           title={specialLaunchLabel}
         >
-          {freedom && <small className="raid__blade-hint">{freedom.hint}</small>}
-          {usingEpyon && <small className="raid__blade-hint">{bladeHint}</small>}
+          {(freedom || usingEpyon) && <small className="raid__blade-hint">
+            {school?.lesson === 'tap' ? tutorialText.tap : freedom?.hint ?? bladeHint}
+          </small>}
           {!specialModel && (
             <img className="raid__nuke-quick-icon" src={getPublicAssetUrl(RAID_OTHER_ASSET_PATHS.nukeMissile)} alt="" aria-hidden="true" draggable={false} />
           )}
@@ -9797,12 +9873,7 @@ export function GradiusRaid({
 
       {openingCue && snapshot.phase === 'playing' && snapshot.stageTheme === 1 && snapshot.stageClear <= 0 && (
         <div className="raid__fleet-radio">
-          <FleetRadio>
-            {command[openingCue]}
-            {openingCue === 'steer' && <small>{!controllerActive && window.matchMedia('(pointer: coarse)').matches
-              ? showFlightStick ? command.steerStick : command.steerTouch
-              : command.steerKeys}</small>}
-          </FleetRadio>
+          <FleetRadio>{command[openingCue]}</FleetRadio>
         </div>
       )}
 
@@ -9857,20 +9928,25 @@ export function GradiusRaid({
           : <div className="raid__stage-flash" style={{ opacity: stageFlashOpacity }} />
       )}
 
-      {snapshot.phase !== 'playing' && snapshot.phase === 'paused' && (
+      {school?.complete && snapshot.phase === 'paused' && (
+        <FlightSchoolDialog language={language} complete primary={openBriefing} secondary={startTraining}
+          back={() => { schoolRef.current = null; phaseRef.current = 'select'; syncSnapshot() }} />
+      )}
+      {!school?.complete && snapshot.phase === 'paused' && (
         <GameDialog className="raid__overlay" aria-label={menuText.paused} onDismiss={canControlOverlay ? resumeGame : undefined}>
           <div className="raid__panel raid__panel--pause">
             <div className="raid__kicker">{menuText.combatHold}</div>
             <h2>{menuText.paused}</h2>
             <div className="raid__records">
-              <span>{hudText.stage} {snapshot.stageTheme}</span>
-              <span>{hudText.score} {player.score.toLocaleString()}</span>
+              <span>{school ? tutorialText.training : `${hudText.stage} ${snapshot.stageTheme}`}</span>
+              <span>{school ? `${school.index + 1} / ${school.lessons.length}` : `${hudText.score} ${player.score.toLocaleString()}`}</span>
             </div>
             <ControllerFlightHints language={language} />
             <div className="raid__pause-actions">
               {canControlOverlay ? <button type="button" className="raid__start" data-dialog-dismiss onClick={resumeGame}>{menuText.continue}</button> : null}
               <button type="button" className="raid__menu-button" onClick={() => setSettingsOpen(true)}>{menuText.settings}</button>
-              {canControlOverlay ? <button type="button" className="raid__menu-button" onClick={() => resetGame()}>{menuText.restart}</button> : null}
+              {school ? <button type="button" className="raid__menu-button" onClick={skipTraining}>{tutorialText.skip}</button>
+                : canControlOverlay ? <button type="button" className="raid__menu-button" onClick={() => resetGame()}>{menuText.restart}</button> : null}
               <button type="button" className="raid__menu-button" data-dialog-dismiss onClick={exitRaid}>{hudText.exit}</button>
             </div>
           </div>
@@ -10170,6 +10246,9 @@ export function GradiusRaid({
           </section>
         </div>
       )}
+      {showLaunchMenu && launchMenu === 'tutorial' && (
+        <FlightSchoolDialog language={language} primary={startTraining} secondary={skipTraining} back={() => setLaunchMenu(null)} />
+      )}
       {showLaunchMenu && launchMenu === 'ships' && (
         <GameDialog className="raid__settings-overlay raid__launch-overlay" aria-labelledby="raid-ship-picker-title" onDismiss={() => setLaunchMenu(null)}>
           <section className="raid__panel raid__launch-panel raid__launch-panel--fleet">
@@ -10218,6 +10297,9 @@ export function GradiusRaid({
                 <strong>{selectedDifficultyLabel}</strong>
               </button>
               <button type="button" className="raid__menu-button" onClick={() => setSettingsOpen(true)}>{menuText.settings}</button>
+              {!isMultiplayer && snapshot.raidMode === 'campaign' && (
+                <button type="button" className="raid__menu-button" onClick={startTraining}>{tutorialText.start}</button>
+              )}
               {canUseCampaignStageTools && (
                 <button type="button" className="raid__menu-button" onClick={() => setStagePickerOpen(true)}>{menuText.selectStage}</button>
               )}

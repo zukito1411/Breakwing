@@ -105,6 +105,7 @@ try {
     await page.goto(base+'/scripts/presentation-fixture.html')
     await page.addStyleTag({content:'.raid__perf-hud { visibility:hidden !important }'})
     await page.locator('button.raid__start').first().click({timeout:180000})
+    await page.getByRole('button', { name: 'Skip tutorial', exact: true }).click({timeout:120000})
     await page.locator('.raid__carrier-briefing').waitFor({timeout:120000})
     await page.locator('.raid__carrier-skip').click()
     // The diagnostic reset below starts in open flight. Wait until the

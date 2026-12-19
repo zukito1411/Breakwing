@@ -93,6 +93,8 @@ export class ChaseFlight {
   }
 
   enemyLift(enemy: Enemy) {
+    // Keep practice drones in the pilot's firing plane even at full climb.
+    if (this.enabled && enemy.trainingTarget) return this.lift
     return this.hullLift(enemy.id,enemy.x,enemy.y,enemy.isBoss,enemy.isMiniBoss)
   }
   hullLift(id:number,x:number,y:number,capital=false,elite=false) {

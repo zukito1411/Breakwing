@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+
+const bundle = await build({
+  stdin: { resolveDir: process.cwd() + '/src/components/games/raid', contents: `
+    export * from './flightSchool'
+    export { getInitialPlayer } from './state'
+    export { BRIEFING_PICKUP_TYPES } from './constants'
+    export { getRaidText } from '../../../i18n'
+    export { createEmptyProgress, normalizeProgress, saveProgress, loadProgress,
+      mergeProgressForSync, resetProgressForNewAccount } from '../../../progression'
+  ` },
+  bundle: true, write: false, format: 'esm', platform: 'browser',
+  define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
+})
+const { FlightSchool, needsFlightSchool, getInitialPlayer, BRIEFING_PICKUP_TYPES, getRaidText,
+  createEmptyProgress, normalizeProgress, saveProgress, loadProgress, mergeProgressForSync, resetProgressForNewAccount,
+} = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+
+const store = new Map()
+globalThis.window = { localStorage: {
+  getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key),
+} }
+const first = createEmptyProgress()
+assert.ok(needsFlightSchool(first, 1))
+assert.ok(!needsFlightSchool(first, 2))
+assert.ok(!needsFlightSchool(normalizeProgress({ bestStageByMode: { gradius_multiplayer: 1 } }), 1))
+assert.ok(!needsFlightSchool(normalizeProgress({ bestScoreByMode: { gradius_solo: 15 } }), 1))
+assert.ok(needsFlightSchool(normalizeProgress({ raidTutorial: 'invalid' }), 1))
+for (const raidTutorial of ['skipped', 'completed']) {
+  saveProgress({ ...first, raidTutorial }, false)
+  const saved = loadProgress()
+  assert.equal(saved.raidTutorial, raidTutorial)
+  assert.ok(!needsFlightSchool(saved, 1))
+  assert.equal(mergeProgressForSync(saved, first).raidTutorial, raidTutorial)
+  assert.equal(mergeProgressForSync(first, saved).raidTutorial, raidTutorial)
+  assert.ok(needsFlightSchool(resetProgressForNewAccount(false), 1))
+}
+delete globalThis.window
+
+for (const language of ['en', 'zh', 'ja', 'ko']) {
+  const panels = getRaidText(language).briefingPanels
+  const labels = [...panels[1].items, ...panels[2].items]
+  for (const name of Object.keys(BRIEFING_PICKUP_TYPES)) {
+    assert.ok(labels.find(label => label.startsWith(name))?.split(':')[1]?.trim(), language + ' ' + name)
+  }
+}
+
+for (const hz of [30, 60, 120]) {
+  for (const model of [null, 'epyon', 'strikeFreedom', 'infiniteJustice', 'ooRaiser', 'godGundam', 'spiegel', 'wingGundam']) {
+    const course = new FlightSchool(model)
+    const pilot = getInitialPlayer()
+    const targets = [], shots = [], drops = [], collected = []
+    const spawn = (x, y) => {
+      const drone = { x, y, hp: 1 }
+      targets.push(drone)
+      return drone
+    }
+    let id = 0
+    const frame = (casting = false) => course.tick(1 / hz, pilot, targets, shots, drops, spawn, () => ++id, casting)
+    const advance = () => {
+      const step = course.lesson
+      for (let i = 0; i < 6 * hz && course.lesson === step; i++) frame()
+      assert.notEqual(course.lesson, step, 'stuck on ' + step)
+    }
+    assert.equal(course.accepts(false), false)
+    for (let i = 0; i < 4 * hz; i++) frame()
+    assert.equal(course.lesson, 'move')
+    assert.equal(targets.length, 0)
+    pilot.x -= 14
+    advance()
+    assert.equal(course.lesson, 'aim')
+    assert.equal(targets.length, 1)
+    targets[0].hp = 0
+    advance()
+    assert.equal(course.lesson, 'dodge')
+    assert.equal(shots.length, 3)
+    pilot.x += 14
+    advance()
+    assert.equal(shots.length, 0)
+    while (course.pickup) {
+      assert.equal(drops.length, 1)
+      assert.equal(drops[0].type, course.pickup)
+      assert.equal(course.accepts(false), false)
+      // A missed sample eventually comes back into range for collection.
+      for (let i = 0; i < 6 * hz; i++) frame()
+      assert.ok(Math.hypot(drops[0].x - pilot.x, drops[0].y - pilot.y) < 1)
+      assert.equal(course.passed, false)
+      collected.push(drops.pop().type)
+      advance()
+    }
+    assert.deepEqual(collected.sort(), model ? ['forcefield', 'levelup', 'repair', 'shield'] : Object.values(BRIEFING_PICKUP_TYPES).sort())
+    const charged = ['epyon', 'strikeFreedom', 'infiniteJustice'].includes(model)
+    for (const held of charged ? [false, true] : [false]) {
+      assert.equal(course.lesson, held ? 'hold' : 'tap')
+      assert.equal(course.accepts(!held), false)
+      assert.ok(course.retry)
+      assert.ok(course.accepts(held))
+      frame()
+      assert.equal(course.passed, false, 'raw input alone must not complete the drill')
+      pilot.specialCooldown = 2
+      for (let i = 0; i < 3 * hz; i++) frame(true)
+      assert.ok(course.passed && !course.canUseSpecial && !course.complete)
+      pilot.specialCooldown = 0
+      advance()
+    }
+    assert.ok(course.complete)
+    assert.equal(targets.length + shots.length + drops.length, 0)
+  }
+}
+console.log('Flight school profiles, localized pickups, safe encounters and special gates passed at 30/60/120 Hz')

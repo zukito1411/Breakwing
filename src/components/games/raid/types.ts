@@ -175,6 +175,7 @@ export type BossAttackCue = 'charge' | 'beam' | 'cannon' | 'strike' | 'venom'
 export type BossImpactKind = 'shield' | 'armor' | 'heavy' | 'core'
 
 export type Enemy = Vec & StructuralWear & {
+  trainingTarget?: boolean
   fighterAimX?: number
   fighterBankVx?: number
   fighterShotFlash?: number

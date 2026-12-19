@@ -340,6 +340,7 @@ async function testController(native = false) {
     // Let the primary launch action take focus naturally when no menu control is selected.
     await page.evaluate(() => document.activeElement?.blur())
     await press(0)
+    await page.getByRole('button', { name: 'Skip tutorial', exact: true }).click({ timeout: 120000 })
     const skip = page.locator('.raid__carrier-skip')
     await skip.waitFor({ timeout: 120000 })
     await page.evaluate(() => { window.openingManualFrames = true })
@@ -717,6 +718,8 @@ async function testRaid(landscape = true, protectionOnly = false, defeatOnly = f
     await desktop.keyboard.press('Escape')
     await setup.waitFor({ state: 'hidden' })
     await desktop.getByRole('button', { name: 'Start Raid', exact: true }).click({ timeout: 120000 })
+    await desktop.getByRole('button', { name: 'Skip tutorial', exact: true }).click({ timeout: 120000 })
+    assert.equal(await desktop.evaluate(() => JSON.parse(localStorage.getItem('space-impact-release-progress')).raidTutorial), 'skipped')
     const carrierSkip = desktop.locator('.raid__carrier-skip')
     await carrierSkip.waitFor({ timeout: 120000 })
     // Keep renderer initialization and the real UI, but step the sortie at a
@@ -743,9 +746,7 @@ async function testRaid(landscape = true, protectionOnly = false, defeatOnly = f
       assert.deepEqual(errors, [])
       return
     }
-    await desktop.getByText(/Weapons fire automatically/).waitFor()
-    assert.ok(await desktop.getByText(/WASD/).isVisible())
-    await assertCompactCaption(desktop.locator('.raid__fleet-radio .fleet-radio'))
+    assert.equal(await desktop.locator('.school-dialog, .school-hud').count(), 0)
     await assertProjectileColors(desktop)
     await desktop.keyboard.down('ArrowUp')
     await desktop.evaluate((landscape) => {
@@ -758,6 +759,7 @@ async function testRaid(landscape = true, protectionOnly = false, defeatOnly = f
     await desktop.keyboard.up('ArrowUp')
     await advanceToBossWarning(desktop)
     await desktop.getByText(/Move clear of the marked fire/).waitFor()
+    await assertCompactCaption(desktop.locator('.raid__fleet-radio .fleet-radio'))
     await capture(desktop, 'opening-boss-warning')
     await desktop.evaluate(() => {
       const { refs, update, draw, sync } = window.openingTest

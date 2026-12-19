@@ -30,7 +30,7 @@ const inputSource=sourceText.slice(sourceText.indexOf('  const specialPilot ='),
 const pointerSource=sourceText.slice(sourceText.indexOf('  const specialControls='),sourceText.indexOf('  const transAm ='))
 const obj=(node, props)=>props.map(name=>name+':'+handler(node,name)).join(',')
 const harness = `
-const stageEntryRef={current:0};
+const stageEntryRef={current:0},schoolRef={current:null};
 export const phaseRef={current:'playing'},sameScreenCoopRef={current:false},steeringPointerIdRef={current:null},moves=[],captures=[]
 export let clears=0, launches=0
 const isUiPointerTarget=target=>target==='button'
