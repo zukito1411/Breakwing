@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LanguageCode } from '../../../i18n'
+import { getReleaseText, type LanguageCode } from '../../../i18n'
 import type { BossKind, RaidMode } from './types'
 import { carrierText, getCarrierMission } from './carrierMission'
 import { getCarrierSectorIntel } from './carrierIntel'
@@ -21,10 +21,11 @@ function FactionEmblem({ red }: { red: boolean }) {
   </svg>
 }
 
-export function RaidCarrierBriefing({ archangel=false, language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack }: {
+export function RaidCarrierBriefing({ archangel=false, language, mode, stage, recoveryBoss, firstInterception, shipName, underway, canLaunch, debrief = false, onInterception, onLaunch, onBack, onChangeGundam }: {
   archangel?: boolean; language: LanguageCode; mode: RaidMode; stage: number; shipName: string
   recoveryBoss?: BossKind; underway: boolean; canLaunch: boolean; onLaunch: () => void; onBack?: () => void
   firstInterception?: boolean; debrief?: boolean
+  onChangeGundam?: () => void
   onInterception: () => void
 }) {
   const mission = getCarrierMission(language, mode)
@@ -105,6 +106,8 @@ export function RaidCarrierBriefing({ archangel=false, language, mode, stage, re
       </div>
       <div className="raid__carrier-actions">
         {onBack && <button className="raid__carrier-back" data-dialog-dismiss onClick={onBack} type="button">{mission.back}</button>}
+        {onChangeGundam && <button type="button" aria-haspopup="dialog" className="raid__model-button"
+          onClick={onChangeGundam}>{getReleaseText(language).coreLanderModel}</button>}
         {canLaunch && <button className="raid__carrier-skip" onClick={launch} type="button">{debrief ? story.skip : mission.skip}</button>}
         {(canLaunch || beat < beats.length - 1 || elapsed < revealSeconds) ?
           <button className="raid__carrier-advance" data-menu-default onClick={advance} type="button">{beat < beats.length - 1 || !canLaunch ? mission.next : debrief ? story.finish : mission.launch}<span aria-hidden="true">›</span></button>

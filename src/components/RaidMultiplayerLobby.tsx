@@ -1,10 +1,11 @@
+import { GundamPicker } from './games/raid/GundamPicker'
 import { getDefaultPlayerVisualShipKey, getRaidGundamName } from './games/raid/state'
 import { GameButton } from './ui/GameButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RaidShipSprite } from './games/RaidShipSprite'
 import { getLanguageText, getRaidText, type LanguageCode } from '../i18n'
 import { isNativeLanRelayAvailable, startLanRelay } from '../native/lanRelay'
-import { isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked, loadProgress } from '../progression'
+import { isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked, loadProgress, setCoreLanderModel } from '../progression'
 
 const DEFAULT_RAID_RELAY_URL = 'https://space-raid-relay.onrender.com'
 
@@ -159,7 +160,8 @@ export function RaidMultiplayerLobby({ playerName, language, connectionMode, onB
   const getLocalizedShipName = (shipKey: string, visualKey?: string) => shipKey === 'coreLander'
     ? getRaidGundamName(visualKey ?? getDefaultPlayerVisualShipKey(shipKey, progress))
     : raidText.ships[shipKey as keyof typeof raidText.ships]?.name ?? getShipName(shipKey)
-  const progress = useMemo(() => loadProgress(), [])
+  const [progress, setProgress] = useState(loadProgress)
+  const [pickingGundam, setPickingGundam] = useState(false)
   const availableShipOptions = useMemo(() => getMultiplayerShipOptions(progress), [progress])
   const messageHandlerRef = useRef<(message:RelayMessage)=>void>(()=>{})
   const aliveRef = useRef(true)
@@ -444,10 +446,10 @@ export function RaidMultiplayerLobby({ playerName, language, connectionMode, onB
     })
   }
 
-  const chooseShip = (shipKey: string) => {
+  const chooseShip = (shipKey: string, visualShipKey = getDefaultPlayerVisualShipKey(shipKey, progress)) => {
     setSelectedShipKey(shipKey)
     if (socketRef.current?.readyState === WebSocket.OPEN) {
-      send(socketRef.current, { type: 'set-ship', ...getSelectedShipPayload(shipKey) })
+      send(socketRef.current, { type: 'set-ship', shipKey, visualShipKey })
     }
   }
 
@@ -510,7 +512,8 @@ export function RaidMultiplayerLobby({ playerName, language, connectionMode, onB
                 const spriteKey=getDefaultPlayerVisualShipKey(ship.key,progress)
                 return <button key={ship.key} type="button" data-ship={ship.key}
                   className="coop-lobby__ship" aria-pressed={selectedShipKey===ship.key}
-                  onClick={()=>chooseShip(ship.key)} disabled={connecting || Boolean(ownPlayer?.ready)}>
+                  aria-haspopup={ship.key === 'coreLander' ? 'dialog' : undefined}
+                  onClick={()=>ship.key === 'coreLander' ? setPickingGundam(true) : chooseShip(ship.key)} disabled={connecting || Boolean(ownPlayer?.ready)}>
                   <span className="coop-lobby__ship-art" aria-hidden="true"><RaidShipSprite shipKey={spriteKey} size={getLobbyShipSize(ship.key)} /></span>
                   <span>{getLocalizedShipName(ship.key)}</span>
                 </button>
@@ -578,6 +581,16 @@ export function RaidMultiplayerLobby({ playerName, language, connectionMode, onB
           )}
         </footer>
       </div>
+      {pickingGundam && !connecting && !ownPlayer?.ready && (
+        <GundamPicker language={language} progress={progress} selected={progress.coreLanderModel}
+          onBack={() => setPickingGundam(false)}
+          onSelect={model => {
+            const updated = setCoreLanderModel(model)
+            setProgress(updated)
+            chooseShip('coreLander', updated.coreLanderModel)
+            setPickingGundam(false)
+          }} />
+      )}
     </div>
   )
 }

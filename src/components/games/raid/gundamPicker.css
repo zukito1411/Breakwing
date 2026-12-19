@@ -1,0 +1,59 @@
+/* The fleet stays in its own row, independent of the size of the model catalog. */
+.gundam-switch { display: flex; gap: 5px; align-items: stretch; }
+#root .gundam-switch button {
+  min-width: 44px; min-height: 44px; padding: 0 4px; font: 500 26px/1 var(--ui-font); color: #a2e5f5;
+}
+#root .gundam-switch .gundam-switch__open {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 16px; gap: 2px 4px;
+  text-align: left; padding: 5px 12px; align-content: center; font: 600 13px/1.18 var(--ui-font);
+  background: linear-gradient(110deg, #153346, #0a1a28); border: 1px solid #42798a; color: #9bf4eb;
+}
+.gundam-switch__open span { font-size: 10px; text-transform: uppercase; color: #acbdce; letter-spacing: .08em; }
+.gundam-switch__open strong { grid-column: 1; }
+.gundam-switch__open svg { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+
+#root .gundam-picker {
+  position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; grid-template-rows: minmax(0, 1fr);
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  color: #eef8ff; background: #010811de; text-align: left; touch-action: pan-y;
+}
+.gundam-picker__panel {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(100%, 850px); max-height: 100%;
+  padding: clamp(8px, 2vmin, 16px); gap: 8px; border: 1px solid #426579; border-top: 2px solid #7ce3f9;
+  border-radius: 6px; background: linear-gradient(130deg, #122838, #07131f); box-shadow: 0 24px 70px #000a;
+}
+.gundam-picker__panel header { display: flex; align-items: center; gap: 12px; }
+#root .gundam-picker__panel h2 { margin: 0; font-size: clamp(16px, 4vmin, 26px); line-height: 1.1; text-transform: uppercase; }
+.gundam-picker__panel header span { font: 700 12px/1 var(--ui-mono); color: #83e3e4; white-space: nowrap; }
+#root .gundam-picker__panel header button { margin-left: auto; min-height: 44px; padding: 0 16px; font-size: 13px; }
+.gundam-picker__body { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; touch-action: pan-y; padding: 4px; }
+.gundam-picker__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 1.6vmin, 12px); }
+#root .gundam-picker__grid button {
+  position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; margin: 0;
+  padding: 6px 3px; font: 600 clamp(11px, 2.6vmin, 15px)/1.2 var(--ui-font); letter-spacing: 0;
+  border: 1px solid #324e64; background: radial-gradient(ellipse at 50% 42%, #18364a, #091522 80%); touch-action: pan-y;
+}
+#root .gundam-picker__grid button[aria-pressed=true] {
+  border-color: #77eadc; background: radial-gradient(ellipse at 50% 45%, #215363, #0c2430); color: #88fff0;
+}
+.gundam-picker__grid :is(svg, span) { position: absolute; top: 6px; right: 8px; font-size: 15px; }
+.gundam-picker__art { width: 100%; height: clamp(52px, calc(38dvh - 54px), 175px); pointer-events: none; }
+#root .gundam-picker__body p { font-size: 13px; line-height: 1.3; margin: 8px 0 0; color: #c4d8e8; }
+@media (orientation: portrait), (max-width: 540px) {
+  .gundam-picker__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gundam-picker__art { height: clamp(48px, calc(24dvh - 70px), 140px); }
+}
+
+#root .raid__launch-heading .raid__model-button,
+#root .raid__carrier-actions .raid__model-button {
+  min-height: 44px; border: 1px solid #4a919f; color: #9df3ed; background: #102d3c;
+  padding: 6px 9px; font-size: 12px; line-height: 1.15; letter-spacing: 0;
+}
+#root .raid__launch-heading .raid__model-button { margin-left: auto; }
+#root .raid__carrier-actions .raid__model-button { flex: 1; font-size: 10px; padding-inline: 3px; }
+@media (max-width: 430px) {
+  #root .raid__launch-heading:has(.raid__model-button) { gap: 6px; }
+  #root .raid__launch-heading:has(.raid__model-button) h2 { font-size: 16px; }
+  #root .raid__launch-heading .raid__model-button { max-width: 86px; padding: 5px; }
+}

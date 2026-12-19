@@ -1,3 +1,4 @@
+import { GundamPicker } from './GundamPicker'
 import { FlightSchool, needsFlightSchool } from './flightSchool'
 import { FlightLesson, FlightSchoolDialog } from './FlightSchoolHud'
 import { flightSchoolText } from './flightSchoolText'
@@ -79,13 +80,13 @@ import { missileLaunchScale, homingCruiseSpeed, missileVisualScale } from './mis
 import { MissileSmokeTrails } from './missileSmoke'
 import { impactFrameProgress, explosionDiameter, impactAlpha, rippleLifetime, rippleReplacement } from './combatFeel'
 import { useDoorCallback, useDoorState, useSpaceDoor } from '../../ui/SpaceDoor'
-import { getLanguageText, getRaidText } from '../../../i18n'
+import { getLanguageText, getRaidText, getReleaseText } from '../../../i18n'
 import { getCommandText } from '../../../commandText'
 import { FleetAudio } from '../fleetAudio'
 import { FleetRadio } from '../FleetRadio'
 import type { LanguageCode } from '../../../i18n'
 import { isCreatorPlayerName, submitLeaderboardScore } from '../../../leaderboards'
-import { getEquippedShipCosmetics, hasProgressionUnlockOverride, isCoreLanderUnlocked, loadProgress, saveProgress } from '../../../progression'
+import { getEquippedShipCosmetics, hasProgressionUnlockOverride, isCoreLanderUnlocked, isCoreLanderModelUnlocked, loadProgress, saveProgress, setCoreLanderModel, type CoreLanderModel } from '../../../progression'
 import type { RunResult, RunStatus, ShipCosmeticEquipState } from '../../../progression'
 import { RAID_ELITE_SPRITE_COUNT, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, RaidShipPickerPreview, RaidShipSprite } from '../RaidShipSprite'
 import { getGameAudioMixSettings, getGameSoundBgmDuckProfile, getGameSoundEnabled, getGraphicsQuality, getPublicAssetUrl, playGameSound, playRaidCue, registerGameSoundDucker, setGameAudioMixSettings, setGraphicsQuality, stopBGM, stopGameSounds } from '../sound'
@@ -133,7 +134,7 @@ import { clampNetworkVelocity, cloneAsteroid, cloneDerelictWreck, cloneEnemy, cl
 import { getRaidBankingFrame } from './bankingArt'
 import { drawRaidOptions, drawRaidPlayer, getCoreBlastSprite, getMesiahEscortAim, getRaidPlayerFlightBank, updateMesiahDrones, updateMesiahScoutDrones, warmRaidBankingArt } from './playerRender'
 import { getRaidAssetPreloadInitialState, preloadGradiusRaidAssets, warmRaidGeneratedEffectSprites } from './preload'
-import { activateScoutSupportPickup, clonePlayer, getCheckpointStage, getDefaultPlayerVisualShipKey, getGodGundamGameplayRenderSize, getHighScore, getInitialPlayer, getOptionSupportStacks, getPlayerCoreLanderCombatModel, getRaidGundamName, getRaidPlayerVisualShipKey, getShipByKey, getUnlockedStage, isCoreLanderAoeShot, isGodGundamBarragePilot, normalizeMesiahDrones, normalizeMesiahScoutDrones, powerColor, sanitizePlayerVisualShipKey, saveCheckpointStage, saveHighScore, saveUnlockedStage } from './state'
+import { activateScoutSupportPickup, refitDockedGundam, clonePlayer, getCheckpointStage, getDefaultPlayerVisualShipKey, getGodGundamGameplayRenderSize, getHighScore, getInitialPlayer, getOptionSupportStacks, getPlayerCoreLanderCombatModel, getRaidGundamName, getRaidPlayerVisualShipKey, getShipByKey, getUnlockedStage, isCoreLanderAoeShot, isGodGundamBarragePilot, normalizeMesiahDrones, normalizeMesiahScoutDrones, powerColor, sanitizePlayerVisualShipKey, saveCheckpointStage, saveHighScore, saveUnlockedStage } from './state'
 import type { AsteroidHazard, BossKind, BossMessage, CameraShakeState, CoreLanderCombatModel, DerelictWreck, Enemy, EnemySpawnProfile, GamePhase, GodGundamBarrage, GodGundamPassiveStrike, IonStrike, MeteorHazard, MiniBossKind, MirageBossKind, MultiplayerAsteroidSnapshot, MultiplayerConnectionQuality, MultiplayerEnemySnapshot, MultiplayerHostState, MultiplayerInput, MultiplayerPlayerSnapshot, NukeImpact, NukeStrike, Player, PowerKind, PowerUp, RaidAssetPreloadState, RaidBgmMode, RaidDifficulty, RaidMode, RaidMultiplayerSession, RaidRandomEvent, RaidRandomEventKind, RelayGameMessage, Ripple, ShipOption, Shot, Snapshot, Spark, Vec, WeaponKey } from './types'
 import { acquireRipple, acquireSpark, buildEnemyCollisionBuckets, clamp, collectShotCollisionCandidates, compactInPlace, createEnemyCollisionBuckets, distSq, drawRadialEllipse, getCachedProjectileOrbSprite, getCachedProjectileTrailSprite, getEliteEnemyChance, getMaxActiveEliteEnemies, pickEliteEnemyKind, readRaidPalette, recycleRipple, recycleRippleList, recycleSpark, recycleSparkList, takeLastFilteredMapped, updateRipplesInPlace, updateSparksInPlace } from './utils'
 import type { EnemyCollisionBuckets } from './utils'
@@ -246,6 +247,7 @@ export function GradiusRaid({
   multiplayerSession,
   sameScreenCoop = false,
   sameScreenGuestShipKey = 'fast',
+  sameScreenGuestModel,
   initialShipKey,
   playerName,
   language = 'en',
@@ -256,6 +258,7 @@ export function GradiusRaid({
   multiplayerSession?: RaidMultiplayerSession | null
   sameScreenCoop?: boolean
   sameScreenGuestShipKey?: string
+  sameScreenGuestModel?: CoreLanderModel
   initialShipKey?: string
   playerName: string
   language?: LanguageCode
@@ -518,17 +521,19 @@ export function GradiusRaid({
   const raidBgmBossKindRef = useRef<BossKind | null>(null)
   const startRaidBgmRef = useRef<(stage: number, mode?: RaidBgmMode, bossKind?: BossKind | null) => void>(() => {})
   const stopRaidBgmRef = useRef<() => void>(() => {})
+  const selectedGundam = progressRef.current.coreLanderModel
   useEffect(() => {
     const visualKey = getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
     const keys=new Set([visualKey])
     if(selectedShipKey==='mesiah')keys.add(getRaidShipBaseVisualKey(visualKey)==='mesiahWhite'?'mesiahRaptorWhite':'mesiahRaptorBlack')
     if(selectedShipKey==='dreadnought'){keys.add('rocket');keys.add('spaceEt')}
     for(const key of keys)warmRaidBankingArt(key,landscape)
-  }, [landscape, selectedShipKey])
+  }, [landscape, selectedShipKey, selectedGundam])
   const pendingCarrierLaunchRef = useRef<{ startStage: number; fullyBuffed: boolean; mode: RaidMode }>({ startStage: 1, fullyBuffed: false, mode: initialRaidMode })
   const [stagePickerOpen, setStagePickerOpen] = useDoorState(false)
   const [launchMenu, setLaunchMenu] = useState<'setup' | 'ships' | 'tutorial' | null>(null)
-  const { sequence: doorSequence } = useSpaceDoor()
+  const [pickingGundam, setPickingGundam] = useState(false)
+  const { sequence: doorSequence, run: changeAtDock } = useSpaceDoor()
   const [settingsOpen, setSettingsOpen] = useDoorState(false)
   const [difficultyOpen, setDifficultyOpen] = useDoorState(false)
   const [audioMix, setAudioMix] = useState<AudioMixSettings>(() => getGameAudioMixSettings())
@@ -4023,6 +4028,10 @@ export function GradiusRaid({
   ) => {
     const session = multiplayerSessionRef.current
     const sameScreen = sameScreenCoopRef.current
+    // P2 chose a model in the shared-screen briefing. P1 can still change theirs.
+    const guestArtwork = (key: string) => key === 'coreLander' && sameScreenGuestModel &&
+      isCoreLanderModelUnlocked(progressRef.current, sameScreenGuestModel)
+      ? sameScreenGuestModel : getDefaultPlayerVisualShipKey(key, progressRef.current)
     if (session && !session.isHost) return
     stopGameSounds()
     try {
@@ -4038,7 +4047,7 @@ export function GradiusRaid({
         // God and Spiegel can also be called as scripted assists.
         const models = new Set(['godGundam','spiegel'])
         // Prepare the other bay before the briefing, including mixed crews.
-        if(sameScreen)models.add(getDefaultPlayerVisualShipKey(sameScreenGuestShipKeyRef.current,progressRef.current))
+        if(sameScreen)models.add(guestArtwork(sameScreenGuestShipKeyRef.current))
         for(const member of session?.players ?? []){
           const ship=getShipByKey(member.shipKey)
           models.add(sanitizePlayerVisualShipKey(ship.key,member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key,progressRef.current)))
@@ -4090,7 +4099,7 @@ export function GradiusRaid({
         const wingmanArt = !sameScreen && session?.players.find(p => !p.host)?.visualShipKey
         remotePlayerRef.current = getInitialPlayer(wingman, wingmanArt
           ? sanitizePlayerVisualShipKey(wingman.key, wingmanArt)
-          : getDefaultPlayerVisualShipKey(wingman.key, progressRef.current))
+          : sameScreen ? guestArtwork(wingman.key) : getDefaultPlayerVisualShipKey(wingman.key, progressRef.current))
         remotePlayerRef.current.sizeScale = sameScreen ? shipSizeRef.current : 1
       } else {
         remotePlayerRef.current = null
@@ -4151,7 +4160,7 @@ export function GradiusRaid({
     const guestVisualShipKey = sanitizePlayerVisualShipKey(
       guestShip.key,
       sameScreen
-        ? getDefaultPlayerVisualShipKey(guestShip.key, progressRef.current)
+        ? guestArtwork(guestShip.key)
         : guestRoomPlayer?.visualShipKey ?? getDefaultPlayerVisualShipKey(guestShip.key, progressRef.current),
     )
     const localVisualShipKey = getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
@@ -4407,6 +4416,38 @@ export function GradiusRaid({
     playGameSound('select')
     syncSnapshot()
   }, [syncSnapshot])
+
+  const chooseGundam = (model: CoreLanderModel) => {
+    const progress = loadProgress()
+    if (!isCoreLanderUnlocked(progress) || !isCoreLanderModelUnlocked(progress, model) || multiplayerSessionRef.current) return
+    if (phaseRef.current === 'select') {
+      progressRef.current = setCoreLanderModel(model)
+      chooseShip(getShipByKey('coreLander'))
+      setPickingGundam(false)
+      setLaunchMenu(null)
+      return
+    }
+    const pilot = playerRef.current
+    if (phaseRef.current !== 'briefing' || pilot.ship.key !== 'coreLander' || carrierStopRef.current?.debrief) return
+    if (pilot.visualShipKey === model) { setPickingGundam(false); return }
+    changeAtDock(async () => {
+      try {
+        await loadHull(model)
+        await shipsRef.current?.prepareHull(model)
+      } catch {
+        setShipRendererError('The 3D hull could not load. Check the connection and reload.')
+        setPickingGundam(false)
+        return
+      }
+      if (!rootRef.current?.isConnected || phaseRef.current !== 'briefing' || playerRef.current !== pilot) return
+      progressRef.current = setCoreLanderModel(model)
+      refitDockedGundam(pilot, model)
+      specialPress[0].cancel()
+      setPickingGundam(false)
+      playGameSound('select')
+      syncSnapshot()
+    })
+  }
 
   const pauseFlight = useCallback(() => {
     const session = multiplayerSessionRef.current
@@ -10048,6 +10089,8 @@ export function GradiusRaid({
         <RaidCarrierBriefing archangel={briefingCarrier==='archangel'} language={language} mode={snapshot.raidMode} stage={carrierStop?.targetStage ?? snapshot.stageTheme}
           recoveryBoss={carrierStop?.boss} firstInterception={carrierStop?.firstInterception}
           shipName={player.ship.key === 'coreLander' ? getRaidGundamName(playerVisualShipKey) : player.ship.name} underway={mesiahUnderway} canLaunch={canControlOverlay}
+          onChangeGundam={!isNetworkMultiplayer && !carrierStop?.debrief && player.ship.key === 'coreLander' && coreLanderUnlocked
+            ? () => setPickingGundam(true) : undefined}
           debrief={carrierStop?.debrief} onInterception={markHostileContactSeen}
           onLaunch={carrierStop?.debrief ? showRaidVictory : () => resetGame()}
           onBack={carrierStop ? undefined : () => { if (!canControlOverlay) { exitRaid(); return }; stopRaidBgm(); phaseRef.current = 'select'; syncSnapshot() }} />
@@ -10213,6 +10256,10 @@ export function GradiusRaid({
                 <span className="raid__kicker">{menuText.rocketRaid}</span>
                 <h2 id="raid-launch-title">{launchTitle}</h2>
               </div>
+              {selectedShipKey === 'coreLander' && coreLanderUnlocked && !isNetworkMultiplayer && (
+                <button type="button" className="raid__model-button" aria-haspopup="dialog"
+                  onClick={() => setPickingGundam(true)}>{getReleaseText(language).coreLanderModel}</button>
+              )}
               {canControlOverlay && <button type="button" className="raid__menu-button" onClick={exitRaid}>{menuText.back}</button>}
             </header>
             {canControlOverlay && (
@@ -10273,7 +10320,11 @@ export function GradiusRaid({
                     aria-pressed={selected}
                     aria-label={locked ? `${name} · ${lockedCopy}` : name}
                     title={locked ? lockedCopy : name}
-                    onClick={() => { chooseShip(ship); setLaunchMenu(null) }}
+                    aria-haspopup={ship.key === 'coreLander' && !isNetworkMultiplayer ? 'dialog' : undefined}
+                    onClick={() => {
+                      if (ship.key === 'coreLander' && !isNetworkMultiplayer) setPickingGundam(true)
+                      else { chooseShip(ship); setLaunchMenu(null) }
+                    }}
                   >
                     <RaidShipPickerPreview shipKey={artwork} landscape={landscape} />
                     <span className="raid__ship-name">{name}</span>
@@ -10309,6 +10360,10 @@ export function GradiusRaid({
             </div>
           </section>
         </GameDialog>
+      )}
+      {pickingGundam && !isNetworkMultiplayer && (showLaunchMenu || snapshot.phase === 'briefing') && (
+        <GundamPicker language={language} progress={progressRef.current} selected={progressRef.current.coreLanderModel}
+          onBack={() => setPickingGundam(false)} onSelect={chooseGundam} />
       )}
     </div>
   )

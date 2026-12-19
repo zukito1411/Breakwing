@@ -1,6 +1,6 @@
 import { getRaidPlayerHullSize } from './playerMuzzle'
 import { getRaidShipBaseVisualKey, getRaidShipFrameKey } from './shipArtwork'
-import { getCoreLanderModel, getEquippedShipCosmetics, getMesiahShipColor, loadProgress } from '../../../progression'
+import { type CoreLanderModel, getCoreLanderModel, getEquippedShipCosmetics, getMesiahShipColor, loadProgress } from '../../../progression'
 import { RAID_CORE_LANDER_BARRAGE_POSE_SCALES, RAID_CORE_LANDER_BARRAGE_SEQUENCES, RAID_GOD_GUNDAM_BARRAGE_FILTER, RAID_GOD_GUNDAM_BARRAGE_IMPACT_STOPS, RAID_GOD_GUNDAM_BARRAGE_SEQUENCE, RAID_GOD_GUNDAM_BURNING_BARRAGE_FILTER, RAID_GOD_GUNDAM_BURNING_BARRAGE_IMPACT_STOPS, RAID_SPIEGEL_BARRAGE_FILTER, RAID_SPIEGEL_BARRAGE_IMPACT_STOPS } from './assets'
 import type { GodGundamBarragePose } from './assets'
 import { EMPTY_WEAPONS, EMPTY_WEAPON_TIMERS, MAX_RAID_STAGE, RAID_CHECKPOINT_STORAGE_KEY, RAID_UNLOCK_STORAGE_KEY, SCOUT_SUPPORT_PICKUP_SECONDS, SHIP_OPTIONS, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES, STORAGE_KEY } from './constants'
@@ -145,6 +145,21 @@ export function getInitialPlayer(ship = SHIP_OPTIONS[0], visualShipKey?: string)
     godMeleeChainY: 82,
     godMeleeLastTargetKey: '',
   }
+}
+
+// A carrier stop keeps the run and defensive pickups. Only the outgoing
+// model's attack state is retired, including any pending transformation.
+export function refitDockedGundam(pilot: Player, model: CoreLanderModel) {
+  if (pilot.ship.key !== 'coreLander' || pilot.visualShipKey === model) return
+  pilot.visualShipKey = model
+  pilot.specialCooldown = Math.max(pilot.specialCooldown, pilot.epyon?.excaliburCooldown ?? 0)
+  pilot.duel = pilot.dragoons = pilot.epyon = pilot.wingBeam = undefined
+  pilot.dragoonCooldown = pilot.barrageRecovery = undefined
+  pilot.spiegelAfterimages = []
+  pilot.spiegelAfterimageStrength = pilot.burningBlend = 0
+  pilot.godMeleeHeat = pilot.godMeleeExhaust = pilot.godMeleeVisualTimer = pilot.godMeleeCloak = 0
+  pilot.godMeleeLastTargetKey = ''
+  pilot.fireCooldown = 0
 }
 
 export function powerColor(type: PowerKind) {

@@ -3,6 +3,7 @@ import { build } from 'esbuild'
 
 const {outputFiles:[code]}=await build({
   stdin:{contents:`
+    export { refitDockedGundam, getInitialPlayer, getPlayerCoreLanderCombatModel, getShipByKey } from './src/components/games/raid/state'
     export { ChaseFlight } from './src/components/games/raid/chaseFlight'
     export { ChaseView } from './src/components/games/raid/chaseView'
     export { compactMotion, compactVec } from './src/components/games/raid/network'
@@ -11,8 +12,30 @@ const {outputFiles:[code]}=await build({
   `,resolveDir:process.cwd()},
   bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.BASE_URL':'"/"','import.meta.env.DEV':'false'},
 })
-const {ChaseFlight, ChaseView, CoopLink, readCoopInput, movePlayerWithInput, compactMotion, compactVec}=
+const {ChaseFlight, ChaseView, CoopLink, readCoopInput, movePlayerWithInput, compactMotion, compactVec,
+  refitDockedGundam, getInitialPlayer, getPlayerCoreLanderCombatModel, getShipByKey}=
   await import('data:text/javascript;base64,'+Buffer.from(code.text).toString('base64'))
+// Swapping at the carrier must change combat models for one pilot only.
+const gundam = getShipByKey('coreLander')
+const pilot = getInitialPlayer(gundam, 'epyon')
+const wingman = getInitialPlayer(gundam, 'wingGundam')
+Object.assign(pilot, {score: 3456, rank: 5, hp: 2, shield: 7, specialCooldown: 9, epyon: {excaliburCooldown: 3}})
+pilot.weapons.laser = 2
+const beforeRefit = structuredClone(pilot)
+refitDockedGundam(pilot, 'epyon')
+assert.deepEqual(pilot, beforeRefit)
+refitDockedGundam(pilot, 'ooRaiser')
+assert.equal(pilot.epyon, undefined)
+for (const key of ['hp', 'rank', 'score', 'specialCooldown', 'shield', 'weapons', 'weaponTimers']) {
+  assert.deepEqual(pilot[key], beforeRefit[key], 'Carrier refit changed ' + key)
+}
+assert.equal(getPlayerCoreLanderCombatModel(pilot), 'ooRaiser')
+assert.equal(getPlayerCoreLanderCombatModel(wingman), 'wingGundam')
+const fighter = getInitialPlayer()
+const before = structuredClone(fighter)
+refitDockedGundam(fighter, 'infiniteJustice')
+assert.deepEqual(fighter, before)
+
 const makePilot=(x)=>({x,y:82,ship:{speed:1},engineBoost:0,hp:6})
 const host=makePilot(36), guest=makePilot(64), a=new ChaseFlight(), b=new ChaseFlight()
 a.begin(host,0,true)

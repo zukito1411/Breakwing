@@ -1367,6 +1367,22 @@ async function testInformationLayouts() {
         await fits('.raid-hangar__details', `Hangar ${section} details`)
         await page.getByRole('button', { name: 'Start Raid', exact: true }).waitFor()
       }
+      const roster = page.locator('.raid-hangar__ship-button')
+      await roster.last().tap()
+      const model = page.locator('.gundam-switch__open')
+      await model.waitFor()
+      const reachable = await roster.evaluateAll(buttons => buttons.every(button => {
+        const bounds = button.getBoundingClientRect()
+        const panel = button.closest('.raid-hangar__panel').getBoundingClientRect()
+        return bounds.top >= panel.top && bounds.bottom <= panel.bottom &&
+          bounds.left >= panel.left && bounds.right <= panel.right &&
+          button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2))
+      }))
+      assert.ok(reachable, `Ship roster clipped at ${width}×${height}`)
+      await model.tap()
+      await page.locator('.gundam-picker [data-model="ooRaiser"]').tap()
+      assert.match(await model.innerText(), /00 Raiser/i)
+      await roster.first().tap()
       await back()
       await press('Leaderboards')
       await page.getByText('Test Commander 1', { exact: true }).waitFor()
