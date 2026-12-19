@@ -1,4 +1,4 @@
-import { isRaiserTransAm, RAISER_BURST_SECONDS, RAISER_TRANS_AM_DAMAGE, raiserBurstContacts } from './raiserTransAm'
+import { isRaiserTransAm, RAISER_BURST_SECONDS, RAISER_TRANS_AM_DAMAGE, raiserBurstContacts, raiserRushDamage } from './raiserTransAm'
 import { contacts } from './justiceMotion'
 export { contacts }
 import { isRaidFighterPhased } from './stageEncounters'
@@ -133,9 +133,11 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
     if(c.age+1e-8<(c.burst?beat[c.hits]:.19))break
     const step=c.hits++, finish=c.burst && step===limit-1
     if(!e)continue
-    const base=c.power*(raiserBurst?(finish?18:9):c.burst?(finish?22:11):3.3)
-    const ratio=raiserBurst?(finish?.16:.08):c.burst?(finish?.20:.10):0
-    hit(e,Math.ceil(Math.max(base,e.isBoss?e.maxHp*ratio:0)),
+    const base=c.power*(c.burst?(finish?22:11):3.3)
+    const ratio=c.burst?(finish?.20:.10):0
+    const damage=raiserBurst?raiserRushDamage(c.power,e.isBoss?e.maxHp:0,step)
+      :Math.ceil(Math.max(base,e.isBoss?e.maxHp*ratio:0))
+    hit(e,damage,
       finish?'finish':p.visualShipKey!=='ooRaiser' && (c.burst?step:c.move)===2?'kick':'slash')
   }
   if(c.age+1e-8>=(raiserBurst?RAISER_BURST_SECONDS:c.burst?FINISH:SLASH))d.cut=undefined

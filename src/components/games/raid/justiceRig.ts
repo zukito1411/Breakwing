@@ -4,6 +4,7 @@ import type { LiveHullDraw } from './liveHullBridge'
 import { braceTorso, braceLimbs, weaponWorld, type DragoonView } from './freedomRig'
 import { cannonTip } from './justiceArmor'
 import { contacts, newPose, sampleJustice, windupSeconds } from './justiceMotion'
+import { RAISER_BURST_SECONDS, RAISER_RUSH_PASS_SECONDS } from './raiserTransAm'
 import { fatumBrace, fatumSeparation, FINISH, SLASH } from './duel'
 
 const clamp=(x:number)=>Math.min(1,Math.max(0,x))
@@ -38,6 +39,8 @@ export function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<L
   // Path choreography can run on a retimed pose clock, but target blending
   // still follows elapsed seconds. Do not slow target reacquisition.
   const j=rig.justice??rig.raiser!, t=poseTime, age=cut.age
+  const rush=!!rig.raiser && cut.burst
+  const sweep=age*2*Math.PI/RAISER_RUSH_PASS_SECONDS
   rig.frame.parent!.updateWorldMatrix(true,false)
   inv.copy(rig.frame.parent!.matrixWorld).invert()
   weaponWorld(point,view,cut.x,cut.y,cut.lift)
@@ -53,20 +56,21 @@ export function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<L
   if(view.chase){
     const depth=view.chase.range(cut.y), near=Math.min(depth,2.18)
     point.lerp(view.eye,1-near/depth)
-    const arc=cut.burst?ease(.39,.90,t):0
+    const arc=rush?sweep:cut.burst?Math.PI*ease(.39,.90,t):0
     const extent=near*view.height*(cut.burst?.144-.052*stroke:.058)
-    point.x+=extent*Math.cos(Math.PI*arc)
-    point.y+=extent*(Math.sin(Math.PI*arc)-.39)
+    point.x+=extent*Math.cos(arc)
+    point.y+=extent*(Math.sin(arc)-.39)
   }else if(cut.burst){
     // X is across the lane in either orientation. Curl past the silhouette
     // on the upswing and vault over it before the diving finisher.
     const lane=Math.min(view.height,view.width)
-    const arc=.091*Math.sin(10.1*t-.21)-.045*Math.sin(5.2*t)
+    const arc=rush?.135*Math.sin(sweep)-.035*Math.cos(sweep*2):.091*Math.sin(10.1*t-.21)-.045*Math.sin(5.2*t)
     point.x=Math.max(lane*.075,Math.min(view.width-lane*.075,point.x+lane*arc))
   }
   point.applyMatrix4(inv)
   const range=point.length()
-  const travel=cut.burst?ease(0,.16,t)*(1-ease(1.35,FINISH,t)):stroke
+  const travel=rush?ease(0,.12,age)*(1-ease(6.82,RAISER_BURST_SECONDS,age))
+    :cut.burst?ease(0,.16,t)*(1-ease(1.35,FINISH,t)):stroke
   const reach=cut.burst?232-99*stroke:119-54*stroke
   if(range>1)rig.frame.position.lerp(point,Math.max(0,1-reach/range)*travel)
 }

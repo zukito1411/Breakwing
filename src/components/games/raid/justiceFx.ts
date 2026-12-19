@@ -36,12 +36,13 @@ export function drawJusticeFx(ctx:CanvasRenderingContext2D,d:Duel,view:ChaseView
   }
   if(c && c.id>=0 && c.hits){
     const x=(view?view.xAt(c.x,c.y):c.x)*w*.01, y=(view?view.yAt(c.y,c.lift):c.y)*h*.01
-    const last=c.burst?(gn?raiserBurstContacts:contacts)[c.hits-1]:.19
-    const t=Math.min(1,Math.max(0,(c.age-last)/.26))
+    const beats=gn?raiserBurstContacts:contacts
+    const last=c.burst?beats[c.hits-1]:.19
+    const t=Math.min(1,Math.max(0,(c.age-last)/(gn&&c.burst?.19:.26)))
     if(t<1){
       // The rig draws each moving edge. Put a brief, expanding contact
       // flash on the struck surface, only after the damage tick.
-      const end=c.burst && c.hits===contacts.length, kick=!gn && (c.burst?c.hits-1:c.move)===2
+      const end=c.burst && c.hits===beats.length, kick=!gn && (c.burst?c.hits-1:c.move)===2
       const radius=(end?65:kick?42:c.burst?33:19)*scale
       ctx.translate(x,y)
       ctx.globalCompositeOperation='lighter'

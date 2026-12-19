@@ -15,21 +15,33 @@ export function raiserMoveSpeed(pilot: Pick<Player,'visualShipKey'|'hp'>, model=
   return isRaiserTransAm(pilot,model)?TRANS_AM_SPEED:1
 }
 
-// Give each approach room, but keep the contact beats quick. The renderer
-// samples the original joint track through this same clock the damage uses.
-export const raiserBurstContacts=[.78,2.04,3.30,4.56,6.32] as const
-const beats=[{seconds:0,pose:0}]
-for(const [i,seconds] of raiserBurstContacts.entries()){
-  for(const j of [-1,0,1]){
-    beats.push({seconds:seconds+j*.12,pose:contacts[i]+j*.06})
+// Repeat the authored cuts at full speed throughout the rush. Clock time
+// drives damage; local pose time wraps without resetting the target lock.
+export const RAISER_RUSH_PASS_SECONDS=1.4
+const POSE_RATE=RAISER_AUTHORED_BURST_SECONDS/RAISER_RUSH_PASS_SECONDS
+export const raiserBurstContacts:number[]=[]
+for(let start=0;start<RAISER_BURST_SECONDS;start+=RAISER_RUSH_PASS_SECONDS){
+  for(const contact of contacts){
+    const at=start+contact/POSE_RATE
+    if(at<RAISER_BURST_SECONDS)raiserBurstContacts.push(at)
   }
 }
-beats.push({seconds:RAISER_BURST_SECONDS,pose:RAISER_AUTHORED_BURST_SECONDS})
 
 export function raiserBurstPoseTime(seconds:number){
   if(seconds<=0)return seconds // Preserve the separate, negative-time windup.
-  let i=1
-  while(i<beats.length-1 && seconds>beats[i].seconds)i++
-  const a=beats[i-1],b=beats[i]
-  return a.pose+(b.pose-a.pose)*Math.min(1,(seconds-a.seconds)/(b.seconds-a.seconds))
+  if(seconds>=RAISER_BURST_SECONDS)return RAISER_AUTHORED_BURST_SECONDS
+  return (seconds%RAISER_RUSH_PASS_SECONDS)*POSE_RATE
+}
+
+export function raiserRushLastPass(seconds:number){
+  return seconds>=RAISER_BURST_SECONDS-RAISER_RUSH_PASS_SECONDS-1e-8
+}
+
+// Share the previous, already lowered total damage budget across the faster
+// hits. Difference the cumulative budget so rounding cannot add 25 bonuses.
+export function raiserRushDamage(power:number,bossHp:number,step:number){
+  const budget=Math.max(54*power,.48*bossHp)
+  const N=raiserBurstContacts.length
+  const split=(n:number)=>n===N?Math.ceil(budget):Math.ceil(budget*.90*n/(N-1))
+  return split(step+1)-split(step)
 }

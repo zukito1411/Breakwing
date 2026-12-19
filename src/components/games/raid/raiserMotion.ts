@@ -2,7 +2,7 @@ import { Euler, Quaternion } from 'three'
 import { sampleJointTrack, contacts } from './justiceMotion'
 import type { MechRig } from './mechHullRig'
 import { SLASH } from './duel'
-import { RAISER_AUTHORED_BURST_SECONDS as FINISH } from './raiserTransAm'
+import { RAISER_AUTHORED_BURST_SECONDS as FINISH, RAISER_BURST_SECONDS, raiserRushLastPass } from './raiserTransAm'
 
 // Body pitch, twist, roll, blade elevation & sweep, elbow bend, free arm,
 // right & left knee lift. The last column is reserved for the old binder track.
@@ -29,6 +29,8 @@ const assault=[
   [1.39,-.63,  .45,  -.3,-1.09,-.46,.22,-.94, 1.63, -.43, .34],
   [FINISH,-.2, .13, -.08,-.65, -.18, .6, .15,  .52, -.15, .31],
 ]
+// Between passes, recover into the next guard rather than dropping to idle.
+const chain=[...assault.slice(0,-1),[FINISH,...assault[0].slice(1)]]
 const cuts=[
   [[.065,-.12,-.62,.27,.71,1.04,.58,.83, -.12, 1.32,.7],
    [.19,-.46,.17,-.14,.02,-.08,.12,-.55, -.43, 1.62,.41],
@@ -47,16 +49,16 @@ function ease(a:number,b:number,x:number){
   return t*t*(3-2*t)
 }
 
-export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boolean,chase:boolean,side:boolean,climb:number,reduced:boolean){
+export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boolean,chase:boolean,side:boolean,climb:number,reduced:boolean,elapsed=time){
   const g=rig.raiser!, pose=g.pose
-  sampleJointTrack(burst?assault:cuts[move%3],time,pose)
+  sampleJointTrack(burst?(raiserRushLastPass(elapsed)?assault:chain):cuts[move%3],time,pose)
   const [lean,turn,roll,elev,sweep,flex,guard,right,left]=pose
-  const weight=burst?ease(-.68,-.33,time)*(1-ease(1.4,FINISH,time)):ease(0,.08,time)*(1-ease(.29,SLASH,time))
+  const weight=burst?ease(-.68,-.33,elapsed)*(1-ease(6.84,RAISER_BURST_SECONDS,elapsed)):ease(0,.08,time)*(1-ease(.29,SLASH,time))
   // Carry the lead knee through contact. Let the boots settle a little
   // later than the shoulders as the pilot returns to the flight pose.
   const legs=burst?weight:ease(0,.115,time)*(1-ease(.265,SLASH,time))
   const motion=weight*(reduced?.47:1)
-  const flight=burst?ease(-.18,.09,time):1
+  const flight=burst?ease(-.18,.09,elapsed):1
   const pitch=chase?Math.PI-.45*climb:side?Math.PI/2:2.74
   const spin=burst && !reduced?2*Math.PI*ease(.485,.71,time):0
   rig.frame.quaternion.slerp(angle((chase?1.43:0)+lean,.36*turn,roll),motion)

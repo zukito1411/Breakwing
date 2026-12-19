@@ -1,7 +1,7 @@
 import { poseRaiserStrike } from './raiserMotion'
 import { Vector3, type Object3D } from 'three'
 import { contacts, SLASH } from './duel'
-import { RAISER_AUTHORED_BURST_SECONDS as FINISH, raiserBurstPoseTime } from './raiserTransAm'
+import { RAISER_AUTHORED_BURST_SECONDS as FINISH, RAISER_BURST_SECONDS, raiserBurstPoseTime } from './raiserTransAm'
 import type { DragoonView } from './freedomRig'
 import { lunge } from './justiceRig'
 import type { LiveHullDraw } from './liveHullBridge'
@@ -30,7 +30,8 @@ export function raiserJoints(frame:Object3D){
 export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,climb:number,turn:number,reduced:boolean,view?:DragoonView){
   const gn=rig.raiser!,show=!!draw.inspection,flight=show?0:rig.airborne
   const cut=draw.duel?.cut, burst=!!cut?.burst
-  const t=burst?raiserBurstPoseTime(cut.age):cut?.age??0
+  const elapsed=cut?.age??0
+  const t=burst?raiserBurstPoseTime(elapsed):elapsed
   const demo=show?draw.burning??0:0
   const prep=draw.raiserWindup??0, windup=ease(.13,.48,prep)
   const duration=burst?FINISH:SLASH
@@ -48,7 +49,7 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
   }else gn.target=-1
   // The charge hands off at full power. Keep the armor lit across all
   // five contacts and cool the suit as the last stroke recovers.
-  gn.burstFx=burst?1-ease(1.37,FINISH,t):windup
+  gn.burstFx=burst?1-ease(6.80,RAISER_BURST_SECONDS,elapsed):windup
   rig.power.value=Math.max(draw.raiserTransAm?.78:0,gn.burstFx)
   gn.beam=ease(.405,.55,prep)*(1-ease(.76,.865,prep))
   const sideView=draw.landscape && !chase
@@ -77,7 +78,7 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
       p.hand.rotation.set(0,0,-.09)
     }
   }
-  if(cut || prep)poseRaiserStrike(rig,prep?prep-1:t,cut?.move??0,!!prep || burst,chase,sideView,climb,reduced)
+  if(cut || prep)poseRaiserStrike(rig,prep?prep-1:t,cut?.move??0,!!prep || burst,chase,sideView,climb,reduced,prep?prep-1:elapsed)
   const open=.29*flight+.67*deploy
   for(let i=0;i<gn.fingers.length;i++)gn.fingers[i].rotation.z=-1.55+open*(1.37-.087*i)
 }

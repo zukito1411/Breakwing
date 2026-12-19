@@ -139,7 +139,7 @@ const comboHits=[]
 const damage=(e,power,kind)=>{comboHits.push(power);hit(e,power,kind)}
 let elapsed=0
 for(const [i,seconds] of raiserBurstContacts.entries()){
-  assert.ok(Math.abs(raiserBurstPoseTime(seconds)-contacts[i])<1e-8)
+  assert.ok(Math.abs(raiserBurstPoseTime(seconds)-contacts[i%contacts.length])<1e-8)
   advanceDuel(p,seconds-elapsed-.001,view,[far],damage)
   assert.equal(comboHits.length,i)
   advanceDuel(p,.001,view,[far],damage)
@@ -150,11 +150,15 @@ advanceDuel(p,RAISER_BURST_SECONDS-elapsed-.001,view,[far],damage)
 assert.ok(p.duel.cut,'combo should still be active at 6.999 s')
 advanceDuel(p,.001,view,[far],damage)
 assert.equal(p.duel.cut,undefined)
-assert.deepEqual(comboHits,[225,225,225,225,450])
+assert.equal(comboHits.length,25,'run fast passes for all seven seconds')
+assert.equal(comboHits.reduce((sum,n)=>sum+n,0),1350,'the hit rate must not increase the nerfed burst budget')
+assert.equal(comboHits.at(-1),135)
+assert.ok(raiserBurstContacts[0]<.2 && raiserBurstContacts.at(-1)>6.7)
+assert.ok(raiserBurstContacts.slice(1).every((t,i)=>t-raiserBurstContacts[i]<.42))
 assert.equal(trail(320,0),0)
 assert.equal(rig.power.value,0)
 wake.dispose()
-assert.deepEqual(hits.slice(3).map(h=>h[1]),['slash','slash','slash','slash','finish'])
+assert.deepEqual(hits.slice(3).map(h=>h[1]),[...Array(24).fill('slash'),'finish'])
 assert.ok(!beginDuel(p,false,16,23))
 // Raiser’s root must approach the target at every delayed contact, not
 // stop after the old 1.58-second clock. Keep the blade deployed on impact.
@@ -206,10 +210,22 @@ for(const key of ['ooRaiser','infiniteJustice']){
   if(key==='ooRaiser'){
     assert.ok(owner.duel.cut)
     advanceDuel(owner,7-1.58,view,[capital],(_,damage)=>power.push(damage))
-    assert.deepEqual(power,[800,800,800,800,1600])
+    assert.equal(power.length,25)
+    assert.equal(power.reduce((sum,n)=>sum+n,0),4800,'capital damage cap stays at 48%')
+    assert.equal(power.at(-1),480)
   }else assert.deepEqual(power,[1000,1000,1000,1000,2000])
   assert.equal(owner.duel.cut,undefined)
 }
+// Kills hand the next slash to a live target. Empty beats do not spend
+// damage on a dead hull, and a late arrival can still be hit.
+const rushing=pilot(5), first={...near,hp:1}, next={...far,hp:1}, slashed=[]
+assert.ok(beginDuel(rushing,false,16,23))
+const hitAndKill=(enemy,_,kind)=>{enemy.hp=0;slashed.push([enemy.id,kind])}
+advanceDuel(rushing,.6,view,[first,next],hitAndKill)
+assert.deepEqual(slashed,[[2,'slash'],[1,'slash']])
+advanceDuel(rushing,5.9,view,[first,next],hitAndKill)
+advanceDuel(rushing,.5,view,[{...near,id:3}],hitAndKill)
+assert.deepEqual(slashed.at(-1),[3,'finish'])
 const passiveWake=new RaiserWake(rig,g)
 const ghosts=(time,x,active)=>{
   poseMechHull(rig,{key:'ooRaiser',landscape:true,raiserTransAm:active},false,0,time)
