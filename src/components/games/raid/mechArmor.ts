@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Object3D, type Vector2Tuple } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, ShapeUtils, Vector2, Vector3, type Matrix4, type Object3D, type Vector2Tuple } from 'three'
 
 // One indexed buffer per rigid part. Sections are drawn from bottom to top in
 // the suit's frame (+Y crown, +Z backpack). Widths and depths are full spans.
@@ -436,6 +436,25 @@ export class Armor {
         this.indices.push(a,b,b+sides,a,b+sides,a+sides)
       }
     }
+  }
+
+  // Bake a rigid subassembly into this pivot, keeping the original UV charts.
+  // Reflection reverses the winding as well as the X component of the normal.
+  attach(part:Armor,transform:Matrix4){
+    const start=this.xyz.length/3, offset=this.uv.length
+    const flip=transform.determinant()<0, v=new Vector3()
+    for(let i=0,j=0;i<part.xyz.length;i+=3,j+=4){
+      v.fromArray(part.xyz,i).applyMatrix4(transform)
+      this.xyz.push(v.x,v.y,v.z)
+      v.fromArray(part.normals,i).transformDirection(transform)
+      this.normals.push(v.x,v.y,v.z)
+      this.light.push(part.light[j],.502+v.x*.49,.502+v.y*.49,.502+v.z*.49)
+      this.paint.push(part.paint[i],part.paint[i+1],part.paint[i+2])
+    }
+    for(const t of part.uv)this.uv.push(t)
+    for(const island of part.islands)this.islands.push({...island,first:island.first+offset,end:island.end+offset})
+    const ids=part.indices
+    for(let i=0;i<ids.length;i+=3)this.indices.push(start+ids[i],start+ids[i+(flip?2:1)],start+ids[i+(flip?1:2)])
   }
 
   mount(parent:Object3D,name:string,x=0,y=0,z=0) {
