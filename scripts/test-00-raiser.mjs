@@ -6,14 +6,16 @@ import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games/raid',contents:`
   export * from './raiserArmor'
+  export * from './raiserTransAm'
+  export {movePlayerWithInput} from './mechanics'
   export {RaiserWake} from './raiserWake'
   export {ChaseFlight} from './chaseFlight'
-  export {advanceDuel,beginDuel,fireDuel,SLASH,FINISH} from './duel'
+  export {advanceDuel,beginDuel,fireDuel,SLASH,FINISH,contacts} from './duel'
   export {rigMechHull,poseMechHull} from './mechHullRig'
   export {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
   export * as T from 'three'
-`},bundle:true,write:false,format:'esm',platform:'browser'})
-const {T,RaiserWake,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH}=await import(
+`},bundle:true,write:false,format:'esm',platform:'browser',define:{'import.meta.env.BASE_URL':'"/"','import.meta.env.DEV':'false'}})
+const {T,RaiserWake,buildRaiser,raiserFrame,poseRaiser,GLTFExporter,rigMechHull,poseMechHull,ChaseFlight,advanceDuel,beginDuel,fireDuel,SLASH,FINISH,contacts,RAISER_BURST_SECONDS,raiserBurstContacts,raiserBurstPoseTime,isRaiserTransAm,movePlayerWithInput}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 const model=buildRaiser(new T.MeshStandardMaterial({vertexColors:true}))
@@ -131,12 +133,85 @@ assert.ok(wake.root.children[0].geometry.instanceCount>2)
 assert.equal(trail(160,40),1)
 assert.equal(trail(240,40),0)
 assert.ok(trail(280,0)>0)
-advanceDuel(p,FINISH,view,[far],hit)
+assert.equal(p.fireCooldown,7)
+assert.equal(p.invuln,FINISH,'a longer attack must not grant seven seconds of immunity')
+const comboHits=[]
+const damage=(e,power,kind)=>{comboHits.push(power);hit(e,power,kind)}
+let elapsed=0
+for(const [i,seconds] of raiserBurstContacts.entries()){
+  assert.ok(Math.abs(raiserBurstPoseTime(seconds)-contacts[i])<1e-8)
+  advanceDuel(p,seconds-elapsed-.001,view,[far],damage)
+  assert.equal(comboHits.length,i)
+  advanceDuel(p,.001,view,[far],damage)
+  assert.equal(comboHits.length,i+1)
+  elapsed=seconds
+}
+advanceDuel(p,RAISER_BURST_SECONDS-elapsed-.001,view,[far],damage)
+assert.ok(p.duel.cut,'combo should still be active at 6.999 s')
+advanceDuel(p,.001,view,[far],damage)
+assert.equal(p.duel.cut,undefined)
+assert.deepEqual(comboHits,[225,225,225,225,450])
 assert.equal(trail(320,0),0)
 assert.equal(rig.power.value,0)
 wake.dispose()
 assert.deepEqual(hits.slice(3).map(h=>h[1]),['slash','slash','slash','slash','finish'])
 assert.ok(!beginDuel(p,false,16,23))
+const pilot=(hp,key='ooRaiser')=>({visualShipKey:key,x:50,y:82,hp,ship:{key:'coreLander',speed:1},
+  fireCooldown:0,specialCooldown:0,invuln:0})
+assert.equal(isRaiserTransAm(pilot(3)),true)
+assert.equal(isRaiserTransAm(pilot(1)),true)
+assert.equal(isRaiserTransAm(pilot(3.01)),false)
+assert.equal(isRaiserTransAm(pilot(0)),false)
+assert.equal(isRaiserTransAm(pilot(3,'infiniteJustice')),false)
+for(const hp of [3,4]){
+  const normal=pilot(hp), melee=pilot(hp)
+  const strengths=[]
+  fireDuel(normal,16,view,[far],s=>strengths.push(s.damage))
+  fireDuel(melee,16,view,[near],()=>{})
+  advanceDuel(melee,.19,view,[near],(_,power)=>strengths.push(power))
+  assert.deepEqual(strengths,hp===3?[19,95]:[16,83])
+}
+for(const pointer of [null,{x:70,y:82}]){
+  const low=pilot(3), high=pilot(4)
+  for(const q of [low,high])movePlayerWithInput(q,.03,pointer,new Set(['d']))
+  assert.ok(Math.abs((low.x-50)/(high.x-50)-1.12)<1e-8)
+}
+const chaseStep=hp=>{
+  const p=pilot(hp), view=new ChaseFlight()
+  view.begin(p,0,true)
+  p.y=view.controlY
+  movePlayerWithInput(p,.025,{x:93,y:p.y},new Set())
+  view.finishMove(p,82,.025,50)
+  return p.x-50
+}
+assert.ok(Math.abs(chaseStep(3)/chaseStep(4)-1.12)<1e-8,'chase cap scales with low-HP speed')
+for(const key of ['ooRaiser','infiniteJustice']){
+  const owner=pilot(3,key), power=[]
+  const capital={...far,isBoss:true,maxHp:10000,hp:10000}
+  assert.ok(beginDuel(owner,true,16,23))
+  advanceDuel(owner,1.58,view,[capital],(_,damage)=>power.push(damage))
+  if(key==='ooRaiser'){
+    assert.ok(owner.duel.cut)
+    advanceDuel(owner,7-1.58,view,[capital],(_,damage)=>power.push(damage))
+    assert.deepEqual(power,[800,800,800,800,1600])
+  }else assert.deepEqual(power,[1000,1000,1000,1000,2000])
+  assert.equal(owner.duel.cut,undefined)
+}
+const passiveWake=new RaiserWake(rig,g)
+const ghosts=(time,x,active)=>{
+  poseMechHull(rig,{key:'ooRaiser',landscape:true,raiserTransAm:active},false,0,time)
+  assert.equal(rig.power.value,active?.78:0)
+  assert.equal(rig.raiser.burstFx,0,'passive movement cannot fire the Raiser Sword beam')
+  model.position.x=x
+  model.updateMatrixWorld(true)
+  passiveWake.update(rig,time,false,true,1)
+  return passiveWake.root.children.slice(1).filter(e=>e.visible).length
+}
+assert.equal(ghosts(0,0,true),0)
+assert.ok(ghosts(70,35,true)>0)
+assert.equal(ghosts(300,35,true),0,'stationary afterimages expire')
+assert.equal(ghosts(350,60,false),0,'healing above 3 HP removes the effect')
+passiveWake.dispose()
 console.log('00 Raiser |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
 
 if(process.argv[2]){

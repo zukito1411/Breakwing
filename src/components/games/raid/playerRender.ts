@@ -1,3 +1,4 @@
+import { isRaiserTransAm } from './raiserTransAm'
 import { drawEpyonCharge, drawEpyonLash } from './epyonFx'
 import { updateScoutFlight } from './scoutFlight'
 import { isRaidFighterPhased } from './stageEncounters'
@@ -929,6 +930,7 @@ export function drawRaidPlayer(
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
     landscape, color, { pilot: true, carrierLane:presentation?.carrierLane,
+      raiserTransAm: attackActive && isRaiserTransAm(player,visualShipKey),
       duel: (visualShipKey==='infiniteJustice' || visualShipKey==='ooRaiser') && attackActive ? player.duel : undefined,
       dragoons: visualShipKey==='strikeFreedom' && attackActive ? player.dragoons : undefined,
       epyon: visualShipKey==='epyon' ? player.epyon : undefined, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,

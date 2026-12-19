@@ -166,11 +166,11 @@ export class RaiserWake {
     const {mesh,centers,light,end}=this.lights
     let used=0
     // Two exhaust sheets and the Raiser Sword share the particle batch.
-    if(power>0){
+    if(gn.burstFx>0){
       const v=this.point.set(0,-5,-7.8).applyMatrix4(gn.blade.matrixWorld)
       const tip=this.nozzle.set(0,-117-208*gn.beam,-7.8).applyMatrix4(gn.blade.matrixWorld)
       centers.setXYZW(used,v.x,v.y,v.z,scale*(23+10*gn.beam))
-      light.setXYZ(used,alpha*power*(.60+.4*gn.beam),0,0)
+      light.setXYZ(used,alpha*gn.burstFx*(.60+.4*gn.beam),0,0)
       end.setXYZW(used++,tip.x,tip.y,tip.z,2)
     }
     for(let i=0;i<2;i++){

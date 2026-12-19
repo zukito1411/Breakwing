@@ -1,3 +1,4 @@
+import { raiserMoveSpeed } from './raiserTransAm'
 import { fatumBrace } from './duel'
 import { releasePose } from './dragoons'
 import type { AsteroidHazard, Enemy, Player, Shot, Vec } from './types'
@@ -73,7 +74,7 @@ export class ChaseFlight {
     // Integrate a short thruster response exactly. A large drag must not
     // move the pilot across half the arena in one frame.
     if (dt <= 0) { player.y = station; return }
-    const speedLimit = player.ship.speed * 82
+    const speedLimit = player.ship.speed * 82 * raiserMoveSpeed(player)
     const dx = (player.x - previousX) / dt
     const dy = (player.y - this.controlY) / dt
     const limit = Math.min(1, speedLimit / Math.max(.001, Math.hypot(dx, dy)))

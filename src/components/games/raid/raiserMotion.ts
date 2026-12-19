@@ -1,7 +1,8 @@
 import { Euler, Quaternion } from 'three'
 import { sampleJointTrack, contacts } from './justiceMotion'
 import type { MechRig } from './mechHullRig'
-import { FINISH, SLASH } from './duel'
+import { SLASH } from './duel'
+import { RAISER_AUTHORED_BURST_SECONDS as FINISH } from './raiserTransAm'
 
 // Body pitch, twist, roll, blade elevation & sweep, elbow bend, free arm,
 // right & left knee lift. The last column is reserved for the old binder track.

@@ -3765,7 +3765,7 @@ export function GradiusRaid({
       sourcePlayer = remotePlayerRef.current
     }
     const model = getPlayerCoreLanderCombatModel(sourcePlayer, progressRef.current)
-    if (sourcePlayer.hp <= 0 || (model==='infiniteJustice' ? !duelReady(sourcePlayer,held) : model==='strikeFreedom' ? !freedomReady(sourcePlayer,held) : sourcePlayer.specialCooldown > 0)) return
+    if (sourcePlayer.hp <= 0 || (model==='ooRaiser' ? !duelReady(sourcePlayer,true) : model==='infiniteJustice' ? !duelReady(sourcePlayer,held) : model==='strikeFreedom' ? !freedomReady(sourcePlayer,held) : sourcePlayer.specialCooldown > 0)) return
     if (guest) {
       localHeldSpecialRef.current = held
       multiplayerLocalNukeRef.current += 1
@@ -8037,7 +8037,8 @@ export function GradiusRaid({
     if((player.duel || remotePlayer?.duel) && !bossDefeatedThisFrame){
       for(const owner of [player,remotePlayer]){
         if(!owner?.duel || bossDefeatedThisFrame)continue
-        advanceDuel(owner,dt,flight,enemiesRef.current,(enemy,power,kind)=>{
+        const ownerFlight=owner===remotePlayer?wingFlight:flight
+        advanceDuel(owner,dt,ownerFlight,enemiesRef.current,(enemy,power,kind)=>{
           if(bossDefeatedThisFrame || enemy.hp<=0)return
           const x=enemy.x,y=enemy.y, beam=kind==='beam', final=kind==='finish'
           const hit:Shot={id:shotId++,kind:beam?'freedomRay':'epyonSlash',x,y,vx:x-owner.x,vy:y-owner.y,radius:3,damage:power}

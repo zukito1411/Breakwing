@@ -1,3 +1,4 @@
+import { raiserBurstContacts } from './raiserTransAm'
 import type { ChaseView } from './chaseView'
 import { contacts, LAND, RETURN, type Duel } from './duel'
 
@@ -35,7 +36,7 @@ export function drawJusticeFx(ctx:CanvasRenderingContext2D,d:Duel,view:ChaseView
   }
   if(c && c.id>=0 && c.hits){
     const x=(view?view.xAt(c.x,c.y):c.x)*w*.01, y=(view?view.yAt(c.y,c.lift):c.y)*h*.01
-    const last=c.burst?contacts[c.hits-1]:.19
+    const last=c.burst?(gn?raiserBurstContacts:contacts)[c.hits-1]:.19
     const t=Math.min(1,Math.max(0,(c.age-last)/.26))
     if(t<1){
       // The rig draws each moving edge. Put a brief, expanding contact

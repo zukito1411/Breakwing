@@ -1,6 +1,7 @@
 import { poseRaiserStrike } from './raiserMotion'
 import { Vector3, type Object3D } from 'three'
-import { contacts, FINISH, SLASH } from './duel'
+import { contacts, SLASH } from './duel'
+import { RAISER_AUTHORED_BURST_SECONDS as FINISH, raiserBurstPoseTime } from './raiserTransAm'
 import type { DragoonView } from './freedomRig'
 import { lunge } from './justiceRig'
 import type { LiveHullDraw } from './liveHullBridge'
@@ -16,7 +17,7 @@ export function raiserJoints(frame:Object3D){
   const blade=frame.getObjectByName('gnBlade')
   if(!blade)return
   const left=frame.getObjectByName('side-1')!
-  return {blade,beam:0,pose:new Float32Array(10),previous:0,target:-1,lastPoint:new Vector3(),offset:new Vector3(),
+  return {blade,beam:0,burstFx:0,pose:new Float32Array(10),previous:0,target:-1,lastPoint:new Vector3(),offset:new Vector3(),
     fingers:[0,1,2,3].map(i=>left.getObjectByName('joint'+i)!),
     drives:[-1,1].map(s=>{
       const side=frame.getObjectByName('side'+s)!
@@ -28,7 +29,8 @@ export function raiserJoints(frame:Object3D){
 // Only the cutting edge turns. The rifle stock stays in the gripping palm.
 export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,climb:number,turn:number,reduced:boolean,view?:DragoonView){
   const gn=rig.raiser!,show=!!draw.inspection,flight=show?0:rig.airborne
-  const cut=draw.duel?.cut, t=cut?.age??0, burst=!!cut?.burst
+  const cut=draw.duel?.cut, burst=!!cut?.burst
+  const t=burst?raiserBurstPoseTime(cut.age):cut?.age??0
   const demo=show?draw.burning??0:0
   const prep=draw.raiserWindup??0, windup=ease(.13,.48,prep)
   const duration=burst?FINISH:SLASH
@@ -46,7 +48,8 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
   }else gn.target=-1
   // The charge hands off at full power. Keep the armor lit across all
   // five contacts and cool the suit as the last stroke recovers.
-  rig.power.value=burst?1-ease(1.37,FINISH,t):windup
+  gn.burstFx=burst?1-ease(1.37,FINISH,t):windup
+  rig.power.value=Math.max(draw.raiserTransAm?.78:0,gn.burstFx)
   gn.beam=ease(.405,.55,prep)*(1-ease(.76,.865,prep))
   const sideView=draw.landscape && !chase
   // Keep the Flight Deck’s stowed binder pose in flight. Only lateral

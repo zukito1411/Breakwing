@@ -1,3 +1,4 @@
+import { isRaiserTransAm, RAISER_BURST_SECONDS, RAISER_TRANS_AM_DAMAGE, raiserBurstContacts } from './raiserTransAm'
 import { contacts } from './justiceMotion'
 export { contacts }
 import { isRaidFighterPhased } from './stageEncounters'
@@ -42,7 +43,7 @@ export function beginDuel(p:Player,held:boolean,attack:number,cooldown:number){
     if(raiser)d.blade=1
     d.cut={...point(p),power,age:0,burst:true,move:0,hits:0}
     p.invuln=Math.max(p.invuln,FINISH)
-    p.fireCooldown=FINISH
+    p.fireCooldown=raiser?RAISER_BURST_SECONDS:FINISH
     p.specialCooldown=cooldown
   }else{
     d.flight={...point(p),age:0,shots:0,power,px:p.x,py:p.y,altitude:0,flash:0}
@@ -73,9 +74,10 @@ function track(lock:Lock,e:Enemy,view:ChaseFlight){
 export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly Enemy[],emit:(shot:Omit<Shot,'id'>)=>void){
   const d=state(p)
   if(d.cut || p.fireCooldown>0)return
+  const normalPower=(attack+9)*(isRaiserTransAm(p)?RAISER_TRANS_AM_DAMAGE:1)
   const enemy=focus(p,view,live,true)
   if(enemy){
-    d.cut={...point(p),power:attack+9,age:0,burst:false,move:d.next,hits:0}
+    d.cut={...point(p),power:normalPower,age:0,burst:false,move:d.next,hits:0}
     track(d.cut,enemy,view)
     d.next=(d.next+1)%3
     p.fireCooldown=SLASH
@@ -84,7 +86,7 @@ export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly E
   // Keep the sword out between linked cuts. Give the edge time to
   // clear the bore when the last nearby target drops out of reach.
   if(d.blade)return
-  emit({kind:'freedomRay',railSide:1,x:p.x+1.8,y:p.y-4,vx:0,vy:-158,radius:1.7,damage:Math.ceil((attack+9)*.64)})
+  emit({kind:'freedomRay',railSide:1,x:p.x+1.8,y:p.y-4,vx:0,vy:-158,radius:1.7,damage:Math.ceil(normalPower*.64)})
   p.fireCooldown=.1
   return 'laser'
 }
@@ -122,17 +124,19 @@ export function advanceDuel(p:Player,dt:number,view:ChaseFlight,live:readonly En
   }
   if(!c)return
   c.age+=dt
-  const limit=c.burst?contacts.length:1
+  const raiserBurst=c.burst && p.visualShipKey==='ooRaiser'
+  const beat=raiserBurst?raiserBurstContacts:contacts
+  const limit=c.burst?beat.length:1
   while(c.hits<limit){
     const e=focus(p,view,live,!c.burst,c.id)
     if(e)track(c,e,view)
-    if(c.age+1e-8<(c.burst?contacts[c.hits]:.19))break
+    if(c.age+1e-8<(c.burst?beat[c.hits]:.19))break
     const step=c.hits++, finish=c.burst && step===limit-1
     if(!e)continue
-    const base=c.power*(c.burst?finish?22:11:3.3)
-    const ratio=c.burst?(finish?.20:.10):0
+    const base=c.power*(raiserBurst?(finish?18:9):c.burst?(finish?22:11):3.3)
+    const ratio=raiserBurst?(finish?.16:.08):c.burst?(finish?.20:.10):0
     hit(e,Math.ceil(Math.max(base,e.isBoss?e.maxHp*ratio:0)),
       finish?'finish':p.visualShipKey!=='ooRaiser' && (c.burst?step:c.move)===2?'kick':'slash')
   }
-  if(c.age+1e-8>=(c.burst?FINISH:SLASH))d.cut=undefined
+  if(c.age+1e-8>=(raiserBurst?RAISER_BURST_SECONDS:c.burst?FINISH:SLASH))d.cut=undefined
 }
