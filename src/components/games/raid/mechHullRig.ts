@@ -120,12 +120,12 @@ export function rigMechHull(object:Object3D) {
       // brighter GN edge survive the change from cobalt to hot crimson.
       if(raiser)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         float energy = dot(outgoingLight,vec3(.28,.5,.22));
-        float edge = 1.-abs(dot(normal,normalize(vViewPosition)));
+        float raiserRim = 1.-abs(dot(normal,normalize(vViewPosition)));
         float violet = smoothstep(.04,.21,diffuseColor.b-diffuseColor.r);
         vec3 dye = mix(vec3(1.7,.23,.40),vec3(1.46,.21,2.55),violet);
         vec3 crimson = dye*(energy+.023*access);
         crimson += vec3(.25,.91,.88)*max(0.,energy-.55);
-        crimson += vec3(.91,.092,.21)*edge*edge*edge;
+        crimson += vec3(.91,.092,.21)*raiserRim*raiserRim*raiserRim;
         outgoingLight = mix(outgoingLight,crimson,mechPower);
         #include <opaque_fragment>
       `)
