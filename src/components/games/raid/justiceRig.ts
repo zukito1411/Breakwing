@@ -34,16 +34,18 @@ function bend(joint:Object3D,x:number,y:number,z:number,u:number){
 }
 // Stage the five strikes around the lock. Vary approach height and distance
 // on a continuous curve. On a kill, bridge the old and new target positions.
-export function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<LiveHullDraw['duel']>['cut']>,stroke:number){
-  const j=rig.justice??rig.raiser!, t=cut.age
+export function lunge(rig:MechRig,view:DragoonView,cut:NonNullable<NonNullable<LiveHullDraw['duel']>['cut']>,stroke:number,poseTime=cut.age){
+  // Path choreography can run on a retimed pose clock, but target blending
+  // still follows elapsed seconds. Do not slow target reacquisition.
+  const j=rig.justice??rig.raiser!, t=poseTime, age=cut.age
   rig.frame.parent!.updateWorldMatrix(true,false)
   inv.copy(rig.frame.parent!.matrixWorld).invert()
   weaponWorld(point,view,cut.x,cut.y,cut.lift)
   if(cut.burst){
-    if(t<=j.previous || j.target===-1)j.offset.setScalar(0)
+    if(age<=j.previous || j.target===-1)j.offset.setScalar(0)
     else if(j.target!==cut.id)j.offset.subVectors(j.lastPoint,point)
-    j.offset.multiplyScalar(Math.exp(-29*Math.max(0,t-j.previous)))
-    j.previous=t
+    j.offset.multiplyScalar(Math.exp(-29*Math.max(0,age-j.previous)))
+    j.previous=age
     j.target=cut.id
     point.add(j.offset)
     j.lastPoint.copy(point)

@@ -156,6 +156,19 @@ assert.equal(rig.power.value,0)
 wake.dispose()
 assert.deepEqual(hits.slice(3).map(h=>h[1]),['slash','slash','slash','slash','finish'])
 assert.ok(!beginDuel(p,false,16,23))
+// Raiser’s root must approach the target at every delayed contact, not
+// stop after the old 1.58-second clock. Keep the blade deployed on impact.
+for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
+  const aim={width:900,height:600,eye:new T.Vector3(450,300,720),
+    chase:chase?{range:()=>1.6,xAt:x=>x,yAt:y=>y}:undefined}
+  const draw={key:'ooRaiser',landscape}
+  for(const age of raiserBurstContacts){
+    poseMechHull(rig,{...draw,duel:{blade:1,cut:{age,id:9,x:54,y:31,lift:0,burst:true}}},chase,0,age*1000,0,false,0,undefined,aim)
+    assert.ok(rig.frame.position.length()>50,`missing physical approach at ${age}s in ${landscape}/${chase}`)
+    assert.ok(Math.abs(rig.raiser.blade.rotation.x)<1e-6)
+    assert.equal(rig.raiser.beam,0,'extended beam should be off during the cuts')
+  }
+}
 const pilot=(hp,key='ooRaiser')=>({visualShipKey:key,x:50,y:82,hp,ship:{key:'coreLander',speed:1},
   fireCooldown:0,specialCooldown:0,invuln:0})
 assert.equal(isRaiserTransAm(pilot(3)),true)

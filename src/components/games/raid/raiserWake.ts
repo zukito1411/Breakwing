@@ -165,12 +165,13 @@ export class RaiserWake {
     if(first)this.sparkTime=now-step
     const {mesh,centers,light,end}=this.lights
     let used=0
-    // Two exhaust sheets and the Raiser Sword share the particle batch.
-    if(gn.burstFx>0){
+    // The giant beam is the charge reveal, not a replacement for the
+    // physical GN Sword III while the five cuts are playing.
+    if(gn.burstFx>0 && gn.beam>0){
       const v=this.point.set(0,-5,-7.8).applyMatrix4(gn.blade.matrixWorld)
       const tip=this.nozzle.set(0,-117-208*gn.beam,-7.8).applyMatrix4(gn.blade.matrixWorld)
       centers.setXYZW(used,v.x,v.y,v.z,scale*(23+10*gn.beam))
-      light.setXYZ(used,alpha*gn.burstFx*(.60+.4*gn.beam),0,0)
+      light.setXYZ(used,alpha*gn.burstFx*gn.beam,0,0)
       end.setXYZW(used++,tip.x,tip.y,tip.z,2)
     }
     for(let i=0;i<2;i++){

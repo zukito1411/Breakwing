@@ -44,7 +44,7 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
       const hit=burst?contacts[i]:.19
       stroke=Math.max(stroke,ease(hit-.125,hit,t)*(1-ease(hit+.018,hit+.155,t)))
     }
-    lunge(rig,view,cut,stroke)
+    lunge(rig,view,cut,stroke,t)
   }else gn.target=-1
   // The charge hands off at full power. Keep the armor lit across all
   // five contacts and cool the suit as the last stroke recovers.
