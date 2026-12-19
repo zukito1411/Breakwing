@@ -55,6 +55,33 @@ const shots=[], hits=[]
 const emit=s=>shots.push(s), hit=(e,power,kind)=>hits.push([e.id,kind])
 const rifle=rig.sides[1].rail
 assert.equal(rifle,rig.raiser.blade.parent)
+// The live Flight Deck and level flight share the same binder silhouette.
+const binderPose=()=>rig.raiser.drives.map(({drive,binder},i)=>[
+  rig.sides[i].shoulder.quaternion.clone(),drive.quaternion.clone(),binder.quaternion.clone(),
+])
+poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0}},false,0,0)
+const stowed=binderPose()
+const assertBinders=(expected,max=1e-6)=>{
+  for(const [i,joints] of binderPose().entries())for(const [j,q] of joints.entries())
+    assert.ok(q.angleTo(expected[i][j])<max,`binder ${i} hinge ${j} moved`)
+}
+for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
+  const draw={key:'ooRaiser',landscape}
+  poseMechHull(rig,draw,chase,0,100)
+  assertBinders(stowed)
+  const side=landscape&&!chase
+  poseMechHull(rig,draw,chase,side?.8:0,120,side?0:.8)
+  assertBinders(stowed) // Climb alone must not rake the binders.
+  for(const bank of [-1,1]){
+    poseMechHull(rig,draw,chase,side?0:bank,140,side?bank:0)
+    assertBinders(stowed,.09)
+    assert.ok(binderPose().every((joints,i)=>joints[2].angleTo(stowed[i][2])>.04))
+  }
+  poseMechHull(rig,{...draw,raiserWindup:.55},chase,0,180)
+  assertBinders(stowed)
+  poseMechHull(rig,draw,chase,1,200,1,true)
+  assertBinders(stowed)
+}
 function checkPose(open){
   for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
     poseMechHull(rig,{key:'ooRaiser',landscape,duel:p.duel},chase,.36,120,.23)
@@ -91,6 +118,7 @@ assert.ok(!p.duel.flight && p.duel.cut.burst)
 const wake=new RaiserWake(rig,g)
 const trail=(time,x)=>{
   poseMechHull(rig,{key:'ooRaiser',landscape:true,duel:p.duel},false,0,time)
+  assertBinders(stowed)
   model.position.x=x
   model.updateMatrixWorld(true)
   wake.update(rig,time,false,true,1)

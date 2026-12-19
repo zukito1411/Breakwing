@@ -4,7 +4,8 @@ import type { MechRig } from './mechHullRig'
 import { FINISH, SLASH } from './duel'
 
 // Body pitch, twist, roll, blade elevation & sweep, elbow bend, free arm,
-// right & left knee lift, and binder spread. Negative time is the camera cue.
+// right & left knee lift. The last column is reserved for the old binder track.
+// Negative time is the camera cue.
 // The same release key drives the last cinematic frame and first dash frame.
 const assault=[
   [0,   -.38, -.68,  .31, .26, 1.23, .4,1.21, -.23, 1.35, .86],
@@ -48,7 +49,7 @@ function ease(a:number,b:number,x:number){
 export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boolean,chase:boolean,side:boolean,climb:number,reduced:boolean){
   const g=rig.raiser!, pose=g.pose
   sampleJointTrack(burst?assault:cuts[move%3],time,pose)
-  const [lean,turn,roll,elev,sweep,flex,guard,right,left,flare]=pose
+  const [lean,turn,roll,elev,sweep,flex,guard,right,left]=pose
   const weight=burst?ease(-.68,-.33,time)*(1-ease(1.4,FINISH,time)):ease(0,.08,time)*(1-ease(.29,SLASH,time))
   // Carry the lead knee through contact. Let the boots settle a little
   // later than the shoulders as the pilot returns to the flight pose.
@@ -69,10 +70,6 @@ export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boole
   aim.multiply(angle(-flex,0,0))
   for(let i=0;i<2;i++){
     const p=rig.sides[i],lead=p.side>0, lift=lead?right:left
-    const {drive,binder}=g.drives[i]
-    p.shoulder.quaternion.slerp(angle(.03,-.39,.1+.22*flare),weight)
-    drive.quaternion.slerp(angle(0,0,.55+.57*flare),weight)
-    binder.quaternion.slerp(angle(-1.47+.88*flare,.17,.08+.43*flare),weight)
     if(lead){
       p.arm.quaternion.slerp(aim,weight)
       p.elbow.quaternion.slerp(angle(flex,0,0),weight)
@@ -100,16 +97,12 @@ export function poseRaiserStrike(rig:MechRig,time:number,move:number,burst:boole
 function raiseRiserSword(rig:MechRig,t:number,chase:boolean){
   const brace=ease(0,.35,t)*(1-ease(.76,1,t))
   const lift=ease(.20,.45,t)
-  const gn=rig.raiser!
   rig.frame.quaternion.slerp(angle(chase?1.43:0,0,0),brace)
   rig.chest.quaternion.slerp(angle(.05,.22,.04),brace)
   rig.head.quaternion.slerp(angle(.11,-.23,-.04),brace)
   rig.waist.quaternion.slerp(angle(.03,-.12,-.04),brace)
-  for(const [i,p] of rig.sides.entries()){
+  for(const p of rig.sides){
     const right=p.side>0
-    p.shoulder.quaternion.slerp(angle(-.06,-.24,.06),brace)
-    gn.drives[i].drive.quaternion.slerp(angle(0,0,.51),brace)
-    gn.drives[i].binder.quaternion.slerp(angle(-.27,.36,.01),brace)
     if(right){
       p.arm.quaternion.slerp(angle(.73+.94*lift,.41,-.02),brace)
       aim.copy(rig.chest.quaternion).multiply(p.arm.quaternion).invert()

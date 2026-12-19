@@ -26,7 +26,7 @@ export function raiserJoints(frame:Object3D){
 
 // Preserve the flight rig's banking, kneeling, deck contact and engine poses.
 // Only the cutting edge turns. The rifle stock stays in the gripping palm.
-export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,climb:number,reduced:boolean,view?:DragoonView){
+export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,climb:number,turn:number,reduced:boolean,view?:DragoonView){
   const gn=rig.raiser!,show=!!draw.inspection,flight=show?0:rig.airborne
   const cut=draw.duel?.cut, t=cut?.age??0, burst=!!cut?.burst
   const demo=show?draw.burning??0:0
@@ -49,14 +49,18 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
   rig.power.value=burst?1-ease(1.37,FINISH,t):windup
   gn.beam=ease(.405,.55,prep)*(1-ease(.76,.865,prep))
   const sideView=draw.landscape && !chase
-  const sweepBack=sideView?flight:0
+  // Keep the Flight Deck’s stowed binder pose in flight. Only lateral
+  // steering gets a little hinge travel; climb and strikes move the suit,
+  // not the binders independently.
+  const bank=show || reduced ? 0 : Math.max(-1,Math.min(1,(sideView?climb:turn)*1.55))*flight
   const aim=(chase?Math.PI-.45*climb:draw.landscape?Math.PI/2:2.74)-rig.frame.rotation.x-rig.chest.rotation.x
   const recoil=draw.firePhase===undefined || cut || reduced?0:1-ease(0,.45,draw.firePhase)
   for(const [i,p] of rig.sides.entries()){
     const {drive,binder}=gn.drives[i]
-    p.shoulder.rotation.set(.06*sweepBack,-.56*sweepBack,.15*flight-.06*sweepBack)
-    drive.rotation.z=.41+.61*flight-.41*sweepBack+.12*deploy
-    binder.rotation.set(-.24-(sideView?.45:1.27)*flight,.41-.31*flight,-.085+.05*flight+p.side*(.09*rig.lift),'ZXY')
+    const trim=p.side*bank
+    p.shoulder.rotation.set(0,0,0)
+    drive.rotation.set(0,0,.41)
+    binder.rotation.set(-.24+.045*trim,.41,-.085+.06*trim,'ZXY')
     if(p.side===1){
       const elbow=mix(.31+.32*demo,.62+(sideView?.52:0)+.12*recoil,flight)
       const pitch=mix(show?.56+.49*demo:1.45,aim,flight)
