@@ -37,7 +37,9 @@ import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
 import { HOSTILE_PROJECTILE_COLOR } from './hostileProjectileArt'
 import { enemyHullKey } from './enemyHulls'
-import { ThreeShipPresentation } from './threeShipPresentation'
+import { crewHulls, entryHulls, streamSector } from './sectorPreparation'
+import { mountRaid } from './raidRenderers'
+import type { ThreeShipPresentation } from './threeShipPresentation'
 import { drawDragoonFallback } from './dragoonFallback'
 import { drawLiveHull, liveHullsEnabled, sampleLiveHullDock } from './liveHullBridge'
 import { loadHull } from './liveHullAssets'
@@ -547,11 +549,18 @@ export function GradiusRaid({
   const selectedGundam = progressRef.current.coreLanderModel
   useEffect(() => {
     const visualKey = trialArtwork ?? getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
-    const keys=new Set([visualKey])
-    if(selectedShipKey==='mesiah')keys.add(getRaidShipBaseVisualKey(visualKey)==='mesiahWhite'?'mesiahRaptorWhite':'mesiahRaptorBlack')
-    if(selectedShipKey==='dreadnought'){keys.add('rocket');keys.add('spaceEt')}
+    const keys = crewHulls([visualKey])
     for(const key of keys)warmRaidBankingArt(key,landscape)
-  }, [landscape, selectedShipKey, selectedGundam])
+    if (hangarTrial) return
+    const timer = window.setTimeout(() => {
+      const ships = shipsRef.current
+      void rendererPreparationRef.current?.then(async ready => {
+        if (!ready || !ships || ships !== shipsRef.current || selectedShipKey !== selectedShipRef.current.key) return
+        await Promise.all([...keys].map(key => ships.prepareHull(key)))
+      }).catch(error => console.warn('Selected flight preview failed:', error))
+    }, 100)
+    return () => window.clearTimeout(timer)
+  }, [landscape, selectedShipKey, selectedGundam, hangarTrial])
   const pendingCarrierLaunchRef = useRef<{ startStage: number; fullyBuffed: boolean; mode: RaidMode }>({ startStage: 1, fullyBuffed: false, mode: initialRaidMode })
   const [stagePickerOpen, setStagePickerOpen] = useDoorState(false)
   const [launchMenu, setLaunchMenu] = useState<'setup' | 'ships' | 'tutorial' | null>(null)
@@ -589,8 +598,19 @@ export function GradiusRaid({
     raidMode: initialRaidMode,
   }))
   useEffect(() => {
-    if (!hangarTrial && snapshot.phase === 'playing' && !schoolRef.current)
-      prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode)
+    if (hangarTrial || schoolRef.current || (snapshot.phase !== 'playing' && snapshot.phase !== 'briefing')) return
+    const ships = shipsRef.current, sky = pixiBackgroundRef.current
+    if (!ships || !sky) return
+    let cancelled = false
+    let stop: (() => void) | undefined
+    void rendererPreparationRef.current?.then(ready => {
+      if (!ready || cancelled) return
+      const assist = isCoOpActive() ? null : getNormalRaidDevilAssistModel(playerRef.current, progressRef.current)
+      const next = snapshot.raidMode === 'bossRush' ? nextBoss(snapshot.stageTheme) : undefined
+      prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode, next)
+      stop = streamSector(ships, sky, snapshot.stageTheme, snapshot.raidMode, assist, next)
+    })
+    return () => { cancelled = true; stop?.() }
   }, [snapshot.stageTheme, snapshot.raidMode, snapshot.phase, hangarTrial])
   const [multiplayerConnection, setMultiplayerConnection] = useState<{
     quality: MultiplayerConnectionQuality
@@ -607,14 +627,14 @@ export function GradiusRaid({
 
   const preloadRaidAssetsForMenu = useCallback(async (showLoading = false) => {
     if (showLoading) setAssetPreload((state) => state.status === 'ready' ? state : { status: 'loading', loaded: state.loaded, total: Math.max(1, state.total) })
-    await Promise.all([preloadCarrierAssets(), loadHull('mesiah'), preloadGradiusRaidAssets((loaded, total) => {
+    await Promise.all([preloadCarrierAssets(), preloadGradiusRaidAssets((loaded, total) => {
       setAssetPreload({ status: loaded >= total ? 'ready' : 'loading', loaded, total: Math.max(1, total) })
     })])
     setAssetPreload((state) => ({ ...state, status: 'ready', loaded: state.total, total: Math.max(1, state.total) }))
   }, [])
 
   useEffect(() => {
-    // A network guest needs the full fleet before the host can send a snapshot.
+    // Co-op shares the same combat atlases, even on a guest without a local Start action.
     if (!isCoOpActive()) return
     void preloadRaidAssetsForMenu(true).catch(error => {
       console.warn('Raid background preparation failed:', error)
@@ -2001,28 +2021,46 @@ export function GradiusRaid({
     const shipHost = shipHostRef.current
     if (!host || !shipHost) return
     let cancelled = false
-    const background = new PixiRaidBackground()
-    const ships = new ThreeShipPresentation(setShipRendererError)
+    const lease = mountRaid(shipHost, host, setShipRendererError)
+    const { ships, background } = lease
     pixiBackgroundRef.current = background
     shipsRef.current = ships
-    const preparation = Promise.all([
-      background.init(host, setShipRendererError, !!hangarTrial),
-      ships.init(shipHost, flightViewRef.current === 'chase', !isCoOpActive()),
-    ]).then(([backgroundReady,shipReady]) => {
+    const preparation = lease.ready.then(async ready => {
+      if (!ready || cancelled) return false
+      // The moving capital ships at the edges are absent from reduced-motion
+      // flight. Keep them when a high-detail view can show them immediately.
+      const quality = graphicsQualityRef.current
+      const session = multiplayerSessionRef.current
+      const pending: Promise<unknown>[] = []
+      if (!hangarTrial || quality === 'high' || quality === 'max') pending.push(background.prepareScenery('passing'))
+      if (session) {
+        const crew = session.players.map(member => {
+          const ship = getShipByKey(member.shipKey)
+          return sanitizePlayerVisualShipKey(ship.key, member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key, progressRef.current))
+        })
+        pending.push(preloadCarrierAssets(crew), ships.prepareCarrier())
+        if (session.players.some(p => p.shipKey === 'coreLander')) ships.prepareArchangel()
+        const keys = crewHulls(crew)
+        for (const key of entryHulls(1, 'campaign', false)) keys.add(key)
+        for (const key of keys) pending.push(ships.prepareHull(key))
+      }
+      await Promise.all(pending)
       if (cancelled) return false
       // Exercise the real screen path while Start is still waiting for renderer
       // preparation. Tiny offscreen shader warmups miss first-use screen batches,
       // gradients and textures that otherwise hitch the first docked frame.
-      if (backgroundReady && shipReady && !hangarTrial) {
+      if (!hangarTrial) {
         drawFxCanvas(performance.now())
       }
-      if (!backgroundReady && pixiBackgroundRef.current === background) pixiBackgroundRef.current = null
       if (rootRef.current) {
-        rootRef.current.dataset.renderer = backgroundReady?'pixi':'unavailable'
-        rootRef.current.dataset.shipRenderer = shipReady ? 'three' : 'unavailable'
+        rootRef.current.dataset.renderer = 'pixi'
+        rootRef.current.dataset.shipRenderer = 'three'
       }
-      if(!backgroundReady)setShipRendererError(previous => previous ?? 'The 3D scenery ships could not load. Check the connection and reload.')
-      return shipReady&&backgroundReady
+      return true
+    }).catch(error => {
+      if (!cancelled) setShipRendererError('The 3D scenery could not load. Reload to try again.')
+      console.warn('Raid renderer preparation failed:', error)
+      return false
     })
     rendererPreparationRef.current = preparation
     return () => {
@@ -2031,8 +2069,7 @@ export function GradiusRaid({
       if (shipsRef.current === ships) shipsRef.current = null
       if (rendererPreparationRef.current === preparation) rendererPreparationRef.current = null
       worldStories.stop()
-      ships.destroy()
-      background.destroy()
+      lease.release()
     }
   }, [])
 
@@ -4178,37 +4215,37 @@ export function GradiusRaid({
     stopGameSounds()
     try {
       const visual = trialArtwork ?? getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
-      // Decode the selected hull alongside renderer startup. Drills have no
-      // docking sequence, stage hazards, or campaign bosses.
       const ships = shipsRef.current
+      const sky = pixiBackgroundRef.current
+      if (!ships || !sky) return
+      const stage = mode === 'bossRush' ? practiceStart(startStage) : Math.max(1, startStage)
+      const crew = new Set([visual])
+      if (sameScreen) crew.add(guestArtwork(sameScreenGuestShipKeyRef.current))
+      for (const member of session?.players ?? []) {
+        const ship = getShipByKey(member.shipKey)
+        crew.add(sanitizePlayerVisualShipKey(ship.key, member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key, progressRef.current)))
+      }
+      const keys = crewHulls(crew)
+      for (const key of entryHulls(stage, mode, !!training)) keys.add(key)
+      // Decode alongside context initialization. Never queue late waves ahead
+      // of the opening scout, the selected pilots or their visible escorts.
       const [ready] = await Promise.all([
-        rendererPreparationRef.current ?? true,
-        loadHull(visual),
+        rendererPreparationRef.current,
+        ...[...keys].map(key => loadHull(key)),
         training ? undefined : preloadRaidAssetsForMenu(true),
+        training ? undefined : preloadCarrierAssets(crew),
       ])
       if (!ready || !rootRef.current?.isConnected || ships !== shipsRef.current) return
-      await ships?.prepareHull(visual)
-      if (!training && !sameScreen && !session) await ships?.prepareCampaignHulls()
-      if (!training && (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
-          session?.players.some(p=>p.shipKey === 'coreLander'))) {
-        shipsRef.current?.prepareArchangel()
-        // God and Spiegel can also be called as scripted assists.
-        const models = new Set(['godGundam','spiegel'])
-        // Prepare the other bay before the briefing, including mixed crews.
-        if(sameScreen)models.add(guestArtwork(sameScreenGuestShipKeyRef.current))
-        for(const member of session?.players ?? []){
-          const ship=getShipByKey(member.shipKey)
-          models.add(sanitizePlayerVisualShipKey(ship.key,member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key,progressRef.current)))
-        }
-        models.delete(visual)
-        await Promise.all([...models].map(key=>shipsRef.current?.prepareHull(key)))
+      const tasks = [...keys].map(key => ships.prepareHull(key))
+      if (!training) {
+        tasks.push(ships.prepareCarrier())
+        if (stage === 5 || stage === 10) tasks.push(sky.prepareTerrain())
+        if (stage >= MAX_RAID_STAGE && mode !== 'endless') tasks.push(sky.prepareScenery('final'))
+        if (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
+            session?.players.some(p => p.shipKey === 'coreLander')) ships.prepareArchangel()
       }
-      if (selectedShipRef.current.key === 'dreadnought') {
-        await Promise.all([shipsRef.current?.prepareHull('rocket'),shipsRef.current?.prepareHull('spaceEt')])
-      } else if (selectedShipRef.current.key === 'mesiah') {
-        const visual = getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
-        await shipsRef.current?.prepareHull(getRaidShipBaseVisualKey(visual) === 'mesiahWhite' ? 'mesiahRaptorWhite' : 'mesiahRaptorBlack')
-      }
+      await Promise.all(tasks)
+      if (ships !== shipsRef.current) return
     } catch {
       setShipRendererError('The 3D hull could not load. Check the connection and reload.')
       return

@@ -1,6 +1,5 @@
 import { MECH_REAR_PATHS } from './mechArtwork'
-import { getCoreLanderBarrageFilter } from './state'
-import { getRaidFighter, RAID_ELITE_FIGHTER_SIZE, LEGACY_FIGHTER_COUNT } from './stageEncounters'
+import { getRaidFighter, RAID_ELITE_FIGHTER_SIZE } from './stageEncounters'
 import { getRaidSideShipSpriteUrl } from './sideArtwork'
 import { getGenericBossArt } from './bossCatalog'
 import { getWreckCanvasSprite } from './wreckArt'
@@ -1071,30 +1070,11 @@ export function warmRaidCanvasFilterVariants() {
     if (sprite.loaded && sprite.image.complete && shouldCacheCanvasFilter(filter)) jobs.push({ sprite, filter })
   }
 
-  RAID_DEVIL_BOSS_POSES.forEach((pose) => {
-    const sprite = getDevilBossCanvasSprite(pose)
-    for (const filter of RAID_DEVIL_BOSS_STATIC_FILTERS) enqueue(sprite, filter)
-  })
-
-  for (let variant = 0; variant < LEGACY_FIGHTER_COUNT; variant += 1) {
-    const sprite = getNormalAlienCanvasSprite(variant)
-    for (const filter of RAID_NORMAL_BOSS_POOL_STATIC_FILTERS) enqueue(sprite, filter)
-  }
-
-  for (let variant = 0; variant < RAID_ELITE_SPRITE_COUNT; variant += 1) {
-    const sprite = getEliteAlienCanvasSprite(variant)
-    for (const filter of RAID_ELITE_STATIC_FILTERS) enqueue(sprite, filter)
-  }
-
-  for (const model of RAID_CORE_LANDER_COMBAT_MODELS) {
-    for (const pose of Object.keys(RAID_CORE_LANDER_BARRAGE_ASSET_PATHS[model])) {
-      enqueue(getGodGundamBarrageCanvasSprite(model, pose), getCoreLanderBarrageFilter(model, false))
-      enqueue(getGodGundamBarrageCanvasSprite(model, pose), getCoreLanderBarrageFilter(model, true))
-    }
-  }
-
+  // Do not decode whole boss and mech atlases for a speculative filter.
+  // Their first real draw still uses the same bounded filter cache.
   for (const key of Object.keys(RAID_OTHER_STATIC_FILTERS) as RaidOtherAssetKey[]) {
-    const sprite = getRaidOtherCanvasSprite(key)
+    const sprite = canvasSpriteCache.get(`other-image:${key}`)
+    if (!sprite) continue
     const filters = RAID_OTHER_STATIC_FILTERS[key]
     if (!filters) continue
     for (const filter of filters) enqueue(sprite, filter)

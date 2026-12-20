@@ -1,3 +1,4 @@
+import { mountInspection } from './raidRenderers'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ShipCosmeticEquipState } from '../../../progression'
@@ -234,19 +235,17 @@ export function FlightDeck({
     host.addEventListener('lostpointercapture', release)
     host.addEventListener('wheel', wheel, { passive: false })
     document.addEventListener('visibilitychange', redraw)
-    void import('./threeShipPresentation')
-      .then(async ({ ThreeShipPresentation }) => {
-        if (disposed) return
-        const instance = new ThreeShipPresentation(() => {
-          if (!disposed) setReady('')
-        }, true)
-        scene = instance
-        if ((await instance.init(host)) && !disposed) {
-          host.prepend(ignitionLayer)
-          initialized = true
-          void prepare()
-        }
-      })
+    const instance = mountInspection(host, () => {
+      if (!disposed) setReady('')
+    })
+    scene = instance.ships
+    void instance.ready.then(ready => {
+      if (ready && !disposed) {
+        host.prepend(ignitionLayer)
+        initialized = true
+        void prepare()
+      }
+    })
       .catch(() => {
         if (!disposed) setReady('')
       })
@@ -259,7 +258,7 @@ export function FlightDeck({
       host.removeEventListener('lostpointercapture', release)
       host.removeEventListener('wheel', wheel)
       document.removeEventListener('visibilitychange', redraw)
-      scene?.destroy()
+      instance.release()
       host.replaceChildren()
       host.remove()
     }

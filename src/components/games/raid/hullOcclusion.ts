@@ -1,3 +1,5 @@
+import { PROTECTION_BANKS, PROTECTION_STRIDE } from './liveProtectionGeometry'
+import { decodeInterceptor } from './interceptorBake'
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Object3D } from 'three'
 import type { FlightDetails } from './flightHullDetail'
 import { BOSS_KEEL_DESIGNS } from './bossKeelDesigns'
@@ -26,10 +28,33 @@ function bake(points: Float32Array, indices: Uint32Array | null, key?: string, a
   })
 }
 
-/** The worker returns a complete mesh in flight space. No base GLB,
+const frames = import.meta.env?.PROD
+  ? import.meta.glob<string>('../../../../.flight-frames/*.bin', { eager: true, query: '?url', import: 'default' })
+  : {}
+
+async function interceptorData(key: string, nozzles: number[][]) {
+  const url = frames['../../../../.flight-frames/' + key + '.bin']
+  if (url && typeof DecompressionStream !== 'undefined') {
+    try {
+      const response = await fetch(url)
+      if (response.ok && response.body) {
+        const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
+        const data = await new Response(stream).arrayBuffer()
+        const length = 2 * PROTECTION_BANKS * PROTECTION_STRIDE
+        const split = data.byteLength - length * Float32Array.BYTES_PER_ELEMENT
+        const model = decodeInterceptor(data.slice(0, split))
+        return { ...model, contours: new Float32Array(data.slice(split)) }
+      }
+    } catch { /* An interrupted install can reconstruct this exact frame locally. */ }
+  }
+  return bake(new Float32Array(0), null, key, undefined, nozzles)
+}
+
+/** The bake returns a complete mesh in flight space. No base GLB,
  * duplicate midplane, appended geometry, or additional material draw. */
 export async function prepareInterceptor(key:string, nozzles:number[][]) {
-  const {panels,color,values}=await bake(new Float32Array(0),null,key,undefined,nozzles)
+  const data=await interceptorData(key,nozzles)
+  const {panels,color,values}=data
   if(!panels || !color)throw new Error('Missing structural airframe for '+key)
   const geometry=new BufferGeometry()
   geometry.setAttribute('position',new BufferAttribute(panels.position,3))
@@ -38,11 +63,11 @@ export async function prepareInterceptor(key:string, nozzles:number[][]) {
   geometry.setAttribute('raidJoint',new BufferAttribute(panels.joints,2))
   geometry.setAttribute('raidFinish',new BufferAttribute(panels.finish,4,true))
   geometry.setAttribute('raidOcclusion',new BufferAttribute(values,4,true))
-  geometry.setIndex(new BufferAttribute(new Uint16Array(panels.index),1))
+  geometry.setIndex(new BufferAttribute(panels.index instanceof Uint16Array ? panels.index : new Uint16Array(panels.index),1))
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
-  return geometry
+  return { geometry, contours: 'contours' in data ? data.contours : undefined }
 }
 
 /** Shared vertex cavity visibility is prepared in a worker during admission.

@@ -23,6 +23,20 @@ try {
     page.on('pageerror', error => errors.push(error.message))
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
     if (progress) await page.addInitScript(save => localStorage.setItem('space-impact-release-progress', JSON.stringify(save)), progress)
+    await page.addInitScript(() => {
+      document.addEventListener('click', event => {
+        if (!event.target.closest?.('.trial-button, .raid__launch-primary')) return
+        const started = performance.now()
+        const target = event.target.closest('.trial-button') ? '.raid[data-training]' : '.raid__carrier-briefing'
+        window.launchMs = undefined
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector(target)) return
+          window.launchMs = Math.round(performance.now() - started)
+          observer.disconnect()
+        })
+        observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-training'] })
+      }, true)
+    })
     await page.goto(origin)
     await page.locator('#startup-splash').waitFor({state:'detached'})
     return page
@@ -34,10 +48,17 @@ try {
     const trial = page.locator('.trial-button').first()
     const label = await trial.getAttribute('aria-label') || await trial.innerText()
     assert.ok(label.toLowerCase().includes(name.toLowerCase()), label)
+    const start = Date.now()
     await trial.click()
     const game = page.locator('.raid[data-training]')
     await game.waitFor()
-    console.log('Loaded', key, visual)
+    console.log('Loaded', key, visual, Date.now() - start, 'ms including button readiness,',
+      await page.evaluate(() => window.launchMs), 'ms from click to training state')
+    assert.ok(await game.evaluate(root => {
+      const pair = ['.raid__ship-canvas', '.raid__pixi-background-canvas'].map(selector => root.querySelector(selector))
+      window.flightCanvases ??= pair
+      return pair.every((canvas, i) => canvas && canvas === window.flightCanvases[i])
+    }), 'Expected the same Three and Pixi canvases across launches')
     assert.equal(await game.getAttribute('data-trial-ship'), key)
     assert.equal(await game.getAttribute('data-trial-artwork'), visual)
     assert.equal(await game.getAttribute('data-ship-renderer'), 'three')
@@ -54,18 +75,25 @@ try {
     }))
     assert.equal(centers.length, 3)
     assert.ok(centers.every(x => Math.abs(x - 422) <= 1), JSON.stringify(centers))
+    const exit = Date.now()
     await controls.getByRole('button', {name:/exit/i}).click()
     await game.waitFor({state:'detached'})
+    console.log('Exit to menu', Date.now() - exit, 'ms')
     assert.equal(await save(page), before)
     console.log(name, 'matched the selection, paused and exited without a save change')
   }
   const hangar = await open()
   const campaignAssets = []
+  const frames = new Set()
   hangar.on('request', req => {
-    if (/carrier-bay-|abyss-squid|serpent-guardian|mirage-mothership|clamp-atlas|octi_island|snake_volcano/.test(req.url())) campaignAssets.push(req.url())
+    if (/\.bin$/.test(req.url())) frames.add(req.url())
+    if (/ships\/scenery\/|terrain-water-|terrain-basalt-|planet-weather-atlas|flight-clouds|(?:mesiahBlack|dreadnought|gatling)-[\w-]+\.bin|carrier-bay-|abyss-squid|serpent-guardian|mirage-mothership|clamp-atlas|octi_island|snake_volcano/.test(req.url())) campaignAssets.push(req.url())
   })
   await click(hangar, /hangar/i)
   await test(hangar, 'rocket', 'rocket', 'Black Comet')
+  await test(hangar, 'rocket', 'rocket', 'Black Comet')
+  assert.ok([...frames].some(url => /\/rocket-[\w-]+\.bin$/.test(url)) ||
+    await hangar.evaluate(() => performance.getEntriesByType('resource').some(r => /\/rocket-[\w-]+\.bin$/.test(r.name))))
   await hangar.locator('.raid-hangar__ship-button').last().click()
   await hangar.locator('.gundam-switch__open').click()
   await hangar.locator('[data-model="ooRaiser"]').click()
@@ -95,9 +123,12 @@ try {
   await page.locator('[data-model="epyon"]').click()
   assert.equal(await deck.locator('.raid__model-button').count(), 0)
   await test(page, 'coreLander', 'epyon', 'Gundam Epyon')
+  const start = Date.now()
   await deck.locator('.raid__launch-primary').click()
   await page.locator('.raid__carrier-briefing').waitFor()
   assert.equal(await page.locator('.raid__model-button').count(), 0)
+  console.log('Campaign briefing', Date.now() - start, 'ms including button readiness,',
+    await page.evaluate(() => window.launchMs), 'ms from click')
   assert.match(await page.locator('.raid__carrier-speaker').innerText(), /epyon/i)
   assert.deepEqual(errors, [])
   console.log('The initial carrier briefing kept the selected model without another switch.')

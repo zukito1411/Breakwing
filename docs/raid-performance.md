@@ -1,12 +1,26 @@
 # Breakwing rendering and performance
 
-The visible game submits one WebGL presentation and its Canvas overlay per native `requestAnimationFrame` callback. There is no application 60 FPS cap, no automatic 30 FPS fallback, and no automatic render-resolution reduction. The browser, display refresh rate and hardware still determine the attainable frame rate. Hidden tabs suspend the loop, and the existing 33 ms simulation-delta guard prevents a large resume jump.
+Each visible frame uses the Pixi scenery and combat renderer, the Three.js ship renderer and a Canvas overlay. The browser, display refresh rate and hardware determine the attainable frame rate. Hidden tabs suspend the loop. The existing 33 ms simulation-delta guard prevents a large jump on resume. The selected quality profile controls resolution, antialiasing and effects as before.
 
-The player's selected quality profile still controls its existing DPR and effect budgets. This change does not lower those profile values or remove ship/boss animations, warning beams, combat entities or collision checks.
+## Launch and return
+
+The title starts preparing the gameplay contexts and selected hull after the first menu paint. A Hangar selection schedules the pilot, its escorts and the training target. The inspection camera has its own context. A flight that starts during preparation joins the pending work. Leaving a flight disconnects its callbacks, releases the live hull sink, resets camera and travel state, and recycles actors and shots before the next simulation reuses their IDs.
+
+The gameplay pair retains shader programs through materials on the actual pooled meshes. Detached renderers expire after 60 seconds on devices reporting at most 4 GiB of RAM or no memory hint, and 180 seconds on larger devices. Hiding the app shortens these timeouts to 5 and 20 seconds respectively. Active renderers are exempt. The bounds in `raidMemory.ts` apply to idle or reusable resources. They do not cap the visible fleet.
+
+Training omits carrier and campaign preparation. A campaign starts with the crew, opening scout and launch equipment. The shared flight path streams formation variants, reinforcements, encountered bosses, and upcoming terrain as the sector changes. Boss Rush follows the selected route. Endless prepares possible designs without drawing from gameplay randomness. Pause, stage change and exit cancel the queued tail. A resource already loading can still finish for the next request.
+
+Production builds generate 20 lossless interceptor files from the authored geometry, including cavity visibility and protection outlines at 43 bank samples per orientation. The files add about 5.7 MiB to the application shell and offline cache. Play loads only the requested models. Development, missing files and WebViews without gzip stream decompression use the original worker path.
+
+## Checking launch performance
+
+Run `node scripts/test-sector-preparation.mjs` and `node scripts/test-raid-renderers.mjs` to check selection, queue cancellation, reuse and retirement. After `npm run build`, run `node scripts/test-flight-selection-browser.mjs` with Playwright and Chromium available. It blocks external requests and service workers, checks the production canvases by object identity and records two distinct intervals. The outer timer includes Playwright waiting for the button. The in-page timer starts at the actual click. Training readiness is the visible training state with both renderers initialized. Campaign readiness is the carrier briefing. Neither interval measures GPU execution or time to the first controllable post-launch frame.
+
+The campaign review script jumps into encounters and explicitly warms the skipped journey's assets. Its short smoke samples check scenario coverage. For real transition latency, record complete uninterrupted runs on target devices.
 
 ## Rendering strategy
 
-- One Pixi/WebGL renderer presents scenery, pooled aliens, projectile art, particles and impact animation. Canvas retains animated bosses, player ships, scripted weapon attacks, warning telegraphs and cutscenes.
+- Pixi presents scenery, pooled projectiles, particles and impacts. Three.js presents the pilots, enemies and bosses. Canvas handles overlays, warning telegraphs and fallback effects.
 - Ordinary player projectiles use generated atlas art, including plasma, lasers, spread shots, ion needles, rockets and homing missiles. Compatible enemy projectiles use the same source atlas. Their simulation objects, damage and hitboxes are unchanged.
 - Two atlas images contain the combat artwork and sixteen explosion animation frames. Frame textures share the two underlying GPU sources instead of uploading one image per bullet or animation frame.
 - Atlases decode in asset preloading, then upload through Pixi's preparation queue before a local run starts. Missing art keeps the original Canvas/cached-GPU paths available.

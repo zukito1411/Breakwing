@@ -1,3 +1,4 @@
+import { warmMenuFlight } from './components/games/raid/raidRenderers'
 import { comfort, keyName } from './components/games/raid/ComfortControls'
 import { guideText, modelGuide } from './components/games/raid/flightGuide'
 import { GundamPicker, GundamSwitch } from './components/games/raid/GundamPicker'
@@ -315,6 +316,15 @@ function App() {
     if (sameScreenShipOptions.some((ship) => ship.key === sameScreenGuestShipKey)) return
     setSameScreenGuestShipKey(sameScreenShipOptions[1]?.key ?? sameScreenShipOptions[0]?.key ?? 'fast')
   }, [sameScreenGuestShipKey, sameScreenShipOptions])
+
+  const warmVisual = hangarShipKey === 'coreLander' ? previewModel ?? progress.coreLanderModel
+    : getDefaultPlayerVisualShipKey(hangarShipKey, progress)
+  useEffect(() => {
+    if (!startupReady || playingCodexStory) return
+    if (screen === 'title' || screen === 'raidHangar' || screen === 'rocketMode' ||
+        screen === 'raidStory' || screen === 'raidSameScreenBriefing' || screen === 'raidMultiplayer')
+      return warmMenuFlight(warmVisual, screen === 'raidHangar')
+  }, [startupReady, screen, playingCodexStory, warmVisual])
 
   useEffect(() => {
     if (startupReady && screen === 'raidStory' && !playingCodexStory) void preloadGradiusRaidAssets().catch(error => console.warn('Raid background preparation failed:', error))

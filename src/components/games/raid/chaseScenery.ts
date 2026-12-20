@@ -375,16 +375,20 @@ export class FlightEffects {
 }
 
 export class ChaseScenery {
-  private readonly carrier: ReturnType<typeof buildCarrier>
+  private carrier?: ReturnType<typeof buildCarrier>
+  mesiah?: Group
   private shadowCount=0
   private readonly dust = buildDrift()
   readonly root = new Group()
-  constructor(readonly mesiah: Group) {
+  constructor() { this.root.add(this.dust) }
+  mountCarrier(mesiah: Group) {
     this.carrier = buildCarrier(mesiah)
-    this.root.add(this.carrier.root,this.dust)
+    this.mesiah = mesiah
+    this.carrier.root.visible = false
+    this.root.add(this.carrier.root)
   }
   placePilotShadow(x:number, bootSpan:number, contact:number) {
-    const shadow=this.carrier.shadows[this.shadowCount++]
+    const shadow=this.carrier?.shadows[this.shadowCount++]
     if(!shadow || contact<=0)return
     shadow.visible=true
     shadow.position.x=x
@@ -392,10 +396,10 @@ export class ChaseScenery {
     shadow.material.uniforms.opacity.value*=contact
   }
   update(view: ChaseView, w: number, h: number) {
-    const deck = this.carrier.root
+    const deck = this.carrier?.root
     const cx=view.eyeX(w), cy=h-view.eyeY(h)
-    deck.visible = view.deck !== undefined
-    if (deck.visible) {
+    if (deck) deck.visible = view.deck !== undefined
+    if (deck?.visible && this.carrier) {
       const travel = view.deck ?? 0
       deck.scale.setScalar(h/100)
       const rise=Math.max(0,(view.launch-.65)/.35)
@@ -425,7 +429,7 @@ export class ChaseScenery {
   }
   dispose() {
     this.root.removeFromParent()
-    this.carrier.dispose()
+    this.carrier?.dispose()
     this.dust.geometry.dispose()
     this.dust.material.dispose()
   }

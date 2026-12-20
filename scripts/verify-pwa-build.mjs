@@ -19,6 +19,11 @@ for (const icon of manifest.icons) assert.ok(existsSync(join('dist', icon.src)),
 const sw = readFileSync('dist/sw.js', 'utf8')
 assert.match(sw, /precacheAndRoute/, 'service worker was not populated')
 assert.match(sw, /index\.html/, 'application entry is absent from offline precache')
+for (const frame of readdirSync('.flight-frames').filter(name => name.endsWith('.bin'))) {
+  const prefix = frame.slice(0, -4) + '-'
+  const asset = readdirSync('dist/assets').find(name => name.startsWith(prefix) && name.endsWith('.bin'))
+  assert.ok(asset && sw.includes(asset), 'Missing offline flight frame for ' + frame)
+}
 const scripts = readdirSync('dist/assets').filter(name => name.endsWith('.js')).map(name => readFileSync(join('dist/assets', name), 'utf8')).join('\n')
 assert.match(html + scripts, /serviceWorker|registerSW\.js/, 'production has no service-worker registration')
 console.log('PWA: complete HTML documents, injected manifest, installed icons, populated worker and registration verified')

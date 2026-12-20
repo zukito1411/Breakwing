@@ -50,3 +50,4 @@ temp/
 *.njsproj
 *.sln
 *.sw?
+/.flight-frames/

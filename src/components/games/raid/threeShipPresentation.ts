@@ -1,3 +1,4 @@
+import { raidMemory } from './raidMemory'
 import { ArchangelFlight, type ArchangelCue } from './archangelFlight'
 import { BurstCamera } from './burstCamera'
 import type { BurstIntro } from './burstIntro'
@@ -38,7 +39,7 @@ import {
   PerspectiveCamera, Scene, WebGLRenderer, Matrix4, type Material, type Object3D, type Texture, WebGLRenderTarget,
 } from 'three'
 import { sampleSurfaceWear } from './hullDamageSurface'
-import { ENEMY_HULL_KEYS, ENEMY_HULL_SPECS, normalEnemyHullKey } from './enemyHulls'
+import { ENEMY_HULL_KEYS, ENEMY_HULL_SPECS } from './enemyHulls'
 import { createShipLightingFrame, SHIP_LIGHTING_PALETTES, type ShipLightingFrame } from './shipLighting'
 import { prepareShipReflections } from './shipReflections'
 import { prepareHullSurfaces, type HullSurfaceBinding } from './shipSurface'
@@ -138,8 +139,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly headingTurn = new Quaternion()
   private readonly headingAxis = new Vector3(0,0,1)
   private readonly preparedTextures = new WeakSet<Texture>()
-  // Retain warm materials so Three keeps their compiled program references.
-  private readonly warmedMaterials = new Map<string, Material[]>()
+  private shared = false
   private reflectionTargets: WebGLRenderTarget[] = []
   private readonly uploadTarget = new WebGLRenderTarget(8, 8)
   private previousLightSeconds: number | null = null
@@ -153,6 +153,8 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly camera = new PerspectiveCamera(RAID_CAMERA_FOV, 1, 1, 20000)
   private readonly hulls = new Map<string, HullNode>()
   private readonly batches = new Map<string, { instances: HullInstances; owner: HullNode; count: number }>()
+  // An empty pool means its warm nodes are all in use. Keep the real materials
+  // and shader references on those nodes and touch the key on acquisition.
   private readonly nodePools = new Map<string, HullNode[]>()
   private readonly requests = new Set<string>()
   private readonly preparations = new Map<string,Promise<void>>()
@@ -206,18 +208,30 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.deathRoot.add(this.deathObject)
   }
 
+  private touchPool(key: string) {
+    const pool = this.nodePools.get(key)
+    if (pool) {
+      this.nodePools.delete(key)
+      this.nodePools.set(key, pool)
+    }
+    return pool
+  }
+
   prepareHull(key:string):Promise<void>{
     key=hullKey(key)
     const pending=this.preparations.get(key)
     if(pending)return pending
-    if (this.warmedMaterials.has(key)) {
+    if (this.touchPool(key)) {
       // The smaller contour cache can evict a ship while its materials remain
       // warm. Recheck it before the first frame when switching back to a hull.
       return !this.inspection && needsProtectionContour(key)
         ? loadHull(key).then(asset => prepareLiveProtection(key, asset))
         : Promise.resolve()
     }
-    const operation=this.prepareModel(key).finally(()=>this.preparations.delete(key))
+    const operation=this.prepareModel(key).finally(()=>{
+      this.preparations.delete(key)
+      this.trimPrepared(this.inspection ? raidMemory.inspection : this.shared ? raidMemory.prepared : 48)
+    })
     this.preparations.set(key,operation)
     return operation
   }
@@ -226,53 +240,25 @@ export class ThreeShipPresentation implements LiveHullSink {
     const source = await loadHull(key)
     const renderer = this.renderer
     if (!renderer || this.disposed) return
-    const asset = acquireHull(key)
-    if (!asset) return
-    const warmup = new Scene()
-    const prepared = prepareHullSurfaces(asset.object, key, renderer, this.preparedTextures,this.bossForceField.maskOnly,this.keyDirection,this.radiance,this.combatLights)
-    warmup.add(asset.object)
-    let compiled = false
-    try {
-      if(key==='infiniteJustice' && !this.justiceLight){
-        this.justiceLight=new JusticeLight()
-        this.world.add(this.justiceLight.mesh)
-        await renderer.compileAsync(this.justiceLight.mesh,this.camera,this.world)
-      }
-      if (!this.inspection && isRaidMech(key) && !this.orbit) {
-        this.orbit=new BurstCamera()
-        this.world.add(this.orbit.charge.mesh)
-        await renderer.compileAsync(this.orbit.charge.mesh,this.camera,this.world)
-      }
-      await Promise.all([
-        renderer.compileAsync(warmup, this.camera, this.world),
-        !this.inspection && needsProtectionContour(key) ? prepareLiveProtection(key, source) : undefined,
-      ])
-      compiled = !this.disposed
-    } finally {
-      if (compiled) {
-        for (const material of this.warmedMaterials.get(key) ?? []) material.dispose()
-        this.warmedMaterials.delete(key)
-        this.warmedMaterials.set(key,prepared.owned)
-        if (this.warmedMaterials.size > 48) {
-          const oldest = [...this.warmedMaterials.keys()].find(candidate => !ENEMY_HULL_SPECS[candidate] && candidate!=='rocket' && candidate!=='mesiahBlack' && candidate!=='gatling' && candidate!=='dreadnought'
-            && ![...this.hulls.values()].some(node => node.key === candidate))
-          if (oldest) {
-            const retired = this.nodePools.get(oldest)
-            this.nodePools.delete(oldest)
-            const batch = this.batches.get(oldest)
-            if (batch) { batch.instances.destroy(); this.releaseNode(batch.owner); this.batches.delete(oldest) }
-            for (const node of retired ?? []) this.releaseNode(node)
-            for (const material of this.warmedMaterials.get(oldest)!) material.dispose()
-            this.destruction.get(oldest)?.destroy();this.destruction.delete(oldest)
-            this.warmedMaterials.delete(oldest)
-          }
-        }
-      } else for (const material of prepared.owned) material.dispose()
-      releaseHull(key, asset.object)
+    // Use the first real node to pin the source while compilation and
+    // silhouette preparation run. No throwaway mesh or material clone.
+    const first = this.createNode(key)
+    if (!first) throw new Error('Flight frame unavailable: ' + key)
+    const pool = [first]
+    const shaders: Promise<unknown>[] = []
+    if (key === 'infiniteJustice' && !this.justiceLight) {
+      this.justiceLight = new JusticeLight()
+      this.world.add(this.justiceLight.mesh)
+      shaders.push(renderer.compileAsync(this.justiceLight.mesh, this.camera, this.world))
     }
-    const pool: HullNode[] = []
+    if (!this.inspection && isRaidMech(key) && !this.orbit) {
+      this.orbit = new BurstCamera()
+      this.world.add(this.orbit.charge.mesh)
+      shaders.push(renderer.compileAsync(this.orbit.charge.mesh, this.camera, this.world))
+    }
+    if (!this.inspection && needsProtectionContour(key)) shaders.push(prepareLiveProtection(key, source))
     const family = ENEMY_HULL_SPECS[key]?.family
-    const reserve = this.inspection || family === 'boss' ? 1 : family === 'elite' ? 2
+    const reserve = this.inspection || family === 'boss' ? 1 : family === 'elite' || isRaidMech(key) ? 2
       : key === 'rocket' ? 10 : key === 'gatling' ? 7 : 4
     while(!this.disposed&&pool.length<reserve){
       const node=this.createNode(key)
@@ -299,7 +285,9 @@ export class ThreeShipPresentation implements LiveHullSink {
     upload.environment = this.world.environment
     upload.environmentIntensity = this.world.environmentIntensity
     upload.add(this.keyLight.clone(), this.fillLight.clone(), this.ambientLight.clone())
-    for (const node of pool) { node.group.visible = true; upload.add(node.group) }
+    // All copies share the same buffers and shader variants.
+    first.group.visible = true
+    upload.add(first.group)
     if (batch) {
       batch.instances.mesh.count = 1; batch.instances.mesh.visible = true
       upload.add(batch.instances.mesh)
@@ -317,7 +305,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // Offscreen targets use a different output/tone-mapping program. The
       // upload scene already mirrors the live lights. Passing the live scene
       // as a target as well would make Three compile with both sets of lights.
-      await renderer.compileAsync(upload, this.camera)
+      await Promise.all([...shaders, renderer.compileAsync(upload, this.camera)])
       if (this.disposed) return
       // Three normally initializes the linked program's uniform and attribute
       // tables on the first draw. Finish that work before publishing the hull.
@@ -334,10 +322,6 @@ export class ThreeShipPresentation implements LiveHullSink {
         batch.instances.reset(); batch.instances.mesh.removeFromParent()
         if (admitted) this.world.add(batch.instances.mesh)
         else { batch.instances.destroy(); this.releaseNode(batch.owner); this.batches.delete(key) }
-      }
-      if (!admitted) {
-        for (const material of this.warmedMaterials.get(key) ?? []) material.dispose()
-        this.warmedMaterials.delete(key)
       }
       for (const node of pool) {
         node.group.visible = false
@@ -360,26 +344,79 @@ export class ThreeShipPresentation implements LiveHullSink {
 
   private prepareChase() {
     if (!this.chaseScenery) {
-      // Borrow the already prepared flight frame and paint, retaining the
-      // asset until disposal so a cache trim cannot retire its texture.
-      const mesiah = acquireHull('mesiahBlack')
-      if (!mesiah) throw new Error('Mesiah flight frame unavailable')
-      try {
-        this.chaseScenery = new ChaseScenery(mesiah.object)
-      } catch (error) {
-        releaseHull('mesiahBlack',mesiah.object)
-        throw error
-      }
+      this.chaseScenery = new ChaseScenery()
       this.world.add(this.chaseScenery.root)
       this.chaseScenery.root.visible = false
     }
     return this.chaseScenery
   }
 
+  // Flight dust is also visible in drills. The deck itself is only used on
+  // launch or recovery, so a drill never needs to construct the carrier.
+  async prepareCarrier() {
+    await this.prepareHull('mesiahBlack')
+    if (this.disposed) return
+    const scenery = this.prepareChase()
+    if (scenery.mesiah) return
+    const asset = acquireHull('mesiahBlack')
+    if (!asset) throw new Error('Mesiah flight frame unavailable')
+    try { scenery.mountCarrier(asset.object) }
+    catch (error) { releaseHull('mesiahBlack',asset.object); throw error }
+  }
+
+  private trimPrepared(limit: number) {
+    if (this.disposed || this.nodePools.size <= limit) return
+    const active = new Set([...this.hulls.values()].map(node => node.key))
+    for (const [key, pool] of this.nodePools) {
+      if (this.nodePools.size <= limit) break
+      if (active.has(key) || this.preparations.has(key) || this.requests.has(key)) continue
+      this.nodePools.delete(key)
+      const batch = this.batches.get(key)
+      if (batch) { batch.instances.destroy(); this.releaseNode(batch.owner); this.batches.delete(key) }
+      this.destruction.get(key)?.destroy()
+      this.destruction.delete(key)
+      for (const node of pool) this.releaseNode(node)
+    }
+  }
+
+  get reusable() { return !this.disposed && !this.contextLost }
+
+  attach(host: HTMLDivElement) {
+    if (!this.renderer || !this.reusable) return
+    host.replaceChildren(this.renderer.domElement)
+    if (!this.inspection) bindLiveHulls(this)
+  }
+
+  detach() {
+    unbindLiveHulls(this)
+    this.renderer?.domElement.remove()
+    for (const node of this.hulls.values()) this.releaseNode(node)
+    this.hulls.clear()
+    this.shieldedHulls.length = this.protectedPilots.length = 0
+    this.feathers?.present(0, false)
+    this.previousLightSeconds = null
+    this.previousDock = this.previousProbe = -1
+    this.dockBlend = 0
+    this.burst = this.burstPilot = this.eclipseAt = undefined
+    this.mouthFrame = -1
+    this.mouthOwner = ''
+    this.chase = undefined
+    if (this.chaseScenery) this.chaseScenery.root.visible = false
+    this.camera.near = 1
+    this.camera.far = 20000
+    this.camera.fov = RAID_CAMERA_FOV
+    this.camera.clearViewOffset()
+    this.camera.position.set(this.width/2, this.height/2, raidCameraFocal(this.height))
+    this.camera.updateMatrixWorld()
+    for (const pose of this.deathPoses) pose.used = -1
+    this.failed.clear()
+    this.gpuTimer.reset()
+    this.trimPrepared(this.inspection ? raidMemory.inspection : raidMemory.idleHulls)
+  }
+
   private fleetPreparation?: Promise<void>
 
-  // Single-player training only spawns variant zero. Keep the rest of the
-  // fleet out of the launch queue until the player commits to a real sortie.
+  // Standalone diagnostic viewers exercise the complete fleet.
   prepareCampaignHulls() {
     return this.fleetPreparation ??= this.prepareFleet().catch(error => {
       this.fleetPreparation = undefined
@@ -397,7 +434,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     }))
   }
 
-  async init(host: HTMLDivElement, chase = false, deferFleet = false) {
+  async init(host: HTMLDivElement, chase = false, shared = false) {
+    this.shared = shared
     if (this.disposed) return false
     try {
       const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
@@ -428,7 +466,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         console.warn('Ship reflection probes unavailable; retaining direct lighting:', error)
       }
       host.replaceChildren(renderer.domElement)
-      if(!this.inspection)bindLiveHulls(this)
+      if(!this.inspection && !shared)bindLiveHulls(this)
       await this.lamps.prepare(renderer,this.camera,this.uploadTarget)
       if(this.inspection || this.disposed)return !this.disposed
       // Admit the shared projectile and event shaders during the existing
@@ -440,10 +478,10 @@ export class ThreeShipPresentation implements LiveHullSink {
       this.busters = new WingBusterFx()
       this.world.add(this.effects.root, this.busters.root)
       await this.bossForceField.prepare(renderer)
-      await Promise.all([this.prepareHull('rocket'), this.prepareHull('mesiahBlack'),preloadRaidCombatArt()])
+      await preloadRaidCombatArt()
       if (this.disposed) return false
       // Build the carrier while loading, before the first launch frame.
-      if (chase) this.prepareChase()
+      if (chase) await this.prepareCarrier()
       const source=getRaidCombatFrame(COMBAT_TILE.plasma)?.source
       if(source?.resource){
         const boss=getRaidProjectileMaterial('boss',true)?.texture
@@ -452,11 +490,10 @@ export class ThreeShipPresentation implements LiveHullSink {
             width:boss.frame.width, height:boss.frame.height } : undefined)
         if(paint)renderer.initTexture(paint)
       }
-      // The distant patrols share instanced flight frames. Warm the second
-      // wing and orbital station before either can enter a visible frame.
-      await Promise.all([this.prepareHull('gatling'), this.prepareHull('dreadnought')])
-      if (deferFleet) await this.prepareHull(normalEnemyHullKey(0))
-      else await this.prepareCampaignHulls()
+      if (!shared) {
+        await Promise.all(['rocket','mesiahBlack','gatling','dreadnought'].map(key => this.prepareHull(key)))
+        await this.prepareCampaignHulls()
+      }
       if (this.disposed) return false
       await renderer.compileAsync(this.world, this.camera)
       return !this.disposed
@@ -501,7 +538,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       // The selection screen can draw while the hull worker is still busy.
       if (frame.archangel) {
         if (this.chaseScenery) this.chaseScenery.root.visible = false
-      } else if (this.chaseScenery || getHullRegistration('mesiahBlack')) {
+      } else {
         const scenery = this.prepareChase()
         scenery.root.visible = true
         scenery.update(chase, this.width, this.height)
@@ -744,8 +781,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       node = undefined
     }
     if (!node) {
-      const pool=this.nodePools.get(key)
-      node = pool?.pop() ?? (this.warmedMaterials.has(key)&&!this.preparations.has(key)?this.createNode(key):undefined)
+      const pool = this.touchPool(key)
+      node = pool?.pop() ?? (pool ? this.createNode(key) : undefined)
       if (!node) {
         if (!this.requests.has(key)&&!this.failed.has(key)) {
           this.requests.add(key)
@@ -1228,7 +1265,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.effects = undefined
     if (this.chaseScenery) {
       this.chaseScenery.dispose()
-      releaseHull('mesiahBlack',this.chaseScenery.mesiah)
+      if (this.chaseScenery.mesiah) releaseHull('mesiahBlack',this.chaseScenery.mesiah)
     }
     this.chaseScenery = undefined
     this.archangel?.dispose()
@@ -1241,8 +1278,6 @@ export class ThreeShipPresentation implements LiveHullSink {
     this.destruction.clear()
     for (const pool of this.nodePools.values()) for (const node of pool) this.releaseNode(node)
     this.nodePools.clear();this.failed.clear();this.requests.clear()
-    for (const materials of this.warmedMaterials.values()) for (const material of materials) material.dispose()
-    this.warmedMaterials.clear()
     for (const target of this.reflectionTargets) target.dispose()
     this.reflectionTargets.length = 0
     this.radiance.clear()

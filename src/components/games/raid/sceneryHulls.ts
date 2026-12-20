@@ -115,6 +115,8 @@ type HullSlot = { anchor: Sprite; key: string; parts: HullPart[]; dynamic: boole
 
 /** Shared live ship/hostile hulls and original paint, inside the existing scenery pass. */
 export class SceneryHulls {
+  private queue = Promise.resolve()
+  private readonly groups = new Map<string, Promise<void>>()
   private readonly models = new Map<string, HullModel>()
   private readonly slots: HullSlot[] = []
   private readonly paintTextures = new Map<HullPaint, Texture>()
@@ -125,8 +127,23 @@ export class SceneryHulls {
     this.slots.push({ anchor, key: hullKey(key), parts: [], dynamic, distantView })
   }
 
-  async prepare(renderer: Renderer) {
-    const prepared=await Promise.allSettled([...new Set(this.slots.map(slot => slot.key))].map(async key => {
+  prepare(renderer: Renderer, group: 'passing' | 'cruise' | 'final') {
+    const current = this.groups.get(group)
+    if (current) return current
+    // The finale shares capital ships with the passing fleet. Serialize group
+    // admission so buffers, materials and uploads only get created once.
+    const task = this.queue.then(() => this.prepareSlots(renderer, this.slots.filter(slot =>
+      (slot.dynamic ? 'passing' : slot.distantView ? 'cruise' : 'final') === group)))
+    this.groups.set(group, task)
+    this.queue = task.catch(() => { this.groups.delete(group) })
+    return task
+  }
+
+  private async prepareSlots(renderer: Renderer, slots: HullSlot[]) {
+    if (this.destroyed) return
+    const keys = [...new Set(slots.map(slot => slot.key))]
+    const prepared=await Promise.allSettled(keys.map(async key => {
+      if (this.models.has(key)) return
       let object: Object3D | undefined
       const parts: HullBuffers[] = []
       try {
@@ -205,9 +222,9 @@ export class SceneryHulls {
     const failure=prepared.find(result=>result.status==='rejected')
     if(failure?.status==='rejected')throw failure.reason
     if (this.destroyed) return
-    for (const slot of this.slots) {
+    for (const slot of slots) {
       const model = this.models.get(slot.key)
-      if (!model || !slot.anchor.parent) continue
+      if (!model || slot.parts.length || !slot.anchor.parent) continue
       for (const part of model.parts) {
         const params = createHullUniforms(model.registration, part.paint, slot.key)
         const shader = new Shader({ glProgram: GlProgram.from({ vertex, fragment }),
@@ -223,10 +240,10 @@ export class SceneryHulls {
     // Upload the real paint/buffers and compile the actual shader during loading.
     const scene = new Container(), target = RenderTexture.create({ width: 8, height: 8 })
     try {
-      const textures = [...new Set([...this.models.values()].flatMap(model => model.parts.map(part => part.texture)))]
+      const textures = [...new Set(keys.flatMap(key => this.models.get(key)!.parts.map(part => part.texture)))]
       await renderer.prepare.upload(textures)
       if (this.destroyed) return
-      for (const slot of this.slots) for (const part of slot.parts) {
+      for (const slot of slots) for (const part of slot.parts) {
         const parent = part.mesh.parent!, index = parent.getChildIndex(part.mesh)
         scene.addChild(part.mesh)
         part.mesh.position.set(4, 4); part.mesh.scale.set(8); part.mesh.visible = true

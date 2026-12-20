@@ -13,13 +13,14 @@ const warming = new Set<string>()
 let worker: Worker | null = null, serial = 0
 const jobs = new Map<number,{ resolve(frames: Float32Array): void; reject(error: Error): void }>()
 /** Prepare small CPU contours from shared mesh buffers before mission launch. */
-export function prepareLiveProtection(key: string, asset: { object: Object3D; registration: { registration: number[] } }) {
+export function prepareLiveProtection(key: string, asset: { object: Object3D; contours?: Float32Array; registration: { registration: number[] } }) {
   // Joint-local buffers have no single CPU silhouette. The GPU protection
   // pass draws the same animated vertex palette as the visible suit.
   if (isRaidMech(key) || entries.has(key)) return Promise.resolve()
   const existing = pending.get(key)
   if (existing) return existing
-  const operation = (async () => {
+  const bankRange = SHIELDED_FIGHTER_HULLS.has(key) ? RAID_FIGHTER_MAX_BANK : PROTECTION_DEFAULT_BANK_RANGE
+  function project() {
     const positions: number[] = []
     const indices: number[] = [], point = new Vector3()
     asset.object.updateMatrixWorld(true)
@@ -43,13 +44,15 @@ export function prepareLiveProtection(key: string, asset: { object: Object3D; re
         jobs.clear(); worker?.terminate(); worker = null
       }
     }
-    const bankRange = SHIELDED_FIGHTER_HULLS.has(key) ? RAID_FIGHTER_MAX_BANK : PROTECTION_DEFAULT_BANK_RANGE
     const id = serial++, variants = [new Float32Array(positions)], triangles = new Uint32Array(indices)
-    const frames = await new Promise<Float32Array>((resolve,reject) => {
+    return new Promise<Float32Array>((resolve,reject) => {
       jobs.set(id,{resolve,reject})
       worker!.postMessage({id,variants,indices:triangles,registration:asset.registration.registration,bankRange},
         [...variants.map(v=>v.buffer),triangles.buffer])
     })
+  }
+  const operation = (async () => {
+    const frames = asset.contours ?? await project()
     const output = new Float32Array(PROTECTION_STRIDE), n = PROTECTION_POINTS*2
     if (entries.size >= 12 + SHIELDED_FIGHTER_HULLS.size) {
       for (const cached of entries.keys()) {
@@ -58,7 +61,7 @@ export function prepareLiveProtection(key: string, asset: { object: Object3D; re
         break
       }
     }
-    entries.set(key,{frames,poses:variants.length,bankRange,output,contours:{
+    entries.set(key,{frames,poses:1,bankRange,output,contours:{
       hull:{points:output.subarray(0,n),nose:0},field:{points:output.subarray(n,n*2),nose:0},
       shield:{points:output.subarray(n*2,n*3),nose:0},
     }})

@@ -1,3 +1,4 @@
+import { raidMemory } from './raidMemory'
 import { buildRaiserHull } from './raiserArmor'
 import { prepareLocalBounce } from './hullRadiance'
 import { prepareHullLampAnchors } from './hullLampAnchors'
@@ -26,7 +27,7 @@ export type HullRegistration = {
   nozzles: number[][]
   wing: number[][]
 }
-type HullAsset = { object: Group; registration: HullRegistration; docking?: HullDocking; references: number; lastUse: number }
+type HullAsset = { object: Group; contours?: Float32Array; registration: HullRegistration; docking?: HullDocking; references: number; lastUse: number }
 const assets = new Map<string, HullAsset>()
 const pending = new Map<string, Promise<HullAsset>>()
 const loader = new GLTFLoader()
@@ -66,6 +67,7 @@ export function loadHull(key: string): Promise<HullAsset> {
   const operation = admittedLoad(async () => {
     const object = new Group()
     let registration: HullRegistration
+    let contours: Float32Array | undefined
     const enemy = ENEMY_HULL_SPECS[key]
     const devil = key === 'devilGundamHull'
     if (devil) {
@@ -121,7 +123,9 @@ export function loadHull(key: string): Promise<HullAsset> {
         const registered=(await manifest)?.[key]
         if(!registered)throw new Error('Missing live hull registration for '+key)
         registration=registered
-        const geometry=await prepareInterceptor(key,registered.nozzles)
+        const frame=await prepareInterceptor(key,registered.nozzles)
+        const geometry=frame.geometry
+        contours=frame.contours
         const map=flightPaint()
         object.add(new Mesh(geometry,new MeshStandardMaterial({
           map,vertexColors:true,metalness:.32,roughness:.49,
@@ -155,7 +159,7 @@ export function loadHull(key: string): Promise<HullAsset> {
       if (registration.nozzles.length || enemy?.family === 'boss') prepareLocalBounce(object,registration.nozzles)
     }
     const docking = enemy || cruise || isRaidMech(key) ? undefined : prepareHullDocking(object,key,registration)
-    const asset = { object, registration, docking, references: 0, lastUse: performance.now() }
+    const asset = { object, registration, docking, contours, references: 0, lastUse: performance.now() }
     assets.set(key, asset)
     return asset
   }).finally(() => pending.delete(key))
@@ -177,13 +181,17 @@ export function releaseHull(key: string, object: Object3D) {
   if (asset) { asset.references = Math.max(0, asset.references - 1); asset.lastUse = performance.now() }
 }
 
-export function trimHullAssets() {
-  if (assets.size <= 40) return
+let nextTrim = 0
+export function trimHullAssets(pressure = false) {
+  const limit = pressure ? 0 : raidMemory.sources
+  if (assets.size <= limit) return
   const now = performance.now()
+  if (!pressure && now < nextTrim) return
+  nextTrim = now + 1000
   let released = 0
-  for (const [key, asset] of assets) {
-    if (assets.size <= 40 || released >= 2) break
-    if (asset.references || now - asset.lastUse < 6000) continue
+  for (const [key, asset] of [...assets].sort((a,b) => a[1].lastUse - b[1].lastUse)) {
+    if (assets.size <= limit || (!pressure && released >= 2)) break
+    if (asset.references || pending.has(key) || (!pressure && now - asset.lastUse < 6000)) continue
     asset.object.traverse(child => {
       if (!(child instanceof Mesh)) return
       child.geometry.dispose()

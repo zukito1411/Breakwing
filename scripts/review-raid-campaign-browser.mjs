@@ -149,6 +149,10 @@ try {
       })
       bosses.push({stage:16,kind:'devil',name:'Devil Gundam'})
       const background=r.pixiBackgroundRef.current,ships=r.shipsRef.current
+      // This fixture teleports directly to late-stage combat without the
+      // preceding flight time normally used to stream these resources.
+      await Promise.all([background.prepareTerrain(), background.prepareScenery('cruise'),
+        background.prepareScenery('final'), ships.prepareCampaignHulls()])
       const gl=background.app.renderer.gl
       const gpu={calls:0,triangles:0}
       for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']) {

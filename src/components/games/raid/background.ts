@@ -934,7 +934,7 @@ export class PixiRaidBackground {
   private readonly assetTextures = new Map<PixiRaidAssetKey, Texture>()
   private readonly gradientCache = new Map<string, FillGradient>()
   private baseKey = ''
-  private readonly travel = new RaidTravelMotion()
+  private travel = new RaidTravelMotion()
   private starfieldKey = ''
   private ambientGlowKey = ''
   // Large Pixi vector layers do not need tessellation on every display frame.
@@ -952,11 +952,59 @@ export class PixiRaidBackground {
   private lastGpuElapsedMs: number | null = null
   private measuredGpuStart = -Infinity
 
+  private terrainPreparation?: Promise<void>
+
+  get reusable() { return !this.destroyed && (!this.app || !this.hasLostContext(this.app)) }
+
+  attach(host: HTMLDivElement) {
+    if (this.app) host.replaceChildren(this.app.canvas as HTMLCanvasElement)
+  }
+
+  detach() {
+    if (this.destroyed) return
+    ;(this.app?.canvas as HTMLCanvasElement | undefined)?.remove()
+    this.gpuForeground.resetRun()
+    this.travel = new RaidTravelMotion()
+    this.geometryCacheKey = ''
+    this.journeyRun = this.cosmosRun = this.cosmosRegion = this.cosmosPrevious = -1
+    this.scenicHasWreckArt = false
+    this.lastGpuElapsedMs = null
+  }
+
+  prepareScenery(group: 'passing' | 'cruise' | 'final') {
+    if (!this.app || this.destroyed || (group === 'passing' && this.reducedMotion)) return Promise.resolve()
+    return this.sceneryHulls.prepare(this.app.renderer, group)
+  }
+
+  prepareTerrain() {
+    if (!this.app || this.destroyed) return Promise.resolve()
+    return this.terrainPreparation ??= this.loadTerrain(this.app).catch(error => {
+      this.terrainPreparation = undefined
+      throw error
+    })
+  }
+
+  private async loadTerrain(app: Application) {
+    await Promise.all([preloadSurfaceArt(), this.loadAssets(true)])
+    if (this.app !== app || this.destroyed) return
+    const textures: Texture[] = []
+    for (const texture of [getPlanetWeatherArt(0), getPlanetWeatherArt(4), getSurfaceTerrain(0), getSurfaceTerrain(1)]) {
+      if (!texture) continue
+      texture.source.autoGarbageCollect = false
+      textures.push(texture)
+    }
+    await app.renderer.prepare.upload(textures)
+    if (this.app !== app || this.destroyed) return
+    this.landscapeAtmosphere.warm()
+    await this.landscapeAtmosphere.prepare(app.renderer)
+    this.geometryCacheKey = ''
+  }
+
   private hasLostContext(app: Application) {
     return app.renderer instanceof WebGLRenderer && app.renderer.context.isLost
   }
 
-  async init(host: HTMLDivElement, reportError?: (message: string) => void, flightSchoolOnly = false) {
+  async init(host: HTMLDivElement, reportError?: (message: string) => void, shared = false) {
     try {
       const app = new Application()
       await app.init({
@@ -1118,7 +1166,7 @@ export class PixiRaidBackground {
       canvas.className = 'raid__pixi-background-canvas'
       host.textContent = ''
       host.appendChild(canvas)
-      await this.loadAssets(flightSchoolOnly)
+      await Promise.all([this.loadAssets(false), preloadCosmosArt(), preloadWreckArt(), preloadCelestialArt()])
       if (this.destroyed || this.app !== app) return false
       const sceneryTextures = [...this.paintedStarMaps.values(),...this.chaseSun.prepare(this.skyScene,this.scene)]
       if (this.solarCorona.texture !== Texture.EMPTY) sceneryTextures.push(this.solarCorona.texture)
@@ -1126,24 +1174,20 @@ export class PixiRaidBackground {
       // Keep the shared scenery sources resident across quiet sectors.
       const returningScenery = [
         this.assetTextures.get('planetAdrian'), getWreckTexture(0), getWreckTexture(4),
-        getPlanetWeatherArt(0), getPlanetWeatherArt(4), getCosmosLandmark(0),
+        getCosmosLandmark(0), getJourneyPlanet(0),
       ]
       for (const texture of returningScenery) {
         if (!texture) continue
         texture.source.autoGarbageCollect = false
         sceneryTextures.push(texture)
       }
-      for (const texture of [getJourneyPlanet(0), getSurfaceTerrain(0), getSurfaceTerrain(1)]) {
-        if (texture) sceneryTextures.push(texture)
-      }
       await app.renderer.prepare.upload(sceneryTextures)
       if (this.destroyed || this.app !== app) return false
       this.backdrop.prepare(app.renderer)
       this.asteroidBelt.prepare(app.renderer,this.assetTextures.get('asteroid') ?? Texture.WHITE)
-      try { await this.sceneryHulls.prepare(app.renderer) }
-      catch (error) {
-        this.sceneryHulls.destroy()
-        throw error
+      if (!shared) {
+        await this.prepareTerrain()
+        for (const group of ['passing','cruise','final'] as const) await this.sceneryHulls.prepare(app.renderer, group)
       }
       if (this.destroyed) return false
       try {
@@ -1161,8 +1205,6 @@ export class PixiRaidBackground {
         console.warn('Raid volumetric sky unavailable; retaining painted sky:', error)
       }
       if (this.app !== app) return false
-      this.landscapeAtmosphere.warm()
-      await this.landscapeAtmosphere.prepare(app.renderer)
       const cancelled = new Promise<boolean>((resolve) => {
         this.cancelForegroundPreparation = () => resolve(false)
       })
@@ -1618,15 +1660,13 @@ export class PixiRaidBackground {
     }
   }
 
-  private async loadAssets(flightSchoolOnly: boolean) {
-    await Promise.all([preloadCosmosArt(), preloadSurfaceArt(), preloadWreckArt(), preloadCelestialArt()])
-    // The standalone Hangar range never enters the squid or serpent arenas.
-    // Keep all terrain available to instances that can continue into a campaign.
-    const arenaOnly = flightSchoolOnly
-      ? new Set([...WATERY_WORLD_ISLAND_LAYERS, ...VOLCANIC_WORLD_ISLAND_LAYERS].map(layer => layer.asset))
-      : undefined
+  private async loadAssets(terrain: boolean) {
+    const arena = new Set<PixiRaidAssetKey>([
+      ...[...WATERY_WORLD_ISLAND_LAYERS, ...VOLCANIC_WORLD_ISLAND_LAYERS].map(layer => layer.asset),
+      'volcanicClouds', 'volcanicClouds2', 'clouds2',
+    ])
     const entries = (Object.entries(RAID_OTHER_ASSET_PATHS) as Array<[PixiRaidAssetKey, string]>)
-      .filter(([key]) => key !== 'nukeMissile' && !arenaOnly?.has(key))
+      .filter(([key]) => key !== 'nukeMissile' && arena.has(key) === terrain)
     await Promise.all(entries.map(async ([key, path]) => {
       try {
         const sprite = getRaidOtherCanvasSprite(key)
@@ -1643,7 +1683,7 @@ export class PixiRaidBackground {
         this.assetTextures.delete(key)
       }
     }))
-    if (this.destroyed) return
+    if (terrain || this.destroyed) return
     for (const key of ['galaxy','galaxy2','galaxy3','galaxy4'] as const) {
       const texture = this.assetTextures.get(key)
       if (!texture) continue

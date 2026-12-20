@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { defineConfig } from 'vite';
@@ -25,6 +26,9 @@ export default defineConfig({
         {
             name: 'breakwing-offline-catalog',
             apply: 'build',
+            buildStart: function () {
+                execFileSync(process.execPath, ['scripts/bake-interceptors.mjs'], { stdio: 'inherit' });
+            },
             generateBundle: function () {
                 this.emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ cacheName: cacheName, media: media, bytes: bytes }) });
             },
@@ -62,7 +66,7 @@ export default defineConfig({
                 ],
             },
             workbox: {
-                globPatterns: ['**/*.{js,css,html,ico,svg,json,webmanifest}', '*.png', 'assets/brand/*.png', 'assets/ui/*.{png,webp}'],
+                globPatterns: ['assets/*.bin', '**/*.{js,css,html,ico,svg,json,webmanifest}', '*.png', 'assets/brand/*.png', 'assets/ui/*.{png,webp}'],
                 // Keep the old sheets in source history/comparisons without fetching
                 // both artwork generations during offline installation.
                 globIgnores: ['assets/raid-fx/combat-atlas-v1.png', 'assets/raid-fx/explosion-atlas-v1.png'],

@@ -1,31 +1,31 @@
+import { sectorBosses } from './sectorPreparation'
 import { isInterceptor } from './flightKeys'
 import { warmShipProtection } from './shipProtection'
 import { isRaidMech, DRAGOON_ICON_PATH, TRANS_AM_ICON_PATH, LIFTER_ICON_PATH, ASSAULT_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH, MECH_PORTRAIT_PATHS, MECH_LANDSCAPE_PATHS, MECH_REAR_PATHS, MECH_SIDE_PATHS } from './mechArtwork'
 import { MECH_ACTION_PATHS } from './mechAttack'
 import { MECH_DOCK_PATHS } from './mechDock'
-import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS, getShipCanvasSprite, getRaidSideShipCanvasSprite } from './assets'
+import { RAID_CORE_LANDER_BARRAGE_ASSET_PATHS } from './assets'
 import { PLAYER_HULL_KEYS, getRaidPicker3DPreviewUrl } from './bankingArt'
 import { IMMERSION_AUDIO_URLS } from '../presentationAssets'
 import { CELESTIAL_ART_URLS, preloadCelestialArt } from './celestialArt'
 import { BOSS_ARMOR_ASSET_PATH, CAMPAIGN_BOSS_ART } from './bossCatalog'
 import { SPECIAL_BOSS_ART, SERPENT_SKIN_ART, MOTHERSHIP_KEEL_ART, SQUID_SKIN_ART } from './specialBossCatalog'
 import { WRECK_ART_URLS, preloadWreckArt } from './wreckArt'
-import { SURFACE_ART_URLS, preloadSurfaceArt } from './surfaceArt'
+import { SURFACE_ART_URLS } from './surfaceArt'
 import { COSMOS_ART_URLS, COSMOS_FALLBACK_ART_URLS, preloadCosmosArt } from './cosmosArt'
 import { COSMOS_AMBIENCE_URL } from './CosmosPresentation'
 import { getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, RAID_ALIEN_SPRITE_COUNT, RAID_ELITE_SPRITE_COUNT } from '../RaidShipSprite'
 import { getPublicAssetUrl } from '../sound'
-import { Assets } from 'pixi.js'
 import { RAID_COMBAT_ART_URLS, preloadRaidCombatArt } from './combatArt'
-import { SPACE_JET_FORCE_FIELD_ASSET_PATH, getSpaceJetForceFieldSprite, RAID_COBRA_BOSS_ASSET_PATH, RAID_DERELICT_WRECK_ASSET_PATH, RAID_DERELICT_WRECK_VARIANTS, RAID_DEVIL_BOSS_ASSET_PATHS, RAID_DEVIL_BOSS_POSES, RAID_FINAL_BOSS_ASSET_PATH, RAID_HAZARD_ASSET_PATHS, RAID_OTHER_ASSET_PATHS, RAID_SQUID_BOSS_ASSET_PATH, getCobraBossCanvasSprite, getGenericBossCanvasSprite, getDerelictWreckCanvasSprite, getDevilBossCanvasSprite, getEliteAlienCanvasSprite, getFinalBossCanvasSprite, getNormalAlienCanvasSprite, getRaidHazardCanvasSprite, getRaidOtherCanvasSprite, getSquidBossCanvasSprite, warmRaidCanvasFilterVariants } from './assets'
-import type { CanvasSpriteEntry, RaidOtherAssetKey } from './assets'
+import { SPACE_JET_FORCE_FIELD_ASSET_PATH, getSpaceJetForceFieldSprite, RAID_COBRA_BOSS_ASSET_PATH, RAID_DERELICT_WRECK_ASSET_PATH, RAID_DERELICT_WRECK_VARIANTS, RAID_DEVIL_BOSS_ASSET_PATHS, RAID_DEVIL_BOSS_POSES, RAID_FINAL_BOSS_ASSET_PATH, RAID_HAZARD_ASSET_PATHS, RAID_OTHER_ASSET_PATHS, RAID_SQUID_BOSS_ASSET_PATH, getCobraBossCanvasSprite, getGenericBossCanvasSprite, getDerelictWreckCanvasSprite, getDevilBossCanvasSprite, getFinalBossCanvasSprite, getRaidHazardCanvasSprite, getRaidOtherCanvasSprite, getSquidBossCanvasSprite, warmRaidCanvasFilterVariants } from './assets'
+import type { CanvasSpriteEntry } from './assets'
 import { DEFAULT_PICKUP_VOICE_SAMPLE_URL, PICKUP_VOICE_SAMPLE_URLS } from './audio'
 import { RAID_SOUNDTRACK_URLS } from './raidSoundtrack'
 import { BOSS_AUDIO_URLS } from './bossAudio'
 import { COMMANDER_HOLOGRAM_URL, GENERAL_HOLOGRAM_URL, HOSTILE_HOLOGRAM_URL, PILOT_HOLOGRAM_URL } from './hostileBriefing'
 import { getHomingMissileSprite, warmPowerPickupSpriteCache } from './effectsRender'
 import { getCoreBlastSprite, warmRaidEngineExhaust } from './playerRender'
-import type { RaidAssetPreloadState } from './types'
+import type { RaidAssetPreloadState, RaidMode } from './types'
 import { getCachedProjectileOrbSprite, getCachedProjectileTrailSprite } from './utils'
 
 export const RAID_IMAGE_CACHE_NAME = 'space-defender-raid-images-v1'
@@ -50,32 +50,24 @@ export let raidPixiAssetWarmComplete = false
 
 // Shared combat sheets are prepared once. Encounter-specific sprites share the
 // renderer's existing cache and can be requested before the boss spawns.
-export function prepareSectorBosses(stage: number, mode: string) {
-  const stages = mode === 'bossRush' ? [5,10,15,stage] : [stage,stage+1]
-  for (const art of CAMPAIGN_BOSS_ART) if (stages.includes(art.stage) || mode === 'endless')
-    getGenericBossCanvasSprite(art.kind, art.stage)
-  if (stages.includes(5) || mode === 'endless') getSquidBossCanvasSprite()
-  if (stages.includes(10) || mode === 'endless') getCobraBossCanvasSprite()
-  if (stages.includes(15) || mode === 'endless') getFinalBossCanvasSprite()
-  if (stage >= 14 || mode === 'endless') for (const pose of RAID_DEVIL_BOSS_POSES) {
-    const sprite = getDevilBossCanvasSprite(pose)
-    void sprite.ready.then(() => warmShipProtection({ sprite, contain: true }))
-  }
+export function prepareSectorBosses(stage: number, mode: RaidMode, nextRush?: number | null) {
+  sectorBosses(stage, mode, nextRush).forEach(({kind, stage: target}) => {
+    if (kind === 'squid') getSquidBossCanvasSprite()
+    else if (kind === 'snake') getCobraBossCanvasSprite()
+    else if (kind === 'final') getFinalBossCanvasSprite()
+    else if (kind === 'devil') {
+      for (const pose of RAID_DEVIL_BOSS_POSES) {
+        const sprite = getDevilBossCanvasSprite(pose)
+        void sprite.ready.then(() => warmShipProtection({ sprite, contain: true }))
+      }
+    } else getGenericBossCanvasSprite(kind, target)
+  })
 }
 
+// Persistent offline manifests above/below are exhaustive. Runtime preparation
+// shares the actual Canvas sources with Pixi and leaves fallback sheets encoded.
 export function warmRaidCanvasAssets() {
-  const entries: CanvasSpriteEntry[] = []
-  for (const key of Object.keys(MECH_REAR_PATHS)) {
-    entries.push(getShipCanvasSprite(key))
-    const side = getRaidSideShipCanvasSprite(key)
-    if (side) entries.push(side)
-  }
-  // The animated body, launch and combo poses share geometry. Leave
-  // the fallback sheets encoded until a Canvas-only view requests them.
-  entries.push(getSpaceJetForceFieldSprite())
-  for (let variant = 0; variant < RAID_ALIEN_SPRITE_COUNT; variant += 1) entries.push(getNormalAlienCanvasSprite(variant))
-  for (let variant = 0; variant < RAID_ELITE_SPRITE_COUNT; variant += 1) entries.push(getEliteAlienCanvasSprite(variant))
-  for (const key of Object.keys(RAID_OTHER_ASSET_PATHS) as RaidOtherAssetKey[]) entries.push(getRaidOtherCanvasSprite(key))
+  const entries: CanvasSpriteEntry[] = [getSpaceJetForceFieldSprite(), getRaidOtherCanvasSprite('nukeMissile')]
   for (const key of Object.keys(RAID_HAZARD_ASSET_PATHS) as (keyof typeof RAID_HAZARD_ASSET_PATHS)[]) entries.push(getRaidHazardCanvasSprite(key))
   for (let variant = 0; variant < RAID_DERELICT_WRECK_VARIANTS.length; variant += 1) entries.push(getDerelictWreckCanvasSprite(variant))
   return entries
@@ -174,8 +166,9 @@ export function getRaidPersistentAudioUrls() {
   ]
 }
 
+let effectsReady = false
 export function warmRaidGeneratedEffectSprites() {
-  if (typeof document === 'undefined') return
+  if (effectsReady || typeof document === 'undefined') return
 
   for (const radius of [8, 10.5, 13.5, 17.5, 22]) {
     for (const burning of [false, true]) {
@@ -211,6 +204,7 @@ export function warmRaidGeneratedEffectSprites() {
     }
   }
   warmPowerPickupSpriteCache()
+  effectsReady = true
 }
 
 export async function cacheRaidPersistentUrl(cache: Cache | null, url: string) {
@@ -294,7 +288,7 @@ export function preloadRaidCanvasAssets(onProgress?: (loaded: number, total: num
     return Promise.resolve()
   }
 
-  if (!onProgress && raidCanvasAssetWarmPromise) return raidCanvasAssetWarmPromise
+  if (raidCanvasAssetWarmPromise) return raidCanvasAssetWarmPromise.then(() => onProgress?.(total, total))
 
   let loaded = 0
   onProgress?.(loaded, total)
@@ -309,8 +303,11 @@ export function preloadRaidCanvasAssets(onProgress?: (loaded: number, total: num
     }
   })
 
-  if (!raidCanvasAssetWarmPromise) raidCanvasAssetWarmPromise = warmPromise
-  return warmPromise
+  raidCanvasAssetWarmPromise = warmPromise.catch(error => {
+    raidCanvasAssetWarmPromise = null
+    throw error
+  })
+  return raidCanvasAssetWarmPromise
 }
 
 export function getRaidPixiBackgroundAssetCount() {
@@ -318,18 +315,7 @@ export function getRaidPixiBackgroundAssetCount() {
 }
 
 export function getRaidPixiBackgroundAssetUrls() {
-  return [...new Set([
-    ...RAID_COMBAT_ART_URLS,
-    ...COSMOS_ART_URLS,
-    ...SURFACE_ART_URLS,
-    ...CELESTIAL_ART_URLS,
-    ...WRECK_ART_URLS,
-    ...Object.values(RAID_OTHER_ASSET_PATHS).map((path) => getPublicAssetUrl(path)),
-    getRaidAlienSpriteUrl(0),
-    getRaidAlienSpriteUrl(2),
-    getRaidEliteSpriteUrl(1),
-    getRaidEliteSpriteUrl(4),
-  ])]
+  return [...new Set([...RAID_COMBAT_ART_URLS, ...COSMOS_ART_URLS, ...CELESTIAL_ART_URLS, ...WRECK_ART_URLS])]
 }
 
 export function preloadRaidPixiBackgroundAssets(onProgress?: (loaded: number, total: number) => void) {
@@ -346,31 +332,32 @@ export function preloadRaidPixiBackgroundAssets(onProgress?: (loaded: number, to
     return Promise.resolve()
   }
 
-  if (!onProgress && raidPixiAssetWarmPromise) return raidPixiAssetWarmPromise
+  if (raidPixiAssetWarmPromise) return raidPixiAssetWarmPromise.then(() => onProgress?.(total, total))
 
-  let loaded = 0
-  onProgress?.(loaded, total)
-  const warmPromise = Promise.all(entries.map(async (url) => {
+  const loaded = new Set<string>()
+  onProgress?.(0, total)
+  const groups = [
+    [RAID_COMBAT_ART_URLS, preloadRaidCombatArt],
+    [COSMOS_ART_URLS, preloadCosmosArt],
+    [WRECK_ART_URLS, preloadWreckArt],
+    [CELESTIAL_ART_URLS, preloadCelestialArt],
+  ] as const
+  raidPixiAssetWarmPromise = Promise.all(groups.map(async ([urls, preload]) => {
     try {
-      if (RAID_COMBAT_ART_URLS.includes(url)) await preloadRaidCombatArt()
-      else if (COSMOS_ART_URLS.includes(url)) await preloadCosmosArt()
-      else if (WRECK_ART_URLS.includes(url)) await preloadWreckArt()
-      else if (SURFACE_ART_URLS.includes(url)) await preloadSurfaceArt()
-      else if (CELESTIAL_ART_URLS.includes(url)) await preloadCelestialArt()
-      else await Assets.load(url)
-    } catch {
-      // Keep preload progress moving; missing Pixi textures simply do not render.
-    } finally {
-      loaded += 1
-      onProgress?.(Math.min(loaded, total), total)
+      await preload()
+    } catch (error) {
+      console.warn('Optional raid artwork unavailable:', error)
     }
+    for (const url of urls) loaded.add(url)
+    onProgress?.(loaded.size, total)
   })).then(() => {
     warmRaidEngineExhaust()
     raidPixiAssetWarmComplete = true
+  }).catch(error => {
+    raidPixiAssetWarmPromise = null
+    throw error
   })
-
-  if (!raidPixiAssetWarmPromise) raidPixiAssetWarmPromise = warmPromise
-  return warmPromise
+  return raidPixiAssetWarmPromise
 }
 
 let raidPreloadPromise: Promise<void> | null = null
@@ -407,7 +394,7 @@ export function preloadGradiusRaidAssets(onProgress?: (loaded: number, total: nu
 }
 
 export function getRaidAssetPreloadInitialState(): RaidAssetPreloadState {
-  const total = Math.max(1, warmRaidCanvasAssets().length + getRaidPixiBackgroundAssetCount())
+  const total = raidPreloadProgress.total
   const ready = raidCanvasAssetWarmComplete && raidPixiAssetWarmComplete
   return { status: ready ? 'ready' : 'idle', loaded: ready ? total : 0, total }
 }

@@ -368,6 +368,10 @@ export class RaidGpuForeground {
         }
       }
     }
+    this.recycleEnemies()
+  }
+
+  private recycleEnemies() {
     for (const [id, pair] of this.enemyNodes) {
       if (this.visibleEnemies.has(id)) continue
       pair.ship.visible = false
@@ -533,6 +537,10 @@ export class RaidGpuForeground {
       }
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
+    this.recycleShots()
+  }
+
+  private recycleShots() {
     for (const [id, sprite] of this.shotNodes) {
       if (this.visibleShots.has(id)) continue
       sprite.visible = false
@@ -722,6 +730,16 @@ export class RaidGpuForeground {
       this.root.visible = false
       return false
     }
+  }
+
+  resetRun() {
+    // IDs restart in a new simulation. Recycle now so no shot can inherit
+    // another run's origin, birth time or stale sprite.
+    this.visibleEnemies.clear()
+    this.visibleShots.clear()
+    this.recycleEnemies()
+    this.recycleShots()
+    this.root.visible = false
   }
 
   destroy() {

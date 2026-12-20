@@ -1,4 +1,5 @@
-import { getMechDockAtlas } from './mechDock'
+import type { CoreLanderCombatModel } from './types'
+import { getMechDockAtlas, MECH_DOCK_PATHS } from './mechDock'
 import { getDeckAtlas } from './deckServiceArt'
 import { getDockClampAtlas } from './carrierClamps'
 import { getPublicAssetUrl } from '../sound'
@@ -11,11 +12,13 @@ export const CARRIER_DOOR_MASK_PATHS = {
   portrait: 'assets/carrier/carrier-door-portrait.svg',
 } as const
 let ready: Promise<void> | undefined
-export function preloadCarrierAssets() {
-  return ready ??= Promise.all([getMechDockAtlas('godGundam').ready,getMechDockAtlas('spiegel').ready,getMechDockAtlas('wingGundam').ready,getMechDockAtlas('epyon').ready,getMechDockAtlas('strikeFreedom').ready,getMechDockAtlas('infiniteJustice').ready,getMechDockAtlas('ooRaiser').ready,getDeckAtlas('props').ready,getDeckAtlas('cockpit').ready,getDeckAtlas('crew').ready,getDeckAtlas('workers').ready,getDeckAtlas('repair').ready,getDockClampAtlas().ready,...[...Object.values(CARRIER_ASSET_PATHS), ...Object.values(CARRIER_DOOR_MASK_PATHS)].map(path => new Promise<void>(resolve => {
+export function preloadCarrierAssets(crew: Iterable<string> = []) {
+  const docks = [...new Set(crew)].filter((key): key is CoreLanderCombatModel => Object.prototype.hasOwnProperty.call(MECH_DOCK_PATHS, key))
+  ready ??= Promise.all([getDeckAtlas('props').ready,getDeckAtlas('cockpit').ready,getDeckAtlas('crew').ready,getDeckAtlas('workers').ready,getDeckAtlas('repair').ready,getDockClampAtlas().ready,...[...Object.values(CARRIER_ASSET_PATHS), ...Object.values(CARRIER_DOOR_MASK_PATHS)].map(path => new Promise<void>(resolve => {
     const image = new Image()
     image.onload = () => { void image.decode().catch(() => {}).then(resolve) }
     image.onerror = () => resolve() // The steel CSS backing remains usable offline on a failed asset.
     image.src = getPublicAssetUrl(path)
   }))]).then(() => {})
+  return Promise.all([ready, ...docks.map(key => getMechDockAtlas(key).ready)])
 }

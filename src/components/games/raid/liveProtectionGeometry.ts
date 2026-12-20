@@ -1,3 +1,4 @@
+import { LANDSCAPE_VIEW_YAW } from './raidView'
 import { hullDistanceField, protectionContour } from './protectionGeometry'
 
 export const PROTECTION_BANKS = 43
@@ -57,6 +58,21 @@ export function projectProtection(vertices: Float32Array, indices: Uint32Array,
     }
   }
   return result
+}
+
+// Shared by the production bake and worker fallback to keep the guard profile
+// identical at every angle, including the two extreme banks.
+export function bakeProtection(variants: Float32Array[], indices: Uint32Array, registration: number[], bankRange = PROTECTION_DEFAULT_BANK_RANGE) {
+  const frames = new Float32Array(2*variants.length*PROTECTION_BANKS*PROTECTION_STRIDE)
+  for (let view = 0; view < 2; view++) for (let pose = 0; pose < variants.length; pose++) {
+    for (let bank = 0; bank < PROTECTION_BANKS; bank++) {
+      const roll = (2 * bank / (PROTECTION_BANKS - 1) - 1) * bankRange * 150 * Math.PI / 180
+      const angle = (view ? LANDSCAPE_VIEW_YAW : 0) + roll
+      frames.set(projectProtection(variants[pose],indices,registration,angle),
+        ((view*variants.length+pose)*PROTECTION_BANKS+bank)*PROTECTION_STRIDE)
+    }
+  }
+  return frames
 }
 
 /** Continuous bank/pose interpolation; reuse output storage on every frame. */
