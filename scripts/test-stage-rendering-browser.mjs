@@ -45,7 +45,6 @@ try {
     }
     checkPaint()
     const sample = document.createElement('canvas')
-    sample.width = 84; sample.height = 39
     const context = sample.getContext('2d', { willReadFrequently: true })
     window.backgroundCheck = { bg, paint, checkPaint, draw(stage, time, age, landscape, cruiseAge) {
       const theme = stage === 5 ? 9101 : stage === 10 ? 9102 : stage
@@ -55,9 +54,13 @@ try {
         throw new Error('Background frame failed at stage ' + stage)
       }
       bg.app.render()
-      context.clearRect(0, 0, 84, 39)
-      context.drawImage(bg.app.canvas, 0, 0, 84, 39)
-      const pixels = context.getImageData(0, 0, 84, 39).data
+      // Preserve the viewport shape and enough sparse stars to distinguish
+      // the dark space routes from a blank frame in both orientations.
+      const w = landscape ? 168 : 78, h = landscape ? 78 : 168
+      if (sample.width !== w || sample.height !== h) { sample.width = w; sample.height = h }
+      context.clearRect(0, 0, w, h)
+      context.drawImage(bg.app.canvas, 0, 0, w, h)
+      const pixels = context.getImageData(0, 0, w, h).data
       let orange = 0
       const colors = new Set()
       for (let i = 0; i < pixels.length; i += 4) {
@@ -193,9 +196,18 @@ try {
     const { loadHull } = await import('/src/components/games/raid/liveHullAssets.ts')
     const { ENEMY_HULL_SPECS } = await import('/src/components/games/raid/enemyHulls.ts')
     const hulls = Object.entries(ENEMY_HULL_SPECS).filter(([,s])=>s.family==='elite'||s.family==='boss')
-    if (hulls.length !== 20) throw Error('Incomplete boss catalog')
+    if (hulls.length !== 21) throw Error('Incomplete boss catalog')
     for (const [key,spec] of hulls) {
       const { object } = await loadHull(key)
+      // The bonus boss has its own model instead of a volume paint map.
+      if (key === 'devilGundamHull') {
+        let triangles = 0
+        object.traverse(part => {
+          if (part.isMesh) triangles += (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3
+        })
+        if (!(triangles > 0)) throw Error('Missing bonus boss geometry')
+        continue
+      }
       let upper = 0, lower = 0
       object.traverse(part => {
         if (!part.isMesh) return
