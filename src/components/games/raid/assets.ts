@@ -412,7 +412,9 @@ export function makeSpriteProcessingCanvas(image: HTMLImageElement, maxSize: num
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(sourceWidth * scale))
   canvas.height = Math.max(1, Math.round(sourceHeight * scale))
-  const ctx = canvas.getContext('2d')
+  // Alpha trimming and color keys immediately read these staging pixels.
+  // Keep the readback off the busy gameplay GPU queue.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'

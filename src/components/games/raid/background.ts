@@ -953,6 +953,7 @@ export class PixiRaidBackground {
   private measuredGpuStart = -Infinity
 
   private terrainPreparation?: Promise<void>
+  private readonly terrainController = new AbortController()
 
   get reusable() { return !this.destroyed && (!this.app || !this.hasLostContext(this.app)) }
 
@@ -995,7 +996,8 @@ export class PixiRaidBackground {
     }
     await app.renderer.prepare.upload(textures)
     if (this.app !== app || this.destroyed) return
-    this.landscapeAtmosphere.warm()
+    await this.landscapeAtmosphere.warm(this.terrainController.signal)
+    if (this.app !== app || this.destroyed) return
     await this.landscapeAtmosphere.prepare(app.renderer)
     this.geometryCacheKey = ''
   }
@@ -1257,6 +1259,7 @@ export class PixiRaidBackground {
     this.orbitalStars?.destroy()
     this.projected.clear()
     this.gpuForeground.destroy()
+    this.terrainController.abort()
     this.landscapeAtmosphere.destroy()
     this.celestialScenery.destroy()
     this.app?.destroy({ removeView: true }, { children: true })

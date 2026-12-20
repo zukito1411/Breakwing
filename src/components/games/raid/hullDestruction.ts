@@ -1,65 +1,11 @@
-import { Box3, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute,
+import { Box3, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute,
   InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3, type Object3D } from 'three'
+import { packGeometry, unpackGeometry } from './hullFracture'
+import type { HullFractureQueue } from './hullFractureQueue'
 import { bindCombatLighting, type CombatLightField } from './combatLighting'
 import type { DestructionStyle } from './destructionProfile'
 
 const CAPACITY=12
-/** Split by structural stations, duplicating only seam vertices. Every piece
- * retains its original position, normals, UVs and paint; no fragment sprites. */
-function fractureGeometry(source: BufferGeometry, box: Box3) {
-  const span=new Vector3();box.getSize(span)
-  const position=source.getAttribute('position'), indices=source.index
-  const count=indices?.count ?? position.count, mapping=new Map<number,number>()
-  const originals:number[]=[], parts:number[]=[], output:number[]=[]
-  const centers=Array.from({length:6},()=>new Vector3()), weights=new Uint32Array(6)
-  for(let triangle=0;triangle<count;triangle+=3) {
-    const ids=[0,1,2].map(j=>indices?indices.getX(triangle+j):triangle+j)
-    const x=ids.reduce((sum,i)=>sum+position.getX(i),0)/3
-    const y=ids.reduce((sum,i)=>sum+position.getY(i),0)/3
-    const part=Math.min(2,Math.max(0,Math.floor((y-box.min.y)/Math.max(.001,span.y)*3)))*2+Number(x>(box.min.x+box.max.x)/2)
-    for(const original of ids) {
-      const key=original*6+part
-      let index=mapping.get(key)
-      if(index===undefined) {
-        index=originals.length;mapping.set(key,index);originals.push(original);parts.push(part)
-        centers[part].add(new Vector3(position.getX(original),position.getY(original),position.getZ(original)));weights[part]++
-      }
-      output.push(index)
-    }
-  }
-  for(let i=0;i<6;i++) centers[i].divideScalar(Math.max(1,weights[i]))
-  const geometry=new BufferGeometry()
-  for(const [name,attribute] of Object.entries(source.attributes)) {
-    // The open-sky distribution was baked for the intact airframe. It no
-    // longer applies to isolated spinning fragments.
-    if(name==='raidOcclusion')continue
-    if(attribute instanceof BufferAttribute && attribute.normalized && attribute.array instanceof Uint8Array) {
-      const bytes=new Uint8Array(originals.length*attribute.itemSize)
-      for(let i=0;i<originals.length;i++)for(let c=0;c<attribute.itemSize;c++)
-        bytes[i*attribute.itemSize+c]=attribute.array[originals[i]*attribute.itemSize+c]
-      geometry.setAttribute(name,new BufferAttribute(bytes,attribute.itemSize,true))
-      continue
-    }
-    const data=new Float32Array(originals.length*attribute.itemSize)
-    for(let i=0;i<originals.length;i++) for(let c=0;c<attribute.itemSize;c++) data[i*attribute.itemSize+c]=attribute.getComponent(originals[i],c)
-    geometry.setAttribute(name,new BufferAttribute(data,attribute.itemSize))
-  }
-  geometry.setIndex(output)
-  for(const group of source.groups) geometry.addGroup(group.start,group.count,group.materialIndex)
-  const pivot=new Float32Array(originals.length*3),motion=new Float32Array(originals.length*4),spin=new Float32Array(originals.length*4)
-  const extent=Math.max(span.x,span.y,span.z,.01),center=new Vector3();box.getCenter(center)
-  for(let i=0;i<originals.length;i++) {
-    const part=parts[i],p=centers[part],side=part%2?1:-1,row=Math.floor(part/2)
-    pivot.set([p.x,p.y,p.z],i*3)
-    motion.set([side*extent*(.17+row*.035),(row-1)*extent*.17,extent*(part%3-1)*.15,row===1?.38:.09+row*.06],i*4)
-    spin.set([.38+part*.11,side*.73,.24-row*.2,side*(.65+part*.17)],i*4)
-  }
-  geometry.setAttribute('raidBreakPivot',new BufferAttribute(pivot,3))
-  geometry.setAttribute('raidBreakMotion',new BufferAttribute(motion,4))
-  geometry.setAttribute('raidBreakSpin',new BufferAttribute(spin,4))
-  return geometry
-}
-
 /** One instanced draw per original material, with rigid 3D chunk motion in the
  * vertex shader. Prepared beside the source hull, bounded to twelve deaths. */
 export class HullDestructionBatch {
@@ -68,15 +14,23 @@ export class HullDestructionBatch {
   private readonly mode=new InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(DynamicDrawUsage)
   private readonly meshes: InstancedMesh<BufferGeometry,MeshStandardMaterial|MeshStandardMaterial[]>[]=[]
   private count=0
-  constructor(object:Object3D,lights:CombatLightField) {
-    object.updateWorldMatrix(true,true)
-    const bounds=new Box3().setFromObject(object)
-    object.traverse(child=>{
-      if(!(child instanceof Mesh)) return
-      const input=Array.isArray(child.material)?child.material:[child.material]
-      if(input.some(m=>!(m instanceof MeshStandardMaterial))) return
-      const baked=child.geometry.clone().applyMatrix4(child.matrixWorld)
-      const geometry=fractureGeometry(baked,bounds);baked.dispose()
+  async prepare(object: Object3D, lights: CombatLightField, queue: HullFractureQueue) {
+    object.updateWorldMatrix(true, true)
+    const bounds = new Box3().setFromObject(object)
+    const meshes: Mesh[] = []
+    object.traverse(child => {
+      if (!(child instanceof Mesh)) return
+      const materials = Array.isArray(child.material) ? child.material : [child.material]
+      if (materials.every(m => m instanceof MeshStandardMaterial)) meshes.push(child)
+    })
+    const fragments = await queue.build({
+      min: bounds.min.toArray(), max: bounds.max.toArray(),
+      meshes: meshes.map(mesh => ({ geometry: packGeometry(mesh.geometry), matrix: mesh.matrixWorld.toArray() })),
+    })
+    if (!fragments) return
+    meshes.forEach((child, index) => {
+      const input = Array.isArray(child.material) ? child.material : [child.material]
+      const geometry = unpackGeometry(fragments[index])
       geometry.setAttribute('raidDeathState',this.state)
       geometry.setAttribute('raidDeathMode',this.mode)
       const materials=(input as MeshStandardMaterial[]).map(source=>{

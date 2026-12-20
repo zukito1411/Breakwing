@@ -5,14 +5,30 @@ const bundle = await build({
   stdin: { resolveDir: process.cwd() + '/src/components/games/raid', contents: `
     export * from './sectorPreparation'
     export { normalEnemyHullKey, ENEMY_HULL_KEYS } from './enemyHulls'
+    export { shouldRecoverBeforeEndlessBoss } from './carrierRecovery'
+    export { enemyHullKey } from './enemyHulls'
     export { LEGACY_FIGHTER_COUNT } from './stageEncounters'
   ` },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 })
-const { crewHulls, entryHulls, sectorBosses, sectorHulls, streamSector, normalEnemyHullKey,
-  LEGACY_FIGHTER_COUNT, ENEMY_HULL_KEYS } = await import('data:text/javascript;base64,' +
+const { canStreamSector, crewHulls, entryHulls, sectorBosses, sectorHulls, streamSector, normalEnemyHullKey,
+  LEGACY_FIGHTER_COUNT, ENEMY_HULL_KEYS, prepareCarrierEncounter, shouldRecoverBeforeEndlessBoss, enemyHullKey } = await import('data:text/javascript;base64,' +
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+
+const flight = { launching: false, recovering: false, bossTimer: 30 }
+for (const raidMode of ['campaign', 'endless']) {
+  const game = { raidMode, phase: 'playing', stageClear: 0 }
+  assert.ok(canStreamSector(game, flight))
+  for (const phase of ['select', 'briefing', 'paused', 'gameover', 'victory'])
+    assert.ok(!canStreamSector({ ...game, phase }, flight))
+  assert.ok(!canStreamSector(game, { ...flight, launching: true }))
+  assert.ok(!canStreamSector(game, { ...flight, recovering: true }))
+  assert.ok(!canStreamSector({ ...game, stageClear: 2 }, flight))
+  assert.equal(canStreamSector(game, { ...flight, bossTimer: 0 }), raidMode === 'campaign')
+}
+for (const phase of ['briefing', 'playing'])
+  assert.ok(canStreamSector({ raidMode: 'bossRush', phase, stageClear: 0 }, { ...flight, launching: true }))
 
 assert.deepEqual([...crewHulls(['rocket'])], ['rocket'])
 assert.deepEqual([...crewHulls(['dreadnoughtElite', 'mesiahWhite', 'rocket'])],
@@ -36,9 +52,23 @@ for (const mode of ['campaign','endless','bossRush']) {
   }
 }
 
+// Ordinary bosses can arrive directly. Interceptions wait for a real roll.
+for (const stage of [1, 4, 5, 9, 10, 13, 15, 16, 30]) {
+  const keys = sectorHulls(stage, 'endless')
+  for (const { kind } of sectorBosses(stage, 'endless')) {
+    const key = enemyHullKey({ isBoss: true, bossKind: kind, bossArtStage: stage })
+    // Super and carrier share the stage 13 model from that point onward.
+    if (kind === 'super' && stage >= 13) continue
+    assert.equal(keys.includes(key), !shouldRecoverBeforeEndlessBoss(kind), stage + ' ' + kind)
+  }
+}
+
 const jobs = new Map()
+const delays = []
 let id = 0
 globalThis.window = {
+  setTimeout(run, ms) { delays.push(ms); jobs.set(++id, run); return id },
+  clearTimeout(key) { jobs.delete(key) },
   requestIdleCallback(run) { jobs.set(++id, run); return id },
   cancelIdleCallback(key) { jobs.delete(key) },
 }
@@ -54,6 +84,9 @@ async function tick() {
 }
 const cancel = streamSector(ships, sky, 4, 'campaign')
 assert.equal(jobs.size, 1)
+assert.ok(delays[0] >= 1000)
+await tick()
+assert.deepEqual(loaded, [], 'the timer must still yield to the idle queue')
 await tick()
 assert.deepEqual(loaded, ['terrain'])
 cancel()
@@ -61,4 +94,37 @@ assert.equal(jobs.size, 0)
 streamSector(ships, sky, 3, 'bossRush', null, 15)
 while (jobs.size) await tick()
 assert.deepEqual(loaded.slice(1), ['final', ...sectorHulls(3, 'bossRush', 15)])
-console.log('Entry ships, campaign, endless, custom routes, idle admission and cancellation passed.')
+loaded.length = 0
+const cancelIdle = streamSector(ships, sky, 1, 'endless')
+await tick()
+cancelIdle()
+assert.equal(jobs.size, 0)
+
+delete window.requestIdleCallback
+streamSector(ships, sky, 1, 'endless', 'godGundam')
+while (jobs.size) await tick()
+assert.deepEqual(loaded, sectorHulls(1, 'endless'), 'no speculative terrain, scenery or assist')
+assert.ok(delays.slice(-loaded.length).every(ms => ms >= 200), 'fallback timers must also pace uploads')
+
+for (const [kind, expected] of [
+  ['devil', ['devilGundamHull', 'final', 'godGundam']],
+  ['snake', ['serpentGuardianHull', 'terrain']],
+  ['squid', ['abyssSquidHull', 'terrain']],
+  ['super', ['commandHull13']],
+  ['final', [entryHulls(15, 'bossRush', false)[0], 'final']],
+]) {
+  loaded.length = 0
+  await prepareCarrierEncounter(ships, sky, 1, kind, 'godGundam')
+  assert.deepEqual(loaded, expected)
+}
+
+let release
+const slow = { reusable: true, prepareHull: () => new Promise(resolve => { release = resolve }) }
+const stop = streamSector(slow, sky, 1, 'endless')
+await tick()
+assert.equal(jobs.size, 0)
+stop()
+release()
+await new Promise(resolve => setImmediate(resolve))
+assert.equal(jobs.size, 0, 'a late model completion must not restart the queue')
+console.log('Entry ships, campaign, Endless interceptions, custom routes, paced loading and cancellation passed.')

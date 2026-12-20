@@ -1,6 +1,6 @@
 import { Container, Geometry, GlProgram, Mesh, RenderTexture, Shader, UniformGroup, type Renderer, type Texture } from 'pixi.js'
 import { setPlanetCamera, peakDepth, PLANET_FLIGHT_ALTITUDE, PLANET_FLIGHT_PERIOD, PLANET_FLIGHT_VIEW } from './planetFlightCamera'
-import { buildPlanetTerrain, createPlanetTerrainPeaks } from './planetTerrainGeometry'
+import type { PlanetBake } from './planetBake'
 import type { PlanetAtmosphereKind } from './planetAtmosphereArt'
 import type { ShipLightingFrame } from './shipLighting'
 
@@ -144,9 +144,8 @@ export class PlanetFlightTerrain {
     uSky: { value: new Float32Array([.35,.5,.65]), type: 'vec3<f32>' },
     uBounce: { value: new Float32Array([.1,.2,.3]), type: 'vec3<f32>' },
   })
-  constructor(kind: PlanetAtmosphereKind, paint: Texture) {
-    this.peaks = createPlanetTerrainPeaks(kind)
-    const buffers = buildPlanetTerrain(kind,this.peaks)
+  constructor(kind: PlanetAtmosphereKind, paint: Texture, { peaks, buffers }: PlanetBake['pelagic']) {
+    this.peaks = peaks
     this.sideIndices = buffers.indices
     this.forwardIndices = new Uint16Array(buffers.indices.length)
     this.islandIndices = buffers.forward

@@ -6,14 +6,15 @@ import { groundHeight, PLANET_FLIGHT_VIEW, planetFlightTravel, projectChasePeak,
 import { samplePlanetMountain } from './planetTerrainGeometry'
 import type { ShipLightingFrame } from './shipLighting'
 import { Container, Graphics, Sprite, Texture, type Renderer } from 'pixi.js'
-import { bakeCloudDensity, atmosphereNoise, bakeAtmosphereCloud, bakePlanetTerrain, bakePlanetWater, sampleLandscapeAtmosphere } from './planetAtmosphereArt'
+import { preparePlanets } from './preparePlanets'
+import { sampleLandscapeAtmosphere } from './planetAtmosphereArt'
 import type { LandscapeAtmosphereFrame, PlanetAtmosphereKind } from './planetAtmosphereArt'
 import { getPlanetWeatherArt, getSurfaceTerrain } from './surfaceArt'
 import { samplePlanetFlightParticle } from './planetFlightParticles'
 import type { PlanetFlightParticle } from './planetFlightParticles'
 import { CelestialScenery } from './celestialScenery'
 
-type Art = { sky: Texture; terrain: Texture[]; water: Texture }
+type Art = { sky: Texture; fallback?: Texture; water: Texture }
 const mod = (n: number, span: number) => ((n % span) + span) % span
 // Distant streaks interleave with closer, faster banks. The first four
 // layers also form a complete distribution at the low quality setting.
@@ -39,44 +40,24 @@ function pixels(data: Uint8ClampedArray, width: number, height: number, repeat =
   const image = ctx.createImageData(width, height); image.data.set(data); ctx.putImageData(image, 0, 0)
   return texture(source, repeat)
 }
-function makeTerrain(kind: PlanetAtmosphereKind, layer: number) {
-  const source = canvas(1024, 256), ctx = source.getContext('2d')!
-  const image = ctx.createImageData(1024, 256)
-  image.data.set(bakePlanetTerrain(kind, layer)); ctx.putImageData(image, 0, 0)
-  const basalt = getSurfaceTerrain(1)
-  if (basalt) {
-    ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = layer === 0 ? .2 : .32
-    ctx.filter = 'saturate(.18) brightness(.65)'
-    for (let x = 0; x < 1024; x += 256) ctx.drawImage(basalt.source.resource as CanvasImageSource, x, 0, 256, 256)
-  }
-  return texture(source, true)
-}
-function makeSky(kind: PlanetAtmosphereKind) {
-  const source = canvas(1024, 512), ctx = source.getContext('2d')!, wet = kind === 'pelagic'
+function skyGradient(kind: PlanetAtmosphereKind) {
+  const source = canvas(1024, 512), ctx = source.getContext('2d', { willReadFrequently: true })!, wet = kind === 'pelagic'
   const sky = ctx.createLinearGradient(0, 0, 0, 512)
   for (const [offset, color] of (wet ? [[0, '#080f24'], [.33, '#1a2749'], [.58, '#5f5372'], [.69, '#7595a5'], [.79, '#193a50'], [1, '#071c31']]
     : [[0, '#0c1120'], [.32, '#302432'], [.57, '#69434a'], [.69, '#b06c49'], [.8, '#42303a'], [1, '#101723']]) as [number, string][]) sky.addColorStop(offset, color)
   ctx.fillStyle = sky; ctx.fillRect(0, 0, 1024, 512)
-  // Fine atmospheric density breaks up the flat gradient, lit from the horizon.
-  const image = ctx.getImageData(0, 0, 1024, 512)
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 1024; x++) {
-    const density = atmosphereNoise(x / 110, y / 24, wet ? 17 : 78) - .48
-    const strength = Math.sin(y / 512 * Math.PI) * 19
-    const i = (y * 1024 + x) * 4
-    image.data[i] += density * strength; image.data[i + 1] += density * strength; image.data[i + 2] += density * strength * 1.4
-  }
+  return ctx.getImageData(0, 0, 1024, 512).data
+}
+function makeSky(kind: PlanetAtmosphereKind, data: Uint8ClampedArray) {
+  const source = canvas(1024, 512), ctx = source.getContext('2d')!, wet = kind === 'pelagic'
+  const image = ctx.createImageData(1024, 512)
+  image.data.set(data)
   ctx.putImageData(image, 0, 0)
   const glow = ctx.createRadialGradient(740, 310, 0, 740, 310, 360)
   glow.addColorStop(0, wet ? 'rgba(217,183,170,.18)' : 'rgba(255,145,65,.15)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = glow; ctx.fillRect(0, 0, 1024, 512)
   return texture(source)
 }
-function makeWater() {
-  const water = pixels(bakePlanetWater(), 1024, 512)
-  water.source.style.addressMode = 'repeat'
-  return water
-}
-
 /** Upright, pooled horizon layers inside the rotated logical playfield. */
 export class LandscapePlanetAtmosphere {
   readonly root = new Container()
@@ -115,9 +96,14 @@ export class LandscapePlanetAtmosphere {
     for (const sprite of [...this.vents, ...this.motes]) sprite.blendMode = 'add'
     this.root.eventMode = 'none'
   }
-  warm() {
+  async warm(signal: AbortSignal) {
     if (this.cloud) return
-    this.cloud = pixels(bakeAtmosphereCloud(), 512, 192)
+    const basalt = getSurfaceTerrain(1)
+    const baked = await preparePlanets(() => ({
+      pelagic: skyGradient('pelagic'), cinder: skyGradient('cinder'), needsGround: !basalt,
+    }), signal)
+    if (!baked || signal.aborted) return
+    this.cloud = pixels(baked.cloud, 512, 192)
     const source = canvas(128, 128), ctx = source.getContext('2d')!
     const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 62)
     gradient.addColorStop(0, '#ffffff'); gradient.addColorStop(.12, 'rgba(255,255,255,.6)'); gradient.addColorStop(1, 'rgba(255,255,255,0)')
@@ -131,18 +117,20 @@ export class LandscapePlanetAtmosphere {
     const flake = canvas(24,24), ash = flake.getContext('2d')!
     ash.fillStyle = '#d7c6b0'; ash.beginPath(); ash.moveTo(5,7); ash.lineTo(16,5); ash.lineTo(20,13); ash.lineTo(10,18); ash.lineTo(4,13); ash.closePath(); ash.fill()
     ash.fillStyle = '#fff6e6'; ash.fillRect(6,8,8,2); this.flakeTexture = texture(flake)
-    const density=pixels(bakeCloudDensity(),256,256)
+    const density=pixels(baked.density,256,256)
     density.source.style.addressMode='repeat'
     density.source.autoGarbageCollect=false
     this.volume=new PlanetCloudVolume(density)
     this.root.addChildAt(this.volume.mesh,this.root.getChildIndex(this.lightning))
-    const water = makeWater()
+    const water = pixels(baked.water, 1024, 512)
+    water.source.style.addressMode = 'repeat'
     this.surface = new PlanetFlightSurface(water)
     this.root.addChildAt(this.surface.mesh, this.root.getChildIndex(this.water) + 1)
-    for (const kind of ['pelagic', 'cinder'] as const) this.art.set(kind, { sky: makeSky(kind),
-      terrain: [0, 1, 2].map(layer => makeTerrain(kind, layer)), water })
     for (const kind of ['pelagic', 'cinder'] as const) {
-      const terrain = new PlanetFlightTerrain(kind,getSurfaceTerrain(1) ?? this.art.get(kind)!.terrain[1])
+      const world = baked[kind]
+      const fallback = world.ground && pixels(world.ground, 1024, 256, true)
+      this.art.set(kind, { sky: makeSky(kind, world.sky), fallback, water })
+      const terrain = new PlanetFlightTerrain(kind, basalt ?? fallback!, world)
       this.terrain.set(kind,terrain)
       this.root.addChildAt(terrain.mesh,this.root.getChildIndex(this.surface.mesh)+1)
     }
@@ -184,7 +172,7 @@ export class LandscapePlanetAtmosphere {
     // layers are completely covered by the opaque ground; skip their submission.
     this.sky.visible = !!chase; this.celestialSky.root.visible = false
     this.sky.width = w; this.sky.height = chase ? chase.eyeY(h)*1.65 : h
-    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.terrain[1],lighting,chase,overhead,climb)
+    this.surface?.update(w,h,t,wet,wet ? art.water : getSurfaceTerrain(1) ?? art.fallback!,lighting,chase,overhead,climb)
     this.water.visible = false; this.water.position.set(-w * .015 + Math.sin(t * .13) * w * .006, frame.horizon)
     this.water.width = w * 1.03; this.water.height = h - frame.horizon
     this.water.alpha = .96 + Math.sin(t * .33) * .025
@@ -349,7 +337,11 @@ export class LandscapePlanetAtmosphere {
     this.terrain.clear()
     this.root.destroy({ children: true })
     const textures = new Set<Texture>()
-    for (const art of this.art.values()) for (const item of [art.sky, art.water, ...art.terrain]) textures.add(item)
+    for (const art of this.art.values()) {
+      textures.add(art.sky)
+      textures.add(art.water)
+      if (art.fallback) textures.add(art.fallback)
+    }
     if (this.cloud) textures.add(this.cloud)
     if (this.glow) textures.add(this.glow)
     if (this.streakTexture) textures.add(this.streakTexture)

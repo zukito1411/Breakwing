@@ -16,6 +16,7 @@ import { CHASE_FOV, type ChaseView } from './chaseView'
 import { HullRadiance } from './hullRadiance'
 import { BOSS_FORCE_FIELD_LAYER, PILOT_FORCE_FIELD_LAYER, BossForceField, type PilotFieldFrame } from './bossForceField'
 import { CombatLightField, type CombatLightInput } from './combatLighting'
+import { HullFractureQueue } from './hullFractureQueue'
 import { HullDestructionBatch } from './hullDestruction'
 import { RaiserWake } from './raiserWake'
 import { WingFeathers } from './wingFeathers'
@@ -98,6 +99,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   private readonly radiance = new HullRadiance()
   private readonly horizon = new Quaternion()
   private readonly combatLights = new CombatLightField()
+  private readonly fractures = new HullFractureQueue()
   private readonly destruction = new Map<string,HullDestructionBatch>()
   private readonly deathPoses = Array.from({length:12},()=>({id:'',used:-1,age:0,origin:new Vector3(),matrix:new Matrix4()}))
   private readonly deathRoot = new Group()
@@ -266,21 +268,19 @@ export class ThreeShipPresentation implements LiveHullSink {
       pool.push(node)
     }
     if (this.disposed) return
-    // Shader compilation alone does not upload vertex/index buffers or create
-    // the vertex-array bindings used by the actual pooled material instances.
-    // Do that before admitting this hull to a visible frame.
-    if (!this.inspection && !isRaidMech(key) && ENEMY_HULL_SPECS[key]?.family !== 'boss' && !this.batches.has(key)) {
+    // Keep in-flight batches separate. The frame loop resets visible batches
+    // every tick, including while workers and shader compilation are pending.
+    let batch: { instances: HullInstances; owner: HullNode; count: number } | undefined
+    if (!this.inspection && !isRaidMech(key) && family !== 'boss') {
       const owner = this.createNode(key)
       const instances = owner ? HullInstances.create(owner.object) : null
-      if (instances && owner) this.batches.set(key, { instances, owner, count: 0 })
+      if (instances && owner) batch = { instances, owner, count: 0 }
       else if (owner) this.releaseNode(owner)
     }
-    let breakup=this.destruction.get(key)
-    if (key !== 'devilGundamHull' && ENEMY_HULL_SPECS[key] && ENEMY_HULL_SPECS[key].special!=='squid' && ENEMY_HULL_SPECS[key].special!=='snake' && !breakup) {
-      const owner=pool[0]
-      if (owner) { breakup=new HullDestructionBatch(owner.object,this.combatLights);this.destruction.set(key,breakup) }
-    }
-    const batch = this.batches.get(key)
+    const special = ENEMY_HULL_SPECS[key]?.special
+    const breakup = family && key !== 'devilGundamHull' && special !== 'squid' && special !== 'snake'
+      ? new HullDestructionBatch() : undefined
+    if (breakup) shaders.push(breakup.prepare(first.object, this.combatLights, this.fractures))
     const upload = new Scene()
     upload.environment = this.world.environment
     upload.environmentIntensity = this.world.environmentIntensity
@@ -292,36 +292,62 @@ export class ThreeShipPresentation implements LiveHullSink {
       batch.instances.mesh.count = 1; batch.instances.mesh.visible = true
       upload.add(batch.instances.mesh)
     }
-    if (breakup) {breakup.add(new Matrix4(),.2,0,1);breakup.present();upload.add(breakup.root)}
     const camera = this.camera.clone()
     camera.aspect = 1; camera.position.set(0, 0, 1000); camera.updateProjectionMatrix()
-    const target = renderer.getRenderTarget()
     let admitted = false
     try {
+      await Promise.all(shaders)
+      if (this.disposed) return
+      if (breakup) {
+        breakup.add(new Matrix4(), .2, 0, 1)
+        breakup.present()
+        upload.add(breakup.root)
+      }
+      // The tiny upload pass uses a different color-space program from the
+      // screen. Link it asynchronously BEFORE the first draw, and restore the
+      // live framebuffer immediately so flight can continue while it links.
+      const target = renderer.getRenderTarget()
+      let linking
+      try {
+        renderer.setRenderTarget(this.uploadTarget)
+        linking = renderer.compileAsync(upload, camera)
+      } finally { renderer.setRenderTarget(target) }
+      await linking
+      if (this.disposed) return
+      const previous = renderer.getRenderTarget()
       try {
         renderer.setRenderTarget(this.uploadTarget)
         renderer.render(upload, camera)
-      } finally { renderer.setRenderTarget(target) }
-      // Offscreen targets use a different output/tone-mapping program. The
-      // upload scene already mirrors the live lights. Passing the live scene
-      // as a target as well would make Three compile with both sets of lights.
-      await Promise.all([...shaders, renderer.compileAsync(upload, this.camera)])
+      } finally { renderer.setRenderTarget(previous) }
+
+      // Only query programs linked by this upload. Querying another pending
+      // hull's uniforms forces a synchronous GPU wait on the rendering thread.
+      const offset = renderer.info.programs?.length ?? 0
+      const screen = renderer.compileAsync(upload, this.camera)
+      const programs = renderer.info.programs?.slice(offset) ?? []
+      await screen
       if (this.disposed) return
-      // Three normally initializes the linked program's uniform and attribute
-      // tables on the first draw. Finish that work before publishing the hull.
-      for (const program of renderer.info.programs ?? []) program.getUniforms()
+      for (const program of programs) program.getUniforms()
       this.nodePools.set(key, pool)
       admitted = true
     } finally {
       if (breakup) {
         breakup.reset()
-        if(admitted)this.world.add(breakup.root)
-        else {breakup.destroy();this.destruction.delete(key)}
+        if (admitted) {
+          this.world.add(breakup.root)
+          this.destruction.set(key, breakup)
+        } else breakup.destroy()
       }
       if (batch) {
-        batch.instances.reset(); batch.instances.mesh.removeFromParent()
-        if (admitted) this.world.add(batch.instances.mesh)
-        else { batch.instances.destroy(); this.releaseNode(batch.owner); this.batches.delete(key) }
+        batch.instances.reset()
+        batch.instances.mesh.removeFromParent()
+        if (admitted) {
+          this.world.add(batch.instances.mesh)
+          this.batches.set(key, batch)
+        } else {
+          batch.instances.destroy()
+          this.releaseNode(batch.owner)
+        }
       }
       for (const node of pool) {
         node.group.visible = false
@@ -439,6 +465,9 @@ export class ThreeShipPresentation implements LiveHullSink {
     if (this.disposed) return false
     try {
       const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
+      // Driver diagnostic queries can force a pipeline flush on first use.
+      // Keep the full shader diagnostics in development and review builds.
+      if (import.meta.env.PROD) renderer.debug.checkShaderErrors = false
       this.renderer = renderer
       const context = renderer.getContext()
       if (!('beginQuery' in context)) throw new Error('Live 3D requires WebGL 2')
@@ -1257,6 +1286,7 @@ export class ThreeShipPresentation implements LiveHullSink {
   destroy() {
     if (this.disposed) return
     this.disposed = true
+    this.fractures.stop()
     unbindLiveHulls(this)
     this.justiceLight?.dispose()
     this.justiceLight=undefined

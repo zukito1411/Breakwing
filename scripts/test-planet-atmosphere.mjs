@@ -172,7 +172,7 @@ const scene = new renderer.LandscapePlanetAtmosphere()
 const owned = []
 const makeTexture = () => { const texture = { destroy() { this.destroyed = true } }; owned.push(texture); return texture }
 const water = makeTexture()
-for (const kind of ['pelagic', 'cinder']) scene.art.set(kind, { sky: makeTexture(), terrain: [makeTexture(),makeTexture(),makeTexture()], water })
+for (const kind of ['pelagic', 'cinder']) scene.art.set(kind, { sky: makeTexture(), fallback: makeTexture(), water })
 scene.cloud = makeTexture(); scene.glow = makeTexture()
 scene.streakTexture = makeTexture(); scene.flakeTexture = makeTexture()
 for (const kind of ['pelagic','cinder']) scene.terrain.set(kind, {

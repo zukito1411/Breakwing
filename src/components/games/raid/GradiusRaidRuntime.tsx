@@ -37,7 +37,7 @@ import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
 import { HOSTILE_PROJECTILE_COLOR } from './hostileProjectileArt'
 import { enemyHullKey } from './enemyHulls'
-import { crewHulls, entryHulls, streamSector } from './sectorPreparation'
+import { canStreamSector, crewHulls, entryHulls, prepareCarrierEncounter, streamSector } from './sectorPreparation'
 import { mountRaid } from './raidRenderers'
 import type { ThreeShipPresentation } from './threeShipPresentation'
 import { drawDragoonFallback } from './dragoonFallback'
@@ -590,8 +590,17 @@ export function GradiusRaid({
     randomEvent: null,
     raidMode: initialRaidMode,
   }))
+  // A launch already awaits its pilots, escorts and first opponent. Do not
+  // compete with the carrier animation or restart the queue on undocking.
+  const activeSector = canStreamSector(snapshot, {
+    launching: initialLaunchRef.current || stageEntryRef.current > 0,
+    recovering: Boolean(carrierStopRef.current?.remaining),
+    bossTimer: bossTimerRef.current,
+  })
+  const recoveryBoss = carrierStopRef.current?.boss
+  const recoveryStage = carrierStopRef.current?.targetStage
   useEffect(() => {
-    if (hangarTrial || schoolRef.current || (snapshot.phase !== 'playing' && snapshot.phase !== 'briefing')) return
+    if (hangarTrial || schoolRef.current || (!activeSector && !recoveryBoss)) return
     const ships = shipsRef.current, sky = pixiBackgroundRef.current
     if (!ships || !sky) return
     let cancelled = false
@@ -599,12 +608,17 @@ export function GradiusRaid({
     void rendererPreparationRef.current?.then(ready => {
       if (!ready || cancelled) return
       const assist = isCoOpActive() ? null : getNormalRaidDevilAssistModel(playerRef.current, progressRef.current)
+      if (recoveryBoss && recoveryStage) {
+        void prepareCarrierEncounter(ships, sky, recoveryStage, recoveryBoss, assist)
+          .catch(error => console.warn('Carrier encounter preload failed:', error))
+        return
+      }
       const next = snapshot.raidMode === 'bossRush' ? nextBoss(snapshot.stageTheme) : undefined
-      prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode, next)
+      if (!liveHullsEnabled()) prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode, next)
       stop = streamSector(ships, sky, snapshot.stageTheme, snapshot.raidMode, assist, next)
     })
     return () => { cancelled = true; stop?.() }
-  }, [snapshot.stageTheme, snapshot.raidMode, snapshot.phase, hangarTrial])
+  }, [snapshot.stageTheme, snapshot.raidMode, activeSector, recoveryStage, recoveryBoss, hangarTrial])
   const [multiplayerConnection, setMultiplayerConnection] = useState<{
     quality: MultiplayerConnectionQuality
     label: string
@@ -4227,7 +4241,8 @@ export function GradiusRaid({
       const ships = shipsRef.current
       const sky = pixiBackgroundRef.current
       if (!ships || !sky) return
-      const stage = mode === 'bossRush' ? practiceStart(startStage) : Math.max(1, startStage)
+      const recovery = phaseRef.current === 'briefing' ? carrierStopRef.current : null
+      const stage = recovery?.targetStage ?? (mode === 'bossRush' ? practiceStart(startStage) : Math.max(1, startStage))
       const crew = new Set([visual])
       if (sameScreen) crew.add(guestArtwork(sameScreenGuestShipKeyRef.current))
       for (const member of session?.players ?? []) {
@@ -4248,8 +4263,13 @@ export function GradiusRaid({
       const tasks = [...keys].map(key => ships.prepareHull(key))
       if (!training) {
         tasks.push(ships.prepareCarrier())
-        if (stage === 5 || stage === 10) tasks.push(sky.prepareTerrain())
-        if (stage >= MAX_RAID_STAGE && mode !== 'endless') tasks.push(sky.prepareScenery('final'))
+        if (recovery?.boss) {
+          const assist = isCoOpActive() ? null : getNormalRaidDevilAssistModel(playerRef.current, progressRef.current)
+          tasks.push(prepareCarrierEncounter(ships, sky, stage, recovery.boss, assist))
+        } else if (mode !== 'endless') {
+          if (stage === 5 || stage === 10) tasks.push(sky.prepareTerrain())
+          if (stage >= MAX_RAID_STAGE) tasks.push(sky.prepareScenery('final'))
+        }
         if (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
             session?.players.some(p => p.shipKey === 'coreLander')) ships.prepareArchangel()
       }
