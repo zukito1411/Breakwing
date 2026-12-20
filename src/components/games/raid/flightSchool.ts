@@ -30,10 +30,10 @@ export class FlightSchool {
   readonly trial: boolean
   get remaining() { return Math.ceil(Math.max(0, 45 - this.age)) }
 
-  constructor(model: CoreLanderCombatModel | null, mode: 'full' | 'quick' | 'trial' = 'full') {
+  constructor(model: CoreLanderCombatModel | null, mode: 'full' | 'trial' = 'full') {
     this.trial = mode === 'trial'
     this.model = model
-    this.lessons = mode === 'quick' ? ['move', 'aim', 'dodge', 'shield', 'tap'] : ['move', 'aim', 'dodge', 'repair', 'shield', 'forcefield',
+    this.lessons = ['move', 'aim', 'dodge', 'repair', 'shield', 'forcefield',
       ...(model ? [] : shipDrops), 'levelup', 'tap']
     if (model === 'infiniteJustice' || model === 'strikeFreedom' || model === 'epyon') this.lessons.push('hold')
   }

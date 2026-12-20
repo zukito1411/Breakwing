@@ -269,11 +269,14 @@ export class SceneryHulls {
         sprite.renderable = false
         if (slot.parts.length > 0) this.hiddenAnchors.add(sprite)
       }
-      const roll = sprite.rotation, rc = Math.cos(roll), rs = Math.sin(roll)
       if (!visible) {
         for (const { mesh } of slot.parts) mesh.visible = false
         continue
       }
+      const roll = sprite.rotation, rc = Math.cos(roll), rs = Math.sin(roll)
+      // A reverse heading also turns the projected deck upside down. View
+      // that hull from its other flank in landscape, or its bow in chase.
+      const direction = rc < 0 ? -1 : 1
       const view = slot.distantView
       const pass = view && chase
       const lens = pass ? chase.focal(height) : focal
@@ -286,7 +289,10 @@ export class SceneryHulls {
       // and sight. Fade continuously near the flight path during crossings.
       const lane = Math.hypot((sprite.x-width*.5)/width,Math.max(0,.45-sprite.y/height))
       const clearance = chase && !view ? Math.min(1,Math.max(0,(lane-.065-size*.16/width)*8)) : 1
-      const yawCos = view ? Math.cos(view.yaw) : c, yawSin = view ? Math.sin(view.yaw) : s
+      const yawCos = view ? Math.cos(view.yaw) : c
+      const yawSin = (view ? Math.sin(view.yaw) : s) * (landscape ? direction : 1)
+      const pitchCos = view ? Math.cos(view.pitch) : chase ? .39 : 1
+      const pitchSin = view ? Math.sin(view.pitch) : chase ? -.921 * direction : 0
       for (const part of slot.parts) {
         const mesh = part.mesh
         mesh.visible = true
@@ -299,8 +305,7 @@ export class SceneryHulls {
           u.uLightGain[2] = lighting.ambientIntensity * exposure; u.uLightGain[3] = lighting.reflectionIntensity * exposure
         }
         u.uSunVisibility = 1 - .92 * Math.max(0, Math.min(1, eclipseAt?.(sprite.x, sprite.y) ?? 0))
-        u.uPitch[0] = view ? Math.cos(view.pitch) : chase ? .39 : 1
-        u.uPitch[1] = view ? Math.sin(view.pitch) : chase ? -.921 : 0
+        u.uPitch[0] = pitchCos; u.uPitch[1] = pitchSin
         u.uYaw[0] = yawCos; u.uYaw[1] = yawSin; u.uRoll[0] = rc; u.uRoll[1] = rs
         u.uSlope[0] = slopeX; u.uSlope[1] = slopeY
         u.uSpanRatio = size / lens; u.uDistanceKm = distance; u.uWidthKm = size * distance / lens

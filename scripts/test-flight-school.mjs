@@ -5,7 +5,6 @@ const bundle = await build({
   stdin: { resolveDir: process.cwd() + '/src/components/games/raid', contents: `
     export * from './flightSchool'
     export { creditPilot, teamScore } from './teamScore'
-    export { weeklyBosses } from './sortieGoals'
     export { modelGuide } from './flightGuide'
     export { getInitialPlayer } from './state'
     export { BRIEFING_PICKUP_TYPES } from './constants'
@@ -16,7 +15,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 })
-const { weeklyBosses, creditPilot, teamScore, modelGuide, FlightSchool, needsFlightSchool, getInitialPlayer, BRIEFING_PICKUP_TYPES, getRaidText,
+const { creditPilot, teamScore, modelGuide, FlightSchool, needsFlightSchool, getInitialPlayer, BRIEFING_PICKUP_TYPES, getRaidText,
   createEmptyProgress, normalizeProgress, saveProgress, loadProgress, mergeProgressForSync, resetProgressForNewAccount,
 } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
@@ -60,10 +59,9 @@ for (const hz of [30, 60, 120]) {
       return drone
     }
     let id = 0
-    const quick = new FlightSchool(model,'quick')
     const hold = ['epyon','strikeFreedom','infiniteJustice'].includes(model)
-    assert.equal(quick.lessons.length, hold ? 6 : 5)
-    assert.equal(quick.lessons.includes('hold'),hold)
+    assert.ok(course.lessons.includes('repair') && course.lessons.includes('forcefield'))
+    assert.equal(course.lessons.includes('hold'),hold)
     if (model) for (const lang of ['en','zh','ja','ko']) {
       const guide = modelGuide(model,lang)
       assert.equal(guide.keys.includes('3s'),hold)
@@ -140,10 +138,3 @@ creditPilot(one,30,one,two)
 creditPilot(two,80,one,two)
 assert.equal(teamScore(one,two),310)
 assert.equal(teamScore(one,null),310)
-for (let i = 0; i < 52; i++) {
-  const monday = Date.UTC(2026,0,5) + i * 604800000
-  const route = weeklyBosses(monday)
-  assert.deepEqual(weeklyBosses(monday + 604799999),route)
-  assert.notDeepEqual(weeklyBosses(monday - 1),route)
-  assert.ok(route.every((stage,index) => Math.floor((stage-1)/5) === index))
-}

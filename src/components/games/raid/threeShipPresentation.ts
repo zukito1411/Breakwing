@@ -891,7 +891,10 @@ export class ThreeShipPresentation implements LiveHullSink {
     } else if (draw.landscape && !node.rig) {
       const view = draw.bossPose ? this.organicViewTurn : dock > 0
         ? this.viewTurn.copy(this.flightViewTurn).slerp(this.parkedViewTurn,dock) : this.flightViewTurn
-      group.quaternion.multiply(view)
+      // Background formations can turn back through 180°. Turn them in the
+      // flight plane before applying the side view so their decks stay up.
+      if (draw.id.startsWith('story:') && !chase) group.quaternion.premultiply(view)
+      else group.quaternion.multiply(view)
     }
     const dragon = node.rig?.dragon && draw.landscape && !chase && !draw.inspection
       ? dragonBlend(draw.epyon?.fold ?? 0,this.reduced.matches) : 0

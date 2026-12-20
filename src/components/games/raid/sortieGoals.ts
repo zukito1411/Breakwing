@@ -1,12 +1,6 @@
 import { getActiveMissionDefinitions, getMissionPeriodKey, isMissionComplete, type MissionId, type ProgressState } from '../../../progression'
 import { getReleaseText, type LanguageCode } from '../../../i18n'
 
-// Monday UTC gives every client the same rotation, including across New Year.
-export function weeklyBosses(now = Date.now()) {
-  const week = Math.floor((now - Date.UTC(2024, 0, 1)) / 604800000)
-  return [1 + week % 5, 6 + (week * 3 + 1) % 5, 11 + (week * 2 + 3) % 5]
-}
-
 const pinKey = 'breakwing-objective'
 export function trackMission(id?: MissionId) {
   try {

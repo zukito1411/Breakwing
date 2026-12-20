@@ -49,12 +49,13 @@ npm run preview
 
 Third Person is the default for new players. Choose Portrait, Landscape (side view) or Third Person on the launch screen. Your camera choice is remembered on this device. If your browser blocks automatic rotation, turn the phone to landscape for Third Person.
 
-- The full Flight School and the Quick Course run before Stage 1. Skipping dismisses the first-run prompt permanently. Both are available in Flight Setup.
+- Flight School runs before Stage 1. Skipping dismisses the first-run prompt permanently. Start Tutorial in Flight Setup replays the full course.
 - **Test flight** starts a 45-second practice run with the ship or model on display and the selected camera. You can preview locked units in the Hangar without equipping them. Trials give no rewards and return to the screen where you started.
 - Use **Change ship** to choose your loadout before starting. The opening carrier briefing keeps that choice. At a later carrier stop you can refit an unlocked Gundam.
 - Epyon, Strike Freedom and Infinite Justice have a second action. Hold Special for three seconds to trigger it. Use a short press for the primary action.
 - Clear the campaign to open Endless and Boss Rush. Existing unlocks carry over. Accumulate 5 million Endless points to open God Gundam, then earn 1 million shared Gundam points for Spiegel and 5 million for the remaining models.
-- Flight Setup offers practice with cleared bosses and a weekly three-boss route after campaign victory. These flights are unranked and grant no rewards.
+- Boss Practice in Flight Setup lets you replay a cleared boss without ranks or rewards. After campaign victory, Select Stage includes Stage 1 and replaces the separate restart shortcut.
+- Controls & comfort has separate switches for hit and charged skill vibration on supported devices. Hits are enabled by default. Turn either switch on to preview its pulse. Stick sensitivity also adjusts third-person drag steering.
 - Track a mission in Missions to see the goal in the pause menu. The size slider changes the visual model. Damage and pickup reach stay the same.
 - In Shared Screen select either pilot card to change ships. If a network guest disconnects during a game, updated relays reserve the seat for 20 seconds. The host can continue alone.
 

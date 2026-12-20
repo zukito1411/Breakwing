@@ -50,6 +50,8 @@ const phase={current:false},document={hidden:false},progressRef={},multiplayerSe
 const carrierStopRef=phase, stageClearRef=phase,initialLaunchRef=phase,burstIntroRef=phase
 export const playerRef={current:{hp:5}},remotePlayerRef={current:{hp:5}},actions=[]
 const getPlayerCoreLanderCombatModel=p=>p.model
+export const vibrations=[]
+const comfort=()=>({pulse:true}), vibratePilot=kind=>vibrations.push(kind), playRaidCue=()=>{}
 const specialPress=[new SpecialPress(),new SpecialPress()]
 export const icon=(slot,state)=>specialPress[slot].icon(state)
 export const progress=[null,null]
@@ -116,6 +118,7 @@ h.step(3000)
 h.quick.onPointerUp(second)
 h.quick.onClick(second)
 assert.equal(h.launches,4,'one hold must not transform on release or repeat')
+assert.deepEqual(h.vibrations,['charge'],'only a completed hold pulses, once')
 h.quick.onPointerDown(second)
 h.quick.onPointerCancel(second)
 assert.equal(h.progress[0],null)
@@ -178,14 +181,25 @@ assert.equal(ring.style.left,undefined)
 assert.equal(stick.begin(ring,rect,19,425),true)
 assert.deepEqual(stick.targetFor(center,12),center)
 stick.reset()
+assert.equal(stick.begin(ring,rect,100,300,true,130),false)
+for (const sensitivity of [70,130]) {
+  assert.ok(stick.begin(ring,rect,720,300,true,sensitivity))
+  stick.move(738,300)
+  const delta=stick.targetFor(center,12).x-50
+  assert.ok(sensitivity < 100 ? delta < fine : delta > fine)
+  stick.reset()
+}
 console.log('Chase stick zone, response, held input, cancellation and edge limits passed')
 
 // Exercise the actual browser poller, including a touch while the stick is held.
 const bundle=await build({entryPoints:['src/controllers.ts'],bundle:true,write:false,format:'esm',
   banner:{js:`const document={hidden:false,hasFocus:()=>true}
-    export const pads=[]
-    const navigator={getGamepads:()=>pads}`}})
+    export const pads=[], sampledPulses=[]
+    const navigator={getGamepads:()=>pads,vibrate:ms=>sampledPulses.push(ms)}`}})
 const controls=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+assert.ok(await controls.vibrationSupported())
+for (const kind of ['shield','charge','hull']) controls.vibratePilot(kind)
+assert.deepEqual(controls.sampledPulses,[22,38,62])
 const input=new controls.RaidControllerInput()
 const pad={connected:true,mapping:'standard',index:0,axes:[.12,0],buttons:[{pressed:false}]}
 controls.pads.push(pad)
@@ -207,3 +221,28 @@ assert.equal(usingPad(),true)
 controls.pads.pop()
 assert.equal(usingPad(),false,'disconnect must restore controls')
 console.log('Controller activity, touch takeover and disconnect checks passed')
+
+// Native Android may omit navigator.vibrate even on a phone with a motor.
+const nativeBundle = await build({
+  entryPoints:['src/controllers.ts'],bundle:true,write:false,format:'esm',
+  banner:{js:'export const nativeCalls=[]; export const document={hidden:false}; const navigator={}'},
+  plugins:[{name:'phone',setup(builder) {
+    builder.onResolve({filter:/^@capacitor\/core$/},()=>({path:'phone',namespace:'mock'}))
+    builder.onLoad({filter:/^phone$/,namespace:'mock'},()=>({contents:`
+      export const Capacitor={getPlatform:()=>'android',isPluginAvailable:name=>name==='GameControllers'}
+      export const registerPlugin=()=>({
+        vibrationSupport:async()=>({available:true}),
+        pulse:async params=>nativeCalls.push(params),
+      })
+    `}))
+  }}],
+})
+const native = await import('data:text/javascript;base64,'+Buffer.from(nativeBundle.outputFiles[0].contents).toString('base64'))
+assert.ok(await native.vibrationSupported())
+native.vibratePilot('shield')
+native.vibratePilot('hull')
+native.document.hidden=true
+native.vibratePilot('charge')
+assert.equal(native.nativeCalls.length,2)
+assert.ok(native.nativeCalls[1].strength > native.nativeCalls[0].strength)
+assert.ok(native.nativeCalls[1].duration > native.nativeCalls[0].duration)

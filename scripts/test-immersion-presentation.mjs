@@ -144,13 +144,16 @@ function findDamage(node) {
 findDamage(runtimeAst)
 assert.ok(damageArrow)
 const damageSource = ts.transpileModule('const damage = ' + damageArrow.getText(runtimeAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const damageContext = { playRaidCue() {}, ...load('raid/teamScore.ts'), schoolRef:{current:null}, lastHitRef:{current:null},
-  practiceRouteRef:{current:null}, burstIntroRef:{current:null}, sortie:{report:{hull:0,absorbed:0}}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
+const pulses = []
+const damageContext = { comfort: () => ({hitPulse:true}), vibratePilot:kind=>pulses.push(kind), playRaidCue() {}, ...load('raid/teamScore.ts'), schoolRef:{current:null}, lastHitRef:{current:null},
+  practiceStageRef:{current:null}, burstIntroRef:{current:null}, sortie:{report:{hull:0,absorbed:0}}, playerRef:{current:null},sameScreenCoopRef:{current:false}, ...load('raid/structuralDamage.ts'), raidAudioPosition: () => ({}), landscapeRef: { current: false }, enemyDamageMultRef: { current: 1 }, scenePresentation: { playerEvent: condition.recordPlayerFeedback },
   spawnSparks() {}, addRipple() {}, needsRepair: () => false, playGameSound() {} }
 vm.createContext(damageContext)
 vm.runInContext(damageSource + '\nglobalThis.damagePlayer = damage', damageContext)
 for (const [field, shield, expected, remaining] of [[3,0,'field-hit',2],[1,0,'field-break',0],[3,8,'combined-hit',2],[1,8,'combined-break',0],[0,3,'shield-hit',0],[0,1,'shield-break',0],[0,0,'hull-hit',0]]) {
   const target = { x: 10, y: 10, forceField: field, shield, hp: 10, maxHp: 10, invuln: 0 }
+  damageContext.playerRef.current = target
+  pulses.length = 0
   damageContext.damagePlayer(1, target, { x: 20, y: 10 })
   assert.equal(target.feedback.kind, expected)
   assert.equal(target.feedback.dx, 1)
@@ -161,6 +164,14 @@ for (const [field, shield, expected, remaining] of [[3,0,'field-hit',2],[1,0,'fi
   const serial = target.feedback.serial
   damageContext.damagePlayer(1, target, { x: 0, y: 0 })
   assert.equal(target.feedback.serial, serial, 'invulnerable collision replayed a hit')
+  assert.deepEqual(pulses, [field || shield ? 'shield' : 'hull'])
+  damageContext.damagePlayer(1, {...target,invuln:0})
+  assert.equal(pulses.length,1,'a network partner hit vibrated the local phone')
+  damageContext.comfort = () => ({hitPulse:false})
+  target.invuln = 0
+  damageContext.damagePlayer(1,target)
+  assert.equal(pulses.length,1,'disabled hit feedback still vibrated')
+  damageContext.comfort = () => ({hitPulse:true})
 }
 // Losing one co-op pilot is not a lost run; announce defeat only once both are down.
 const deathSounds = []

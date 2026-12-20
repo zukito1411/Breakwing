@@ -54,6 +54,7 @@ export class RaidScenePresentation {
     if (this.feedback.size > 64) this.feedback.delete(this.feedback.values().next().value!)
     this.sounds.play(event.kind, event.kind === 'repair' ? .3 : event.kind.endsWith('break') ? .58 : .36,
       raidStereoPan(player.x, player.y, this.landscape), 'impact', 3)
+    return event.kind
   }
 
   enemyHullHit(contact: Vec) {

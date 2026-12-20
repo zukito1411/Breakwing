@@ -3,6 +3,9 @@ package com.zukito.spaceimpactdefender;
 import android.content.Context;
 import android.hardware.input.InputManager;
 import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -52,6 +55,43 @@ public class GameControllersPlugin extends Plugin implements InputManager.InputD
     @PluginMethod
     public void getState(PluginCall call) {
         getActivity().runOnUiThread(() -> call.resolve(snapshot()));
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator phoneMotor() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = getContext().getSystemService(VibratorManager.class);
+            return manager == null ? null : manager.getDefaultVibrator();
+        }
+        return getContext().getSystemService(Vibrator.class);
+    }
+
+    @PluginMethod
+    public void vibrationSupport(PluginCall call) {
+        Vibrator motor = phoneMotor();
+        JSObject result = new JSObject();
+        result.put("available", motor != null && motor.hasVibrator());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    @SuppressWarnings("deprecation")
+    public void pulse(PluginCall call) {
+        try {
+            Vibrator motor = phoneMotor();
+            if (motor != null && motor.hasVibrator()) {
+                int duration = Math.max(1, Math.min(100, call.getInt("duration", 35)));
+                int strength = Math.max(1, Math.min(255, call.getInt("strength", 160)));
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    motor.vibrate(VibrationEffect.createOneShot(duration, strength));
+                } else {
+                    motor.vibrate(duration);
+                }
+            }
+            call.resolve();
+        } catch (SecurityException denied) {
+            call.reject("Vibration unavailable", denied);
+        }
     }
 
     private static boolean isController(InputDevice device) {

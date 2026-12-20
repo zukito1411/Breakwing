@@ -70,7 +70,7 @@ try {
 } finally {delete globalThis.__failAllRemasters}
 // Use real scene methods, stubbing Pixi objects only: no browser/device FPS claim.
 let source=read('src/components/games/raid/background.ts').replace(/^import .*\n/gm,'')
-const sceneHelpers=['depthProjection','starVariability','sectorAtmosphere','stage13At5','cruiseTiming','wreckVariety','flightEffects','chaseSun']
+const sceneHelpers=['raidView','sceneryHulls','depthProjection','starVariability','sectorAtmosphere','stage13At5','cruiseTiming','wreckVariety','flightEffects','chaseSun']
 source=sceneHelpers.map(name=>read('src/components/games/raid/'+name+'.ts').replace(/^import .*\n/gm,'')).join('\n')+`
 const sceneryTint=${material.sceneryTint.toString()};
 const createRaidJourneyView=${journey.createRaidJourneyView.toString()};
@@ -112,7 +112,7 @@ class RaidGpuForeground {}
 class AsteroidBelt {}
 class AstrophageField {update(){}}
 class OrbitalCombatRocks {}
-class SceneryHulls {restoreAnchors(){}}
+const hullKey = key => key
 class SpaceBackdrop {mesh={visible:false}}
 const CRUISE_HULL_KEYS=['rockyFlyby','graceFlyby']
 const createShipLightingFrame=()=>({planet:new Float32Array(4),field:{sample:()=>0,add(){}},sun:[0,0,1]})
@@ -220,11 +220,30 @@ for (const drift of [.8,-.8]) {
  assert.equal(line.width,streakWidth,'banking should preserve the streak width')
  assert.equal(line.texture,streakTexture,'banking should preserve the PR 21 streak art')
 }
+// Project the local deck normal (+Z) and bow (+Y) using the production
+// shader uniforms. Landscape rotates the entire playfield 90 degrees.
+function checkFlyby(anchor, incoming, view, chase) {
+  const hulls = new background.SceneryHulls()
+  hulls.add(anchor,'visitor',false,view)
+  const uniforms = {uPitch:[],uYaw:[],uRoll:[],uSlope:[]}
+  const mesh = {position:{copyFrom(){}},scale:{set(){}}}
+  hulls.slots[0].parts.push({mesh,params:{uniforms}})
+  for (const landscape of chase ? [false] : [false,true]) {
+    hulls.update(390,844,800,landscape,()=>20,()=>undefined,undefined,undefined,chase)
+    const {uPitch:[cp,sp],uYaw:[cy,sy],uRoll:[cr,sr]} = uniforms
+    const up = landscape ? -sy*cr+cy*sp*sr : chase ? -sy*sr-cy*sp*cr : cy*cp
+    assert.ok(up > .25,'inverted deck in ' + (landscape ? 'landscape' : chase ? 'chase' : 'portrait'))
+    assert.ok((incoming ? 1 : -1)*(chase ? sp : -cp*cr) > .25,'bow points against traffic')
+  }
+  hulls.restoreAnchors()
+}
 scene.cosmosEntered=0
 scene.updateBackgroundObjects(390,844,9,1,false,false)
 const flyby = scene.asteroidSprites.find(s=>s.visible&&s.zIndex===80)
 assert.equal(scene.sceneryShipKeys.get(flyby),'dreadnought','the near slot should reuse a live cruiser hull')
 assert.equal(flyby.alpha,1,'the wreck must occlude the starfield')
+checkFlyby(flyby,false)
+checkFlyby(flyby,false,undefined,{})
 scene.updateBackgroundObjects(390,844,9,1,false,true)
 const rock=scene.asteroidSprites.find(s=>s.visible&&s.zIndex===80)
 assert.equal(rock.texture,scene.assetTextures.get('asteroid'),'medium keeps the smaller asteroid flyby')
@@ -286,7 +305,7 @@ assert.equal(background.sprites,wreckSpriteCount,'wreck pass allocated sprites')
 // physical span as they approach, cross the pilot plane and leave.
 {
   const w=844,h=390
-  const view={eyeX:width=>width*.48,eyeY:height=>height*.34,cameraX:0,cameraY:.407}
+  const view={focal:h=>h,eyeX:width=>width*.48,eyeY:height=>height*.34,cameraX:0,cameraY:.407}
   const actors=scene.cruiseFlybys
   for(const [i,start,duration] of [[0,38,9.2],[1,42.2,9.7]]) {
     const side=i===0?-1:1
@@ -302,6 +321,7 @@ assert.equal(background.sprites,wreckSpriteCount,'wreck pass allocated sprites')
       physicalSpan??=pose.size*pose.distanceKm
       assert(Math.abs(physicalSpan-pose.size*pose.distanceKm)<1e-6)
       if(j===0)assert(Math.abs(actor.y-view.eyeY(h))<h*.04 && actor.alpha===0)
+      if(j===60)checkFlyby(actor,true,pose,view)
       if(j===100)assert(Math.abs(actor.x-view.eyeX(w))>w*.28 && actor.alpha>.99)
       lastRange=pose.distanceKm;lastWidth=pose.size
     }
@@ -310,6 +330,7 @@ assert.equal(background.sprites,wreckSpriteCount,'wreck pass allocated sprites')
     scene.updateCruiseFlybys(start+duration+.001,w,h,view)
     assert(!actor.visible)
     scene.updateCruiseFlybys(start+duration*.5,w,h)
+    checkFlyby(actor,true,pose)
     assert.equal(pose.pitch,0)
     assert.equal(pose.distanceKm,180)
     assert.equal(actor.alpha,1)
@@ -373,11 +394,15 @@ assert.ok(beforeRedraw.some(([,y,,a])=>a>0 && y>0 && y<500),'fleet failed to ent
 scene.updateOrbitalEffects(390,844,3,11,0,0,false,false,false)
 assert.ok(scene.capitalFlyby.visible)
 assert.equal(scene.sceneryShipKeys.get(scene.capitalFlyby),'mesiah')
+checkFlyby(scene.capitalFlyby,true)
+checkFlyby(scene.capitalFlyby,true,undefined,{})
 const flybyPosition=[scene.capitalFlyby.x,scene.capitalFlyby.y,scene.capitalFlyby.rotation]
 scene.updateOrbitalEffects(390,844,3,11,0,0,false,false,false)
 assert.deepEqual([scene.capitalFlyby.x,scene.capitalFlyby.y,scene.capitalFlyby.rotation],flybyPosition)
 scene.updateOrbitalEffects(390,844,4,11,0,0,false,false,false)
 assert.equal(scene.sceneryShipKeys.get(scene.capitalFlyby),'dreadnought')
+checkFlyby(scene.capitalFlyby,true)
+checkFlyby(scene.capitalFlyby,true,undefined,{})
 scene.updateOrbitalEffects(390,844,3,11,0,1,false,false,false)
 assert.equal(scene.capitalFlyby.visible,false,'flyby remained visible over the boss')
 // Exercise the actual ground render methods and UV assignments in both orientations.

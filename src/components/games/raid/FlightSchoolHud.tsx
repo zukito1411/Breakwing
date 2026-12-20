@@ -10,8 +10,8 @@ import { flightSchoolText } from './flightSchoolText'
 import type { FlightSchool } from './flightSchool'
 import './flightSchool.css'
 
-export function FlightSchoolDialog({ language, complete, primary, secondary, back, quick }: {
-  language: LanguageCode; complete?: boolean; quick?: () => void; primary: () => void; secondary: () => void; back: () => void
+export function FlightSchoolDialog({ language, complete, primary, secondary, back }: {
+  language: LanguageCode; complete?: boolean; primary: () => void; secondary: () => void; back: () => void
 }) {
   const text = flightSchoolText[language]
   return (
@@ -28,7 +28,6 @@ export function FlightSchoolDialog({ language, complete, primary, secondary, bac
         </div>
         <div className="school-actions">
           <button type="button" data-dialog-initial-focus onClick={primary}>{complete ? text.launch : text.start}</button>
-          {quick && <button type="button" onClick={quick}>{guideText[language].quick}</button>}
           <button type="button" onClick={secondary}>{complete ? text.again : text.skip}</button>
         </div>
         <button className="school-back" type="button" aria-label={getRaidText(language).menu.back} data-dialog-dismiss onClick={back}>×</button>

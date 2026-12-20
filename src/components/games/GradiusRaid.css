@@ -4697,7 +4697,7 @@
   transform: rotate(45deg);
 }
 .raid__launch-actions, .raid__launch-options { display: grid; gap: 8px; }
-#root .raid__launch-panel :is(.raid__launch-actions, .raid__launch-options) > button {
+#root .raid__launch-panel :is(.raid__launch-actions, .raid__launch-options) button {
   width: 100%;
   min-height: 44px;
   margin: 0;

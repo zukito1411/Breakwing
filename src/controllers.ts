@@ -10,10 +10,39 @@ export type RaidController = { id: string; x: number; y: number; buttons: number
 type NativeState = { controllers: RaidController[]; reset?: boolean }
 const NativeControllers = registerPlugin<{
   getState(): Promise<NativeState>
+  vibrationSupport(): Promise<{available: boolean}>
+  pulse(options: {duration: number; strength: number}): Promise<void>
   addListener(event: 'controllerState', listener: (state: NativeState) => void): Promise<PluginListenerHandle>
 }>('GameControllers')
 
 const android = Capacitor.getPlatform() === 'android'
+const nativeMotor = android && Capacitor.isPluginAvailable('GameControllers')
+const webMotor = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
+
+export async function vibrationSupported() {
+  if (nativeMotor) {
+    try { return (await NativeControllers.vibrationSupport()).available }
+    catch { /* Older Android wrappers may only provide the browser API. */ }
+  }
+  return webMotor()
+}
+
+const pulses = {
+  charge: {duration: 38, strength: 170},
+  shield: {duration: 22, strength: 105},
+  hull: {duration: 62, strength: 235},
+}
+export function vibratePilot(kind: keyof typeof pulses) {
+  if (document.hidden) return
+  const pulse = pulses[kind]
+  const fallback = () => {
+    try { if (!document.hidden && webMotor()) navigator.vibrate(pulse.duration) }
+    catch { /* WebView or browser policy may block haptics. */ }
+  }
+  if (nativeMotor) void NativeControllers.pulse(pulse).catch(fallback)
+  else fallback()
+}
+
 const STICK_DEADZONE = .18
 const nativePresses = new Map<string, number>()
 let nativeState: RaidController[] | undefined

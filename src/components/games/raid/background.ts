@@ -2674,6 +2674,8 @@ export class PixiRaidBackground {
       if (!sprite.visible) continue
       const pose=this.cruiseViews[i]
       pose.sample(progress,width,height,flyby.lane,flyby.size,flyby.yaw,chase)
+      // The classic lanes run down-screen. Chase already aims the bow at the lens.
+      sprite.rotation=chase ? 0 : Math.PI
       sprite.position.set(pose.x,pose.y)
       sprite.scale.set(pose.size)
       sprite.zIndex=-pose.distanceKm
