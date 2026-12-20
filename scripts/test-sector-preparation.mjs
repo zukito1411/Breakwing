@@ -12,7 +12,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 })
-const { canStreamSector, crewHulls, entryHulls, sectorBosses, sectorHulls, streamSector, normalEnemyHullKey,
+const { flightHulls, prepareFlightHulls, canStreamSector, crewHulls, entryHulls, sectorBosses, sectorHulls, streamSector, normalEnemyHullKey,
   LEGACY_FIGHTER_COUNT, ENEMY_HULL_KEYS, prepareCarrierEncounter, shouldRecoverBeforeEndlessBoss, enemyHullKey } = await import('data:text/javascript;base64,' +
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
@@ -63,6 +63,23 @@ for (const stage of [1, 4, 5, 9, 10, 13, 15, 16, 30]) {
   }
 }
 
+// Every encounter up to the next dock should use the existing GPU pool.
+for (const [start, end] of [[1,4], [5,9], [10,14], [15,15]]) {
+  const set = flightHulls(start, 'campaign')
+  assert.ok(set.length <= 29, 'reserve room for pilots on low-memory devices')
+  for (let stage = start; stage <= end; stage++) {
+    assert.ok(set.includes(entryHulls(stage, 'bossRush', false)[0]))
+    for (const key of sectorHulls(stage, 'campaign'))
+      if (stage < end || !key.endsWith('Hull')) assert.ok(set.includes(key), key)
+  }
+  assert.ok(!set.includes(end === 15 ? 'devilGundamHull' : entryHulls(end + 1, 'bossRush', false)[0]))
+}
+assert.deepEqual(flightHulls(1, 'bossRush'), [])
+for (let stage = 1; stage <= 30; stage++) {
+  const keys = flightHulls(stage, 'endless')
+  assert.ok(keys.length <= 29)
+  for (const key of sectorHulls(stage, 'endless')) assert.ok(keys.includes(key))
+}
 const jobs = new Map()
 const delays = []
 let id = 0
@@ -73,7 +90,7 @@ globalThis.window = {
   cancelIdleCallback(key) { jobs.delete(key) },
 }
 const loaded = []
-const ships = { reusable:true, prepareHull: async key => { loaded.push(key) } }
+const ships = { reusable:true, hasPreparedHull: () => false, prepareHull: async key => { loaded.push(key) } }
 const sky = { reusable:true, prepareTerrain: async () => { loaded.push('terrain') },
   prepareScenery: async group => { loaded.push(group) } }
 async function tick() {
@@ -118,8 +135,29 @@ for (const [kind, expected] of [
   assert.deepEqual(loaded, expected)
 }
 
+const warm = new Set(['rocket'])
+const progress = []
+let inFlight = 0
+const cached = { reusable: true, hasPreparedHull: key => warm.has(key), prepareHull: async key => {
+  assert.ok(!warm.has(key))
+  assert.ok(++inFlight <= 2)
+  await Promise.resolve()
+  warm.add(key)
+  inFlight--
+} }
+await prepareFlightHulls(cached, 1, 'endless', () => true, pct => progress.push(pct))
+assert.equal(progress.at(-1), 100)
+assert.equal(progress.length, flightHulls(1, 'endless').length)
+streamSector(cached, sky, 1, 'endless', null, null, true)
+assert.equal(jobs.size, 0, 'preflight left follow-up uploads during live combat')
+await prepareFlightHulls(cached, 1, 'endless', () => true, () => assert.fail('warm restart'))
+let active = true
+const cancelled = []
+await prepareFlightHulls({ ...ships, prepareHull: async key => { cancelled.push(key); active = false } },
+  1, 'campaign', () => active, () => {})
+assert.equal(cancelled.length, 1)
 let release
-const slow = { reusable: true, prepareHull: () => new Promise(resolve => { release = resolve }) }
+const slow = { reusable: true, hasPreparedHull: () => false, prepareHull: () => new Promise(resolve => { release = resolve }) }
 const stop = streamSector(slow, sky, 1, 'endless')
 await tick()
 assert.equal(jobs.size, 0)

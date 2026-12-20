@@ -1,5 +1,5 @@
 import { getRaidShipBaseVisualKey } from './shipArtwork'
-import { shouldRecoverBeforeEndlessBoss } from './carrierRecovery'
+import { shouldRecoverAfterStage, shouldRecoverBeforeEndlessBoss } from './carrierRecovery'
 import { getCampaignBossKind, getGenericBossArt } from './bossCatalog'
 import { ENDLESS_BOSS_POOL, ENDLESS_BOSS_POOL_WITHOUT_FINAL, getNextBossRushStage, MAX_RAID_STAGE } from './constants'
 import { ENEMY_HULL_SPECS, normalEnemyHullKey } from './enemyHulls'
@@ -66,6 +66,44 @@ export function sectorHulls(stage: number, mode: RaidMode, nextRush?: number | n
   return [...keys]
 }
 
+// The chase renderer uses separate shader variants for instanced ships,
+// damage and ordnance. Upload these while the door is closed. Stop at the
+// next carrier, where the next group can be prepared without a live fight.
+export function flightHulls(stage: number, mode: RaidMode) {
+  if (mode === 'bossRush' || (mode === 'campaign' && stage > MAX_RAID_STAGE)) return []
+  const keys = new Set<string>()
+  for (const [key, spec] of Object.entries(ENEMY_HULL_SPECS))
+    if (spec.family !== 'boss') keys.add(key)
+  for (const key of ['rocket', 'mesiahBlack', 'gatling', 'dreadnought']) keys.add(key)
+  if (mode === 'campaign') {
+    for (let target = stage; target <= MAX_RAID_STAGE; target++) {
+      keys.add(bossHull(getCampaignBossKind(target), target))
+      if (shouldRecoverAfterStage(mode, target, target + 1)) break
+    }
+  } else {
+    for (const key of sectorHulls(stage, mode)) keys.add(key)
+  }
+  return [...keys]
+}
+
+export async function prepareFlightHulls(ships: ThreeShipPresentation, stage: number, mode: RaidMode,
+  active: () => boolean, progress: (percent: number) => void) {
+  const pending = flightHulls(stage, mode).filter(key => !ships.hasPreparedHull(key))
+  if (!pending.length || !active()) return
+  let next = 0, done = 0
+  progress(0)
+  const load = async () => {
+    while (next < pending.length && active() && ships.reusable) {
+      const key = pending[next++]
+      // An optional actor can retry on approach without blocking the pilot.
+      try { await ships.prepareHull(key) }
+      catch (error) { console.warn('Flight preparation failed', key, error) }
+      if (active()) progress(Math.round(++done * 100 / pending.length))
+    }
+  }
+  await Promise.all([load(), load()])
+}
+
 // Start at carrier approach, then join these same cached promises on launch.
 // Guests can prepare the host's chosen encounter without making a local roll.
 export async function prepareCarrierEncounter(ships: ThreeShipPresentation, background: PixiRaidBackground,
@@ -89,14 +127,19 @@ export function canStreamSector({ raidMode, phase, stageClear }: Pick<Snapshot, 
 // Regular stages open with ten seconds of scouts. Keep the first moments of
 // control clear and space out completions, even when the idle queue is empty.
 export function streamSector(ships: ThreeShipPresentation, background: PixiRaidBackground,
-  stage: number, mode: RaidMode, assist?: string | null, nextRush?: number | null) {
+  stage: number, mode: RaidMode, assist?: string | null, nextRush?: number | null, preflight = false) {
   const jobs: Array<() => Promise<void>> = []
   const rush = mode === 'bossRush'
   const encounters = mode === 'endless' ? [] : sectorBosses(stage, mode, nextRush)
+    .filter(target => !preflight || !shouldRecoverAfterStage(mode, stage, target.stage))
   if (encounters.some(({kind}) => kind === 'squid' || kind === 'snake')) jobs.push(() => background.prepareTerrain())
   if (encounters.some(({kind}) => kind === 'final' || kind === 'devil')) jobs.push(() => background.prepareScenery('final'))
   if (assist && encounters.some(({kind}) => kind === 'devil')) jobs.push(() => ships.prepareHull(assist))
-  for (const key of sectorHulls(stage, mode, nextRush)) jobs.push(() => ships.prepareHull(key))
+  const deferred = preflight && shouldRecoverAfterStage(mode, stage, stage + 1)
+    ? bossHull(stage === MAX_RAID_STAGE ? 'devil' : getCampaignBossKind(stage + 1), stage + 1) : undefined
+  for (const key of sectorHulls(stage, mode, nextRush)) {
+    if (key !== deferred && !ships.hasPreparedHull(key)) jobs.push(() => ships.prepareHull(key))
+  }
   // The first scripted pass is 38 seconds into Stage 1.
   if (stage === 1 && mode === 'campaign') jobs.push(() => background.prepareScenery('cruise'))
 

@@ -232,6 +232,8 @@ export class ThreeShipPresentation implements LiveHullSink {
     return pool
   }
 
+  hasPreparedHull(key: string) { return this.nodePools.has(hullKey(key)) }
+
   prepareHull(key:string):Promise<void>{
     key=hullKey(key)
     const pending=this.preparations.get(key)

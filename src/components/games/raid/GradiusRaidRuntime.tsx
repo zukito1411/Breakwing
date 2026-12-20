@@ -37,7 +37,7 @@ import { WorldStories } from './worldStories'
 import { CRUISE_FLYBY_START, STAGE_ONE_CRUISE_SEQUENCE_END } from './cruiseTiming'
 import { HOSTILE_PROJECTILE_COLOR } from './hostileProjectileArt'
 import { enemyHullKey } from './enemyHulls'
-import { canStreamSector, crewHulls, entryHulls, prepareCarrierEncounter, streamSector } from './sectorPreparation'
+import { canStreamSector, crewHulls, entryHulls, prepareCarrierEncounter, prepareFlightHulls, streamSector } from './sectorPreparation'
 import { mountRaid } from './raidRenderers'
 import type { ThreeShipPresentation } from './threeShipPresentation'
 import { drawDragoonFallback } from './dragoonFallback'
@@ -99,6 +99,7 @@ import { RAID_ELITE_SPRITE_COUNT, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, 
 import { getGameAudioMixSettings, getGameSoundBgmDuckProfile, getGameSoundEnabled, getGraphicsQuality, getPublicAssetUrl, playGameSound, playRaidCue, registerGameSoundDucker, setGameAudioMixSettings, setGraphicsQuality, stopBGM, stopGameSounds } from '../sound'
 import type { AudioMixSettings, GraphicsQuality } from '../sound'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supportsChase, useRaidFlightView } from './flightView'
 import { FlightViewControls } from '../../ui/FlightViewControls'
 import { GameDialog } from '../../ui/GameDialog'
@@ -348,7 +349,10 @@ export function GradiusRaid({
   const controllerNavigationRef = useRef(new ControllerMenuNavigation())
   const controllerTargetsRef = useRef<{ p1: Vec | null; p2: Vec | null }>({ p1: null, p2: null })
   const selectedShipRef = useRef<ShipOption>(initialShip)
-  const progressRef = useRef(loadProgress())
+  // useRef arguments are evaluated on every HUD render. Read saves once
+  // here and keep the explicit refreshes at launch and loadout changes.
+  const [initialProgress] = useState(loadProgress)
+  const progressRef = useRef(initialProgress)
   const practiceStageRef = useRef<number | null>(null)
   const lastHitRef = useRef<RunResult['lastHit']>(undefined)
   const [drillStage,setDrillStage] = useState(1)
@@ -412,7 +416,8 @@ export function GradiusRaid({
   const guestLocalWeaponCooldownsRef = useRef<Record<WeaponKey, number>>({ ...EMPTY_WEAPON_TIMERS })
   // Stable ref to firePlayer so predictGuestPlayer can call it without a forward-declaration issue
   const firePlayerRef = useRef<(player: Player) => void>((_p: Player) => {})
-  const playerRef = useRef<Player>(getInitialPlayer())
+  const [initialPlayer] = useState(() => getInitialPlayer())
+  const playerRef = useRef<Player>(initialPlayer)
   const devilAssistPlayerRef = useRef<Player | null>(null)
   const devilAssistMoveTargetRef = useRef<Vec | null>(null)
   const devilAssistEntryRef = useRef(0)
@@ -506,8 +511,12 @@ export function GradiusRaid({
   const lastRandomEventKindRef = useRef<RaidRandomEventKind | null>(null)
   const blackHoleSeenRef = useRef(false)
   const localDerelictWreckTestTriggeredRef = useRef(false)
-  const highScoreRef = useRef(getHighScore())
-  const unlockedStageRef = useRef(getUnlockedStage())
+  const [initialHighScore] = useState(getHighScore)
+  const [initialUnlock] = useState(getUnlockedStage)
+  const highScoreRef = useRef(initialHighScore)
+  const unlockedStageRef = useRef(initialUnlock)
+  const preparingFlightRef = useRef(false)
+  const [flightLoad, setFlightLoad] = useState<number | null>(null)
   const [carrierAudio] = useState(() => new CarrierAudio())
   const [fleetAudio] = useState(() => new FleetAudio())
   const [openingCue, setOpeningCue] = useState<'departure' | 'charge' | 'recovery' | null>(null)
@@ -615,7 +624,8 @@ export function GradiusRaid({
       }
       const next = snapshot.raidMode === 'bossRush' ? nextBoss(snapshot.stageTheme) : undefined
       if (!liveHullsEnabled()) prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode, next)
-      stop = streamSector(ships, sky, snapshot.stageTheme, snapshot.raidMode, assist, next)
+      stop = streamSector(ships, sky, snapshot.stageTheme, snapshot.raidMode, assist, next,
+        flightViewRef.current === 'chase' && !multiplayerSessionRef.current)
     })
     return () => { cancelled = true; stop?.() }
   }, [snapshot.stageTheme, snapshot.raidMode, activeSector, recoveryStage, recoveryBoss, hangarTrial])
@@ -4275,6 +4285,25 @@ export function GradiusRaid({
       }
       await Promise.all(tasks)
       if (ships !== shipsRef.current) return
+      // Keep model compilation off active flight frames. The second click
+      // authorizes an already prepared launch. Online pilots stay in sync
+      // with the host and use the paced loader instead.
+      if (!training && !session && flightViewRef.current === 'chase' && mode !== 'bossRush' &&
+          (phaseRef.current !== 'briefing' || (recovery && recovery.targetStage !== recovery.sourceStage))) {
+        const active = () => ships === shipsRef.current && !!rootRef.current?.isConnected
+        preparingFlightRef.current = true
+        try {
+          await prepareFlightHulls(ships, stage, mode, active, setFlightLoad)
+          if (!active()) return
+          if (mode === 'campaign' && stage === 1) await sky.prepareScenery('cruise')
+          if (!active()) return
+          // Refresh the selected crew last on devices with a small pool.
+          for (const key of keys) await ships.prepareHull(key)
+        } finally {
+          preparingFlightRef.current = false
+          setFlightLoad(null)
+        }
+      }
     } catch {
       setShipRendererError('The 3D hull could not load. Check the connection and reload.')
       return
@@ -9360,7 +9389,7 @@ export function GradiusRaid({
       const phase = phaseRef.current
       const drawStart = measured ? performance.now() : 0
       frameStep = 'draw'
-      if (!hangarTrial || phase !== 'select') drawFxCanvas(time)
+      if (!preparingFlightRef.current && (!hangarTrial || phase !== 'select')) drawFxCanvas(time)
       consecutiveDrawFailures = 0
       frameStep = 'snapshot'
       const drawMs = measured ? performance.now() - drawStart : 0
@@ -9722,7 +9751,7 @@ export function GradiusRaid({
   const coreLanderUnlocked = isCoreLanderUnlocked(progressRef.current)
   const playerVisualShipKey = getRaidPlayerVisualShipKey(player, progressRef.current)
   const allyVisualShipKey = snapshot.allyPlayer ? getRaidPlayerVisualShipKey(snapshot.allyPlayer, progressRef.current) : ''
-  const checkpointStage = getCheckpointStage()
+  const checkpointStage = snapshot.phase === 'playing' ? 1 : getCheckpointStage()
   const stageSelectButtons = Array.from({ length: MAX_RAID_STAGE }, (_, index) => index + 1)
   const specialModel = getPlayerCoreLanderCombatModel(player, progressRef.current)
   const usingEpyon = specialModel === 'epyon'
@@ -10173,6 +10202,14 @@ export function GradiusRaid({
         </div>
       )}
 
+      {flightLoad !== null && createPortal(
+        <div role="status" style={{position:'fixed', zIndex:2147483647, left:'50%', bottom:'12%',
+          transform:'translateX(-50%)', padding:'10px 18px', background:'#09151fee', color:'#e4f8ff',
+          borderRadius:8, fontSize:14, fontVariantNumeric:'tabular-nums', pointerEvents:'none'}}>
+          {menuText.loadingAssets} {flightLoad}%
+          <progress aria-label={menuText.loadingAssets} value={flightLoad} max={100}
+            style={{display:'block', width:'100%', height:5, marginTop:6, accentColor:'#67e8f9'}} />
+        </div>, document.body)}
       {showAssetPreloadOverlay && (
         <div className="raid__asset-loading" role="status" aria-live="polite">
           <div className="raid__asset-loading-panel">
