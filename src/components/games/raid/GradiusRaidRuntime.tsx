@@ -1,7 +1,7 @@
 import { ComfortControls, comfort, useComfort } from './ComfortControls'
 import { goalText, weeklyBosses } from './sortieGoals'
 import { resumeGuest } from './rejoin'
-import { guideText, modelGuide } from './flightGuide'
+import { guideText } from './flightGuide'
 import { creditPilot, teamScore } from './teamScore'
 import { GundamPicker } from './GundamPicker'
 import { FlightSchool, needsFlightSchool } from './flightSchool'
@@ -85,7 +85,7 @@ import { missileLaunchScale, homingCruiseSpeed, missileVisualScale } from './mis
 import { MissileSmokeTrails } from './missileSmoke'
 import { impactFrameProgress, explosionDiameter, impactAlpha, rippleLifetime, rippleReplacement } from './combatFeel'
 import { useDoorCallback, useDoorState, useSpaceDoor } from '../../ui/SpaceDoor'
-import { getLanguageText, getRaidText, getReleaseText } from '../../../i18n'
+import { getLanguageText, getRaidText } from '../../../i18n'
 import { getCommandText } from '../../../commandText'
 import { FleetAudio } from '../fleetAudio'
 import { FleetRadio } from '../FleetRadio'
@@ -97,8 +97,7 @@ import { RAID_ELITE_SPRITE_COUNT, getRaidAlienSpriteUrl, getRaidEliteSpriteUrl, 
 import { getGameAudioMixSettings, getGameSoundBgmDuckProfile, getGameSoundEnabled, getGraphicsQuality, getPublicAssetUrl, playGameSound, playRaidCue, registerGameSoundDucker, setGameAudioMixSettings, setGraphicsQuality, stopBGM, stopGameSounds } from '../sound'
 import type { AudioMixSettings, GraphicsQuality } from '../sound'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { requestDisplayOrientation } from '../../../native/displayOrientation'
-import { supportsChase, useRaidFlightView, restoreDisplayOrientation } from './flightView'
+import { supportsChase, useRaidFlightView } from './flightView'
 import { FlightViewControls } from '../../ui/FlightViewControls'
 import { GameDialog } from '../../ui/GameDialog'
 import { GameButton } from '../../ui/GameButton'
@@ -250,7 +249,7 @@ function SpecialHoldMeter({press, pilot, side}: {press:SpecialPress; pilot:Playe
 export function GradiusRaid({
   onClose,
   initialMode = 'campaign',
-  trialModel, onTrial,
+  testFlight,
   multiplayerSession,
   sameScreenCoop = false,
   sameScreenGuestShipKey = 'fast',
@@ -261,8 +260,7 @@ export function GradiusRaid({
   onRunComplete,
 }: {
   onClose: (destination?: 'title') => void
-  trialModel?: CoreLanderModel
-  onTrial?: (model: CoreLanderModel) => void
+  testFlight?: { shipKey: string; visualKey: string }
   initialMode?: RaidMode
   multiplayerSession?: RaidMultiplayerSession | null
   sameScreenCoop?: boolean
@@ -274,15 +272,15 @@ export function GradiusRaid({
   onRunComplete?: (result: RunResult, retry?: (onStarted: () => void) => void) => void
 }) {
   const initialRaidMode: RaidMode = multiplayerSession || sameScreenCoop ? 'campaign' : initialMode
-  const loaner = !sameScreenCoop && !multiplayerSession ? trialModel : undefined
-  const initialShip = SHIP_OPTIONS.find(ship => ship.key === (loaner ? 'coreLander' : initialShipKey)) ?? SHIP_OPTIONS[0]
+  const hangarTrial = !sameScreenCoop && !multiplayerSession ? testFlight : undefined
+  const initialShip = getShipByKey(hangarTrial?.shipKey ?? initialShipKey)
+  const trialArtwork = hangarTrial && sanitizePlayerVisualShipKey(initialShip.key, hangarTrial.visualKey)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const [selectedShipKey, setSelectedShipKey] = useState(initialShip.key)
   const chaseAllowed = supportsChase(selectedShipKey) &&
     (!sameScreenCoop || supportsChase(sameScreenGuestShipKey)) &&
     !multiplayerSession?.players.some(p => !supportsChase(p.shipKey))
-  const [savedView, setFlightView] = useRaidFlightView(chaseAllowed)
-  const flightView = loaner ? 'chase' : savedView
+  const [flightView, setFlightView] = useRaidFlightView(chaseAllowed)
   const landscape = flightView !== 'vertical'
   const flightViewRef = useRef(flightView)
   flightViewRef.current = flightView
@@ -548,7 +546,7 @@ export function GradiusRaid({
   const stopRaidBgmRef = useRef<() => void>(() => {})
   const selectedGundam = progressRef.current.coreLanderModel
   useEffect(() => {
-    const visualKey = loaner ?? getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
+    const visualKey = trialArtwork ?? getDefaultPlayerVisualShipKey(selectedShipKey, progressRef.current)
     const keys=new Set([visualKey])
     if(selectedShipKey==='mesiah')keys.add(getRaidShipBaseVisualKey(visualKey)==='mesiahWhite'?'mesiahRaptorWhite':'mesiahRaptorBlack')
     if(selectedShipKey==='dreadnought'){keys.add('rocket');keys.add('spaceEt')}
@@ -562,7 +560,8 @@ export function GradiusRaid({
   const [settingsOpen, setSettingsOpen] = useDoorState(false)
   const [difficultyOpen, setDifficultyOpen] = useDoorState(false)
   const [audioMix, setAudioMix] = useState<AudioMixSettings>(() => getGameAudioMixSettings())
-  const [assetPreload, setAssetPreload] = useState<RaidAssetPreloadState>(getRaidAssetPreloadInitialState)
+  const [assetPreload, setAssetPreload] = useState<RaidAssetPreloadState>(() =>
+    isCoOpActive() ? getRaidAssetPreloadInitialState() : {status: 'idle', loaded: 0, total: 1})
   const [snapshot, setSnapshot] = useState<Snapshot>(() => ({
     phase: 'select',
     player: getInitialPlayer(),
@@ -590,9 +589,9 @@ export function GradiusRaid({
     raidMode: initialRaidMode,
   }))
   useEffect(() => {
-    if (!loaner && snapshot.phase === 'playing' && !schoolRef.current)
+    if (!hangarTrial && snapshot.phase === 'playing' && !schoolRef.current)
       prepareSectorBosses(snapshot.stageTheme, snapshot.raidMode)
-  }, [snapshot.stageTheme, snapshot.raidMode, snapshot.phase, loaner])
+  }, [snapshot.stageTheme, snapshot.raidMode, snapshot.phase, hangarTrial])
   const [multiplayerConnection, setMultiplayerConnection] = useState<{
     quality: MultiplayerConnectionQuality
     label: string
@@ -615,6 +614,8 @@ export function GradiusRaid({
   }, [])
 
   useEffect(() => {
+    // A network guest needs the full fleet before the host can send a snapshot.
+    if (!isCoOpActive()) return
     void preloadRaidAssetsForMenu(true).catch(error => {
       console.warn('Raid background preparation failed:', error)
       setAssetPreload(state => ({ ...state, status: 'error' }))
@@ -2004,12 +2005,15 @@ export function GradiusRaid({
     const ships = new ThreeShipPresentation(setShipRendererError)
     pixiBackgroundRef.current = background
     shipsRef.current = ships
-    const preparation = Promise.all([background.init(host, setShipRendererError),ships.init(shipHost, flightViewRef.current === 'chase')]).then(([backgroundReady,shipReady]) => {
+    const preparation = Promise.all([
+      background.init(host, setShipRendererError, !!hangarTrial),
+      ships.init(shipHost, flightViewRef.current === 'chase', !isCoOpActive()),
+    ]).then(([backgroundReady,shipReady]) => {
       if (cancelled) return false
       // Exercise the real screen path while Start is still waiting for renderer
       // preparation. Tiny offscreen shader warmups miss first-use screen batches,
       // gradients and textures that otherwise hitch the first docked frame.
-      if (backgroundReady && shipReady) {
+      if (backgroundReady && shipReady && !hangarTrial) {
         drawFxCanvas(performance.now())
       }
       if (!backgroundReady && pixiBackgroundRef.current === background) pixiBackgroundRef.current = null
@@ -2034,6 +2038,7 @@ export function GradiusRaid({
 
   useEffect(() => {
     if (typeof window === 'undefined') return
+    if (hangarTrial) return
     const warmupTimer = window.setTimeout(() => {
       warmRaidGeneratedEffectSprites()
       warmPickupVoiceSamples()
@@ -4133,9 +4138,35 @@ export function GradiusRaid({
     if(action)activateNuke(pilot,action==='hold')
   },[specialPilot,canPressSpecial,specialPress,activateNuke])
 
+  const clearPointer = useCallback(() => {
+    const id = steeringPointerIdRef.current
+    pointerTargetRef.current = null
+    pointerVisualRef.current = null
+    steeringPointerIdRef.current = null
+    touchStick.reset()
+    const root = rootRef.current
+    if (id !== null && root?.hasPointerCapture(id)) root.releasePointerCapture(id)
+  }, [touchStick])
+
+  const clearTraining = useCallback(() => {
+    schoolRef.current = null
+    specialPress[0].cancel()
+    keysRef.current.clear()
+    clearPointer()
+    burstIntroRef.current = null
+    godBarrageRef.current = null
+    nukeStrikeRef.current = null
+    nukeFlashRef.current = 0
+    enemiesRef.current.length = shotsRef.current.length = enemyShotsRef.current.length = powerUpsRef.current.length = 0
+    recycleSparkList(sparksRef.current)
+    recycleRippleList(ripplesRef.current)
+    godMeleeStrikesRef.current = []
+    muzzleFlashesRef.current = []
+  }, [clearPointer, specialPress])
+
   const prepareSortie = async (
     startStage: number = 1, fullyBuffed: boolean = false, mode: RaidMode = raidModeRef.current, launchDirectly = false,
-    onStarted?: () => void, training: boolean | 'quick' = false,
+    onStarted?: () => void, training: boolean | 'quick' | 'trial' = false,
   ) => {
     const session = multiplayerSessionRef.current
     const sameScreen = sameScreenCoopRef.current
@@ -4146,12 +4177,18 @@ export function GradiusRaid({
     if (session && !session.isHost) return
     stopGameSounds()
     try {
-      if (launchDirectly && !training) await preloadCarrierAssets()
-      else await preloadRaidAssetsForMenu(true)
-      if (rendererPreparationRef.current && !await rendererPreparationRef.current) return
-      const visual = loaner ?? getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
-      await loadHull(visual)
-      await shipsRef.current?.prepareHull(visual)
+      const visual = trialArtwork ?? getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
+      // Decode the selected hull alongside renderer startup. Drills have no
+      // docking sequence, stage hazards, or campaign bosses.
+      const ships = shipsRef.current
+      const [ready] = await Promise.all([
+        rendererPreparationRef.current ?? true,
+        loadHull(visual),
+        training ? undefined : preloadRaidAssetsForMenu(true),
+      ])
+      if (!ready || !rootRef.current?.isConnected || ships !== shipsRef.current) return
+      await ships?.prepareHull(visual)
+      if (!training && !sameScreen && !session) await ships?.prepareCampaignHulls()
       if (!training && (selectedShipRef.current.key === 'coreLander' || (sameScreen && sameScreenGuestShipKeyRef.current === 'coreLander') ||
           session?.players.some(p=>p.shipKey === 'coreLander'))) {
         shipsRef.current?.prepareArchangel()
@@ -4177,20 +4214,7 @@ export function GradiusRaid({
       return
     }
     if (!rootRef.current?.isConnected) return
-    if (schoolRef.current) {
-      // Nothing from a drill should follow the pilot onto the carrier.
-      schoolRef.current = null
-      specialPress[0].cancel()
-      keysRef.current.clear()
-      clearPointer()
-      burstIntroRef.current = null
-      godBarrageRef.current = null
-      nukeStrikeRef.current = null
-      nukeFlashRef.current = 0
-      enemiesRef.current.length = shotsRef.current.length = enemyShotsRef.current.length = powerUpsRef.current.length = 0
-      recycleSparkList(sparksRef.current)
-      recycleRippleList(ripplesRef.current)
-    }
+    if (schoolRef.current) clearTraining()
     if (launchDirectly) {
       pendingCarrierLaunchRef.current = { startStage, fullyBuffed, mode }
       carrierStopRef.current = null
@@ -4274,7 +4298,7 @@ export function GradiusRaid({
         ? guestArtwork(guestShip.key)
         : guestRoomPlayer?.visualShipKey ?? getDefaultPlayerVisualShipKey(guestShip.key, progressRef.current),
     )
-    const localVisualShipKey = loaner ?? getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
+    const localVisualShipKey = trialArtwork ?? getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current)
 
     if (session?.isHost) {
       selectedShipRef.current = hostShip
@@ -4361,7 +4385,7 @@ export function GradiusRaid({
     stageEntryRef.current = underway ? MESIAH_ENTRY_SECONDS : CARRIER_LAUNCH_SECONDS - launchOffset
     initialLaunchRef.current = true
     if (training) {
-      schoolRef.current = new FlightSchool(getPlayerCoreLanderCombatModel(playerRef.current, progressRef.current), loaner ? 'trial' : training === 'quick' ? 'quick' : 'full')
+      schoolRef.current = new FlightSchool(getPlayerCoreLanderCombatModel(playerRef.current, progressRef.current), typeof training === 'string' ? training : 'full')
       sceneryRunTokenRef.current = performance.now()
       stageEntryRef.current = 0
       initialLaunchRef.current = false
@@ -4445,13 +4469,12 @@ export function GradiusRaid({
   }
   const resetGame = useCarrierLaunchRequest(phaseRef, prepareSortie)
   useEffect(() => {
-    if (!loaner) return
+    if (!hangarTrial) return
     // A trial already entered through the Hangar doors. A second door
     // request can be ignored while the screen transition is finishing.
-    void requestDisplayOrientation(true)
-    const id = window.setTimeout(() => void prepareSortie(1, false, 'campaign', true, undefined, true), 0)
-    return () => { window.clearTimeout(id); restoreDisplayOrientation() }
-  }, [loaner])
+    const id = window.setTimeout(() => void prepareSortie(1, false, 'campaign', true, undefined, 'trial'), 0)
+    return () => window.clearTimeout(id)
+  }, [hangarTrial])
 
   useEffect(() => {
     const session = multiplayerSessionRef.current
@@ -4518,6 +4541,10 @@ export function GradiusRaid({
     setLaunchMenu(null)
     resetGame(1, false, 'campaign', true, undefined, true)
   }
+  const startTestFlight = () => {
+    if (isCoOpActive()) return
+    resetGame(1, false, 'campaign', true, undefined, 'trial')
+  }
   const skipTraining = () => {
     rememberTutorial('skipped')
     setLaunchMenu(null)
@@ -4548,7 +4575,7 @@ export function GradiusRaid({
       return
     }
     const pilot = playerRef.current
-    if (phaseRef.current !== 'briefing' || pilot.ship.key !== 'coreLander' || carrierStopRef.current?.debrief) return
+    if (phaseRef.current !== 'briefing' || pilot.ship.key !== 'coreLander' || !carrierStopRef.current || carrierStopRef.current.debrief) return
     if (pilot.visualShipKey === model) { setPickingGundam(false); return }
     changeAtDock(async () => {
       try {
@@ -5609,7 +5636,7 @@ export function GradiusRaid({
 
   const submitRaidLeaderboardScore = useCallback((score: number) => {
     const session = multiplayerSessionRef.current
-    if (practiceRouteRef.current || loaner || schoolRef.current || (session && !session.isHost)) return
+    if (practiceRouteRef.current || hangarTrial || schoolRef.current || (session && !session.isHost)) return
     if (leaderboardSubmittedRef.current || score <= 0) return
 
     const coOpRun = coOpRunRef.current
@@ -5630,7 +5657,7 @@ export function GradiusRaid({
   }, [playerName])
 
   const reportRaidRunComplete = useCallback((status: RunStatus) => {
-    if (loaner || schoolRef.current || runReportedRef.current) return
+    if (hangarTrial || schoolRef.current || runReportedRef.current) return
     const player = playerRef.current
     const remotePlayer = remotePlayerRef.current
     const score = teamScore(player, remotePlayer)
@@ -5707,7 +5734,20 @@ export function GradiusRaid({
   }, [reportRaidRunComplete, startRaidBgm, syncSnapshot])
 
   const exitRaid = useCallback(() => {
-    if (loaner) { stopGameSounds(); scenePresentation.stop(); onClose(); return }
+    if (hangarTrial) { stopGameSounds(); scenePresentation.stop(); onClose(); return }
+    if (schoolRef.current?.trial) {
+      // Inline trials reuse both renderers and return to the same launch selection.
+      stopGameSounds()
+      stopRaidBgm()
+      scenePresentation.stop()
+      clearTraining()
+      raidModeRef.current = initialRaidMode
+      phaseRef.current = 'select'
+      playerRef.current = getInitialPlayer(selectedShipRef.current, getDefaultPlayerVisualShipKey(selectedShipRef.current.key, progressRef.current))
+      playerRef.current.sizeScale = shipSizeRef.current
+      syncSnapshot()
+      return
+    }
     const score = teamScore(playerRef.current, remotePlayerRef.current)
     const defeated = phaseRef.current === 'gameover'
     if (phaseRef.current === 'victory' || carrierStopRef.current?.debrief) {
@@ -5728,7 +5768,7 @@ export function GradiusRaid({
     scenePresentation.stop()
     if (defeated) multiplayerSessionRef.current = null
     onClose(defeated ? 'title' : undefined)
-  }, [onClose, reportRaidRunComplete, scenePresentation, submitRaidLeaderboardScore])
+  }, [onClose, reportRaidRunComplete, scenePresentation, submitRaidLeaderboardScore, clearTraining, initialRaidMode, stopRaidBgm, syncSnapshot, hangarTrial])
 
   const damagePlayer = useCallback((amount: number, targetPlayer = playerRef.current, contact?: Vec, cause: RunResult['lastHit'] = 'beam') => {
     const player = targetPlayer
@@ -9103,16 +9143,6 @@ export function GradiusRaid({
     if (phaseRef.current !== 'gameover') exitRaid()
   }, [exitRaid, pauseGame, resumeGame, syncSnapshot])
 
-  const clearPointer = useCallback(() => {
-    const id = steeringPointerIdRef.current
-    pointerTargetRef.current = null
-    pointerVisualRef.current = null
-    steeringPointerIdRef.current = null
-    touchStick.reset()
-    const root = rootRef.current
-    if (id !== null && root?.hasPointerCapture(id)) root.releasePointerCapture(id)
-  }, [touchStick])
-
   const pollRaidGamepads = useCallback((time: number, transitionBusy = false) => {
     const { primary, secondary } = controllerInputRef.current.poll(sameScreenCoopRef.current)
     const menuPad = primary ?? secondary
@@ -9259,7 +9289,7 @@ export function GradiusRaid({
       const phase = phaseRef.current
       const drawStart = measured ? performance.now() : 0
       frameStep = 'draw'
-      drawFxCanvas(time)
+      if (!hangarTrial || phase !== 'select') drawFxCanvas(time)
       consecutiveDrawFailures = 0
       frameStep = 'snapshot'
       const drawMs = measured ? performance.now() - drawStart : 0
@@ -9733,7 +9763,7 @@ export function GradiusRaid({
   const canControlOverlay = !isNetworkMultiplayer || Boolean(multiplayerSession?.isHost)
   const canUseCampaignStageTools = !isEndlessRun && !isBossRushRun && !isMultiplayer && completedCampaign && canControlOverlay
   const canContinueCampaignCheckpoint = !isEndlessRun && !isBossRushRun && !isMultiplayer && checkpointStage > 1
-  const showLaunchMenu = !loaner && snapshot.phase === 'select'
+  const showLaunchMenu = !hangarTrial && snapshot.phase === 'select'
   useEffect(() => {
     if (!showLaunchMenu) setLaunchMenu(null)
   }, [showLaunchMenu])
@@ -9741,7 +9771,7 @@ export function GradiusRaid({
   const launchTitle = isMultiplayer ? modeText.coop : isBossRushRun ? modeText.bossRush : isEndlessRun ? modeText.endless : modeText.campaign
   const primaryRaidMenuLabel = isBossRushRun ? menuText.startBossRushRaid : isEndlessRun ? menuText.startEndlessRaid : menuText.startRaid
   const startPractice = (route: number[]) => {
-    if (isMultiplayer || loaner) return
+    if (isMultiplayer || hangarTrial) return
     practiceRouteRef.current = route
     setLaunchMenu(null)
     resetGame(route[0], true, 'bossRush', true)
@@ -9881,6 +9911,8 @@ export function GradiusRaid({
       data-large-hud={options.large || undefined}
       data-dim={options.dim || undefined}
       data-training={school ? true : undefined}
+      data-trial-ship={school?.trial ? player.ship.key : undefined}
+      data-trial-artwork={school?.trial ? playerVisualShipKey : undefined}
       data-launch-menu={showLaunchMenu || undefined}
       data-controller-active={controllerActive || undefined}
       ref={rootRef}
@@ -9999,7 +10031,7 @@ export function GradiusRaid({
         <div ref={pixiBackgroundHostRef} className="raid__pixi-background" aria-hidden="true" />
         <canvas ref={exhaustCanvasRef} className="raid__exhaust-canvas" aria-hidden="true" />
         <div ref={shipHostRef} className="raid__ships-3d" aria-hidden="true" />
-        <RaidLaunchSequence landscape={landscape} deckRef={carrierDeckCanvasRef} />
+        {!hangarTrial && <RaidLaunchSequence landscape={landscape} deckRef={carrierDeckCanvasRef} />}
         <canvas ref={fxCanvasRef} className="raid__fx-canvas" />
         {showPerfHud && !landscape && <div ref={perfHudRef} className="raid__perf-hud" aria-hidden="true">Measuring FPS…</div>}
       </div>
@@ -10121,20 +10153,19 @@ export function GradiusRaid({
           : <div className="raid__stage-flash" style={{ opacity: stageFlashOpacity }} />
       )}
 
-      {loaner && snapshot.phase === 'select' && <button className="trial-loading" type="button" onClick={exitRaid}>{guideText[language].spinner} · {menuText.back}</button>}
-      {loaner && school?.complete && snapshot.phase === 'paused' && (
+      {hangarTrial && snapshot.phase === 'select' && <button className="trial-loading" type="button" onClick={exitRaid}>{guideText[language].spinner} · {menuText.back}</button>}
+      {school?.trial && school.complete && snapshot.phase === 'paused' && (
         <GameDialog className="school-dialog" aria-label={guideText[language].done} onDismiss={exitRaid}>
           <section className="trial-end">
             <small>{guideText[language].done} · 45s</small>
-            <h2>{getRaidGundamName(loaner)}</h2>
-            <p>{modelGuide(loaner,language).keys}</p>
+            <h2>{specialModel ? getRaidGundamName(specialModel) : selectedShipName}</h2>
             <p>{guideText[language].practice}</p>
-            <button type="button" className="raid__start" onClick={startTraining}>{guideText[language].replay}</button>
+            <button type="button" className="raid__start" onClick={startTestFlight}>{guideText[language].replay}</button>
             <button type="button" className="raid__menu-button" onClick={exitRaid}>{menuText.back}</button>
           </section>
         </GameDialog>
       )}
-      {!loaner && school?.complete && snapshot.phase === 'paused' && (
+      {!school?.trial && school?.complete && snapshot.phase === 'paused' && (
         <FlightSchoolDialog language={language} complete primary={openBriefing} secondary={startTraining}
           back={() => { schoolRef.current = null; phaseRef.current = 'select'; syncSnapshot() }} />
       )}
@@ -10145,15 +10176,14 @@ export function GradiusRaid({
             <h2>{menuText.paused}</h2>
             <div className="raid__records">
               <span>{school ? tutorialText.training : `${hudText.stage} ${snapshot.stageTheme}`}</span>
-              <span>{loaner && school ? school.remaining + "s" : school ? `${school.index + 1} / ${school.lessons.length}` : `${hudText.score} ${player.score.toLocaleString()}`}</span>
+              <span>{school?.trial ? school.remaining + "s" : school ? `${school.index + 1} / ${school.lessons.length}` : `${hudText.score} ${player.score.toLocaleString()}`}</span>
             </div>
             {!school && !practiceRouteRef.current && <small className="pilot-guide">{goalText(progressRef.current,language)}</small>}
             <ControllerFlightHints language={language} />
             <div className="raid__pause-actions">
-              {specialModel && <small className="pilot-guide">{modelGuide(specialModel, language).keys}</small>}
               {canControlOverlay ? <button type="button" className="raid__start" data-dialog-dismiss onClick={resumeGame}>{menuText.continue}</button> : null}
               <button type="button" className="raid__menu-button" onClick={() => setSettingsOpen(true)}>{menuText.settings}</button>
-              {loaner ? null : school ? <button type="button" className="raid__menu-button" onClick={skipTraining}>{tutorialText.skip}</button>
+              {school?.trial ? null : school ? <button type="button" className="raid__menu-button" onClick={skipTraining}>{tutorialText.skip}</button>
                 : canControlOverlay ? <button type="button" className="raid__menu-button" onClick={() => resetGame()}>{menuText.restart}</button> : null}
               <button type="button" className="raid__menu-button" data-dialog-dismiss onClick={exitRaid}>{hudText.exit}</button>
             </div>
@@ -10165,7 +10195,7 @@ export function GradiusRaid({
         <GameDialog className="raid__settings-overlay" aria-label={menuText.settings} onDismiss={() => setSettingsOpen(false)}>
           <div className="raid__panel raid__panel--settings">
             <h2>{menuText.settings}</h2>
-            {!loaner && <FlightViewControls chaseAllowed={chaseAllowed} language={language} view={flightView} onChange={next => {
+            {!hangarTrial && <FlightViewControls chaseAllowed={chaseAllowed} language={language} view={flightView} onChange={next => {
               keysRef.current.clear()
               remoteKeysRef.current.clear()
               clearPointer()
@@ -10258,7 +10288,7 @@ export function GradiusRaid({
         <RaidCarrierBriefing goal={snapshot.raidMode === 'campaign' ? goalText(progressRef.current,language) : undefined} archangel={briefingCarrier==='archangel'} language={language} mode={snapshot.raidMode} stage={carrierStop?.targetStage ?? snapshot.stageTheme}
           recoveryBoss={carrierStop?.boss} firstInterception={carrierStop?.firstInterception}
           shipName={player.ship.key === 'coreLander' ? getRaidGundamName(playerVisualShipKey) : player.ship.name} underway={mesiahUnderway} canLaunch={canControlOverlay}
-          onChangeGundam={!isNetworkMultiplayer && !carrierStop?.debrief && player.ship.key === 'coreLander' && coreLanderUnlocked
+          onChangeGundam={!isNetworkMultiplayer && carrierStop && !carrierStop.debrief && player.ship.key === 'coreLander' && coreLanderUnlocked
             ? () => setPickingGundam(true) : undefined}
           debrief={carrierStop?.debrief} onInterception={markHostileContactSeen}
           onLaunch={carrierStop?.debrief ? showRaidVictory : () => resetGame()}
@@ -10425,10 +10455,6 @@ export function GradiusRaid({
                 <span className="raid__kicker">{menuText.rocketRaid}</span>
                 <h2 id="raid-launch-title">{launchTitle}</h2>
               </div>
-              {selectedShipKey === 'coreLander' && coreLanderUnlocked && !isNetworkMultiplayer && (
-                <button type="button" className="raid__model-button" aria-haspopup="dialog"
-                  onClick={() => setPickingGundam(true)}>{getReleaseText(language).coreLanderModel}</button>
-              )}
               {canControlOverlay && <button type="button" className="raid__menu-button" onClick={exitRaid}>{menuText.back}</button>}
             </header>
             {canControlOverlay && (
@@ -10443,7 +10469,6 @@ export function GradiusRaid({
                 <span className="raid__launch-ship-copy">
                   <strong>{selectedShipName}</strong>
                   <span>{menuText.changeShip}</span>
-                  {selectedShipKey === 'coreLander' && <small>{modelGuide(progressRef.current.coreLanderModel,language).keys}</small>}
                 </span>
                 <span className="raid__launch-chevron" aria-hidden="true" />
               </button>
@@ -10451,8 +10476,8 @@ export function GradiusRaid({
             <div className="launch-camera">
               <FlightViewControls compact language={language} view={flightView} onChange={setFlightView} chaseAllowed={chaseAllowed} />
             </div>
-            {onTrial && !isMultiplayer && <button className="trial-button" type="button" onClick={() => onTrial('ooRaiser')}>
-              {guideText[language].try} 00 Raiser · 45s
+            {!isMultiplayer && <button className="trial-button" type="button" onClick={startTestFlight}>
+              {guideText[language].try} {selectedShipName} · 45s
             </button>}
             <footer className="raid__launch-actions">
               <button type="button" className="raid__start raid__launch-primary" data-menu-default onClick={canControlOverlay
@@ -10553,7 +10578,7 @@ export function GradiusRaid({
           </section>
         </GameDialog>
       )}
-      {pickingGundam && !isNetworkMultiplayer && (showLaunchMenu || snapshot.phase === 'briefing') && (
+      {pickingGundam && !isNetworkMultiplayer && (showLaunchMenu || (snapshot.phase === 'briefing' && carrierStop && !carrierStop.debrief)) && (
         <GundamPicker language={language} progress={progressRef.current} selected={progressRef.current.coreLanderModel}
           onBack={() => setPickingGundam(false)} onSelect={chooseGundam} />
       )}

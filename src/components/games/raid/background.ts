@@ -956,7 +956,7 @@ export class PixiRaidBackground {
     return app.renderer instanceof WebGLRenderer && app.renderer.context.isLost
   }
 
-  async init(host: HTMLDivElement, reportError?: (message: string) => void) {
+  async init(host: HTMLDivElement, reportError?: (message: string) => void, flightSchoolOnly = false) {
     try {
       const app = new Application()
       await app.init({
@@ -1118,7 +1118,7 @@ export class PixiRaidBackground {
       canvas.className = 'raid__pixi-background-canvas'
       host.textContent = ''
       host.appendChild(canvas)
-      await this.loadAssets()
+      await this.loadAssets(flightSchoolOnly)
       if (this.destroyed || this.app !== app) return false
       const sceneryTextures = [...this.paintedStarMaps.values(),...this.chaseSun.prepare(this.skyScene,this.scene)]
       if (this.solarCorona.texture !== Texture.EMPTY) sceneryTextures.push(this.solarCorona.texture)
@@ -1618,9 +1618,15 @@ export class PixiRaidBackground {
     }
   }
 
-  private async loadAssets() {
+  private async loadAssets(flightSchoolOnly: boolean) {
     await Promise.all([preloadCosmosArt(), preloadSurfaceArt(), preloadWreckArt(), preloadCelestialArt()])
-    const entries = (Object.entries(RAID_OTHER_ASSET_PATHS) as Array<[PixiRaidAssetKey, string]>).filter(([key]) => key !== 'nukeMissile')
+    // The standalone Hangar range never enters the squid or serpent arenas.
+    // Keep all terrain available to instances that can continue into a campaign.
+    const arenaOnly = flightSchoolOnly
+      ? new Set([...WATERY_WORLD_ISLAND_LAYERS, ...VOLCANIC_WORLD_ISLAND_LAYERS].map(layer => layer.asset))
+      : undefined
+    const entries = (Object.entries(RAID_OTHER_ASSET_PATHS) as Array<[PixiRaidAssetKey, string]>)
+      .filter(([key]) => key !== 'nukeMissile' && !arenaOnly?.has(key))
     await Promise.all(entries.map(async ([key, path]) => {
       try {
         const sprite = getRaidOtherCanvasSprite(key)

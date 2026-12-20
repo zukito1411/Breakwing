@@ -38,7 +38,7 @@ import {
   PerspectiveCamera, Scene, WebGLRenderer, Matrix4, type Material, type Object3D, type Texture, WebGLRenderTarget,
 } from 'three'
 import { sampleSurfaceWear } from './hullDamageSurface'
-import { ENEMY_HULL_KEYS, ENEMY_HULL_SPECS } from './enemyHulls'
+import { ENEMY_HULL_KEYS, ENEMY_HULL_SPECS, normalEnemyHullKey } from './enemyHulls'
 import { createShipLightingFrame, SHIP_LIGHTING_PALETTES, type ShipLightingFrame } from './shipLighting'
 import { prepareShipReflections } from './shipReflections'
 import { prepareHullSurfaces, type HullSurfaceBinding } from './shipSurface'
@@ -376,7 +376,28 @@ export class ThreeShipPresentation implements LiveHullSink {
     return this.chaseScenery
   }
 
-  async init(host: HTMLDivElement, chase = false) {
+  private fleetPreparation?: Promise<void>
+
+  // Single-player training only spawns variant zero. Keep the rest of the
+  // fleet out of the launch queue until the player commits to a real sortie.
+  prepareCampaignHulls() {
+    return this.fleetPreparation ??= this.prepareFleet().catch(error => {
+      this.fleetPreparation = undefined
+      throw error
+    })
+  }
+
+  private async prepareFleet() {
+    let next = 0
+    // Bound simultaneous mesh extraction, uploads and shader compilation.
+    await Promise.all(Array.from({length: 2}, async () => {
+      while (!this.disposed && next < ENEMY_HULL_KEYS.length) {
+        await this.prepareHull(ENEMY_HULL_KEYS[next++])
+      }
+    }))
+  }
+
+  async init(host: HTMLDivElement, chase = false, deferFleet = false) {
     if (this.disposed) return false
     try {
       const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
@@ -434,14 +455,8 @@ export class ThreeShipPresentation implements LiveHullSink {
       // The distant patrols share instanced flight frames. Warm the second
       // wing and orbital station before either can enter a visible frame.
       await Promise.all([this.prepareHull('gatling'), this.prepareHull('dreadnought')])
-      // Mesh extraction, native-paint uploads and shader compilation finish before
-      // gameplay. Two admissions at a time bound decode/worker/driver pressure.
-      let nextEnemy = 0
-      await Promise.all(Array.from({ length: 2 }, async () => {
-        while (!this.disposed && nextEnemy < ENEMY_HULL_KEYS.length) {
-          await this.prepareHull(ENEMY_HULL_KEYS[nextEnemy++])
-        }
-      }))
+      if (deferFleet) await this.prepareHull(normalEnemyHullKey(0))
+      else await this.prepareCampaignHulls()
       if (this.disposed) return false
       await renderer.compileAsync(this.world, this.camera)
       return !this.disposed

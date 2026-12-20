@@ -50,7 +50,8 @@ npm run preview
 Third Person is the default for new players. Choose Portrait, Landscape (side view) or Third Person on the launch screen. Your camera choice is remembered on this device. If your browser blocks automatic rotation, turn the phone to landscape for Third Person.
 
 - The full Flight School and the Quick Course run before Stage 1. Skipping dismisses the first-run prompt permanently. Both are available in Flight Setup.
-- In the Hangar, use Test flight to try any Gundam for 45 seconds. Trials use Third Person and keep your save and camera preference intact.
+- **Test flight** starts a 45-second practice run with the ship or model on display and the selected camera. You can preview locked units in the Hangar without equipping them. Trials give no rewards and return to the screen where you started.
+- Use **Change ship** to choose your loadout before starting. The opening carrier briefing keeps that choice. At a later carrier stop you can refit an unlocked Gundam.
 - Epyon, Strike Freedom and Infinite Justice have a second action. Hold Special for three seconds to trigger it. Use a short press for the primary action.
 - Clear the campaign to open Endless and Boss Rush. Existing unlocks carry over. Accumulate 5 million Endless points to open God Gundam, then earn 1 million shared Gundam points for Spiegel and 5 million for the remaining models.
 - Flight Setup offers practice with cleared bosses and a weekly three-boss route after campaign victory. These flights are unranked and grant no rewards.

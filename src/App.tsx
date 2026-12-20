@@ -40,7 +40,7 @@ import {
   type LanguageCode,
 } from './i18n'
 import { getOrCreateStoredPlayerId, getStoredPlayerName, getStoredRecoveryCode, hasStoredPlayerName, isCreatorPlayerName, registerPlayerName, restorePlayerName, sanitizePlayerName, saveStoredPlayerId, saveStoredPlayerName, saveStoredRecoveryCode, uploadPlayerProgress, type PlayerNameRegistrationResult } from './leaderboards'
-import { type CoreLanderModel, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE, getEquippedShipCosmetics, isCoreLanderUnlocked, isGradiusRaidEndlessUnlocked, isShipCosmeticUnlocked, loadProgress, normalizeProgress, progressTimestamp, mergeProgressForSync, markProgressSyncPending, getPendingProgressSyncToken, clearPendingProgressSyncToken, recordRunResult, resetProgressForNewAccount, saveProgress, setCoreLanderModel, SHIP_COSMETIC_SINGLE_RUN_SCORE, SHIP_COSMETIC_TOTAL_SCORE, type ProgressState, type ProgressUpdate, type RunResult } from './progression'
+import { type CoreLanderModel, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE, getEquippedShipCosmetics, isCoreLanderModelUnlocked, isCoreLanderUnlocked, CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE, WING_GUNDAM_UNLOCK_SCORE, isGradiusRaidEndlessUnlocked, isShipCosmeticUnlocked, loadProgress, normalizeProgress, progressTimestamp, mergeProgressForSync, markProgressSyncPending, getPendingProgressSyncToken, clearPendingProgressSyncToken, recordRunResult, resetProgressForNewAccount, saveProgress, setCoreLanderModel, SHIP_COSMETIC_SINGLE_RUN_SCORE, SHIP_COSMETIC_TOTAL_SCORE, type ProgressState, type ProgressUpdate, type RunResult } from './progression'
 import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 
 type ProgressionView = 'profile' | 'missions' | 'achievements' | 'codex' | 'stageMap'
@@ -155,7 +155,9 @@ function App() {
   const [startupReady, setStartupReady] = useState(() => !document.getElementById('startup-splash'))
   useEffect(() => startStudioSplash(() => setStartupReady(true)), [])
   const landscapeScreen = useLandscapeScreen()
-  const [screen, setScreen] = useDoorState<ScreenState>('title')
+  const [menuScreen, setScreen] = useDoorState<ScreenState>('title')
+  const [trial, setTrial] = useDoorState<{ shipKey: string; visualKey: string } | null>(null)
+  const screen = trial ? 'game' : menuScreen
   const [language, setLanguage] = useState<LanguageCode>(getInitialLanguage)
   const [raidLaunchMode, setRaidLaunchMode] = useState<RaidLaunchMode>('campaign')
   const [raidMultiplayerConnectionMode, setRaidMultiplayerConnectionMode] = useState<RaidMultiplayerConnectionMode>('online')
@@ -164,8 +166,7 @@ function App() {
   const [editingPilot,setEditingPilot] = useState<1|2>(2)
   const [sameScreenGuestShipKey, setSameScreenGuestShipKey] = useState('fast')
   const [guestModel, setGuestModel] = useState<CoreLanderModel>()
-  const [trialPicker, setTrialPicker] = useState(false)
-  const [trial, setTrial] = useState<{ model: CoreLanderModel; from: 'raidHangar' | 'game' } | null>(null)
+  const [previewModel, setPreviewModel] = useState<CoreLanderModel>()
   const [gundamPickerOpen, setGundamPickerOpen] = useState(false)
   const [hangarSection, setHangarSection] = useState<'overview' | 'systems' | 'cosmetics'>('overview')
   const [hangarShipKey, setHangarShipKey] = useState('rocket')
@@ -867,11 +868,6 @@ function App() {
     </GameDialog>
   ) : null
 
-  const testFlight = (model: CoreLanderModel) => {
-    setTrialPicker(false)
-    setTrial({ model, from: screen === 'raidHangar' ? 'raidHangar' : 'game' })
-    setScreen('game')
-  }
   const closeRocketRaid = (destination?: 'title') => {
     const nextProgress = loadProgress()
     setProgress(nextProgress)
@@ -1143,7 +1139,16 @@ function App() {
     const selectedShipCopy = raidText.ships[selectedShip.key as keyof typeof raidText.ships] ?? selectedShip
     const selectedMastery = progress.shipMastery[selectedShip.key] ?? { xp: 0, level: 1, runs: 0, bestScore: 0, totalScore: 0, victories: 0 }
     const selectedCosmetics = getEquippedShipCosmetics(progress, selectedShip.key)
-    const selectedSpriteKey = getDefaultPlayerVisualShipKey(selectedShip.key, progress)
+    // A locked preview stays local to this Hangar. Only an owned model can be equipped.
+    const hangarModel = previewModel ?? progress.coreLanderModel
+    const selectModel = (model: CoreLanderModel) => {
+      const owned = isCoreLanderUnlocked(progress) && isCoreLanderModelUnlocked(progress, model)
+      setPreviewModel(owned ? undefined : model)
+      if (owned) setProgress(setCoreLanderModel(model))
+      setGundamPickerOpen(false)
+    }
+    const selectedSpriteKey = selectedShip.key === 'coreLander' ? hangarModel : getDefaultPlayerVisualShipKey(selectedShip.key, progress)
+    const selectedName = selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name
     // Strike Freedom's side sprite is the airborne Canvas fallback.
     const previewSide = selectedSpriteKey !== 'strikeFreedom' && selectedSpriteKey !== 'infiniteJustice' && selectedSpriteKey !== 'ooRaiser' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
     const bankedPreviewNozzles = getRaidBankingNozzles(selectedSpriteKey, landscapeScreen)
@@ -1152,19 +1157,23 @@ function App() {
     const previewSize = selectedShip.key === 'mesiah' ? 136 : selectedShip.key === 'coreLander' ? 122 : 106
     const trailClass = selectedCosmetics.trail ? 'raid-hangar__trail raid-hangar__trail--active' : 'raid-hangar__trail'
     const selectedAttackClass = getHangarAttackClass(selectedShip.key)
-    const moves = selectedShip.key === 'coreLander' ? modelGuide(progress.coreLanderModel, language) : null
+    const moves = selectedShip.key === 'coreLander' ? modelGuide(hangarModel, language) : null
     const attackCopy = moves?.attack ?? text.raidHangar.attacks[selectedShip.key as keyof typeof text.raidHangar.attacks]
     const specialCopy = moves ? moves.keys + ' · ' + moves.details : text.raidHangar.specials[selectedShip.key as keyof typeof text.raidHangar.specials]
     const modelStats = progress.shipMastery['model.' + selectedSpriteKey]
     const isSelectedUnlocked = selectedShip.key === 'mesiah'
       ? canPlayGradiusEndless
       : selectedShip.key === 'coreLander'
-        ? isCoreLanderUnlocked(progress)
+        ? isCoreLanderUnlocked(progress) && isCoreLanderModelUnlocked(progress, hangarModel)
         : true
     const unlockCopy = isSelectedUnlocked
       ? text.raidHangar.unlocked
       : selectedShip.key === 'coreLander'
-        ? text.raidHangar.coreUnlock.replace('{score}', progress.gradiusEndlessTotalScore.toLocaleString() + ' / ' + CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE.toLocaleString())
+        ? !isCoreLanderUnlocked(progress)
+          ? text.raidHangar.coreUnlock.replace('{score}', progress.gradiusEndlessTotalScore.toLocaleString() + ' / ' + CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE.toLocaleString())
+          : hangarModel === 'spiegel'
+            ? text.raidHangar.coreModelUnlock.replace('{score}', CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE.toLocaleString())
+            : text.raidHangar.wingUnlock.replace('{score}', WING_GUNDAM_UNLOCK_SCORE.toLocaleString())
         : text.raidHangar.raidClearUnlock
 
     return (
@@ -1187,7 +1196,7 @@ function App() {
 
             <div className="raid-hangar__layout">
               <div className="raid-hangar__preview">
-                <FlightDeck ship={selectedSpriteKey} language={language} name={selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}
+                <FlightDeck ship={selectedSpriteKey} language={language} name={selectedName}
                   cosmetics={selectedCosmetics} unlocked={isSelectedUnlocked}>
                   <div className={isSelectedUnlocked ? 'raid-hangar__display' : 'raid-hangar__display raid-hangar__display--locked'}>
                     <div className={selectedCosmetics.aura ? 'raid-hangar__aura raid-hangar__aura--active' : 'raid-hangar__aura'} />
@@ -1223,15 +1232,16 @@ function App() {
                   cosmetics: releaseText.compactSections.cosmetics,
                 }} onChange={setHangarSection} />
                 <div className="hangar-model-actions">
-                  {selectedShip.key === 'coreLander' && isSelectedUnlocked && (
-                    <GundamSwitch language={language} progress={progress} selected={progress.coreLanderModel}
-                      onOpen={() => setGundamPickerOpen(true)} onSelect={model => setProgress(setCoreLanderModel(model))} />
+                  {selectedShip.key === 'coreLander' && (
+                    <GundamSwitch language={language} progress={progress} selected={hangarModel}
+                      onOpen={() => setGundamPickerOpen(true)} onSelect={selectModel} />
                   )}
-                  <button className="trial-button" type="button" onClick={() => setTrialPicker(true)}>{guide.trial} · 45s</button>
+                  <button className="trial-button" type="button" aria-label={[guide.trial, selectedName, '45s'].join(' · ')}
+                    onClick={() => setTrial({ shipKey: selectedShip.key, visualKey: selectedSpriteKey })}>{guide.trial} · 45s</button>
                 </div>
                 {hangarSection === 'overview' && <>
                   <div className="raid-hangar__selected">
-                    <h2>{selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name}</h2>
+                    <h2>{selectedName}</h2>
                     <span className={isSelectedUnlocked ? 'raid-hangar__status raid-hangar__status--ready' : 'raid-hangar__status'}>{unlockCopy}</span>
                   </div>
                   <p>{moves ? moves.attack + ' · ' + moves.keys : selectedShipCopy.role}</p>
@@ -1290,8 +1300,8 @@ function App() {
             <div className="raid-hangar__roster" aria-label={text.raidHangar.roster}>
               {RAID_HANGAR_SHIP_OPTIONS.map((ship) => {
                 const shipCopy = raidText.ships[ship.key as keyof typeof raidText.ships] ?? ship
-                const spriteKey = getDefaultPlayerVisualShipKey(ship.key, progress)
-                const unlocked = ship.key === 'mesiah'
+                const spriteKey = ship.key === selectedShip.key ? selectedSpriteKey : getDefaultPlayerVisualShipKey(ship.key, progress)
+                const unlocked = ship.key === selectedShip.key ? isSelectedUnlocked : ship.key === 'mesiah'
                   ? canPlayGradiusEndless
                   : ship.key === 'coreLander'
                     ? isCoreLanderUnlocked(progress)
@@ -1303,8 +1313,8 @@ function App() {
                     className={ship.key === selectedShip.key ? 'raid-hangar__ship-button raid-hangar__ship-button--active' : 'raid-hangar__ship-button'}
                     aria-pressed={ship.key === selectedShip.key}
                     onClick={() => {
-                      if (ship.key === 'coreLander' && unlocked && hangarShipKey === ship.key) setGundamPickerOpen(true)
-                      else setHangarShipKey(ship.key)
+                      if (ship.key !== hangarShipKey) setPreviewModel(undefined)
+                      setHangarShipKey(ship.key)
                     }}
                   >
                     <span className={unlocked ? 'raid-hangar__ship-thumb' : 'raid-hangar__ship-thumb raid-hangar__ship-thumb--locked'}>
@@ -1317,11 +1327,8 @@ function App() {
             </div>
           </div>
         </div>
-        {trialPicker && <GundamPicker language={language} progress={progress} selected="ooRaiser" trial
-          onBack={() => setTrialPicker(false)} onSelect={testFlight} />}
-        {gundamPickerOpen && <GundamPicker language={language} progress={progress} selected={progress.coreLanderModel}
-          onBack={() => setGundamPickerOpen(false)}
-          onSelect={model => { setProgress(setCoreLanderModel(model)); setGundamPickerOpen(false) }} />}
+        {gundamPickerOpen && <GundamPicker language={language} progress={progress} selected={hangarModel} allowPreview
+          onBack={() => setGundamPickerOpen(false)} onSelect={selectModel} />}
         {playerNamePrompt}
         {runResultsOverlay}
       </>
@@ -1508,14 +1515,13 @@ function App() {
   }
 
   if (trial) return <div className="app">
-    <GradiusRaid key={'trial-' + trial.model} trialModel={trial.model} language={language} playerName={playerName}
-      onClose={() => { setTrial(null); setScreen(trial.from); restoreDisplayOrientation() }} />
+    <GradiusRaid key={'trial-' + trial.visualKey} testFlight={trial} language={language} playerName={playerName}
+      onClose={() => setTrial(null)} />
   </div>
 
   return (
     <div className="app">
       <GradiusRaid key={loadoutRevision}
-        onTrial={raidMultiplayerSession || raidSameScreenCoop ? undefined : testFlight}
         onClose={closeRocketRaid}
         initialMode={raidLaunchMode}
         initialShipKey={raidMultiplayerSession || (raidSameScreenCoop && !sameScreenShipOptions.some(s=>s.key===hangarShipKey)) || (hangarShipKey === 'mesiah' && !canPlayGradiusEndless) || (hangarShipKey === 'coreLander' && !isCoreLanderUnlocked(progress)) ? undefined : hangarShipKey}

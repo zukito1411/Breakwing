@@ -56,8 +56,8 @@ export function FlightLesson({ course, language, controller, chase, side, pause 
   const command = getCommandText(language)
   const key = controller ? 'RB / R1' : touch ? text.special : keyName(comfort().special)
   let title: string, instruction: string
-  if (course.trial && model) {
-    title = modelGuide(model, language).keys
+  if (course.trial) {
+    title = model ? modelGuide(model, language).keys : [text.tap, key, hud.nuke].join(' · ')
     instruction = guideText[language].practice
   } else if (lesson === 'move') {
     title = text.move
@@ -83,7 +83,7 @@ export function FlightLesson({ course, language, controller, chase, side, pause 
     title = passed ? skill : (hold ? text.hold : text.tap) + ' ' + key + (hold ? ' · 3s' : '') + ' / ' + skill
     instruction = course.retry ? hold ? text.early : text.late : effect
   }
-  const icon = passed ? 'done' : lesson === 'tap' || lesson === 'hold' || lesson === 'aim' || lesson === 'dodge' ? lesson : 'move'
+  const icon = course.trial ? 'tap' : passed ? 'done' : lesson === 'tap' || lesson === 'hold' || lesson === 'aim' || lesson === 'dodge' ? lesson : 'move'
   return <div className="school-hud" data-step={lesson} data-cleared={passed || undefined}>
     <section className="school-order" role="status" style={{ borderLeftColor: passed ? '#76f6bb' : pickup ? powerColor(pickup) : undefined }}>
       <div className="school-icon" aria-hidden="true">

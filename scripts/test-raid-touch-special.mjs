@@ -26,7 +26,15 @@ const quickHandlers=quick.attributes.properties.find(ts.isJsxSpreadAttribute)
 assert.equal(quickHandlers.expression.getText(source),'specialControls(0)')
 const specialSource=readFileSync(new URL('../src/components/games/raid/epyon.ts', import.meta.url),'utf8')
 const pressSource=specialSource.slice(specialSource.indexOf('export const EXCALIBUR_HOLD_MS'),specialSource.indexOf('export function startExcalibur'))
-const inputSource=sourceText.slice(sourceText.indexOf('  const specialPilot ='),sourceText.indexOf('  const prepareSortie ='))
+// Extract just the runtime callbacks being exercised. The fixture owns its
+// pointer reset spy, independent of where the real reset hook is declared.
+const runtime = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'GradiusRaid')
+const inputSource = ['specialPilot', 'canPressSpecial', 'beginSpecial', 'pollSpecial'].map(name => {
+  const statement = runtime.body.statements.find(node => ts.isVariableStatement(node)
+    && node.declarationList.declarations.some(decl => decl.name.getText(source) === name))
+  assert.ok(statement, 'missing ' + name)
+  return statement.getText(source)
+}).join('\n')
 const pointerSource=sourceText.slice(sourceText.indexOf('  const specialControls='),sourceText.indexOf('  const transAm ='))
 const obj=(node, props)=>props.map(name=>name+':'+handler(node,name)).join(',')
 const harness = `
