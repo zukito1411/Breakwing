@@ -1,3 +1,4 @@
+import { preloadCarrierAssets } from './carrierAssets'
 import { PixiRaidBackground } from './background'
 import { ThreeShipPresentation } from './threeShipPresentation'
 import { loadHull, trimHullAssets } from './liveHullAssets'
@@ -100,14 +101,22 @@ export function mountRaid(host: HTMLDivElement, sky: HTMLDivElement, onError: Re
   return { ...slot.mount(host, onError, sky), background: slot.background! }
 }
 
-export function warmMenuFlight(visual: string, trial: boolean) {
+export function warmMenuFlight(visual: string, purpose: 'preview' | 'training' | 'campaign') {
   // Debounce rapid Hangar scrolling and yield to the menu's first paint.
   const timer = window.setTimeout(() => {
     if (document.hidden || slots.get(false)?.mounted) return
     const slot = getSlot(false)
     const keys = crewHulls([visual])
-    if (trial) for (const key of entryHulls(1, 'campaign', true)) keys.add(key)
-    void Promise.all([...keys].map(key => slot.warm(key))).catch(error => {
+    if (purpose !== 'preview') {
+      for (const key of entryHulls(1, 'campaign', purpose === 'training')) keys.add(key)
+    }
+    const jobs = [...keys].map(key => slot.warm(key))
+    // Only story and co-op have committed to a carrier launch. Do the
+    // dock decoding and mesh admission during the briefing and ship choice.
+    if (purpose === 'campaign') {
+      jobs.push(preloadCarrierAssets([visual]).then(() => {}), slot.warm('mesiahBlack'))
+    }
+    void Promise.all(jobs).catch(error => {
       console.warn('Optional flight warmup failed:', error)
     })
   }, 90)

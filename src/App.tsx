@@ -323,7 +323,8 @@ function App() {
     if (!startupReady || playingCodexStory) return
     if (screen === 'title' || screen === 'raidHangar' || screen === 'rocketMode' ||
         screen === 'raidStory' || screen === 'raidSameScreenBriefing' || screen === 'raidMultiplayer')
-      return warmMenuFlight(warmVisual, screen === 'raidHangar')
+      return warmMenuFlight(warmVisual, screen === 'raidHangar' ? 'training'
+        : screen === 'raidStory' || screen === 'raidSameScreenBriefing' || screen === 'raidMultiplayer' ? 'campaign' : 'preview')
   }, [startupReady, screen, playingCodexStory, warmVisual])
 
   useEffect(() => {

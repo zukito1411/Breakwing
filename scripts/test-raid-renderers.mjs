@@ -7,7 +7,7 @@ const bundle = await build({
   entryPoints: ['src/components/games/raid/raidRenderers.ts'],
   write: false, bundle: true, format: 'esm',
   plugins: [{ name: 'renderer-fixture', setup(api) {
-    api.onResolve({filter:/^\.\/(background|threeShipPresentation|liveHullAssets|sectorPreparation)$/},
+    api.onResolve({filter:/^\.\/(carrierAssets|background|threeShipPresentation|liveHullAssets|sectorPreparation)$/},
       ({path}) => ({path, namespace:'fixture'}))
     api.onLoad({filter:/.*/,namespace:'fixture'}, () => ({ contents: `
       export class ThreeShipPresentation {
@@ -20,8 +20,9 @@ const bundle = await build({
         destroy() { this.reusable = false }
       }
       export class PixiRaidBackground extends ThreeShipPresentation {}
+      export const preloadCarrierAssets = async () => {}
       export const loadHull = async () => {}, trimHullAssets = () => {}
-      export const crewHulls = crew => new Set(crew), entryHulls = () => ['target']
+      export const crewHulls = crew => new Set(crew), entryHulls = (_, mode, trial) => trial ? ['target'] : ['scout']
     ` }))
   } }],
 })
@@ -42,10 +43,10 @@ const advance = async ms => {
   await new Promise(resolve => setImmediate(resolve))
 }
 const mount = () => mountRaid({}, {}, () => assert.fail('Unexpected renderer error'))
-warmMenuFlight('cancelled', true)()
+warmMenuFlight('cancelled', 'training')()
 await advance(1000)
 assert.equal(timers.size, 0)
-warmMenuFlight('rocket', true)
+warmMenuFlight('rocket', 'training')
 await advance(1000)
 const first = mount()
 assert.ok(await first.ready)
@@ -71,7 +72,10 @@ assert.equal(repeat.ships.reusable, false)
 assert.equal(repeat.background.reusable, false)
 
 document.hidden = false
+warmMenuFlight('fast', 'campaign')
+await advance(1000)
 const stale = mount()
+assert.deepEqual([...stale.ships.prepared], ['fast', 'scout', 'mesiahBlack'])
 stale.release()
 const live = mount()
 assert.equal(await stale.ready, false)
