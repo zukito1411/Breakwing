@@ -324,8 +324,18 @@ export function interpolateEnemyVisual(previous: Enemy, next: Enemy, t: number) 
     const blend = Math.min(1, t)
     visual.rivalStrike = { ...b, age: a.age + (b.age - a.age) * blend,
       reach: a.reach + (b.reach - a.reach) * blend }
-    visual.x = b.fromX + (b.x - b.fromX) * visual.rivalStrike.reach
-    visual.y = b.fromY + (b.y - b.fromY) * visual.rivalStrike.reach
+    if (visual.rivalStrike.reach > 0) {
+      visual.x = b.fromX + (b.x - b.fromX) * visual.rivalStrike.reach
+      visual.y = b.fromY + (b.y - b.fromY) * visual.rivalStrike.reach
+    }
+  }
+  if (next.rival && previous.miniBossAttackIndex === next.miniBossAttackIndex) {
+    const blend = Math.min(1, t)
+    const arm = next.rivalEpyon, prior = previous.rivalEpyon
+    if (arm && prior && arm.move === prior.move)
+      visual.rivalEpyon = { ...arm, phase: prior.phase + (arm.phase - prior.phase) * blend }
+    const volley = next.rivalVolley, last = previous.rivalVolley
+    if (volley && last) visual.rivalVolley = { ...volley, age: last.age + (volley.age - last.age) * blend }
   }
   const crossfireTransition = next.cruiseManeuver === 'crossfire' && (previous.chargeTimer > 0) !== (next.chargeTimer > 0)
   const sameEliteAttack = !next.isMiniBoss || (previous.miniBossAttackIndex === next.miniBossAttackIndex && previous.miniBossAttack === next.miniBossAttack)

@@ -25,20 +25,21 @@ export const waveSegments=16
 export function sampleWave(points:Float32Array,shot:Shot,width:number,height:number,side:boolean,reduced:boolean,flight?:ChaseFlight) {
   const span=flight ? waveSpan(shot,100,100) : waveSpan(shot,width,height)
   const shape=waveShape(shot,span,reduced,side)
+  const direction=shot.rivalId===undefined ? 1 : -1
   const cos=Math.cos(shape.angle), sin=Math.sin(shape.angle)
   const start=Math.max(-1,shape.from), end=Math.min(1,shape.to)
   for(let i=0;i<=waveSegments;i++){
     const u=start+(end-start)*i/waveSegments
     const x=u*shape.size, y=(.67*u*u-.17)*shape.height
     if(flight){
-      const station=shot.y+(y-shape.offset)*.20
+      const station=shot.y+direction*(y-shape.offset)*.20
       const bow=y*.29
       points[3*i]=shot.x+x*cos-bow*sin
       points[3*i+1]=station
       points[3*i+2]=flight.shotLift(shot,station)-x*sin-bow*cos
     }else{
       points[3*i]=shot.x+(x*cos-y*sin)*100/width
-      points[3*i+1]=shot.y+(x*sin+y*cos-shape.offset)*100/height
+      points[3*i+1]=shot.y+direction*(x*sin+y*cos-shape.offset)*100/height
       points[3*i+2]=0
     }
   }
@@ -76,7 +77,7 @@ class Wave {
     return this
   }
 
-  hit(enemy:Enemy,lift=0) {
+  hit(enemy:Pick<Enemy,'id'|'x'|'y'|'radius'>,lift=0) {
     const radius=enemy.radius+this.thickness
     if(enemy.y<this.minY-radius || enemy.y>this.maxY+radius || this.struck.has(enemy.id))return false
     let nearest=Infinity

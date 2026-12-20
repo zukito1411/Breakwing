@@ -86,6 +86,10 @@ function track(lock:Lock,e:Enemy,view:ChaseFlight){
   lock.id=e.id; lock.x=e.x; lock.y=e.y; lock.lift=view.enemyLift(e)
 }
 
+export function duelRifle(p: Pick<Player,'x'|'y'>, power:number): Omit<Shot,'id'> {
+  return {kind:'freedomRay',railSide:1,x:p.x+1.8,y:p.y-4,vx:0,vy:-158,radius:1.7,damage:Math.ceil(power*.64)}
+}
+
 export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly Enemy[],emit:(shot:Omit<Shot,'id'>)=>void){
   const d=state(p)
   if(d.cut || p.fireCooldown>0)return
@@ -101,7 +105,7 @@ export function fireDuel(p:Player,attack:number,view:ChaseFlight,live:readonly E
   // Keep the sword out between linked cuts. Give the edge time to
   // clear the bore when the last nearby target drops out of reach.
   if(d.blade)return
-  emit({kind:'freedomRay',railSide:1,x:p.x+1.8,y:p.y-4,vx:0,vy:-158,radius:1.7,damage:Math.ceil(normalPower*.64)})
+  emit(duelRifle(p,normalPower))
   p.fireCooldown=.1
   return 'laser'
 }

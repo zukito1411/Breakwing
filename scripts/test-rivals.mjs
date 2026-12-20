@@ -4,6 +4,8 @@ import { build } from 'esbuild'
 const bundle = await build({
   stdin: { resolveDir: process.cwd() + '/src/components/games/raid', contents: `
     export * from './rivals'
+    export { epyonWave } from './epyonWave'
+    export { rivalPods } from './rivalRender'
     export { SHIP_OPTIONS } from './constants'
     export { enemyHullKey } from './enemyHulls'
     export { compactMotion, cloneEnemy, interpolateEnemyVisual } from './network'
@@ -13,6 +15,7 @@ const bundle = await build({
   define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 })
 const { SHIP_OPTIONS, rivalModel, RivalRoute, equipRival, advanceRival, activeRival,
+  beginRivalExit, advanceRivalExit, RIVAL_EXIT_SECONDS, epyonWave, rivalPods,
   strikeHits, RIVAL_RADIUS, enemyHullKey, compactMotion, cloneEnemy, interpolateEnemyVisual, getRaidBgmTrack,
   RAID_SOUNDTRACK_URLS } = await import('data:text/javascript;base64,' +
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
@@ -59,20 +62,55 @@ const challenger = model => {
   assert.equal(activeRival([{...enemy, hp: 0}]), undefined)
   return enemy
 }
+const weapons = {
+  wingGundam: ['laser', 'buster', 6], epyon: ['epyonSlash', 'whip', 1],
+  godGundam: ['coreBlast', 'melee', 5], spiegel: ['spiegelKunai', 'melee', 3],
+  strikeFreedom: ['freedomRay', 'dragoons', 6], infiniteJustice: ['freedomRay', 'melee', 3],
+}
 for (const model of [...ships, ...pairs.flat()]) {
   const enemy = challenger(model)
   const pilot = {x: 50, y: 82}
   const shots = []
-  let marks = 0, volleys = 0
+  let marks = 0, volleys = 0, impacts = 0
   for (let i = 0; i < 60 * 22; i++) {
     const action = advanceRival(enemy, pilot, [], 1/60, 1, 80, shot => shots.push(shot))
-    if (action === 'mark') marks++
+    if (action === 'mark') {
+      if (!marks) assert.equal(shots.length, weapons[model][2], model)
+      assert.equal(enemy.rivalStrike.weapon, weapons[model][1])
+      marks++
+    }
+    if (action === 'impact') {
+      const strike = enemy.rivalStrike
+      impacts++
+      if (strike.weapon === 'melee') assert.ok(Math.abs(enemy.x - strike.x) < .01)
+      if (strike.weapon === 'dragoons') {
+        const pods = rivalPods(enemy, strike).pods
+        assert.equal(pods.length, 8)
+        assert.ok(pods.every(p => p.flash > 0 && p.tx === pilot.x && p.ty === pilot.y))
+        assert.equal(new Set(pods.map(p => p.x)).size, 8)
+      }
+    }
     if (action === 'fire') volleys++
     assert.ok(Number.isFinite(enemy.x + enemy.y))
   }
   assert.ok(volleys >= 3 && shots.every(s => Number.isFinite(s.vx + s.vy)))
   const melee = ['epyon','godGundam','spiegel','infiniteJustice'].includes(model)
-  assert.ok(melee ? marks >= 6 : marks === 0, model)
+  assert.ok(melee ? marks >= 6 : weapons[model] ? marks >= 2 : marks === 0, model)
+  assert.ok(impacts >= marks - 1)
+  assert.ok(shots.every(s => s.rivalId === enemy.id))
+  if (weapons[model]) {
+    assert.ok(shots.every(s => s.kind === weapons[model][0] && s.damage === 1 && s.vy > 0), model)
+    if (model === 'epyon') assert.deepEqual(shots.slice(0,3).map(s=>s.angle), [-.64,.64,0])
+  }
+  beginRivalExit(enemy)
+  assert.equal(activeRival([enemy]), undefined)
+  assert.equal(enemy.rivalVolley ?? enemy.rivalStrike ?? enemy.rivalEpyon, undefined)
+  let elapsed = 0
+  while (advanceRivalExit(enemy, 1/60)) {
+    elapsed += 1/60
+    assert.ok(elapsed < RIVAL_EXIT_SECONDS)
+  }
+  assert.ok(elapsed > 1 && enemy.y < -30 && enemy.vy < 0 && enemy.hp === 0)
 }
 
 for (const dt of [1/24, 1/60, 1/120]) for (const lift of [undefined, 3]) {
@@ -96,7 +134,12 @@ for (const dt of [1/24, 1/60, 1/120]) for (const lift of [undefined, 3]) {
       const mark = enemy.rivalStrike
       assert.equal(locked.x, mark.x)
       assert.ok(mark.age >= locked.warning && mark.age < locked.warning + dt)
-      assert.ok(Math.abs(enemy.x - locked.x) < .01)
+      assert.equal(mark.reach, 0)
+      assert.ok(enemy.y < 40 && Math.abs(enemy.x - locked.fromX) > .1)
+      assert.equal(enemy.rivalEpyon.move, 3 + impacts)
+      assert.equal(enemy.rivalEpyon.x, locked.x)
+      assert.equal(enemy.rivalEpyon.y, locked.y)
+      assert.ok(enemy.rivalEpyon.fired && enemy.rivalEpyon.phase >= .54)
       assert.equal(strikeHits(mark, pilot, lift), false)
       assert.ok(strikeHits(mark, locked, lift))
       const outside = RIVAL_RADIUS + .1
@@ -110,8 +153,16 @@ for (const dt of [1/24, 1/60, 1/120]) for (const lift of [undefined, 3]) {
   assert.equal(impacts, 3)
   assert.equal(enemy.rivalStrike, undefined)
 }
-const actor = challenger('epyon')
-const mark = {index: 0, x: 20, y: 82, fromX: 50, fromY: 22, age: .8, reach: 0, warning: 1}
+// The hostile arc has a mirrored ridge. A wide cut can hit either pilot
+// once, and leaves the hollow behind the crest safe.
+const slash = { x: 50, y: 72, angle: 0, epyonAge: .3, radius: 5.4, rivalId: 7 }
+const arc = epyonWave(slash).update(slash, 440, 800, false, false)
+assert.ok(arc.hit({ id: 0, x: 50, y: 74, radius: 1 }))
+assert.ok(!arc.hit({ id: 0, x: 50, y: 74, radius: 1 }))
+assert.ok(arc.hit({ id: 1, x: 70, y: 68, radius: 1 }))
+assert.ok(!arc.hit({ id: 2, x: 50, y: 67, radius: 1 }))
+const actor = challenger('godGundam')
+const mark = {weapon: 'melee', index: 0, x: 20, y: 82, fromX: 50, fromY: 22, age: .8, reach: 0, warning: 1}
 const first = {...actor, rivalStrike: mark}
 const second = {...actor, rivalStrike: {...mark, age: 1, reach: 1}}
 const halfway = interpolateEnemyVisual(first, second, .5)
@@ -123,9 +174,30 @@ assert.deepEqual(interpolateEnemyVisual(second, next, .5).rivalStrike, next.riva
 const dodger = challenger('fast')
 dodger.y = 23
 advanceRival(dodger, {x: 50,y: 80}, [{x: 50,y: 33,vx: 0,vy: -30,radius: 1}], 1/60, 1, 80, () => {})
-assert.ok(dodger.vx < 0 && dodger.fireCooldown > 0)
+assert.ok(Math.abs(dodger.vx) > 0 && dodger.fireCooldown > 0)
+// Cover one flank during an incoming volley. Choose the other side,
+// including with the positions reversed, at different simulation rates.
+for (const dt of [1/24, 1/60, 1/120]) for (const side of [-1, 1]) {
+  const pilot = { x: 50, y: 82 }
+  const e = challenger('epyon')
+  e.y = 24
+  const shots = [0, 12, 18, 23].map(offset => ({x: 50 + side * offset, y: 51, vx: 0, vy: -82, radius: 2}))
+  for (let t = 0; t < .34; t += dt) {
+    const x = e.x, y = e.y
+    advanceRival(e,pilot,shots,dt,1,80,()=>{})
+    assert.ok(Math.abs(e.x - x) <= 75*dt+.01 && Math.abs(e.y-y) <= 36*dt+.01)
+    for (const shot of shots) shot.y += shot.vy * dt
+  }
+  assert.ok((e.x - 50) * side < -12, 'should evade the covered flank')
+  assert.ok(e.fireCooldown > .5, 'cannot chain dodges without recovery')
+  const b = challenger('wingGundam')
+  b.y = 22
+  for (let t = 0; t < .4; t += dt)
+    advanceRival(b,pilot,[],dt,1,80,()=>{},undefined,undefined,{ ...pilot, dx: 0, up: 0, lift: 0 })
+  assert.ok(Math.abs(b.x - 50) > 14 && b.fireCooldown > 0, 'escape a co-op beam')
+}
 const track = getRaidBgmTrack(2, 'rival', null)
 assert.ok(RAID_SOUNDTRACK_URLS.includes(track) && track.endsWith('/redshift-duel.ogg'))
 assert.notEqual(track, getRaidBgmTrack(2, 'boss', 'squid'))
 assert.notEqual(track, getRaidBgmTrack(2, 'combat', null))
-console.log('Verified rival pairings, recurring encounters, all 14 opponents, evasions, co-op marks, strike windows and duel music.')
+console.log('Verified rival pairings, recurring encounters, all 14 opponents, playable weapons, route selection, co-op dodges, locked strikes, retreat and duel music.')

@@ -62,7 +62,7 @@ export class RaidScenePresentation {
   }
 
   defeat(enemy: Enemy) {
-    if (this.defeated.has(enemy.id)) return
+    if (enemy.rival || this.defeated.has(enemy.id)) return
     this.defeated.add(enemy.id)
     if (this.defeated.size > 512) this.defeated.delete(this.defeated.values().next().value!)
     const event: DestructionPresentationEvent = { serial: ++this.sequence, x: enemy.x, y: enemy.y,

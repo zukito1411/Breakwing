@@ -1,4 +1,5 @@
-import { drawRivalPlate } from './rivalRender'
+import { RIVAL_FLIGHT_SECONDS } from './rivals'
+import { drawRivalPlate, rivalPods } from './rivalRender'
 import { devilFrame } from './devilFraming'
 import type { ChaseView } from './chaseView'
 import { getBossForceFieldStrength } from './bossDamageFx'
@@ -284,14 +285,29 @@ export function drawRaidEnemy(
   if (enemy.rival) {
     const roll = Math.max(-1, Math.min(1, (enemy.fighterBankVx ?? 0) / 55))
     const mark = enemy.rivalStrike
-    const swing = mark && mark.age >= mark.warning - .31
-    const span = chase && swing ? Math.min(size * 1.16, toY(100) * .36) : size * 1.16
-    drawLiveHull(ctx, enemy.rival, x, y, span, roll * .13, 1, landscape, 'enemy:' + enemy.id, {
-      strike: swing ? { side: mark.side, progress: Math.min(1, (mark.age - mark.warning + .31) / .59),
-        move: enemy.rival === 'godGundam' ? 'uppercut' : enemy.rival === 'infiniteJustice' ? 'kick'
-          : mark.index === 1 ? 'katana2' : 'katana1' } : undefined,
-      rival: true, hit: Math.min(1, (enemy.hitFlash ?? 0) / .14), bossForceField,
-      thrust: .68 + .32 * Math.abs(roll), climb: -enemy.vy / 35,
+    const swing = mark?.weapon === 'melee' && mark.age >= mark.warning - .31
+    const progress = swing ? clamp((mark.age - mark.warning + .31) / .59, 0, 1) : 0
+    const exit = (enemy.rivalExit?.age ?? 0) / RIVAL_FLIGHT_SECONDS
+    const turn = clamp(exit * 3, 0, 1)
+    const boost = clamp((exit - .19) / .81, 0, 1)
+    const span = (chase && swing ? Math.min(size * 1.16, toY(100) * .36) : size * 1.16)
+      * (1 - boost * boost * (chase ? .9 : .35))
+    const buster = mark?.weapon === 'buster' ? clamp(Math.min(mark.age / .55, (mark.warning + .46 - mark.age) / .28), 0, 1) : 0
+    drawLiveHull(ctx, enemy.rival, x, y, span, roll * .13, clamp((1 - exit) * 6, 0, 1), landscape, 'enemy:' + enemy.id, {
+      strike: swing ? { side: mark.side, progress,
+        move: enemy.rival === 'godGundam' ? ['punch', 'uppercut', 'kick'][mark.index]
+          : enemy.rival === 'infiniteJustice' ? ['attack', 'attack', 'kick'][mark.index]
+          : ['katana1', 'katana2', 'shadowAttack'][mark.index] } : undefined,
+      // The host already moves Justice through the target. A negative target
+      // ID samples the playable saber/kick joints without a second lunge.
+      duel: swing && enemy.rival === 'infiniteJustice' ? { cooldown: 0, next: 0,
+        cut: { id: -1, x: mark.x, y: mark.y, lift: mark.lift ?? 0, move: mark.index,
+          age: progress * .365, burst: false, hits: 0, power: 1 } } : undefined,
+      epyon: enemy.rivalEpyon, wingBrace: buster, wingDrive: buster > .6,
+      dragoons: mark?.weapon === 'dragoons' ? rivalPods(source, mark) : undefined,
+      rival: true, rivalTurn: turn * turn * (3 - 2 * turn), engineBoost: boost,
+      hit: Math.min(1, (enemy.hitFlash ?? 0) / .14), bossForceField,
+      thrust: .68 + .32 * Math.abs(roll) + boost, climb: clamp(-enemy.vy / 35, -1, 1),
       attack: (enemy.fighterShotFlash ?? 0) / .16,
     })
     if (!captured && !swing) drawRivalPlate(ctx, enemy, x, y, span, viewportWidth, toY(100), landscape)

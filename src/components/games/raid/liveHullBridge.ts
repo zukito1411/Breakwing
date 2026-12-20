@@ -12,6 +12,7 @@ export type PilotHullProtection = { field:number; shield:number; wave?:number; d
 type LiveHullPose = {
   carrierLane?: -1 | 1
   rival?: boolean
+  rivalTurn?: number
   pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection

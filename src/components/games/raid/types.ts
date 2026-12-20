@@ -153,6 +153,7 @@ export type Shot = Vec & {
   chaseBeam?: [ownerId: number, port: number, targetX: number, targetLift: number]
   muzzleLift?: number
   muzzleY?: number
+  rivalId?: number
   epyonAge?: number
   coreRound?: number
   coreVolleyDamage?: number
@@ -176,6 +177,7 @@ export type BossAttackCue = 'charge' | 'beam' | 'cannon' | 'strike' | 'venom'
 export type BossImpactKind = 'shield' | 'armor' | 'heavy' | 'core'
 
 export type RivalStrike = Vec & {
+  weapon: 'whip' | 'melee' | 'buster' | 'dragoons'
   lift?: number
   fromX: number
   fromY: number
@@ -187,6 +189,9 @@ export type RivalStrike = Vec & {
 }
 
 export type Enemy = Vec & StructuralWear & {
+  rivalVolley?: { age: number; warning: number; round: number; lift?: number }
+  rivalEpyon?: import('./epyon').EpyonState
+  rivalExit?: Vec & { age: number; side: number }
   rivalStrike?: RivalStrike
   rival?: string
   trainingTarget?: boolean

@@ -70,6 +70,12 @@ export function isGpuPlayerShot(shot: Shot, advanced: boolean) {
   return shot.kind !== 'beam' && shot.kind !== 'coreBlast' && shot.kind !== 'spiegelKunai'
 }
 
+// Hostile suit shots use the playable weapon artwork on the combat canvas.
+export function isRivalWeapon(shot: Shot) {
+  return shot.rivalId !== undefined && (shot.kind === 'epyonSlash' || shot.kind === 'laser'
+    || shot.kind === 'coreBlast' || shot.kind === 'freedomRay' || shot.kind === 'spiegelKunai')
+}
+
 export function isGpuEnemyShot(shot: Shot, advanced: boolean) {
   // Full-screen boss beams and heavy poison/bubble effects are rendered
   // from reusable GPU sprites rather than fresh gradients on the 2D canvas.
@@ -529,7 +535,7 @@ export class RaidGpuForeground {
       if (frame.gravityField) this.warpShot(frame, shot, id)
     }
     for (const shot of frame.enemyShots) {
-      if (frame.spatialShots?.has(shot) || (frame.chase && shot.kind==='beam' && shot.life!==undefined)) continue
+      if (isRivalWeapon(shot) || frame.spatialShots?.has(shot) || (frame.chase && shot.kind==='beam' && shot.life!==undefined)) continue
       const id = shot.id * 3 + 2
       if (!this.showSpecialShot(frame, shot, id) && !this.showCombatShot(frame, shot, id, true)) {
         const style = enemyStyle(shot, frame.drawAdvancedShotFx, frame.visualScale)

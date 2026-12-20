@@ -1,3 +1,4 @@
+import { launchDragoons, HUNT_START, RETURN_START, type DragoonSalvo } from './dragoons'
 import { RIVAL_RADIUS } from './rivals'
 import type { Enemy, RivalStrike } from './types'
 import type { ChaseView } from './chaseView'
@@ -13,7 +14,7 @@ export function rivalName(model: string) {
 // The playfield itself rotates on a landscape phone, the callsign stays level.
 export function drawRivalPlate(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number,
   size: number, width: number, height: number, landscape: boolean) {
-  if (!enemy.rival || enemy.hp <= 0) return
+  if (!enemy.rival || (enemy.rivalExit && enemy.rivalExit.age >= .96)) return
   ctx.save()
   const w = landscape ? height : width, h = landscape ? width : height
   if (landscape) {
@@ -30,7 +31,7 @@ export function drawRivalPlate(ctx: CanvasRenderingContext2D, enemy: Enemy, x: n
   ctx.scale(unit, unit)
   const a = half / unit
   ctx.fillStyle = 'rgba(12,9,20,.92)'
-  ctx.strokeStyle = '#ff615e'
+  ctx.strokeStyle = enemy.rivalExit ? '#7eeaff' : '#ff615e'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(-a, 0)
@@ -45,6 +46,13 @@ export function drawRivalPlate(ctx: CanvasRenderingContext2D, enemy: Enemy, x: n
   ctx.stroke()
   ctx.font = 'bold 10px system-ui,sans-serif'
   ctx.textBaseline = 'middle'
+  if (enemy.rivalExit) {
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#9dedff'
+    ctx.fillText(rivalName(enemy.rival).toUpperCase() + '  ·  RETREATING', 0, 11, 2 * a - 17)
+    ctx.restore()
+    return
+  }
   ctx.textAlign = 'left'
   ctx.fillStyle = '#ff7977'
   ctx.fillText('RIVAL', -a + 8, 8)
@@ -57,6 +65,98 @@ export function drawRivalPlate(ctx: CanvasRenderingContext2D, enemy: Enemy, x: n
   ctx.restore()
 }
 
+export function drawRivalAim(ctx: CanvasRenderingContext2D, enemy: Enemy,
+  width: number, height: number, chase?: ChaseView) {
+  const volley = enemy.rivalVolley!
+  if (volley.round) return
+  const t = volley.age / volley.warning
+  const x = enemy.chargeLane, y = enemy.chargeTargetY
+  const endX = (chase ? chase.xAt(x, y) : x) * width / 100
+  const endY = (chase ? chase.yAt(y, volley.lift) : y) * height / 100
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo((chase ? chase.xAt(enemy.x, enemy.y) : enemy.x) * width / 100,
+    (chase ? chase.yAt(enemy.y, chase.flight.enemyLift(enemy)) : enemy.y) * height / 100)
+  ctx.lineTo(endX, endY)
+  ctx.setLineDash([7, 5])
+  ctx.lineDashOffset = -t * 36
+  ctx.globalAlpha *= .55 + .4 * t
+  ctx.strokeStyle = '#ff5665'
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.beginPath()
+  ctx.arc(endX, endY, 6 + 12 * (1 - t), 0, 2 * Math.PI)
+  ctx.strokeStyle = '#ffbe76'
+  ctx.stroke()
+  ctx.restore()
+}
+
+// Pod transforms are derived from the replicated lock and time. No need
+// to send eight extra entities or run a second targeting simulation.
+const formations = new WeakMap<Enemy, DragoonSalvo>()
+const spread = [10, 21, 28, 15], depth = [11, 6, -4, -9], altitude = [10, 6, -4, -7]
+export function rivalPods(source: Enemy, mark: RivalStrike) {
+  let salvo = formations.get(source)
+  if (!salvo) {
+    salvo = launchDragoons(source, 1)
+    formations.set(source, salvo)
+  }
+  const elapsed = mark.age - mark.warning
+  salvo.age = elapsed < .18 ? HUNT_START * Math.min(1, mark.age / (mark.warning * .76))
+    : RETURN_START + elapsed - .18
+  const center = Math.max(31, Math.min(69, source.x))
+  for (let i = 0; i < salvo.pods.length; i++) {
+    const pod = salvo.pods[i], lane = i % 4
+    pod.x = center + (i < 4 ? -1 : 1) * spread[lane]
+    pod.y = source.y + depth[lane]
+    pod.lift = altitude[lane]
+    pod.tx = mark.x
+    pod.ty = mark.y
+    pod.tz = mark.lift ?? 0
+    pod.flash = elapsed >= 0 ? Math.max(0, .18 - elapsed) : 0
+  }
+  return salvo
+}
+
+function drawBuster(ctx: CanvasRenderingContext2D, mark: RivalStrike, width: number, height: number, chase?: ChaseView) {
+  const t = Math.min(1, mark.age / mark.warning)
+  const after = mark.age - mark.warning
+  const scale = Math.min(width, height) / 460
+  const y = mark.fromY + 3
+  const startY = (chase ? chase.yAt(y, mark.lift === undefined ? 0 : 2.4) : y) * height / 100
+  const endX = (chase ? chase.xAt(mark.x, mark.y) : mark.x) * width / 100
+  const endY = (chase ? chase.yAt(mark.y, mark.lift) : mark.y) * height / 100
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha *= 1 - Math.max(0, after / .2)
+  for (const side of [-1, 1]) {
+    const x = mark.fromX + side * 2
+    const startX = (chase ? chase.xAt(x, y) : x) * width / 100
+    const radius = scale * (4 + 16 * t * t)
+    const glow = ctx.createRadialGradient(startX, startY, 0, startX, startY, radius)
+    glow.addColorStop(0, '#ffffff')
+    glow.addColorStop(.22, '#aaffef')
+    glow.addColorStop(1, 'rgba(0,197,255,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(startX - radius, startY - radius, radius * 2, radius * 2)
+    if (after < 0) continue
+    ctx.beginPath()
+    ctx.moveTo(startX, startY)
+    ctx.lineTo(endX, endY)
+    ctx.strokeStyle = 'rgba(7,153,255,.38)'
+    ctx.lineWidth = 21 * scale
+    ctx.stroke()
+    ctx.strokeStyle = '#28ffdc'
+    ctx.lineWidth = 8 * scale
+    ctx.stroke()
+    ctx.strokeStyle = '#ffffe0'
+    ctx.lineWidth = 4 * scale
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 // Sample the damage boundary in world space. In chase the camera can
 // move independently of a locked attack, especially on a climb or dive.
 export function drawRivalMark(ctx: CanvasRenderingContext2D, mark: RivalStrike,
@@ -64,6 +164,7 @@ export function drawRivalMark(ctx: CanvasRenderingContext2D, mark: RivalStrike,
   const t = Math.min(1, mark.age / mark.warning)
   const after = mark.age - mark.warning
   if (after >= .2) return
+  if (mark.weapon === 'buster') drawBuster(ctx, mark, width, height, chase)
   const arc = (radius: number, fraction: number) => {
     ctx.beginPath()
     const segments = Math.max(1, Math.ceil(fraction * 56))
@@ -99,11 +200,11 @@ export function drawRivalMark(ctx: CanvasRenderingContext2D, mark: RivalStrike,
   ctx.stroke()
   const x = (chase ? chase.xAt(mark.x, mark.y) : mark.x) * width / 100
   const y = (chase ? chase.yAt(mark.y, mark.lift) : mark.y) * height / 100
-  // Three diamonds show how many hits are left, including this one.
+  const count = mark.weapon === 'melee' || mark.weapon === 'whip' ? 3 : 1
   ctx.translate(x, y)
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < count; i++) {
     ctx.save()
-    ctx.translate((i - 1) * weight * 5, 0)
+    ctx.translate((i - (count - 1) / 2) * weight * 5, 0)
     ctx.rotate(Math.PI / 4)
     ctx.fillStyle = i < mark.index ? '#701631' : '#fff7bf'
     ctx.strokeStyle = '#8c1420'

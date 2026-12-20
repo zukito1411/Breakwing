@@ -1,5 +1,12 @@
 import type { ChaseFlight } from './chaseFlight'
-import type { Player, Vec } from './types'
+import type { Player, Vec, Shot } from './types'
+
+export function fireWingRifles(owner: Vec, damage: number, emit: (shot: Omit<Shot,'id'>) => void) {
+  for (const railSide of [-1, 1] as const) emit({
+    kind: 'laser', railSide, x: owner.x + railSide * 1.85, y: owner.y - 4,
+    vx: 0, vy: -155, radius: 1.65, damage,
+  })
+}
 
 export const WING_BURST_SECONDS = 4
 export const WING_FLASH_SECONDS = .48

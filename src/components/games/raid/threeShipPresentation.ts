@@ -950,12 +950,15 @@ export class ThreeShipPresentation implements LiveHullSink {
     // Player frames normally show their stern. Turn the rival towards the
     // pilot in its own flight plane, keeping the deck and the visor upright.
     if (draw.rival && !draw.strike) {
+      // Turn into the normal outbound flight attitude before boosting away.
+      if (draw.rivalTurn) this.viewTurn.copy(group.quaternion)
       if (node.rig) {
         if (chase) group.rotation.set(-1.30, Math.PI - draw.bank, 0, 'YXZ')
         else if (draw.landscape) group.rotation.set(0, 1.94, angle + Math.PI / 2, 'ZYX')
         else group.rotation.set(-.14, Math.PI, angle, 'YXZ')
       } else if (chase) group.rotation.set(-1.20, 0, Math.PI, 'YXZ')
       else group.rotateZ(Math.PI)
+      if (draw.rivalTurn) group.quaternion.slerp(this.viewTurn, draw.rivalTurn)
     }
     // Rotate about the local wing axis, so the nozzle attachments and
     // running lights bank with the nose in each camera basis.

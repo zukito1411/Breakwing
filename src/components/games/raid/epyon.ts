@@ -67,6 +67,11 @@ function aim(s:EpyonState,p:Player,enemies:readonly Enemy[],flight:ChaseFlight,l
   }
 }
 
+export function swordWave(p: Pick<Player,'x'|'y'>, move:number, next:number, chase:boolean, power:number): Omit<Shot,'id'> {
+  return {kind:'epyonSlash',x:p.x,y:p.y-4,vx:0,vy:-113,damage:Math.round(power*(move===2?3.7:2.9)),
+    angle:cutAngle(move,next,chase),radius:move===2?5.4:4.35}
+}
+
 // Reuse the pilot's simulation countdown, including co-op prediction.
 // The same move index and phase drive the wrist, whip and hit timestamps.
 export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,attack:number,emit:Emit,held=0) {
@@ -112,8 +117,7 @@ export function fireEpyon(p:Player,enemies:readonly Enemy[],flight:ChaseFlight,a
   if(s.phase<(s.move<3 ? cutRelease : lashContact))return
   s.fired=true
   if(s.move<3){
-    emit({kind:'epyonSlash',x:p.x,y:p.y-4,vx:0,vy:-113,damage:Math.round(power*(s.move===2?3.7:2.9)),
-      angle:cutAngle(s.move,s.nextMove,flight.chase),radius:s.move===2?5.4:4.35})
+    emit(swordWave(p,s.move,s.nextMove,flight.chase,power))
     return 'sword'
   }
   // One contact through the same hit/armor pipeline as the traveling waves.

@@ -13,7 +13,9 @@ export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: numb
   const drift = reduced ? 0 : age * 2.4
   ctx.save()
   // Keep the wrist angle as the edge travels downrange.
-  ctx.translate(x, y - shape.offset)
+  ctx.translate(x, y)
+  if (shot.rivalId !== undefined) ctx.scale(1, -1)
+  ctx.translate(0, -shape.offset)
   ctx.rotate(shape.angle)
   ctx.scale(shape.size, shape.height)
   ctx.globalCompositeOperation = 'lighter'

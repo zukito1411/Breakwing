@@ -42,7 +42,7 @@ export function startFreedom(p:Player,attack:number,hold:boolean,cooldown:number
 }
 
 // The rifles use the normal shot pipeline and never share the pods' clock.
-export function fireFreedomRifles(owner:Player,attack:number,emit:(shot:Omit<Shot,'id'>)=>void){
+export function fireFreedomRifles(owner:Pick<Player,'x'|'y'|'dragoons'>,attack:number,emit:(shot:Omit<Shot,'id'>)=>void){
   if(owner.dragoons?.burst && owner.dragoons.age<FULL_BURST_END-1e-8)return false
   const damage=Math.ceil((attack+9)*.32)
   for(const railSide of [-1,1] as const) {
@@ -51,7 +51,7 @@ export function fireFreedomRifles(owner:Player,attack:number,emit:(shot:Omit<Sho
   return true
 }
 
-export function launchDragoons(owner:Player,attack:number,second=false):DragoonSalvo {
+export function launchDragoons(owner:Pick<Player,'x'|'y'>,attack:number,second=false):DragoonSalvo {
   return {age:0,second,power:Math.ceil((attack+9)*1.25),pods:Array.from({length:8},(_,i)=>({
     x:owner.x,y:owner.y,lift:0,target:-1,tx:owner.x,ty:owner.y-20,tz:0,
     next:HUNT_START+(i%4)*.064+(i>=4?.032:0),flash:0,

@@ -16,9 +16,9 @@ import { startFreedom, freedomReady, advanceDragoons, fireFreedomRifles, HUNT_ST
 import { EXCALIBUR_HOLD_MS, SpecialPress, startExcalibur, advanceExcalibur, excaliburDamage, epyonCooldown, fireEpyon, switchEpyon } from './epyon'
 import { drawChaseWave, drawEpyonWave, drawExcalibur } from './epyonFx'
 import { epyonWave, waveSpan } from './epyonWave'
-import { advanceWingBeam, startWingBeam, wingFiring, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
+import { advanceWingBeam, fireWingRifles, startWingBeam, wingFiring, wingContact, wingExplosionHits, wingPoint, wingRay, WING_BLAST_RADIUS, WING_BURST_SECONDS } from './wingBeam'
 import { drawWingBeam } from './wingBeamRender'
-import { bubbleHitDamage, nextCoreRound, startCoreVolley } from './coreVolley'
+import { bubbleHitDamage, throwKunai, nextCoreRound, startCoreVolley } from './coreVolley'
 import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight, inChaseFiringArc } from './chaseFlight'
 import { ChaseView, chasePilotScale, drawFlightSight } from './chaseView'
@@ -47,8 +47,8 @@ import { RaidScenePresentation } from './scenePresentation'
 import { Capacitor } from '@capacitor/core'
 import { commandBossReleaseCue, markBossAttack, playGuestBossAttack, stopBossAttackAudio } from './bossAudio'
 import { CarrierAudio } from './carrierAudio'
-import { activeRival, advanceRival, equipRival, isRivalHull, RIVAL_EXIT_SECONDS, RivalRoute, strikeHits } from './rivals'
-import { drawRivalMark } from './rivalRender'
+import { activeRival, advanceRival, advanceRivalExit, beginRivalExit, equipRival, isRivalHull, RIVAL_EXIT_SECONDS, RivalRoute, strikeHits } from './rivals'
+import { drawRivalAim, drawRivalMark } from './rivalRender'
 import { getRaidBgmTrack, RAID_BGM_LEVEL } from './raidSoundtrack'
 import { CARRIER_RECOVERY_SECONDS, sampleCarrierRecovery, shouldRecoverAfterStage, shouldRecoverBeforeEndlessBoss, type CarrierStop } from './carrierRecovery'
 import { plantedReach } from './mechStance'
@@ -132,7 +132,7 @@ import {
 } from './events'
 import { RAID_FX_CANVAS_CONTEXT_SETTINGS, getRaidGraphicsProfile, makeRaidViewportMetrics } from './graphics'
 import { createRaidVisibilityBounds, raidObjectInView } from './visibility'
-import { isGpuEnemyShot, isGpuPlayerShot } from './gpuForeground'
+import { isGpuEnemyShot, isRivalWeapon, isGpuPlayerShot } from './gpuForeground'
 import { getGpuBossProjectileSpec } from './gpuBossProjectiles'
 import type { GpuBossProjectileSpec } from './gpuBossProjectiles'
 import { applyRaidBossArtwork, isRaidBossArtSolid, COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame, getRaidExplosionFrame, getRaidProjectileMaterial, getRaidProjectileTexture, isWarmRaidEffectColor, sharesPlayerProjectileArt } from './combatArt'
@@ -3325,7 +3325,7 @@ export function GradiusRaid({
     const damageSmoke = gfxProfile.drawDecorativeOverlays && !reducedMotion ? getRaidCombatFrame(COMBAT_TILE.smoke) : undefined
     let damagedShipsDrawn = 0
     for (const enemy of visibleEnemies) {
-      if (enemy.hp<=0 && enemyHullKey(enemy)) continue
+      if (enemy.hp<=0 && !enemy.rivalExit && enemyHullKey(enemy)) continue
       const spriteMargin = enemy.isBoss ? 26 : enemy.isMiniBoss || enemy.eliteFighter ? 12 : landscapeRef.current ? 8 : 5
       if (!raidObjectInView(drawBounds, enemy.x, enemy.y, enemy.radius + spriteMargin)) continue
       if (damageSmoke && damagedShipsDrawn < 4 && !enemy.isBoss && enemy.hp > 0 && enemy.maxHp > 0 && enemy.hp / enemy.maxHp <= .4) {
@@ -3543,8 +3543,11 @@ export function GradiusRaid({
       drawCruiseAttackWarnings(ctx, visibleEnemies, toX, toY, cssHeight, reducedMotion)
     }
 
-    const marked = activeRival(enemiesRef.current)?.rivalStrike
-    if (marked && !carrierActive) drawRivalMark(ctx, marked, cssWidth, cssHeight, chase)
+    const rival = !carrierActive && activeRival(enemiesRef.current)
+    if (rival) {
+      if (rival.rivalStrike) drawRivalMark(ctx, rival.rivalStrike, cssWidth, cssHeight, chase)
+      else if (rival.rivalVolley) drawRivalAim(ctx, rival, cssWidth, cssHeight, chase)
+    }
 
     if (!spatialHazards) for (const meteor of visibleMeteors) {
       if (!raidObjectInView(drawBounds, meteor.x, meteor.y, meteor.radius + 9)) continue
@@ -3657,9 +3660,11 @@ export function GradiusRaid({
       if (spatialShots?.has(shot)) continue
       // Beam columns may cross the screen even when their origin is outside.
       if (shot.kind !== 'beam' && !raidObjectInView(drawBounds, shot.x, shot.y, shot.radius + 16)) continue
-      if (gpuForegroundDrawn && !(chase && shot.kind==='beam' && shot.life!==undefined) && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
+      const suitWeapon = isRivalWeapon(shot)
+      if (!suitWeapon && gpuForegroundDrawn && !(chase && shot.kind==='beam' && shot.life!==undefined) && isGpuEnemyShot(shot, gfxProfile.drawAdvancedShotFx)) continue
       const warped = startWarp(shot)
-      drawHostileShot(shot)
+      if (suitWeapon) drawPlayerShot(shot)
+      else drawHostileShot(shot)
       endCanvasGravityWarp(ctx, warped)
     }
     if (comfort().contrast) {
@@ -3894,6 +3899,10 @@ export function GradiusRaid({
     let destroyed = 0
     const survivors: Enemy[] = []
     for (const enemy of enemiesRef.current) {
+      if (enemy.rivalExit) {
+        survivors.push(enemy)
+        continue
+      }
       if (enemy.hp <= 0) continue
 
       const inBlast = enemy.y > -18 && enemy.y < HEIGHT + 16
@@ -4851,10 +4860,7 @@ export function GradiusRaid({
     if (coreLanderCombatModel === 'wingGundam') {
       if (wingFiring(player.wingBeam)) return
       const damage = Math.round(Math.ceil((baseDamage + 9) / 4) * 1.2)
-      for (const railSide of [-1, 1] as const) {
-        emitMainShot({ kind: 'laser', railSide, x: player.x + railSide * 1.85, y: player.y - 4,
-          vx: 0, vy: -155, radius: 1.65, damage })
-      }
+      fireWingRifles(player, damage, emitMainShot)
       player.fireCooldown = coreLanderFireInterval
       playGameSound('laser', raidAudioPosition(player.x,player.y,landscapeRef.current,playerRef.current))
       return
@@ -5090,22 +5096,9 @@ export function GradiusRaid({
 
       else if (attackShipKey === 'coreLander') {
         if (coreLanderCombatModel === 'spiegel') {
-          ;[
-            { offset: -2.8, vx: -18, vy: -91 },
-            { offset: 0, vx: 0, vy: -96 },
-            { offset: 2.8, vx: 18, vy: -91 },
-          ].forEach((kunai) => {
-            emitShot({
-              x: emitter.x + kunai.offset * emitter.scale,
-              y: emitter.y - 4.8,
-              vx: kunai.vx,
-              vy: kunai.vy,
-              damage: Math.max(1, Math.ceil((baseDamage + 4) * emitter.scale * SPIEGEL_KUNAI_DAMAGE_MULTIPLIER)),
-              kind: 'spiegelKunai',
-              radius: coreLanderBurning ? 2.35 : 2.15,
-              burning: coreLanderBurning,
-            })
-          })
+          throwKunai(emitter, emitter.scale,
+            Math.max(1, Math.ceil((baseDamage + 4) * emitter.scale * SPIEGEL_KUNAI_DAMAGE_MULTIPLIER)),
+            coreLanderBurning, emitShot)
         } else if (emitter.main && coreLanderCombatModel === 'godGundam') {
           emitShot(startCoreVolley(player, coreLanderFireInterval, Math.ceil(baseDamage + 9), coreLanderBurning))
         } else {
@@ -7117,6 +7110,11 @@ export function GradiusRaid({
     const sustainedCadence = fighterCadence * getRaidFighterVolleyScale(enemies)
     flight.advanceFire(dt)
     for (const enemy of enemies) {
+      if (enemy.rival && enemy.hp <= 0) {
+        if (!enemy.rivalExit) beginRivalExit(enemy)
+        if (advanceRivalExit(enemy, dt)) enemies[liveEnemyCount++] = enemy
+        continue
+      }
       if (!enemy.isBoss && enemy.hp <= 0) {
         const defeatTimer = Math.max(0, (enemy.defeatTimer ?? 0) - dt)
         if (defeatTimer > 0) {
@@ -7137,16 +7135,22 @@ export function GradiusRaid({
         const first = enemyShotsRef.current.length
         const action = advanceRival(enemy, target, shotsRef.current, dt, fighterCadence,
           MULTIPLAYER_MAX_ENEMY_SHOTS - 8 - first, emitCommandBossShot,
-          flight.enabled && !flight.levelField ? flight.pilotLift(target) : undefined)
-        if (action === 'mark') {
+          flight.enabled && !flight.levelField ? flight.pilotLift(target) : undefined,
+          wingFiring(player.wingBeam) ? wingRay(player, flight) : undefined,
+          remotePlayer && wingFiring(remotePlayer.wingBeam) ? wingRay(remotePlayer, flight) : undefined)
+        if (action === 'aim') {
+          if (flight.enabled) flight.commit(enemy, target)
+          markBossAttack(enemy, 'charge', enemy.rivalVolley!.warning)
+        } else if (action === 'mark') {
           markBossAttack(enemy, 'charge', enemy.rivalStrike!.warning)
         } else if (action === 'impact') {
           const mark = enemy.rivalStrike!
-          markBossAttack(enemy, 'strike')
-          addRipple(mark.x, mark.y, '#ff6252', 10, mark.lift)
+          const beam = mark.weapon === 'buster' || mark.weapon === 'dragoons'
+          markBossAttack(enemy, beam ? 'beam' : 'strike')
+          addRipple(mark.x, mark.y, beam ? '#7affff' : '#ff6252', 10, mark.lift)
           spawnSparks(mark.x, mark.y, '#ffc36b', 16, 5, 0, mark.lift)
           for (const pilot of livingPlayersThisTick) {
-            if (strikeHits(mark, pilot, flight.pilotLift(pilot))) damagePlayer(1, pilot, mark, 'impact')
+            if (strikeHits(mark, pilot, flight.pilotLift(pilot))) damagePlayer(1, pilot, mark, beam ? 'beam' : 'impact')
           }
         } else if (action === 'charge') {
           enemy.chargeTimer = flight.windup(enemy, enemy.chargeTimer, target)
@@ -7155,7 +7159,8 @@ export function GradiusRaid({
           if (flight.chase && enemy.y >= target.y) enemyShotsRef.current.length = first
           else {
             flight.registerVolley(enemy, enemyShotsRef.current, first, target, enemies, true)
-            markBossAttack(enemy, 'cannon')
+            if ((enemy.rivalVolley?.round ?? 1) === 1)
+              markBossAttack(enemy, enemy.rival === 'epyon' ? 'strike' : 'cannon')
           }
         }
         enemies[liveEnemyCount++] = enemy
@@ -8016,6 +8021,16 @@ export function GradiusRaid({
       }
     }
 
+    const finishEnemy = (enemy: Enemy) => {
+      if (enemy.rival) {
+        beginRivalExit(enemy)
+        compactInPlace(enemyShotsRef.current, shot => shot.rivalId !== enemy.id)
+        return
+      }
+      enemiesDestroyedRef.current += 1
+      scenePresentation.defeat(enemy)
+    }
+
     const detonateCoreLanderBlast = (shot: Shot, sourceEnemyId?: number) => {
       const spiegelKunai = shot.kind === 'spiegelKunai'
       const blastRadius = CORE_LANDER_AOE_RADIUS * (shot.burning ? 1.12 : 1)
@@ -8042,8 +8057,7 @@ export function GradiusRaid({
           enemy.hitFlash = Math.max(enemy.hitFlash ?? 0, enemy.isBoss ? 0.18 : enemy.isMiniBoss ? 0.14 : 0.1)
           spawnSparks(enemy.x, enemy.y, spiegelKunai ? '#cbd5e1' : enemy.isBoss ? '#fdba74' : '#fb923c', enemy.isBoss ? 12 : enemy.isMiniBoss ? 9 : 5, enemy.isBoss || enemy.isMiniBoss ? 6 : 4)
           if (enemy.hp <= 0 && !enemy.isBoss) {
-            enemiesDestroyedRef.current += 1
-            scenePresentation.defeat(enemy)
+            finishEnemy(enemy)
             const scoreValue = getRaidEnemyScoreValue(enemy, waveRef.current)
             player.score += Math.round(scoreValue * scoreMult)
             if (remotePlayer) remotePlayer.score += Math.round(scoreValue * scoreMult)
@@ -8183,8 +8197,7 @@ export function GradiusRaid({
     let preserveLoadoutForSuperBoss = false
     let completedRun = false
     const markEnemyDefeatedBySuit = (enemy: Enemy) => {
-      enemiesDestroyedRef.current += 1
-      scenePresentation.defeat(enemy)
+      finishEnemy(enemy)
       if (enemy.isBoss) {
         bossesDefeatedRef.current += 1
         enemy.defeatTimer = STAGE_CLEAR_SECONDS
@@ -8201,7 +8214,7 @@ export function GradiusRaid({
         remotePlayerRef.current.score += Math.round(scoreValue * scoreMult)
       }
       dropEnemyPowerUp(enemy)
-      if (!enemy.isBoss) enemy.defeatTimer = Math.max(enemy.defeatTimer ?? 0, GOD_GUNDAM_DEFEAT_HOLD_SECONDS)
+      if (!enemy.isBoss && !enemy.rival) enemy.defeatTimer = Math.max(enemy.defeatTimer ?? 0, GOD_GUNDAM_DEFEAT_HOLD_SECONDS)
       if (enemy.isBoss) {
         playBossCriticalStinger(enemy, true)
         bossDefeatedThisFrame = true
@@ -8868,8 +8881,7 @@ export function GradiusRaid({
             addRipple(enemy.x, enemy.y, '#facc15', 7)
           }
           if (enemy.hp <= 0) {
-            enemiesDestroyedRef.current += 1
-            scenePresentation.defeat(enemy)
+            finishEnemy(enemy)
             if (enemy.isBoss) {
               bossesDefeatedRef.current += 1
               enemy.defeatTimer = STAGE_CLEAR_SECONDS
@@ -9028,6 +9040,17 @@ export function GradiusRaid({
 
     const nearMissAlly = remotePlayerRef.current
     for (const enemyShot of enemyShotsRef.current) {
+      if (enemyShot.kind === 'epyonSlash') {
+        const wave = epyonWave(enemyShot).update(enemyShot, viewport?.cssWidth ?? WIDTH, viewport?.cssHeight ?? HEIGHT,
+          landscapeRef.current, prefersRaidReducedMotion(), chaseCombat ? flight : undefined)
+        for (const pilot of livingPlayersThisTick) {
+          if (pilot.hp <= 0 || (pilot.barrageRecovery ?? 0) > 0) continue
+          const radius = flight.cockpitRadius(getRaidPlayerHitRadius(pilot))
+          if (wave.hit({ x: pilot.x, y: pilot.y, id: pilot === player ? 0 : 1, radius }, flight.pilotLift(pilot)))
+            damagePlayer(1, pilot, { x: wave.hitX, y: wave.hitY }, 'shot')
+        }
+        continue
+      }
       if (flight.enabled && enemyShot.kind !== 'beam' && enemyShot.y > Math.max(player.y,remotePlayer?.y ?? player.y)) continue
       if (flight.enabled) flight.track(enemyShot,true,getNearestLivingPlayerThisTick(enemyShot),enemiesRef.current)
       if (nearMissCooldownRef.current <= 0) {
