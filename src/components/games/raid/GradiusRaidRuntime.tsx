@@ -47,6 +47,8 @@ import { RaidScenePresentation } from './scenePresentation'
 import { Capacitor } from '@capacitor/core'
 import { commandBossReleaseCue, markBossAttack, playGuestBossAttack, stopBossAttackAudio } from './bossAudio'
 import { CarrierAudio } from './carrierAudio'
+import { activeRival, advanceRival, equipRival, isRivalHull, RIVAL_EXIT_SECONDS, RivalRoute, strikeHits } from './rivals'
+import { drawRivalMark } from './rivalRender'
 import { getRaidBgmTrack, RAID_BGM_LEVEL } from './raidSoundtrack'
 import { CARRIER_RECOVERY_SECONDS, sampleCarrierRecovery, shouldRecoverAfterStage, shouldRecoverBeforeEndlessBoss, type CarrierStop } from './carrierRecovery'
 import { plantedReach } from './mechStance'
@@ -476,6 +478,8 @@ export function GradiusRaid({
   const wingSerialRef = useRef(0)
   const reserveSerialRef = useRef(0)
   const bossTimerRef = useRef(28)
+  const rivalRouteRef = useRef<RivalRoute | null>(null)
+  const guestRivalRef = useRef<string | undefined>(undefined)
   const spawnLockRef = useRef(0)
   const powerDropCooldownRef = useRef(0)
   const finalBossSupportDropTimerRef = useRef(18 + Math.random() * 12)
@@ -871,6 +875,7 @@ export function GradiusRaid({
     stageClear: stageClearRef.current,
     journeyAge: journeyStageAgeRef.current,
     bossApproachRemaining: bossTimerRef.current,
+    rivalHull: rivalRouteRef.current?.model,
     stageEntry: stageEntryRef.current,
     carrierLaunch: initialLaunchRef.current,
     carrierStop: carrierStopRef.current,
@@ -1125,6 +1130,15 @@ export function GradiusRaid({
     remotePointerVisualRef.current = cloneVec(state.guestPointer)
 
     if (session && !session.isHost) {
+      // Announce the model before the encounter. Guests never roll a rival.
+      const model = state.rivalHull
+      if (isRivalHull(model) && guestRivalRef.current !== model && shipsRef.current) {
+        guestRivalRef.current = model
+        const ships = shipsRef.current
+        void rendererPreparationRef.current?.then(ready => {
+          if (ready && ships === shipsRef.current) return ships.prepareHull(model)
+        }).catch(error => console.warn('Rival preparation failed:', error))
+      }
       const bossEnemy = state.enemies.find((enemy) => enemy.isBoss) ?? null
       const carrierScene = state.phase === 'briefing' || state.phase === 'playing' && (state.carrierStop?.remaining || state.carrierLaunch)
       const nextBgmMode: RaidBgmMode | null = state.phase === 'victory'
@@ -1135,7 +1149,9 @@ export function GradiusRaid({
             ? null
             : bossEnemy
               ? 'boss'
-              : state.stageClear > 0 || state.enemies.length > 0 ? 'combat' : 'cruise'
+              : activeRival(state.enemies) || (raidBgmModeRef.current === 'rival' &&
+                  bossTimerRef.current > 0 && bossTimerRef.current <= RIVAL_EXIT_SECONDS) ? 'rival'
+                : state.stageClear > 0 || state.enemies.length > 0 ? 'combat' : 'cruise'
 
       if (nextBgmMode) {
         startRaidBgmRef.current(state.stageTheme, nextBgmMode, bossEnemy?.bossKind ?? null)
@@ -3527,6 +3543,9 @@ export function GradiusRaid({
       drawCruiseAttackWarnings(ctx, visibleEnemies, toX, toY, cssHeight, reducedMotion)
     }
 
+    const marked = activeRival(enemiesRef.current)?.rivalStrike
+    if (marked && !carrierActive) drawRivalMark(ctx, marked, cssWidth, cssHeight, chase)
+
     if (!spatialHazards) for (const meteor of visibleMeteors) {
       if (!raidObjectInView(drawBounds, meteor.x, meteor.y, meteor.radius + 9)) continue
       const warped = startWarp(meteor)
@@ -4252,7 +4271,8 @@ export function GradiusRaid({
       const sky = pixiBackgroundRef.current
       if (!ships || !sky) return
       const recovery = phaseRef.current === 'briefing' ? carrierStopRef.current : null
-      const stage = recovery?.targetStage ?? (mode === 'bossRush' ? practiceStart(startStage) : Math.max(1, startStage))
+      const destination = phaseRef.current === 'briefing' ? pendingCarrierLaunchRef.current.startStage : startStage
+      const stage = recovery?.targetStage ?? (mode === 'bossRush' ? practiceStart(destination) : Math.max(1, destination))
       const crew = new Set([visual])
       if (sameScreen) crew.add(guestArtwork(sameScreenGuestShipKeyRef.current))
       for (const member of session?.players ?? []) {
@@ -4260,6 +4280,21 @@ export function GradiusRaid({
         crew.add(sanitizePlayerVisualShipKey(ship.key, member.visualShipKey ?? getDefaultPlayerVisualShipKey(ship.key, progressRef.current)))
       }
       const keys = crewHulls(crew)
+      // The pilot can refit at the carrier. Keep the matchup through a
+      // restart, but update it when they actually choose another frame.
+      const host = session?.players.find(roomPlayer => roomPlayer.host)
+      const pilot = recovery ? getRaidPlayerVisualShipKey(playerRef.current, progressRef.current)
+        : host ? getDefaultPlayerVisualShipKey(host.shipKey, progressRef.current) : visual
+      if (training || mode === 'bossRush' || (mode === 'campaign' && stage > MAX_RAID_STAGE)) {
+        rivalRouteRef.current = null
+      } else {
+        if (phaseRef.current === 'select' || phaseRef.current === 'victory' || rivalRouteRef.current?.pilot !== pilot) {
+          rivalRouteRef.current = new RivalRoute(pilot, stage)
+        } else if (!recovery && phaseRef.current !== 'briefing') {
+          rivalRouteRef.current.retry(stage)
+        }
+        keys.add(rivalRouteRef.current.model)
+      }
       for (const key of entryHulls(stage, mode, !!training)) keys.add(key)
       // Decode alongside context initialization. Never queue late waves ahead
       // of the opening scout, the selected pilots or their visible escorts.
@@ -4712,7 +4747,8 @@ export function GradiusRaid({
     lastTimeRef.current = performance.now()
     const activeBoss = enemiesRef.current.find((enemy) => enemy.isBoss) ?? null
     const carrierScene = initialLaunchRef.current || Boolean(carrierStopRef.current?.remaining)
-    startRaidBgm(stageRef.current, carrierScene ? 'hangar' : activeBoss ? 'boss' : enemiesRef.current.length > 0 ? 'combat' : 'cruise', activeBoss?.bossKind ?? null)
+    startRaidBgm(stageRef.current, carrierScene ? 'hangar' : activeBoss ? 'boss'
+      : activeRival(enemiesRef.current) ? 'rival' : enemiesRef.current.length > 0 ? 'combat' : 'cruise', activeBoss?.bossKind ?? null)
     syncSnapshot()
   })
 
@@ -6608,7 +6644,13 @@ export function GradiusRaid({
     if (!school) scoutCruise.age += dt
     const scoutOpening = raidModeRef.current !== 'bossRush' && scoutCruise.age + 1e-6 < RAID_SCOUT_OPENING_SECONDS
     spawnLockRef.current = Math.max(0, spawnLockRef.current - dt)
-    const canSpawnStageEnemies = !school && raidModeRef.current !== 'bossRush' && spawnLockRef.current <= 0 && stageClearRef.current <= 0
+    const rival = activeRival(enemiesRef.current)
+    const rivalRoute = rivalRouteRef.current
+    const interception = !school && !queuedBossRef.current && rivalRoute?.due(stageRef.current, raidModeRef.current)
+    const rivalApproach = interception && bossTimerRef.current <= CRUISE_BOSS_APPROACH_SECONDS
+    const rivalExit = rivalRoute?.engaged(stageRef.current) && bossTimerRef.current > 0 &&
+      bossTimerRef.current <= RIVAL_EXIT_SECONDS && !queuedBossRef.current
+    const canSpawnStageEnemies = !rival && !rivalExit && !rivalApproach && !school && raidModeRef.current !== 'bossRush' && spawnLockRef.current <= 0 && stageClearRef.current <= 0
     const events = randomEventsRef.current
     const ambushActive = events.some(event => event.kind === 'ambush')
     const eventBlocksBoss = ambushActive || ionStrikesRef.current.length > 0 ||
@@ -6618,13 +6660,13 @@ export function GradiusRaid({
       formationTimerRef.current -= dt
     }
     let bossActive = enemiesRef.current.some((enemy) => enemy.isBoss)
-    if (!school && !bossActive && !ambushActive) {
+    if (!school && !bossActive && !rival && !ambushActive) {
       bossTimerRef.current = Math.max(0, bossTimerRef.current - dt)
     }
     if(!school && raidModeRef.current==='campaign')sortie.update(stageRef.current,journeyStageAgeRef.current,dt,
       !bossActive && bossTimerRef.current>CRUISE_BOSS_APPROACH_SECONDS,livingPlayersThisTick)
     const activeBossForBgm = bossActive ? enemiesRef.current.find((enemy) => enemy.isBoss) ?? null : null
-    const desiredBgmMode: RaidBgmMode = bossActive ? 'boss' : enemiesRef.current.length > 0 ? 'combat' : 'cruise'
+    const desiredBgmMode: RaidBgmMode = bossActive ? 'boss' : rival || rivalExit ? 'rival' : enemiesRef.current.length > 0 ? 'combat' : 'cruise'
     if (!getGameSoundEnabled()) {
       if (raidBgmModeRef.current) stopRaidBgm()
     } else if (raidBgmModeRef.current !== desiredBgmMode || raidBgmStageRef.current !== stageRef.current || raidBgmBossKindRef.current !== (activeBossForBgm?.bossKind ?? null)) {
@@ -6657,17 +6699,28 @@ export function GradiusRaid({
       bossAlertRef.current = Math.max(0, bossAlertRef.current - dt)
     }
 
-    if (!school && bossTimerRef.current <= 0 && !bossActive && !eventBlocksBoss && !scoutOpening) {
-      const boss = queuedBossRef.current ?? resolveBossKind()
-      if (!queuedBossRef.current && raidModeRef.current === 'endless' && shouldRecoverBeforeEndlessBoss(boss)) {
-        beginCarrierRecovery(stageRef.current, boss)
-        return
+    if (!school && bossTimerRef.current <= 0 && !bossActive && !rival && !eventBlocksBoss && !scoutOpening) {
+      // Intercept before resolution, including the Endless carrier roll.
+      // The short approach timer stays frozen until the rival is defeated.
+      if (interception && rivalRoute) {
+        rivalRoute.engage(stageRef.current)
+        const challenger = spawnEnemyAt(50, -8, waveRef.current, 0, 0, undefined, 'stalker')
+        equipRival(challenger, rivalRoute.model)
+        bossTimerRef.current = RIVAL_EXIT_SECONDS
+        startRaidBgm(stageRef.current, 'rival')
+        playGameSound('stinger')
+      } else {
+        const boss = queuedBossRef.current ?? resolveBossKind()
+        if (!queuedBossRef.current && raidModeRef.current === 'endless' && shouldRecoverBeforeEndlessBoss(boss)) {
+          beginCarrierRecovery(stageRef.current, boss)
+          return
+        }
+        queuedBossRef.current = null
+        spawnBoss(boss)
+        bossActive = true
+        bossTimerRef.current = 0
+        waveRef.current += 1
       }
-      queuedBossRef.current = null
-      spawnBoss(boss)
-      bossActive = true
-      bossTimerRef.current = 0
-      waveRef.current += 1
     }
     const authoredCruise = stageRef.current >= 2 && (raidModeRef.current === 'endless' || stageRef.current <= MAX_RAID_STAGE)
     const firstBlackHoleDue = raidModeRef.current === 'campaign' && !blackHoleSeenRef.current
@@ -7076,6 +7129,35 @@ export function GradiusRaid({
       }
       if (enemy.trainingTarget) {
         enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
+        enemies[liveEnemyCount++] = enemy
+        continue
+      }
+      if (enemy.rival) {
+        const target = getNearestLivingPlayerThisTick(enemy)
+        const first = enemyShotsRef.current.length
+        const action = advanceRival(enemy, target, shotsRef.current, dt, fighterCadence,
+          MULTIPLAYER_MAX_ENEMY_SHOTS - 8 - first, emitCommandBossShot,
+          flight.enabled && !flight.levelField ? flight.pilotLift(target) : undefined)
+        if (action === 'mark') {
+          markBossAttack(enemy, 'charge', enemy.rivalStrike!.warning)
+        } else if (action === 'impact') {
+          const mark = enemy.rivalStrike!
+          markBossAttack(enemy, 'strike')
+          addRipple(mark.x, mark.y, '#ff6252', 10, mark.lift)
+          spawnSparks(mark.x, mark.y, '#ffc36b', 16, 5, 0, mark.lift)
+          for (const pilot of livingPlayersThisTick) {
+            if (strikeHits(mark, pilot, flight.pilotLift(pilot))) damagePlayer(1, pilot, mark, 'impact')
+          }
+        } else if (action === 'charge') {
+          enemy.chargeTimer = flight.windup(enemy, enemy.chargeTimer, target)
+          markBossAttack(enemy, 'charge', enemy.chargeTimer)
+        } else if (action === 'fire') {
+          if (flight.chase && enemy.y >= target.y) enemyShotsRef.current.length = first
+          else {
+            flight.registerVolley(enemy, enemyShotsRef.current, first, target, enemies, true)
+            markBossAttack(enemy, 'cannon')
+          }
+        }
         enemies[liveEnemyCount++] = enemy
         continue
       }
@@ -9000,7 +9082,7 @@ export function GradiusRaid({
     spawnedSquidBubbles.length = 0
 
     for (const enemy of enemiesRef.current) {
-      if (enemy.trainingTarget || enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
+      if (enemy.trainingTarget || enemy.rival || enemy.hp <= 0 || isRaidFighterPhased(enemy)) continue
       const armoredElite = enemy.isMiniBoss || enemy.eliteFighter
       for (const targetPlayer of livingPlayersThisTick) {
         if (targetPlayer.hp <= 0 || (targetPlayer.barrageRecovery ?? 0) > 0 || isDuelBurst(targetPlayer) || (enemy.eliteFighter && targetPlayer.invuln > 0)) continue
@@ -9628,7 +9710,7 @@ export function GradiusRaid({
       const carrier = Boolean(initialLaunchRef.current || carrierStopRef.current?.remaining)
       const stageClear = stageClearRef.current > 0
       // Scripted first contact and the Devil Gundam encounter keep their cues.
-      const quietGain = phaseRef.current === 'playing' && raidModeRef.current === 'campaign' &&
+      const quietGain = phaseRef.current === 'playing' && raidModeRef.current === 'campaign' && raidBgmModeRef.current !== 'rival' &&
         stage > 1 && stage <= MAX_RAID_STAGE && !carrier && !stageClear && stageEntryRef.current <= 0 &&
         !randomEventsRef.current.some(event => event.kind === 'ambush') ? raidRevealGain(bossTimerRef.current) : 1
       const bgm = raidBgmElementRef.current

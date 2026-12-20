@@ -11,6 +11,7 @@ import type { OrganicBossPose } from './specialBossGeometry'
 export type PilotHullProtection = { field:number; shield:number; wave?:number; dx?:number; dy?:number }
 type LiveHullPose = {
   carrierLane?: -1 | 1
+  rival?: boolean
   pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection

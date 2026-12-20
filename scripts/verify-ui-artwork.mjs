@@ -82,6 +82,7 @@ const required = [
   'audio/mesiah/silent-fleet.ogg',
   'audio/mesiah/violet-deepfield.ogg',
   'audio/mesiah/flight-deck.ogg',
+  'audio/mesiah/redshift-duel.ogg',
   'audio/mesiah/command-fleet.ogg',
   'audio/mesiah/industrial-command.ogg',
   'audio/mesiah/devil-gundam.ogg',

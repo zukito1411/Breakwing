@@ -317,6 +317,16 @@ export function interpolateEnemyVisual(previous: Enemy, next: Enemy, t: number) 
     visual.fighterDefenseAge = previous.fighterDefenseAge + (next.fighterDefenseAge - previous.fighterDefenseAge) * t
   }
   visual.chargeCooldown = Math.max(0, previous.chargeCooldown + (next.chargeCooldown - previous.chargeCooldown) * t)
+  const a = previous.rivalStrike, b = next.rivalStrike
+  if (a && b && a.index === b.index && previous.miniBossAttackIndex === next.miniBossAttackIndex) {
+    // Each lunge locks a new target. Smooth only the current warning, and
+    // never extrapolate through impact or past the end of a withdrawal.
+    const blend = Math.min(1, t)
+    visual.rivalStrike = { ...b, age: a.age + (b.age - a.age) * blend,
+      reach: a.reach + (b.reach - a.reach) * blend }
+    visual.x = b.fromX + (b.x - b.fromX) * visual.rivalStrike.reach
+    visual.y = b.fromY + (b.y - b.fromY) * visual.rivalStrike.reach
+  }
   const crossfireTransition = next.cruiseManeuver === 'crossfire' && (previous.chargeTimer > 0) !== (next.chargeTimer > 0)
   const sameEliteAttack = !next.isMiniBoss || (previous.miniBossAttackIndex === next.miniBossAttackIndex && previous.miniBossAttack === next.miniBossAttack)
   // Boss charges are committed events. Never slide a warning from an old

@@ -20,7 +20,7 @@ export type MirageBossKind = 'squid' | 'snake'
 export type MiniBossKind = 'stalker' | 'brood' | 'lancer'
 export type MiniBossAttack = 'drill' | 'crossfire' | 'rail' | 'knives' | 'flank' | 'fan' | 'launch' | 'pods' | 'screen'
 
-export type RaidBgmMode = 'cruise' | 'combat' | 'boss' | 'ending' | 'hangar'
+export type RaidBgmMode = 'rival' | 'cruise' | 'combat' | 'boss' | 'ending' | 'hangar'
 
 export type RaidMode = 'campaign' | 'endless' | 'bossRush'
 
@@ -175,7 +175,20 @@ export type BossAttackCue = 'charge' | 'beam' | 'cannon' | 'strike' | 'venom'
 
 export type BossImpactKind = 'shield' | 'armor' | 'heavy' | 'core'
 
+export type RivalStrike = Vec & {
+  lift?: number
+  fromX: number
+  fromY: number
+  reach: number
+  index: number
+  age: number
+  warning: number
+  side: -1 | 1
+}
+
 export type Enemy = Vec & StructuralWear & {
+  rivalStrike?: RivalStrike
+  rival?: string
   trainingTarget?: boolean
   fighterAimX?: number
   fighterBankVx?: number
@@ -518,6 +531,7 @@ export type MultiplayerHostState = {
   guestPointer: Vec | null
   journeyAge?: number
   bossApproachRemaining?: number
+  rivalHull?: string
   stageEntry?: number
   carrierLaunch?: boolean
   carrierStop?: CarrierStop | null

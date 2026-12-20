@@ -9,6 +9,7 @@ const regionTracks = [
   RAID_DEFAULT_BGM_TRACK, audio('amber-ringway'), audio('silent-fleet'), audio('violet-deepfield'),
 ] as const
 const flightDeck = audio('flight-deck')
+const rival = audio('redshift-duel')
 const bossTracks = {
   command: getPublicAssetUrl('audio/sfx_boss_battle.mp3'),
   squid: getPublicAssetUrl('audio/bgm_boss_squid.mp3'),
@@ -27,11 +28,12 @@ export const CARRIER_AUDIO = {
 } as const
 
 export const RAID_SOUNDTRACK_URLS = [
-  ...regionTracks, flightDeck, ...Object.values(bossTracks),
+  ...regionTracks, flightDeck, rival, ...Object.values(bossTracks),
   RAID_ENDING_BGM_TRACK, ...Object.values(CARRIER_AUDIO),
 ]
 
 export function getRaidBgmTrack(stage: number, mode: RaidBgmMode, boss: BossKind | null) {
+  if (mode === 'rival') return rival
   if (mode === 'ending') return RAID_ENDING_BGM_TRACK
   if (mode === 'hangar') return flightDeck
   if (mode !== 'boss') return regionTracks[cosmicRegionIndex(stage)] ?? RAID_DEFAULT_BGM_TRACK
@@ -46,5 +48,5 @@ export function getRaidBgmTrack(stage: number, mode: RaidBgmMode, boss: BossKind
 }
 
 export const RAID_BGM_LEVEL: Record<RaidBgmMode, number> = {
-  cruise: .22, combat: .34, boss: .58, ending: .42, hangar: .18,
+  cruise: .22, combat: .34, rival: .54, boss: .58, ending: .42, hangar: .18,
 }

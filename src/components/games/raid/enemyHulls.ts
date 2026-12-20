@@ -45,7 +45,8 @@ export function normalEnemyHullKey(variant: number) {
   const index = normalizedIndex(variant, LEGACY_FIGHTER_COUNT + RAID_FIGHTER_ASSETS.length)
   return fighterHullKey(index) ?? legacyKeys[index]
 }
-export function enemyHullKey(enemy: Pick<Enemy, 'isBoss' | 'isMiniBoss' | 'bossKind' | 'bossArtStage' | 'variant'>) {
+export function enemyHullKey(enemy: Pick<Enemy, 'isBoss' | 'isMiniBoss' | 'bossKind' | 'bossArtStage' | 'variant' | 'rival'>) {
+  if (enemy.rival) return enemy.rival
   if (enemy.isBoss) {
     if (enemy.bossKind === 'devil') return 'devilGundamHull'
     const special = specialBossHullKey(enemy.bossKind)

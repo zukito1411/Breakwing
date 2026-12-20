@@ -470,3 +470,5 @@ for (const fps of [30, 60, 120]) {
   assert.ok(!phaser.tacticHoldFire && !cloaker.tacticHoldFire)
 }
 console.log('Fighter hull and shield differences, dash immunity and cloak reveal passed at 30/60/120 Hz')
+
+await import('./test-rivals.mjs')

@@ -1,3 +1,4 @@
+import { drawRivalPlate } from './rivalRender'
 import { devilFrame } from './devilFraming'
 import type { ChaseView } from './chaseView'
 import { getBossForceFieldStrength } from './bossDamageFx'
@@ -280,6 +281,22 @@ export function drawRaidEnemy(
     return
   }
 
+  if (enemy.rival) {
+    const roll = Math.max(-1, Math.min(1, (enemy.fighterBankVx ?? 0) / 55))
+    const mark = enemy.rivalStrike
+    const swing = mark && mark.age >= mark.warning - .31
+    const span = chase && swing ? Math.min(size * 1.16, toY(100) * .36) : size * 1.16
+    drawLiveHull(ctx, enemy.rival, x, y, span, roll * .13, 1, landscape, 'enemy:' + enemy.id, {
+      strike: swing ? { side: mark.side, progress: Math.min(1, (mark.age - mark.warning + .31) / .59),
+        move: enemy.rival === 'godGundam' ? 'uppercut' : enemy.rival === 'infiniteJustice' ? 'kick'
+          : mark.index === 1 ? 'katana2' : 'katana1' } : undefined,
+      rival: true, hit: Math.min(1, (enemy.hitFlash ?? 0) / .14), bossForceField,
+      thrust: .68 + .32 * Math.abs(roll), climb: -enemy.vy / 35,
+      attack: (enemy.fighterShotFlash ?? 0) / .16,
+    })
+    if (!captured && !swing) drawRivalPlate(ctx, enemy, x, y, span, viewportWidth, toY(100), landscape)
+    return
+  }
   if (enemy.isMiniBoss) {
     const floatScale = 1 + Math.sin(time / 760 + enemy.phase) * 0.035
     const rotation = Math.sin(time / 900 + enemy.phase) * 1.4 * DEG
