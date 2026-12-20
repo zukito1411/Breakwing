@@ -174,6 +174,19 @@ export class ThreeShipPresentation implements LiveHullSink {
   }
   private readonly restored = () => { void this.restoreLighting() }
 
+  private async prepareScreenPrograms(renderer: WebGLRenderer, scene: Scene) {
+    // Linking alone leaves the first visible draw to query the driver for
+    // uniforms and attributes. Include shared effects (even hidden ordnance)
+    // at startup and context restore. Later hulls must only wait on their own
+    // programs, never a different upload that is still linking.
+    const offset = scene === this.world ? 0 : renderer.info.programs?.length ?? 0
+    const linking = renderer.compileAsync(scene, this.camera)
+    const programs = renderer.info.programs?.slice(offset) ?? []
+    await linking
+    if (this.disposed) return
+    for (const program of programs) program.getUniforms()
+  }
+
   private async restoreLighting() {
     const renderer = this.renderer
     if (!renderer || this.disposed) return
@@ -192,7 +205,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         if (surface.material.map) renderer.initTexture(surface.material.map)
       }
       await this.lamps.prepare(renderer,this.camera,this.uploadTarget)
-      await renderer.compileAsync(this.world,this.camera)
+      await this.prepareScreenPrograms(renderer, this.world)
       if (this.disposed) return
       this.contextLost = false
       this.reportError(null)
@@ -320,14 +333,8 @@ export class ThreeShipPresentation implements LiveHullSink {
         renderer.render(upload, camera)
       } finally { renderer.setRenderTarget(previous) }
 
-      // Only query programs linked by this upload. Querying another pending
-      // hull's uniforms forces a synchronous GPU wait on the rendering thread.
-      const offset = renderer.info.programs?.length ?? 0
-      const screen = renderer.compileAsync(upload, this.camera)
-      const programs = renderer.info.programs?.slice(offset) ?? []
-      await screen
+      await this.prepareScreenPrograms(renderer, upload)
       if (this.disposed) return
-      for (const program of programs) program.getUniforms()
       this.nodePools.set(key, pool)
       admitted = true
     } finally {
@@ -524,7 +531,7 @@ export class ThreeShipPresentation implements LiveHullSink {
         await this.prepareCampaignHulls()
       }
       if (this.disposed) return false
-      await renderer.compileAsync(this.world, this.camera)
+      await this.prepareScreenPrograms(renderer, this.world)
       return !this.disposed
     } catch (error) {
       console.error('Live ship renderer initialization failed', error)

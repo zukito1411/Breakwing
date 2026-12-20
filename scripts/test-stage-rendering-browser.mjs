@@ -146,6 +146,22 @@ try {
     document.body.replaceChildren(host)
     const scene = new ThreeShipPresentation()
     if (!await scene.init(host)) throw new Error('Ship initialization failed')
+    // Even previously hidden projectile materials must have their shader
+    // tables populated before the first volley can reach a visible frame.
+    const gl = scene.renderer.getContext()
+    const getParameter = gl.getProgramParameter
+    let deferred = 0
+    gl.getProgramParameter = function(program, name) {
+      if (name === gl.ACTIVE_UNIFORMS || name === gl.ACTIVE_ATTRIBUTES) deferred++
+      return getParameter.call(this, program, name)
+    }
+    try {
+      for (const program of scene.renderer.info.programs) program.getUniforms()
+    } finally {
+      gl.getProgramParameter = getParameter
+    }
+    if (deferred) throw Error('First draw still requires shader reflection queries')
+
     const keys = ['dreadnought','fighterCinder','alienHull0','eliteHull0','commandHull1']
     await Promise.all(keys.map(key => scene.prepareHull(key)))
     const lighting = createShipLightingFrame()
