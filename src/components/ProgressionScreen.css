@@ -275,6 +275,7 @@
   background: linear-gradient(135deg, #facc15, #2563eb 38%, #ef4444 72%, #f8fafc);
 }
 
+.progress-ship-color__swatch--reborns { background: linear-gradient(135deg,#fff 42%,#ffd458 42% 53%,#d90032 53%); }
 .progress-ship-color__swatch--ooRaiser {
   background: linear-gradient(135deg, #f0f7ff 33%, #3059d8 33% 69%, #1bedae 69%);
 }

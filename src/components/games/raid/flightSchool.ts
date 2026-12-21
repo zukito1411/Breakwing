@@ -35,7 +35,7 @@ export class FlightSchool {
     this.model = model
     this.lessons = ['move', 'aim', 'dodge', 'repair', 'shield', 'forcefield',
       ...(model ? [] : shipDrops), 'levelup', 'tap']
-    if (model === 'infiniteJustice' || model === 'strikeFreedom' || model === 'epyon') this.lessons.push('hold')
+    if (model === 'reborns' || model === 'infiniteJustice' || model === 'strikeFreedom' || model === 'epyon') this.lessons.push('hold')
   }
 
   get lesson(): Lesson | undefined { return this.lessons[this.index] }
@@ -121,7 +121,7 @@ export class FlightSchool {
         return
       case 'tap':
       case 'hold':
-        if (pilot.specialCooldown > 0 || pilot.duel?.flight || pilot.dragoons) {
+        if ((this.lesson==='tap' && pilot.reborns?.cooldown) || pilot.specialCooldown > 0 || pilot.duel?.flight || pilot.dragoons) {
           this.passed = true
           this.retry = false
           return

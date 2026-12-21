@@ -158,7 +158,7 @@ export class RaiserWake {
     if(mode!==this.mode || now<this.last || now-this.last>250)this.reset()
     this.mode=mode
     this.root.visible=true
-    const gn=rig.raiser!,power=rig.power.value
+    const gn=rig.raiser,power=rig.power.value,green=gn?1:0
     const scale=this.point.setFromMatrixScale(rig.frame.matrixWorld).y
     const step=power>.1?10:16
     const first=this.last===-Infinity
@@ -167,7 +167,7 @@ export class RaiserWake {
     let used=0
     // The giant beam is the charge reveal, not a replacement for the
     // physical GN Sword III while the five cuts are playing.
-    if(gn.burstFx>0 && gn.beam>0){
+    if(gn && gn.burstFx>0 && gn.beam>0){
       const v=this.point.set(0,-5,-7.8).applyMatrix4(gn.blade.matrixWorld)
       const tip=this.nozzle.set(0,-117-208*gn.beam,-7.8).applyMatrix4(gn.blade.matrixWorld)
       centers.setXYZW(used,v.x,v.y,v.z,scale*(23+10*gn.beam))
@@ -175,11 +175,12 @@ export class RaiserWake {
       end.setXYZW(used++,tip.x,tip.y,tip.z,2)
     }
     for(let i=0;i<2;i++){
-      const {drive,binder}=gn.drives[i]
-      const v=this.point.set(12,0,9).applyMatrix4(drive.matrixWorld)
+      const socket=rig.reborns?.drives[i]
+      const drive=socket??gn!.drives[i].drive, binder=socket??gn!.drives[i].binder
+      const v=this.point.set(socket?0:12,0,socket?19:9).applyMatrix4(drive.matrixWorld)
       const outlet=this.nozzle.set(0,-29,4).applyMatrix4(binder.matrixWorld)
       const axis=this.axis.set(0,-1,.21).transformDirection(binder.matrixWorld)
-      if(power>0){
+      if(power>0 && gn){
         v.lerp(outlet,power)
         centers.setXYZW(used,outlet.x,outlet.y,outlet.z,scale*72)
         light.setXYZ(used,alpha*power,0,0)
@@ -189,7 +190,7 @@ export class RaiserWake {
       const previous=this.sockets[i]
       if(first)previous.copy(v)
       centers.setXYZW(used,v.x,v.y,v.z,scale*(23+power*38))
-      light.setXYZ(used,alpha*(.73+.23*power),.81,power)
+      light.setXYZ(used,alpha*(.73+.23*power),.81,green)
       end.setW(used++,0)
       // Interpolate across a dash, including frames with multiple emissions.
       for(let t=this.sparkTime+step;t<=now;t+=step){
@@ -201,7 +202,7 @@ export class RaiserWake {
         s.radius=scale*(5.35+1.75*k+power*1.25)
         s.origin.lerpVectors(previous,v,first || now===this.last?1:Math.max(0,(t-this.last)/(now-this.last)))
         s.velocity.set(.37*Math.sin(a)+(i?.18:-.18),chase?-.5+.41*Math.cos(a):-1,chase?1:.40*Math.cos(a))
-        s.velocity.multiplyScalar(1-power).addScaledVector(axis,power)
+        if(gn)s.velocity.multiplyScalar(1-power).addScaledVector(axis,power)
         s.velocity.x+=power*.45*Math.sin(a)
         s.velocity.y+=power*.37*Math.cos(a)
         s.velocity.z+=power*.45*k
@@ -217,7 +218,7 @@ export class RaiserWake {
       const life=1-age/s.life
       const v=this.point.copy(s.origin).addScaledVector(s.velocity,age)
       centers.setXYZW(used,v.x,v.y,v.z,s.radius*(.55+.45*life))
-      light.setXYZ(used,alpha*life,1.65,power)
+      light.setXYZ(used,alpha*life,1.65,green)
       end.setW(used++,0)
     }
     mesh.geometry.instanceCount=used

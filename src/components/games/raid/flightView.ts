@@ -43,7 +43,7 @@ function setView(view: FlightView) {
 // Legacy loadout IDs resolve to the same articulated models as the picker.
 export function supportsChase(key?: string) {
   if (!key) return true
-  if (key==='coreLander' || key==='coreLanderBurning') return isRaidMech('godGundam') && isRaidMech('spiegel') && isRaidMech('wingGundam') && isRaidMech('epyon') && isRaidMech('strikeFreedom') && isRaidMech('infiniteJustice') && isRaidMech('ooRaiser')
+  if (key==='coreLander' || key==='coreLanderBurning') return isRaidMech('godGundam') && isRaidMech('spiegel') && isRaidMech('wingGundam') && isRaidMech('epyon') && isRaidMech('strikeFreedom') && isRaidMech('infiniteJustice') && isRaidMech('ooRaiser') && isRaidMech('reborns')
   return isRaidMech(key) || isInterceptor(key)
 }
 

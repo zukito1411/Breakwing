@@ -1,5 +1,6 @@
 import type { ArchangelCue } from './archangelFlight'
 import { poseArchangelPilot } from './archangelPose'
+import { poseReborns, rebornsJoints } from './rebornsRig'
 import { poseRaiserCombat, raiserJoints } from './raiserRig'
 import { justiceJoints, poseJustice } from './justiceRig'
 import { freedomJoints, poseFreedom, type DragoonView } from './freedomRig'
@@ -54,11 +55,11 @@ export function rigMechHull(object:Object3D) {
     for(const child of bone.children)bind(child,local)
   }
   bind(frame,new Matrix4())
-  const power={value:0}, raiser=raiserJoints(frame)
+  const power={value:0}, raiser=raiserJoints(frame), reborns=rebornsJoints(frame)
   object.traverse(child=>{
     if(!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial))return
     const material=child.material
-    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length+(raiser?'-trans-am':'')
+    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length+(raiser||reborns?'-trans-am':'')
     material.onBeforeCompile=shader=>{
       shader.uniforms.mechJoints={value:palette}
       shader.uniforms.mechPower=power
@@ -118,7 +119,7 @@ export function rigMechHull(object:Object3D) {
       `)
       // Tint the lit surface so panel lines, specular highlights and the
       // brighter GN edge survive the change from cobalt to hot crimson.
-      if(raiser)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      if(raiser || reborns)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         float energy = dot(outgoingLight,vec3(.28,.5,.22));
         float raiserRim = 1.-abs(dot(normal,normalize(vViewPosition)));
         float violet = smoothstep(.04,.21,diffuseColor.b-diffuseColor.r);
@@ -140,7 +141,7 @@ export function rigMechHull(object:Object3D) {
     pack:frame.getObjectByName('pack')!,wrist:new Quaternion(),guide:new Quaternion(),forward:new Vector3(0,0,-1),
     target:new Vector3(),last:new Vector3(),next:new Vector3(),axis:new Vector3(0,-1,0),
   } : undefined
-  return {frame,transforms,raiser,justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
+  return {frame,transforms,raiser,reborns,justice:justiceJoints(frame),dragon,power,lift:0,airborne:0,climbing:false,shedFeathers:false,flapStart:-Infinity,engines:frame.getObjectByName('engines')!,
     head:frame.getObjectByName('head')!,chest:frame.getObjectByName('chest')!,
     freedom:frame.getObjectByName('hipRails') ? {pose:0,pulse:0,elapsed:0,impacts:Array.from({length:4},()=>new Vector3())} : undefined,
     hipRails:frame.getObjectByName('hipRails'),waist:frame.getObjectByName('waist')!,hatch:frame.getObjectByName('hatch'),halo:frame.getObjectByName('halo'),sides:[limb(frame,-1),limb(frame,1)]}
@@ -175,7 +176,7 @@ function poseFlight(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:number,clim
   const pitch=chase ? .89 : view ? -.79 : -.08
   const travelPitch=flight*pitch+deckPitch*dock+.016*sway-.075*Math.abs(bank)
     +(view ? .21*rise-.18*dive-.20*advance+.19*brake : chase ? .16*dive : -.15*dive)
-  const wing=draw.key==='wingGundam' || draw.key === 'strikeFreedom' || draw.key === 'infiniteJustice' || draw.key === 'ooRaiser'
+  const wing=draw.key==='wingGundam' || draw.key === 'strikeFreedom' || draw.key === 'infiniteJustice' || draw.key === 'ooRaiser' || draw.key === 'reborns'
   const {belt,hip,shinLength,crouchOffset,spreadCorrection}=rig.hatch ? godFit : tallFit
   // The folding rig sets its own hip, waist and chest positions in poseDragon.
   if(!rig.dragon) {
@@ -444,6 +445,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
+  if(rig.reborns)poseReborns(rig,draw,chase,dragoonView)
   if(rig.raiser)poseRaiserCombat(rig,draw,chase,climb,turn,reduced,dragoonView)
   if(launch?.follow && !rig.dragon)poseArchangelPilot(rig,draw.key,launch)
   if(rig.justice)poseJustice(rig,draw,chase,reduced,dragoonView)

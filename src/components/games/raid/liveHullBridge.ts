@@ -18,6 +18,8 @@ type LiveHullPose = {
   bossForceField?: number; pilotProtection?: PilotHullProtection
   burning?: number; strike?: { side: number; move: string; progress: number }
   justiceWindup?:number; raiserWindup?:number; raiserTransAm?:boolean
+  rebornsWindup?:number
+  reborns?: import('./reborns').Reborns
   duel?: import('./duel').Duel
   dragoons?: import('./dragoons').DragoonSalvo
   epyon?: import('./epyon').EpyonState; swordWindup?: number

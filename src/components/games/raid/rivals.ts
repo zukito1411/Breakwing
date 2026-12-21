@@ -1,3 +1,4 @@
+import { gnRound } from './reborns'
 import { createEpyonState, swordWave } from './epyon'
 import { cutRelease, lashContact } from './epyonMotion'
 import { CORE_ROUNDS, coreRound, throwKunai } from './coreVolley'
@@ -8,7 +9,8 @@ import { MAX_RAID_STAGE, SHIP_OPTIONS } from './constants'
 import { getMiniBossWarningSeconds, fireCruiseEliteAttack } from './cruiseEncounters'
 import type { CoreLanderCombatModel, Enemy, MiniBossAttack, RaidMode, RivalStrike, Shot, Vec } from './types'
 
-const pairs: Record<Exclude<CoreLanderCombatModel, 'ooRaiser'>, CoreLanderCombatModel> = {
+const pairs: Record<CoreLanderCombatModel, CoreLanderCombatModel> = {
+  ooRaiser:'reborns', reborns:'ooRaiser',
   wingGundam: 'epyon', epyon: 'wingGundam',
   godGundam: 'spiegel', spiegel: 'godGundam',
   strikeFreedom: 'infiniteJustice', infiniteJustice: 'strikeFreedom',
@@ -23,7 +25,6 @@ export function isRivalHull(key?: string): key is string {
 }
 
 export function rivalModel(pilot: string, random = Math.random) {
-  if (pilot === 'ooRaiser') return pick(suits, random)
   if (pilot === 'godGundamBurning') return 'spiegel'
   if (suits.includes(pilot)) return pairs[pilot as keyof typeof pairs]
   const base = pilot.replace(/Elite$/, '').replace(/^mesiah(White)?$/, 'mesiahBlack')
@@ -228,7 +229,12 @@ function advanceVolley(enemy: Enemy, dt: number, cadence: number, available: num
     arm.fired = true
   } else if (model === 'wingGundam') fireWingRifles(enemy, 1, release)
   else if (model === 'strikeFreedom') fireFreedomRifles(enemy, 1, release)
-  else if (model === 'infiniteJustice') release(duelRifle(enemy, 1))
+  else if (model === 'reborns') {
+    const cannon=(enemy.rivalFold??0)>.5
+    release(gnRound(enemy,1,cannon?1+volley.round:0))
+    if(cannon && volley.round===2)release(gnRound(enemy,1,4))
+  }
+  else if (model === 'infiniteJustice' || model === 'ooRaiser') release(duelRifle(enemy, 1))
   else if (model === 'spiegel') throwKunai(enemy, 1, 1, false, release)
   else if (model === 'godGundam') release(coreRound(enemy, { damage: CORE_ROUNDS, burning: false }, volley.round))
   volley.round++
@@ -246,7 +252,7 @@ const smooth = (p: number) => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p)
 
 function mark(enemy: Enemy, target: Vec, lift: number | undefined, index: number, cadence: number) {
   const weapon = enemy.rival === 'epyon' ? 'whip' : enemy.rival === 'wingGundam' ? 'buster'
-    : enemy.rival === 'strikeFreedom' ? 'dragoons' : 'melee'
+    : enemy.rival === 'strikeFreedom' || enemy.rival==='reborns' ? 'dragoons' : 'melee'
   const windup = weapon === 'buster' || weapon === 'dragoons' ? 1.3 : [1.05, .87, .75][index]
   if (weapon === 'whip') {
     const arm = enemy.rivalEpyon ??= createEpyonState()
@@ -302,6 +308,15 @@ function advanceChain(enemy: Enemy, strike: RivalStrike, target: Vec, lift: numb
 
 export function advanceRival(enemy: Enemy, pilot: Vec, shots: readonly Shot[], dt: number,
   cadence: number, available: number, emit: Emit, lift?: number, beam?: WingRay, second?: WingRay) {
+  if(enemy.rival==='reborns'){
+    const far=Math.hypot(enemy.x-pilot.x,enemy.y-pilot.y)>42 && !enemy.rivalStrike
+    enemy.rivalFold=clamp((enemy.rivalFold??0)+(far?dt:-dt)/.42,0,1)
+    enemy.rivalGuard=Math.max(0,(enemy.rivalGuard??0)-dt)
+    if(!enemy.rivalGuard){
+      const incoming=shots.find(q=>q.vy<0 && !q.pierce && q.radius<2.3 && q.y>enemy.y && q.y<enemy.y+14 && Math.abs(q.x-enemy.x)<7)
+      if(incoming){incoming.y=-999;enemy.rivalGuard=1.8}
+    }
+  }
   enemy.phase += dt
   enemy.shieldTime = Math.max(0, enemy.shieldTime - dt)
   enemy.hitFlash = Math.max(0, (enemy.hitFlash ?? 0) - dt)
@@ -354,7 +369,7 @@ export function advanceRival(enemy: Enemy, pilot: Vec, shots: readonly Shot[], d
   enemy.bossReadX = pilot.x
   enemy.miniBossAttackIndex = index + 1
   if (suits.includes(enemy.rival!)) {
-    if (index % 4 === 1) return mark(enemy, pilot, lift, 0, cadence)
+    if (index % 4 === 1 || (enemy.rival==='reborns' && enemy.hp<enemy.maxHp*.4 && index%4===3)) return mark(enemy, pilot, lift, 0, cadence)
     return aim(enemy, pilot, travel * (index % 2 ? .42 : -.24), lift, cadence)
   }
   const moves = styles[enemy.rival!]

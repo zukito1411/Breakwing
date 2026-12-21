@@ -49,7 +49,7 @@ for (const language of ['en', 'zh', 'ja', 'ko']) {
 }
 
 for (const hz of [30, 60, 120]) {
-  for (const model of [null, 'epyon', 'strikeFreedom', 'infiniteJustice', 'ooRaiser', 'godGundam', 'spiegel', 'wingGundam']) {
+  for (const model of [null, 'epyon', 'strikeFreedom', 'infiniteJustice', 'ooRaiser', 'reborns', 'godGundam', 'spiegel', 'wingGundam']) {
     const course = new FlightSchool(model)
     const pilot = getInitialPlayer()
     const targets = [], shots = [], drops = [], collected = []
@@ -59,7 +59,7 @@ for (const hz of [30, 60, 120]) {
       return drone
     }
     let id = 0
-    const hold = ['epyon','strikeFreedom','infiniteJustice'].includes(model)
+    const hold = ['epyon','strikeFreedom','infiniteJustice','reborns'].includes(model)
     assert.ok(course.lessons.includes('repair') && course.lessons.includes('forcefield'))
     assert.equal(course.lessons.includes('hold'),hold)
     if (model) for (const lang of ['en','zh','ja','ko']) {
@@ -113,7 +113,7 @@ for (const hz of [30, 60, 120]) {
       advance()
     }
     assert.deepEqual(collected.sort(), model ? ['forcefield', 'levelup', 'repair', 'shield'] : Object.values(BRIEFING_PICKUP_TYPES).sort())
-    const charged = ['epyon', 'strikeFreedom', 'infiniteJustice'].includes(model)
+    const charged = hold
     for (const held of charged ? [false, true] : [false]) {
       assert.equal(course.lesson, held ? 'hold' : 'tap')
       assert.equal(course.accepts(!held), false)

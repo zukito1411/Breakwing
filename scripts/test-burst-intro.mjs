@@ -7,6 +7,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export * from './burstIntro'
   export * from './burstCamera'
   export { buildMechHull } from './mechBody'
+  export { buildRebornsHull } from './rebornsArmor'
   export { buildRaiserHull } from './raiserArmor'
   export { buildEpyon } from './epyonArmor'
   export { rigMechHull, poseMechHull } from './mechHullRig'
@@ -15,7 +16,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src/components/games
   export { ChaseFlight } from './chaseFlight'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
 const {cannonTip,DirectionalLight,HemisphereLight,PerspectiveCamera,Vector3,burstModel,burstSeconds,advanceBurstIntro,
-  burstFocus,BurstCamera,buildMechHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull,orientSideMech,startFreedom,
+  burstFocus,BurstCamera,buildRebornsHull,buildMechHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull,orientSideMech,startFreedom,
   advanceDragoons,HUNT_START,ChaseFlight}=await import('data:text/javascript;base64,'+
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
@@ -24,9 +25,9 @@ assert.equal(burstModel(null,true),null)
 assert.equal(burstFocus(0),0)
 assert.equal(burstFocus(1),0)
 const orbit=new BurstCamera(),key=new DirectionalLight(),fill=new DirectionalLight(),sky=new HemisphereLight()
-const expected={ooRaiser:2,infiniteJustice:6,wingGundam:2,strikeFreedom:12,godGundam:2,spiegel:2,epyon:1}
+const expected={reborns:13,ooRaiser:2,infiniteJustice:6,wingGundam:2,strikeFreedom:12,godGundam:2,spiegel:2,epyon:1}
 for(const [model,ports] of Object.entries(expected)){
-  const hold=['strikeFreedom','epyon','infiniteJustice'].includes(model)
+  const hold=['reborns','strikeFreedom','epyon','infiniteJustice'].includes(model)
   assert.equal(burstModel(model,hold),model)
   assert.equal(burstModel(model,!hold),null)
   for(const fps of [30,60,120]){
@@ -35,7 +36,7 @@ for(const [model,ports] of Object.entries(expected)){
       assert.equal(advanceBurstIntro(intro,1/fps),n===Math.ceil(burstSeconds[model]*fps))
     }
   }
-  const suit=model==='ooRaiser'?buildRaiserHull(null):model==='epyon'?buildEpyon(null):buildMechHull(model==='spiegel',null,
+  const suit=model==='reborns'?buildRebornsHull(null):model==='ooRaiser'?buildRaiserHull(null):model==='epyon'?buildEpyon(null):buildMechHull(model==='spiegel',null,
     model==='strikeFreedom'||model==='infiniteJustice'?model:model==='wingGundam')
   const rig=rigMechHull(suit)
   for(const view of ['portrait','side','chase']){
@@ -133,4 +134,4 @@ for(const [model,ports] of Object.entries(expected)){
   }
 }
 orbit.charge.dispose()
-console.log('Verified seven specials, timing, in-world charge sockets and camera restoration in three views.')
+console.log('Verified eight specials, timing, in-world charge sockets and camera restoration in three views.')

@@ -20,14 +20,14 @@ const { SHIP_OPTIONS, rivalModel, RivalRoute, equipRival, advanceRival, activeRi
   RAID_SOUNDTRACK_URLS } = await import('data:text/javascript;base64,' +
   Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
-const pairs = [['wingGundam','epyon'], ['spiegel','godGundam'], ['infiniteJustice','strikeFreedom']]
+const pairs = [['ooRaiser','reborns'], ['wingGundam','epyon'], ['spiegel','godGundam'], ['infiniteJustice','strikeFreedom']]
 for (const [a,b] of pairs) {
   assert.equal(rivalModel(a), b)
   assert.equal(rivalModel(b), a)
 }
 const rollAll = (pilot, count) => new Set(Array.from({ length: count },
   (_, i) => rivalModel(pilot, () => (i + .5) / count)))
-assert.deepEqual(rollAll('ooRaiser', 6), new Set(pairs.flat()))
+assert.equal(rivalModel('ooRaiser'), 'reborns')
 const ships = SHIP_OPTIONS.filter(s => s.key !== 'coreLander').map(s => s.key === 'mesiah' ? 'mesiahBlack' : s.key)
 for (const key of ships) {
   const options = new Set(ships.filter(other => other !== key))
@@ -64,6 +64,7 @@ const challenger = model => {
   return enemy
 }
 const weapons = {
+  ooRaiser:['freedomRay','melee',3], reborns:['freedomRay','dragoons',4],
   wingGundam: ['laser', 'buster', 6], epyon: ['epyonSlash', 'whip', 1],
   godGundam: ['coreBlast', 'melee', 5], spiegel: ['spiegelKunai', 'melee', 3],
   strikeFreedom: ['freedomRay', 'dragoons', 6], infiniteJustice: ['freedomRay', 'melee', 3],
@@ -84,7 +85,7 @@ for (const model of [...ships, ...pairs.flat()]) {
       const strike = enemy.rivalStrike
       impacts++
       if (strike.weapon === 'melee') assert.ok(Math.abs(enemy.x - strike.x) < .01)
-      if (strike.weapon === 'dragoons') {
+      if (strike.weapon === 'dragoons' && model==='strikeFreedom') {
         const pods = rivalPods(enemy, strike).pods
         assert.equal(pods.length, 8)
         assert.ok(pods.every(p => p.flash > 0 && p.tx === pilot.x && p.ty === pilot.y))
@@ -95,7 +96,7 @@ for (const model of [...ships, ...pairs.flat()]) {
     assert.ok(Number.isFinite(enemy.x + enemy.y))
   }
   assert.ok(volleys >= 3 && shots.every(s => Number.isFinite(s.vx + s.vy)))
-  const melee = ['epyon','godGundam','spiegel','infiniteJustice'].includes(model)
+  const melee = ['ooRaiser','epyon','godGundam','spiegel','infiniteJustice'].includes(model)
   assert.ok(melee ? marks >= 6 : weapons[model] ? marks >= 2 : marks === 0, model)
   assert.ok(impacts >= marks - 1)
   assert.ok(shots.every(s => s.rivalId === enemy.id))
@@ -201,4 +202,4 @@ const track = getRaidBgmTrack(2, 'rival', null)
 assert.ok(RAID_SOUNDTRACK_URLS.includes(track) && track.endsWith('/redshift-duel.ogg'))
 assert.notEqual(track, getRaidBgmTrack(2, 'boss', 'squid'))
 assert.notEqual(track, getRaidBgmTrack(2, 'combat', null))
-console.log('Verified rival pairings, recurring encounters, all 14 opponents, playable weapons, route selection, co-op dodges, locked strikes, retreat and duel music.')
+console.log('Verified rival pairings, recurring encounters, all 16 opponents, playable weapons, route selection, co-op dodges, locked strikes, retreat and duel music.')

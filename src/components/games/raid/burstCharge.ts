@@ -9,7 +9,7 @@ import { ease } from './burstIntro'
 
 // One indexed batch for the plasma cores, coronae and converging sparks.
 // The GPU expands each socket in view space as the camera moves around it.
-const ports=12, motes=22, count=ports*(1+motes)
+const ports=13, motes=22, count=ports*(1+motes)
 const mint=[.07,1,.47], ice=[.06,.88,1], red=[1,.035,.12], blue=[.08,.36,1]
 const gold=[1,.43,.035], violet=[.67,.26,1]
 
@@ -134,6 +134,10 @@ export class BurstCharge {
       }
       if(key==='godGundam')this.add(p.hand,0,-8,-3,gold,scale*(p.side===1?58:39))
       if(key==='spiegel')this.add(p.elbow,43,56,0,violet,scale*33)
+    }
+    if(rig.reborns){
+      this.add(rig.reborns.rifle,0,-82,-12,red,scale*46)
+      rig.reborns.fangs.forEach(({bone},i)=>this.add(bone,0,i<4?-74:-32,0,red,scale*(i<4?27:16)))
     }
     if(rig.dragon)this.add(rig.dragon.edge,0,0,-1,mint,scale*62)
     this.mesh.geometry.setDrawRange(0,this.used/4*6)

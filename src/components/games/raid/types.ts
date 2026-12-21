@@ -95,6 +95,7 @@ export type Player = Vec & StructuralWear & {
   maxHp: number
   invuln: number
   dragoonCooldown?: number
+  reborns?: import('./reborns').Reborns
   duel?: import('./duel').Duel
   dragoons?: import('./dragoons').DragoonSalvo
   epyon?: import('./epyon').EpyonState
@@ -145,6 +146,9 @@ export type Shot = Vec & {
   damage: number
   kind: WeaponKey | 'pulse' | 'coreBlast' | 'spiegelKunai' | 'epyonSlash' | 'epyonRay' | 'freedomRay' | 'epyonLash' | 'wingRail' | 'enemy' | 'boss' | 'plasma' | 'blade' | 'orbShot' | 'superShot' | 'needle' | 'voidShot' | 'beam' | 'scatterBoss' | 'poisonCloud' | 'squidBubble' | 'squidInk' | 'squidSpine' | 'snakeFang' | 'venomSpit'
   radius: number
+  gnPort?: number
+  gnHits?: number[]
+  gnLock?: number
   railSide?: -1 | 1
   epyonMini?: boolean
   epyonLift?: number
@@ -189,6 +193,9 @@ export type RivalStrike = Vec & {
 }
 
 export type Enemy = Vec & StructuralWear & {
+  egnerTime?:number
+  rivalFold?:number
+  rivalGuard?:number
   rivalVolley?: { age: number; warning: number; round: number; lift?: number }
   rivalEpyon?: import('./epyon').EpyonState
   rivalExit?: Vec & { age: number; side: number }

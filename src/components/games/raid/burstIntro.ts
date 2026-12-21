@@ -5,12 +5,12 @@ import type { CoreLanderCombatModel } from './types'
 // Only this small record crosses the wire. No renderer can schedule a hit.
 export type BurstIntro = { model:CoreLanderCombatModel; second:boolean; age:number }
 export const burstSeconds:Record<CoreLanderCombatModel,number>={
-  ooRaiser:1.32, infiniteJustice:windupSeconds, wingGundam:1.82, strikeFreedom:2.04, epyon:1.76, godGundam:1.48, spiegel:1.38,
+  reborns:1, ooRaiser:1.32, infiniteJustice:windupSeconds, wingGundam:1.82, strikeFreedom:2.04, epyon:1.76, godGundam:1.48, spiegel:1.38,
 }
 
 export function burstModel(model:CoreLanderCombatModel|null,held:boolean){
   if(!model)return null
-  return held===(model==='infiniteJustice' || model==='strikeFreedom' || model==='epyon') ? model : null
+  return held===(model==='reborns' || model==='infiniteJustice' || model==='strikeFreedom' || model==='epyon') ? model : null
 }
 
 export function advanceBurstIntro(intro:BurstIntro,dt:number){

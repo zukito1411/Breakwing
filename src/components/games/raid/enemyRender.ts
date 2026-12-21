@@ -1,3 +1,4 @@
+import { rivalReborns } from './reborns'
 import { RIVAL_FLIGHT_SECONDS } from './rivals'
 import { drawRivalPlate, rivalPods } from './rivalRender'
 import { devilFrame } from './devilFraming'
@@ -300,11 +301,13 @@ export function drawRaidEnemy(
           : ['katana1', 'katana2', 'shadowAttack'][mark.index] } : undefined,
       // The host already moves Justice through the target. A negative target
       // ID samples the playable saber/kick joints without a second lunge.
-      duel: swing && enemy.rival === 'infiniteJustice' ? { cooldown: 0, next: 0,
+      reborns: enemy.rival==='reborns' ? rivalReborns(source) : undefined,
+      raiserTransAm:enemy.rival==='ooRaiser' && (swing || enemy.hp<enemy.maxHp*.4),
+      duel: swing && (enemy.rival === 'infiniteJustice' || enemy.rival==='ooRaiser') ? { cooldown: 0, next: 0,
         cut: { id: -1, x: mark.x, y: mark.y, lift: mark.lift ?? 0, move: mark.index,
           age: progress * .365, burst: false, hits: 0, power: 1 } } : undefined,
       epyon: enemy.rivalEpyon, wingBrace: buster, wingDrive: buster > .6,
-      dragoons: mark?.weapon === 'dragoons' ? rivalPods(source, mark) : undefined,
+      dragoons: enemy.rival==='strikeFreedom' && mark?.weapon === 'dragoons' ? rivalPods(source, mark) : undefined,
       rival: true, rivalTurn: turn * turn * (3 - 2 * turn), engineBoost: boost,
       hit: Math.min(1, (enemy.hitFlash ?? 0) / .14), bossForceField,
       thrust: .68 + .32 * Math.abs(roll) + boost, climb: clamp(-enemy.vy / 35, -1, 1),

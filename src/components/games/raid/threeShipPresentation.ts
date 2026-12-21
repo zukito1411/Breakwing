@@ -722,7 +722,7 @@ export class ThreeShipPresentation implements LiveHullSink {
 
   // The last displayed release pose already includes the bank, the view
   // rotation and the user's scale. Recenter it on this simulation tick.
-  mechReleaseOffset(id:string,key:string,railSide?:-1|1) {
+  mechReleaseOffset(id:string,key:string,railSide?:-1|1,gnPort=0) {
     const node=this.hulls.get(id)
     if(!node?.rig || !node.group.visible || node.key!==hullKey(key) || (this.chase && !railSide))return
     // Sustained beams are drawn just after their pilot is posed, before
@@ -732,6 +732,13 @@ export class ThreeShipPresentation implements LiveHullSink {
     const cx=center.x,cy=center.y
     let x=0,y=0
     const sides=node.rig.sides
+    if(node.rig.reborns){
+      const r=node.rig.reborns
+      const bone=gnPort?r.fangs[gnPort-1].bone:r.rifle
+      bone.updateWorldMatrix(true,false)
+      const tip=this.nozzlePoint.set(0,gnPort?-74:-82,gnPort?0:-12).applyMatrix4(bone.matrixWorld).project(this.camera)
+      return {x:(tip.x-cx)*this.width*.5,y:(cy-tip.y)*this.height*.5}
+    }
     if(railSide && key==='epyon'){
       const toe=node.rig.sides[railSide<0?0:1].boot
       toe.updateWorldMatrix(true,false)
@@ -800,7 +807,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     asset.object.traverse(child => { if (child instanceof Mesh) body = child })
     const ports = key.startsWith('fighter') && body ? fighterSockets(body,key) : asset.registration.nozzles
     // The wake is a sibling of the hull, outside the protection-mask layer.
-    const wake=prepared.rig?.raiser && body && !this.inspection
+    const wake=(prepared.rig?.raiser || prepared.rig?.reborns) && body && !this.inspection
       ? new RaiserWake(prepared.rig,body.geometry) : undefined
     if(wake)group.add(wake.root)
     return { wake, devil: prepared.devil, rig: prepared.rig, ports, thrust: 0, bossForceField: 0, lamps: bindHullLamps(asset.object), lampSize: 0, lampOpacity: 0, key, group, body, hit: 0, object: asset.object, used: this.frame,
@@ -840,7 +847,7 @@ export class ThreeShipPresentation implements LiveHullSink {
     node.used = this.frame
     if (node.body) node.body.visible = true
     node.transient=draw.id.startsWith('fx:')
-    node.exhaustPaint=draw.exhaustPaint
+    node.exhaustPaint=draw.exhaustPaint ?? (node.rig?.reborns?'#ff163a':node.rig?.raiser?'#15ff89':undefined)
     node.engineWear=draw.pilot ? draw.wear : undefined
     node.thrust=draw.thrust ?? (key.startsWith('fighter') && draw.id.startsWith('enemy:') ? .67 : 0)
     const { group } = node
@@ -1021,7 +1028,7 @@ export class ThreeShipPresentation implements LiveHullSink {
       }
       poseMechHull(node.rig,draw,!!chase,this.reduced.matches ? 0 : turn,this.fieldTime,
         this.reduced.matches ? 0 : climb, this.reduced.matches, chase ? -chase.pitch()*(1-(this.archangel?.attached ?? 0)) : 0,tip,
-        draw.dragoons || draw.duel?.cut || draw.duel?.flight ? {width:this.width,height:this.height,eye,chase} : undefined,launch)
+        draw.reborns || draw.dragoons || draw.duel?.cut || draw.duel?.flight ? {width:this.width,height:this.height,eye,chase} : undefined,launch)
       if(intro)this.orbit?.pose(node.rig,intro)
     }
     if (node.devil && draw.devilPose) {

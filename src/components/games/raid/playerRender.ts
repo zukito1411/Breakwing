@@ -780,7 +780,7 @@ export function drawRaidPlayer(
   const engineBoost = wingDrive ? 1.35 : clamp(player.engineBoost ?? 0, 0, 1.35)
   const coreLanderBurning = isCoreLanderBurning(player)
   const coreLanderCombatModel: CoreLanderCombatModel | null = player.ship.key === 'coreLander'
-    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' ? visualShipKey : 'godGundam'
+    ? visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' || visualShipKey === 'reborns' ? visualShipKey : 'godGundam'
     : null
   const rigged = !!coreLanderCombatModel && liveHullsEnabled()
   const sideVisualKey = !rigged && coreLanderCombatModel==='epyon' && (player.epyon?.fold ?? 0)>=.5
@@ -821,7 +821,7 @@ export function drawRaidPlayer(
   } else pose.vertical = undefined
   const crouch = (presentation?.carrierLane ? presentation.deckContact : undefined) ?? (dockPose && presentation?.carrierAge !== undefined
     ? clamp((CARRIER_EXIT_SECONDS+.8-presentation.carrierAge)/.8,0,1) : 0)
-  const firePhase = (protectionAttackPose || ((coreLanderCombatModel === 'wingGundam' || coreLanderCombatModel === 'strikeFreedom' || coreLanderCombatModel === 'infiniteJustice' || coreLanderCombatModel === 'ooRaiser') && attackActive)) && !reducedMotion
+  const firePhase = (protectionAttackPose || ((coreLanderCombatModel === 'wingGundam' || coreLanderCombatModel === 'strikeFreedom' || coreLanderCombatModel === 'infiniteJustice' || coreLanderCombatModel === 'ooRaiser' || coreLanderCombatModel === 'reborns') && attackActive)) && !reducedMotion
     ? 1 - clamp(player.fireCooldown / getCoreLanderFireInterval(player), 0, 1) : undefined
   const attack = firePhase === undefined ? 0 : Math.max(0, Math.cos(2*Math.PI*firePhase))
   const livePoints = !coreLanderCombatModel && liveHullsEnabled() ? sampleLiveHullPoints(bankingKey, liveBank, landscape, presentation?.dock) : null
@@ -931,6 +931,7 @@ export function drawRaidPlayer(
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
     landscape, color, { pilot: true, carrierLane:presentation?.carrierLane,
       raiserTransAm: attackActive && isRaiserTransAm(player,visualShipKey),
+      reborns: visualShipKey==='reborns' ? player.reborns : undefined,
       duel: (visualShipKey==='infiniteJustice' || visualShipKey==='ooRaiser') && attackActive ? player.duel : undefined,
       dragoons: visualShipKey==='strikeFreedom' && attackActive ? player.dragoons : undefined,
       epyon: visualShipKey==='epyon' ? player.epyon : undefined, ascent, attack, firePhase, wingBrace, wingDrive, climb, crouch, burning: coreLanderBurningBlend, damageBlink, engineBoost, dock: presentation?.dock, deckContact: presentation?.deckContact, wear: player,
@@ -1484,7 +1485,7 @@ export function warmRaidSideCosmetics(visualShipKey: string, aura = true) {
     warmShipProtection({ sprite: portrait })
     warmCanvasSpriteFilter(portrait, CRITICAL_HULL_FILTER)
   })
-  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' ? visualShipKey : 'godGundam'
+  const model = visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' || visualShipKey === 'reborns' ? visualShipKey : 'godGundam'
   getMechDockAtlas(model)
   const atlas = getMechActionAtlas(model, visualShipKey === 'godGundamBurning')
   if (atlas) void atlas.ready.then(() => {

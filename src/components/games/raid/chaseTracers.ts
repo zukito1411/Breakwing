@@ -120,9 +120,9 @@ export function createChaseTracers() {
       const orb=core || (hostile && !pink)
       const purple=kind==='orbShot'||kind==='voidShot'
       const warm=kind==='spread'||kind==='superShot'||kind==='rocket'
-      const red=core || dart ? 1 : purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
-      const green=rail ? 1 : core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
-      const blue=emerald ? .14 : rail ? .68 : core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
+      const red=shot.gnPort!==undefined?1:core || dart ? 1 : purple ? .69 : hostile||warm ? 1 : kind==='scatter' ? .45 : .08
+      const green=shot.gnPort!==undefined?.08:rail ? 1 : core ? (shot.burning ? .78 : .32) : dart ? .19 : pink ? .21 : purple ? .28 : warm ? .51 : hostile ? .18 : kind==='scatter' ? 1 : .76
+      const blue=shot.gnPort!==undefined?.54:emerald ? .14 : rail ? .68 : core ? .04 : dart ? .24 : pink ? .64 : purple ? 1 : warm ? .054 : hostile ? .11 : kind==='scatter' ? .04 : 1
       // A hostile using a shared head retains its red warning corona.
       const cell=hostile ? (kind==='boss' ? 3 : kind==='blade' ? 4 : kind==='scatterBoss' ? 5 : kind==='needle' ? 6 : -1)
         : core ? -2 : missile || dart ? -1 : kind==='scatter' ? 2 : kind==='spread' ? 1 : 0

@@ -92,7 +92,7 @@ export function sanitizePlayerVisualShipKey(shipKey: string, visualShipKey?: str
       : 'mesiahBlack'
   }
   if (shipKey === 'coreLander') {
-    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' || baseKey === 'infiniteJustice' || baseKey === 'ooRaiser' ? baseKey : 'godGundam'
+    return baseKey === 'spiegel' || baseKey === 'wingGundam' || baseKey === 'epyon' || baseKey === 'strikeFreedom' || baseKey === 'infiniteJustice' || baseKey === 'ooRaiser' || baseKey === 'reborns' ? baseKey : 'godGundam'
   }
   return baseKey === shipKey ? visualKey : shipKey
 }
@@ -153,7 +153,7 @@ export function refitDockedGundam(pilot: Player, model: CoreLanderModel) {
   if (pilot.ship.key !== 'coreLander' || pilot.visualShipKey === model) return
   pilot.visualShipKey = model
   pilot.specialCooldown = Math.max(pilot.specialCooldown, pilot.epyon?.excaliburCooldown ?? 0)
-  pilot.duel = pilot.dragoons = pilot.epyon = pilot.wingBeam = undefined
+  pilot.reborns = pilot.duel = pilot.dragoons = pilot.epyon = pilot.wingBeam = undefined
   pilot.dragoonCooldown = pilot.barrageRecovery = undefined
   pilot.spiegelAfterimages = []
   pilot.spiegelAfterimageStrength = pilot.burningBlend = 0
@@ -193,6 +193,7 @@ export function clonePlayer(player: Player): Player {
   return {
     ...player,
     ship: { ...player.ship },
+    reborns: player.reborns && {...player.reborns,cable:player.reborns.cable && {...player.reborns.cable},pods:player.reborns.pods.map(p=>({...p})),burst:player.reborns.burst && {...player.reborns.burst,beam:player.reborns.burst.beam && {...player.reborns.burst.beam}}},
     duel: player.duel && {...player.duel, flight:player.duel.flight && {...player.duel.flight}, cut:player.duel.cut && {...player.duel.cut}},
     dragoons: player.dragoons && {
       ...player.dragoons, pods: player.dragoons.pods.map(p=>({...p})),
@@ -254,11 +255,11 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'ooRaiser' ? '00 Raiser' : visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'reborns' ? 'Reborns Gundam' : visualKey === 'ooRaiser' ? '00 Raiser' : visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {
-  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' ? visualShipKey : null
+  return visualShipKey === 'godGundam' || visualShipKey === 'spiegel' || visualShipKey === 'wingGundam' || visualShipKey === 'epyon' || visualShipKey === 'strikeFreedom' || visualShipKey === 'infiniteJustice' || visualShipKey === 'ooRaiser' || visualShipKey === 'reborns' ? visualShipKey : null
 }
 
 export function getPlayerCoreLanderCombatModel(player: Player, progress?: ReturnType<typeof loadProgress>): CoreLanderCombatModel | null {

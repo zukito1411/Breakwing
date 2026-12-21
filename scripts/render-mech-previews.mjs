@@ -9,11 +9,12 @@ const script=await build({
   stdin:{resolveDir:process.cwd(),contents:`
     import * as T from 'three'
     import {hullViewYaw} from './src/components/games/raid/raidView'
+    import {buildRebornsHull} from './src/components/games/raid/rebornsArmor'
     import {buildRaiserHull} from './src/components/games/raid/raiserArmor'
     import {buildEpyon} from './src/components/games/raid/epyonArmor'
     import {buildMechHull} from './src/components/games/raid/mechBody'
     import {rigMechHull,poseMechHull} from './src/components/games/raid/mechHullRig'
-    window.suit={T,hullViewYaw,buildMechHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}
+    window.suit={T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}
   `},
   bundle:true, write:false, format:'iife',
 })
@@ -24,7 +25,8 @@ try {
   const errors=[]
   page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
   await page.addScriptTag({content:script.outputFiles[0].text})
-  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser']){
+  for(const key of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser','reborns']){
+    if(process.argv.includes('--reborns') && key!=='reborns')continue
     if(process.argv.includes('--raiser') && key!=='ooRaiser')continue
     if(process.argv.includes('--justice') && key!=='infiniteJustice')continue
     if(process.argv.includes('--freedom') && key!=='strikeFreedom')continue
@@ -32,16 +34,16 @@ try {
     if(process.argv.includes('--god') && !key.startsWith('godGundam'))continue
     if(process.argv.includes('--epyon') && key!=='epyon')continue
     if(process.argv.includes('--wing') && key!=='wingGundam')continue
-    const file=key==='ooRaiser'?'00-raiser':key==='infiniteJustice'?'infinite-justice':key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
-    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='ooRaiser'?'-cavity-v1.webp':key==='infiniteJustice'?'-cavity-v3.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')).toString('base64')
+    const file=key==='reborns'?'reborns':key==='ooRaiser'?'00-raiser':key==='infiniteJustice'?'infinite-justice':key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
+    const map='data:image/webp;base64,'+readFileSync(root+file+(key==='reborns'||key==='ooRaiser'?'-cavity-v1.webp':key==='infiniteJustice'?'-cavity-v3.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
-      const {T,hullViewYaw,buildMechHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
+      const {T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
       const scene=new T.Scene(), camera=new T.PerspectiveCamera(26,1,1,3000)
       const texture=await new T.TextureLoader().loadAsync(map)
       texture.flipY=false
-      const raiser=key==='ooRaiser', justice=key==='infiniteJustice', freedom=key==='strikeFreedom', wing=key==='wingGundam', burning=key==='godGundamBurning'?1:0
-      const model=raiser?buildRaiserHull(texture):key==='epyon'?buildEpyon(texture):buildMechHull(key==='spiegel',texture,justice?'infiniteJustice':freedom?'strikeFreedom':wing)
+      const reborns=key==='reborns', raiser=key==='ooRaiser', justice=key==='infiniteJustice', freedom=key==='strikeFreedom', wing=key==='wingGundam', burning=key==='godGundamBurning'?1:0
+      const model=reborns?buildRebornsHull(texture):raiser?buildRaiserHull(texture):key==='epyon'?buildEpyon(texture):buildMechHull(key==='spiegel',texture,justice?'infiniteJustice':freedom?'strikeFreedom':wing)
       const rig=rigMechHull(model)
       scene.add(model,new T.HemisphereLight(0xeaf6ff,0x92adf4,1.15))
       for(const [x,y,z,color,intensity] of [[-4,7,5,0xffefd9,3.05],[4,2,-4,0x83caff,4.1],[5,2,3,0xadcfff,1.12]]){
@@ -74,9 +76,9 @@ try {
         canvas.width=canvas.height=640
         ctx.imageSmoothingQuality='high'
         ctx.drawImage(source,(l+r-dim)/2,(t+b-dim)/2,dim,dim,0,0,640,640)
-        images['previews/'+key+'-'+(side?'landscape':'portrait')+(raiser?'-v2.webp':justice?'-v3.webp':key==='wingGundam'?'-v11.webp':key==='epyon'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v7.webp':'-v6.webp')]=canvas.toDataURL('image/webp',.965)
+        images['previews/'+key+'-'+(side?'landscape':'portrait')+(reborns?'-v1.webp':raiser?'-v2.webp':justice?'-v3.webp':key==='wingGundam'?'-v11.webp':key==='epyon'?'-v10.webp':key.startsWith('godGundam')?'-v9.webp':key==='spiegel'?'-v7.webp':'-v6.webp')]=canvas.toDataURL('image/webp',.965)
       }
-      if(raiser||justice||freedom||wing||key==='epyon'){
+      if(reborns||raiser||justice||freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
         canvas.width=canvas.height=1024
         camera.position.z=raiser?990:justice?930:freedom?1080:wing?850:1280
@@ -85,9 +87,9 @@ try {
           render(true,false,dock,freedom ? Number(i===1) : undefined)
           ctx.drawImage(source,(i%2)*512,Math.floor(i/2)*512)
         }
-        images['sideview/'+(raiser?'00-raiser-launch-v2.webp':justice?'infinite-justice-launch-v3.webp':freedom?'strike-freedom-launch-v6.webp':wing?'wing-gundam-launch-v10.webp':'epyon-launch-v10.webp')]=canvas.toDataURL('image/webp',.94)
+        images['sideview/'+(reborns?'reborns-launch-v1.webp':raiser?'00-raiser-launch-v2.webp':justice?'infinite-justice-launch-v3.webp':freedom?'strike-freedom-launch-v6.webp':wing?'wing-gundam-launch-v10.webp':'epyon-launch-v10.webp')]=canvas.toDataURL('image/webp',.94)
         render(false,false)
-        images['sideview/'+(raiser?'00-raiser-rear-v2.webp':justice?'infinite-justice-rear-v4.webp':freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v10.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
+        images['sideview/'+(reborns?'reborns-rear-v1.webp':raiser?'00-raiser-rear-v2.webp':justice?'infinite-justice-rear-v4.webp':freedom?'strike-freedom-rear-v6.webp':wing?'wing-gundam-rear-v10.webp':'epyon-rear-v10.webp')]=source.toDataURL('image/webp',.94)
         if(key==='epyon')for(const side of [false,true]){
           camera.position.z=side?1040:1000
           if(side)model.rotation.set(0,hullViewYaw(true),-Math.PI/2,'ZYX')

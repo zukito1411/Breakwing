@@ -620,6 +620,10 @@
 .raid [data-freedom-action="burst"]::before {
   background: var(--ui-full-burst) center / contain no-repeat;
 }
+.raid [data-mech-skill="reborns"] { --skill-rim:#ff4860; }
+.raid [data-mech-skill="reborns"]::before { background:var(--ui-reborns-cannon) center / contain no-repeat; }
+.raid [data-mech-skill="reborns"][data-freedom-action="gundam"]::before { background-image:var(--ui-reborns-gundam); }
+.raid [data-mech-skill="reborns"][data-freedom-action="burst"]::before { background-image:var(--ui-reborns-burst); }
 .raid [data-mech-skill="ooRaiser"]::before { background: var(--ui-trans-am) center / contain no-repeat; }
 .raid [data-mech-skill="infiniteJustice"]::before { background: var(--ui-lifter) center / contain no-repeat; }
 .raid [data-mech-skill="infiniteJustice"][data-freedom-action="burst"] { --skill-rim: #ffb8d6; }

@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import { markTouchInput } from './controllers'
 import { SpaceDoorProvider } from './components/ui/SpaceDoor'
-import { ASSAULT_ICON_PATH, TRANS_AM_ICON_PATH, LIFTER_ICON_PATH, DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
+import { ASSAULT_ICON_PATH, REBORNS_ICONS, TRANS_AM_ICON_PATH, LIFTER_ICON_PATH, DRAGOON_ICON_PATH, FULL_BURST_ICON_PATH, MECH_SPECIALS_PATH } from './components/games/raid/mechArtwork'
 import { getPublicAssetUrl } from './components/games/sound'
 import { prepareAndroidAssets } from './androidAssetDownload'
 
@@ -39,6 +39,7 @@ function getUiArtworkCssUrl(path: string) {
 
 root.style.setProperty('--ui-hangar-art', getUiArtworkCssUrl('assets/ui/orbital-hangar-v1.png'))
 root.style.setProperty('--ui-full-burst', getUiArtworkCssUrl(FULL_BURST_ICON_PATH))
+REBORNS_ICONS.forEach((url,i)=>root.style.setProperty('--ui-reborns-'+['cannon','gundam','burst'][i],getUiArtworkCssUrl(url)))
 root.style.setProperty('--ui-trans-am', getUiArtworkCssUrl(TRANS_AM_ICON_PATH))
 root.style.setProperty('--ui-lifter', getUiArtworkCssUrl(LIFTER_ICON_PATH))
 root.style.setProperty('--ui-assault', getUiArtworkCssUrl(ASSAULT_ICON_PATH))

@@ -161,7 +161,7 @@ export function fullyBuffRaidPlayer(player: Player) {
 }
 
 export function isCoreLanderBurning(player: Player) {
-  return player.ship.key === 'coreLander' && player.visualShipKey !== 'epyon' && player.visualShipKey !== 'strikeFreedom' && player.visualShipKey !== 'infiniteJustice' && player.visualShipKey !== 'ooRaiser' && player.hp > 0 && player.hp <= 3
+  return player.ship.key === 'coreLander' && player.visualShipKey !== 'epyon' && player.visualShipKey !== 'strikeFreedom' && player.visualShipKey !== 'infiniteJustice' && player.visualShipKey !== 'ooRaiser' && player.visualShipKey !== 'reborns' && player.hp > 0 && player.hp <= 3
 }
 
 export function getCoreLanderBurningRage(player: Player) {
@@ -171,7 +171,7 @@ export function getCoreLanderBurningRage(player: Player) {
 
 export function getCoreLanderFireInterval(player: Player) {
   const model = getPlayerCoreLanderCombatModel(player)
-  if (model === 'wingGundam' || model === 'strikeFreedom' || model === 'infiniteJustice' || model === 'ooRaiser') return .10
+  if (model === 'wingGundam' || model === 'strikeFreedom' || model === 'infiniteJustice' || model === 'ooRaiser' || model === 'reborns') return .10
   if (!isCoreLanderBurning(player)) return CORE_LANDER_FIRE_INTERVAL_SECONDS
   return Math.max(
     0.2,
@@ -230,7 +230,7 @@ export function movePlayerWithInput(player: Player, dt: number, pointerTarget: V
   const previousX = player.x
   const previousY = player.y
 
-  const handling=player.ship.speed*raiserMoveSpeed(player,coreLanderModel??undefined)
+  const handling=player.ship.speed*(coreLanderModel==='reborns' ? 1.1-.35*(player.reborns?.fold??0) : raiserMoveSpeed(player,coreLanderModel??undefined))
   if (pointerTarget) {
     const pull = Math.min(1, dt * 10.5 * handling)
     player.x += (pointerTarget.x - player.x) * pull

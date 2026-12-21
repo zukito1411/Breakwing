@@ -9,6 +9,13 @@ export const guideText = {
   ko: { trial: '시험 비행', practice: '연습 전용 · 보상 없음', try: '체험', replay: '다시 출격', done: '비행 완료', record: '기체 기록', spinner: '준비 중…', summary: '이동, 조준, 회피, 방어막 및 특수기', change: '기체 변경', track: '추적', tracked: '추적 중', drill: '보스 연습', pending: '동기화 대기', striker: '검 3회, 채찍 3회 후 6회 교차 공격. 드래곤 모드는 레이저와 미사일 발사.', ninja: '폭발 쿠나이와 근접 공격. 내구도가 낮으면 분신 등장.', rifle: '트윈 레이저 연사.' },
 }
 
+const rebornsGuide: Record<LanguageCode,[string,string,string,string,string]> = {
+  en:['GN Buster Rifle, saber and Fin Fangs','Cannon','Reverse into armored artillery mode. Tap again to return.','TRANS-AM','Deploy all twelve Fangs and finish with a rifle beam.'],
+  zh:['GN破坏步枪、光束军刀与浮游炮','加农','切换至重炮形态，再次点击复原。','TRANS-AM','释放十二枚浮游炮，最后发射步枪光束。'],
+  ja:['GNバスターライフル、サーベル、フィンファング','キャノン','砲撃形態に変形。再タップで戻る。','TRANS-AM','ファング12基で包囲し、ライフルでとどめを刺す。'],
+  ko:['GN 버스터 라이플, 사벨과 핀 팡','캐논','포격 모드로 전환합니다. 다시 누르면 복귀합니다.','TRANS-AM','팡 12기를 전개하고 라이플 빔으로 마무리합니다.'],
+}
+
 export function modelGuide(model: CoreLanderModel, language: LanguageCode) {
   const h = getLanguageText(language).raidHangar
   const t = flightSchoolText[language]
@@ -21,6 +28,7 @@ export function modelGuide(model: CoreLanderModel, language: LanguageCode) {
     epyon: [g.striker, hud.dragon, t.dragon, 'Excalibur', t.blade],
     strikeFreedom: [h.freedomAttack, 'DRAGOON', t.pods, 'Full Burst', t.burst],
     infiniteJustice: [h.infiniteJusticeAttack, 'Fatum-01', t.lifter, 'Infinite Assault', t.assault],
+    reborns: rebornsGuide[language],
     ooRaiser: [h.raiserAttack, 'Trans-Am', t.raiser],
   }
   const [attack, tap, tapEffect, hold, holdEffect] = entries[model]

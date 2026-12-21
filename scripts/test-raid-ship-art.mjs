@@ -13,7 +13,7 @@ const code = ts.transpileModule([
   withoutImports(read(raid + 'shipArtwork.ts')),
   withoutImports(read(raid + 'mechArtwork.ts')),
   'const PLAYER_HULL_KEYS='+JSON.stringify(Object.keys(JSON.parse(read(raid+'bankingAnchors.json'))))+';',
-  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:key==='strikeFreedom'?6:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
+  `const getRaidPicker3DPreviewPath=(key,landscape)=>'assets/ships/previews/'+(key==='mesiah'?'mesiahBlack':key)+'-'+(landscape?'landscape':'portrait')+'-v'+(key==='reborns'?1:key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:key==='strikeFreedom'?6:landscape?7:5)+'.webp';const getRaidPicker3DPreviewUrl=getRaidPicker3DPreviewPath;`,
   'const LEGACY_FIGHTER_COUNT = 8, RAID_FIGHTER_ASSETS = [], getPublicAssetUrl = path => path;',
   section(withoutImports(read('src/components/games/RaidShipSprite.tsx')), 'export const RAID_SHIP_SPRITE_PATHS', 'export function RaidShipPickerPreview'),
   'const getMesiahShipColor = progress => progress.color;',
@@ -80,11 +80,11 @@ for (const key of [...art.RAID_ELITE_FRAME_KEYS, ...shipKeys.filter(key => key !
   assert.ok(file[20] & 0x10, url + ' requires an alpha channel')
   assert.ok(art.getRaidShipNozzles(key)?.every(([x, y, aperture]) => Math.abs(x) < .5 && Math.abs(y) < .5 && aperture > 0))
 }
-for (const model of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser']) {
+for (const model of ['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser','reborns']) {
   assert.equal(art.RAID_SHIP_SPRITE_PATHS[model],art.getRaidShipSpriteUrl(model))
   for (const side of [false,true]) {
     const url=art.getRaidMenuShipSpriteUrl(model,side)
-    assert.equal(url,`assets/ships/previews/${model}-${side?'landscape':'portrait'}-v${model==='ooRaiser'?2:model==='infiniteJustice'?3:model==='wingGundam'?11:model==='epyon'?10:model.startsWith('godGundam')?9:model==='spiegel'?7:6}.webp`)
+    assert.equal(url,`assets/ships/previews/${model}-${side?'landscape':'portrait'}-v${model==='reborns'?1:model==='ooRaiser'?2:model==='infiniteJustice'?3:model==='wingGundam'?11:model==='epyon'?10:model.startsWith('godGundam')?9:model==='spiegel'?7:6}.webp`)
     const file=readFileSync(new URL('../public/'+url,import.meta.url))
     assert.equal(file.toString('ascii',8,12),'WEBP')
     assert.ok(file[20]&0x10)
@@ -96,7 +96,7 @@ assert.equal(art.getRaidPlayerVisualShipKey({...core,visualShipKey:'wingGundam'}
 assert.equal(art.getRaidGundamName('ooRaiser'),'00 Raiser')
 assert.equal(art.getRaidGundamName('wingGundam'),'Wing Gundam')
 assert.equal(art.cleanVisualShipKey('epyon','coreLander'),'epyon')
-for(const model of ['strikeFreedom','infiniteJustice','ooRaiser']){
+for(const model of ['strikeFreedom','infiniteJustice','ooRaiser','reborns']){
   for(const score of [0,4_999_999,5_000_000,9_999_999]){
     const progress={coreLanderModel:model,shipMastery:{coreLander:{totalScore:score}}}
     assert.equal(art.getCoreLanderModel(progress),score>=5_000_000?model:'godGundam')

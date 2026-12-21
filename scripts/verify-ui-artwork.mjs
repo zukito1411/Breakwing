@@ -6,12 +6,16 @@ import { join } from 'node:path'
 const campaignBossAssets = JSON.parse(readFileSync('docs/campaign-boss-art-manifest.json', 'utf8')).assets
 const bankingRegistrations = JSON.parse(readFileSync('src/components/games/raid/bankingAnchors.json', 'utf8'))
 const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/v1/manifest.json','utf8')))
-const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser']
+const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser','reborns']
 const required = [
+  ...['cannon','gundam','burst'].map(name=>'assets/ui/reborns-'+name+'-v1.svg'),
+  'assets/ships/reborns-cavity-v1.webp',
+  'assets/ships/sideview/reborns-launch-v1.webp',
+  'assets/ships/sideview/reborns-rear-v1.webp',
   'assets/ships/00-raiser-cavity-v1.webp',
   'assets/ships/sideview/00-raiser-launch-v2.webp',
   'assets/ships/sideview/00-raiser-rear-v2.webp',
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='reborns'?1:key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
   'assets/GundamEnemy/colony-cavity-v2.webp',
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v4.webp`),
   'assets/ships/wing-gundam-cavity-v9.webp',

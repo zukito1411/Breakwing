@@ -1161,7 +1161,7 @@ function App() {
     const selectedSpriteKey = selectedShip.key === 'coreLander' ? hangarModel : getDefaultPlayerVisualShipKey(selectedShip.key, progress)
     const selectedName = selectedShip.key === 'coreLander' ? getRaidGundamName(selectedSpriteKey) : selectedShipCopy.name
     // Strike Freedom's side sprite is the airborne Canvas fallback.
-    const previewSide = selectedSpriteKey !== 'strikeFreedom' && selectedSpriteKey !== 'infiniteJustice' && selectedSpriteKey !== 'ooRaiser' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
+    const previewSide = selectedSpriteKey !== 'strikeFreedom' && selectedSpriteKey !== 'infiniteJustice' && selectedSpriteKey !== 'ooRaiser' && selectedSpriteKey !== 'reborns' && landscapeScreen && !!getRaidSideShipSpriteUrl(selectedSpriteKey)
     const bankedPreviewNozzles = getRaidBankingNozzles(selectedSpriteKey, landscapeScreen)
     const previewNozzles = bankedPreviewNozzles ?? (previewSide ? getRaidSideShipNozzles(selectedSpriteKey) : getRaidShipNozzles(selectedSpriteKey))
     const previewTrailOverHull = selectedShip.key === 'coreLander'
