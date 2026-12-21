@@ -9,6 +9,7 @@ const bundle = await build({
     export { getCarrierMission } from './carrierMission'
     export { launchReach, stance } from './mechStance'
     export * from './archangelFlight'
+    export { buildRebornsHull } from './rebornsArmor'
     export { buildEpyon } from './epyonArmor'
     export { buildMechHull } from './mechBody'
     export { rigMechHull, poseMechHull } from './mechHullRig'
@@ -18,7 +19,7 @@ const {
   Group,PerspectiveCamera,Raycaster,Vector3,sortieCarrier,CARRIER_LAUNCH_SECONDS:duration,
   CARRIER_DEPARTURE_START:departure,CARRIER_RECOVERY_SECONDS:recovery,getCarrierMission,
   archangelCue,archangelLane,ArchangelFlight,launchReach,stance,
-  buildMechHull,buildEpyon,rigMechHull,poseMechHull,
+  buildMechHull,buildEpyon,buildRebornsHull,rigMechHull,poseMechHull,
 } = await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 assert.equal(sortieCarrier('coreLander'),'archangel')
@@ -156,8 +157,8 @@ for (const [mode,width,height] of [
 }
 // Check the actual rigid joints. A correctly aligned pilot origin alone
 // does not catch knees collapsing inward or a boot slipping on ignition.
-for (const key of ['godGundam','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice']) {
-  const body=key==='epyon' ? buildEpyon(null) : buildMechHull(key==='spiegel',null,
+for (const key of ['godGundam','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','reborns']) {
+  const body=key==='reborns' ? buildRebornsHull(null) : key==='epyon' ? buildEpyon(null) : buildMechHull(key==='spiegel',null,
     key==='strikeFreedom'||key==='infiniteJustice' ? key : key==='wingGundam')
   const rig=rigMechHull(body)
   for(const [landscape,chase] of [[false,false],[true,false],[false,true]]) {

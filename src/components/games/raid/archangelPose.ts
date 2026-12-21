@@ -60,7 +60,7 @@ export function poseArchangelPilot(rig:MechRig,key:string,cue:ArchangelCue) {
 
     // Lowered fists at rest, elbows back under acceleration. Armed hands
     // keep the long barrels clear of the rail and level them at release.
-    const armed=!!p.rail
+    const armed=!!p.rail || !!rig.reborns
     const swing=lead ? -.39 : .26
     const armPitch=armed ? .13+.21*brace+.19*drive : -.14-.15*brace+swing*drive
     const elbowPitch=armed ? .68+.28*brace+.56*drive : .35+.38*brace+(lead ? -.41 : .45)*drive

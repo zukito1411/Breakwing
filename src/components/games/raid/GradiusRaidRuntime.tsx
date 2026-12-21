@@ -4314,7 +4314,7 @@ export function GradiusRaid({
       // restart, but update it when they actually choose another frame.
       const host = session?.players.find(roomPlayer => roomPlayer.host)
       const pilot = recovery ? getRaidPlayerVisualShipKey(playerRef.current, progressRef.current)
-        : host ? getDefaultPlayerVisualShipKey(host.shipKey, progressRef.current) : visual
+        : host ? sanitizePlayerVisualShipKey(host.shipKey, host.visualShipKey ?? getDefaultPlayerVisualShipKey(host.shipKey, progressRef.current)) : visual
       if (training || mode === 'bossRush' || (mode === 'campaign' && stage > MAX_RAID_STAGE)) {
         rivalRouteRef.current = null
       } else {
@@ -4451,7 +4451,7 @@ export function GradiusRaid({
     const guestRoomPlayer = session?.players.find((roomPlayer) => !roomPlayer.host)
     const hostShip = getShipByKey(hostRoomPlayer?.shipKey, selectedShipRef.current)
     const guestShip = getShipByKey(sameScreen ? sameScreenGuestShipKeyRef.current : guestRoomPlayer?.shipKey, SHIP_OPTIONS[1])
-    const hostVisualShipKey = getDefaultPlayerVisualShipKey(hostShip.key, progressRef.current)
+    const hostVisualShipKey = sanitizePlayerVisualShipKey(hostShip.key, hostRoomPlayer?.visualShipKey ?? getDefaultPlayerVisualShipKey(hostShip.key, progressRef.current))
     const guestVisualShipKey = sanitizePlayerVisualShipKey(
       guestShip.key,
       sameScreen

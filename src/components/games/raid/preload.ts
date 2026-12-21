@@ -88,7 +88,7 @@ export function getRaidPersistentImageUrls() {
   urls.add(getPublicAssetUrl('assets/ships/god-gundam-cavity-v8.webp'))
   urls.add(getPublicAssetUrl('assets/ships/spiegel-cavity-v5.webp'))
   urls.add(getPublicAssetUrl(MECH_SPECIALS_PATH))
-  urls.add(getPublicAssetUrl('assets/ships/reborns-cavity-v1.webp'))
+  urls.add(getPublicAssetUrl('assets/ships/reborns-cavity-v2.webp'))
   for(const icon of REBORNS_ICONS)urls.add(getPublicAssetUrl(icon))
   urls.add(getPublicAssetUrl(TRANS_AM_ICON_PATH))
   urls.add(getPublicAssetUrl(LIFTER_ICON_PATH))

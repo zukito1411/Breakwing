@@ -27,7 +27,22 @@ for (const [a,b] of pairs) {
 }
 const rollAll = (pilot, count) => new Set(Array.from({ length: count },
   (_, i) => rivalModel(pilot, () => (i + .5) / count)))
-assert.equal(rivalModel('ooRaiser'), 'reborns')
+// Only these two can draw each other, even after retries or alternate art.
+for (const [pilot, opponent] of [['ooRaiser','reborns'],['reborns','ooRaiser']]) {
+  assert.deepEqual(rollAll(pilot, 64), new Set([opponent]))
+  for (const key of [pilot, pilot+'Elite']) for (const roll of [0, .999]) {
+    const sortie = new RivalRoute(key, 1, () => roll)
+    for (let stage=1;stage<45;stage++) {
+      if (!sortie.due(stage, 'endless')) continue
+      assert.equal(sortie.model, opponent)
+      sortie.engage(stage)
+      sortie.retry(stage)
+      assert.ok(sortie.due(stage, 'endless'))
+      assert.equal(sortie.model, opponent)
+      sortie.engage(stage)
+    }
+  }
+}
 const ships = SHIP_OPTIONS.filter(s => s.key !== 'coreLander').map(s => s.key === 'mesiah' ? 'mesiahBlack' : s.key)
 for (const key of ships) {
   const options = new Set(ships.filter(other => other !== key))

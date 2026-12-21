@@ -16,7 +16,9 @@ export function rebornsJoints(frame:Object3D){
   const fangs=[...sides.map(p=>p.getObjectByName('topFang')!),...sides.map(p=>p.getObjectByName('bottomFang')!),
     ...[-1,1].flatMap(s=>[0,1].map(i=>frame.getObjectByName('skirt'+s)!.getObjectByName('hipFang'+i)!)),
     ...[0,1,2,3].map(i=>frame.getObjectByName('shieldFang'+i)!)]
-  return {eye,saber:frame.getObjectByName('gnSaber')!,rifle:frame.getObjectByName('buster')!,
+  return {eye,shield:frame.getObjectByName('shield')!,
+    heels:[-1,1].map(s=>frame.getObjectByName('hip'+s)!.getObjectByName('heel')!),
+    saber:frame.getObjectByName('gnSaber')!,rifle:frame.getObjectByName('buster')!,
     drives:sides.map(p=>p.getObjectByName('elbow')!), racks:sides.map(p=>p.getObjectByName('rack')!),
     fangs:fangs.map(bone=>({bone,home:bone.position.clone()}))}
 }
@@ -35,9 +37,16 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   r.eye.position.y=37+9*mode
   r.eye.rotation.x=-.25*mode
   r.saber.scale.setScalar(slash>0?ease(slash*14):0)
-  r.rifle.rotation.set(-.42*mode,.33*(1-flight),.27*(1-flight))
+  r.rifle.rotation.set(-.46*mode,.34*(1-flight),.228*(1-flight))
   r.rifle.scale.y=1.25
   r.rifle.scale.x=1.1
+  // Keep the shield on its forearm bearing as the wrist rolls. With the
+  // forearm raised, the tip sweeps alongside the fist, clearing the ground.
+  const dock=draw.crouch??0
+  const guardAngle=mix(-.217,.146,Math.max(dock,flight))
+  r.shield.rotation.x=guardAngle*(1-mode)
+  r.shield.position.y=-17+7.2*r.shield.scale.y*Math.cos(r.shield.rotation.x)
+  r.shield.position.z=7.2*r.shield.scale.y*Math.sin(r.shield.rotation.x)
   const pitch=rig.frame.rotation.x+rig.chest.rotation.x
   const side=draw.landscape&&!chase
   const point=(side?1.57:chase?Math.PI:2.83)-pitch
@@ -46,7 +55,8 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     p.shoulder.rotation.z=.13-.62*mode+.05*flight
     const elbow=mix(.19,.54,flight)-.89*mode
     const lift=right?mix(.46+1.05*(draw.crouch??0),point,flight):.26+.24*flight
-    p.arm.rotation.set(mix(lift,-.85,mode)-elbow,0,.203+flight*(right?.01:.38)+.19*mode,'XYZ')
+    p.arm.rotation.set(mix(right?lift:lift+1.02*dock,-.85,mode)-elbow,0,
+      (right?.208:.145)+flight*(right?.01:.32)+.19*mode,'XYZ')
     if(right && wind)p.arm.rotation.x=mix(p.arm.rotation.x,1.34-elbow,ease(wind/.26)*(1-ease((wind-.78)/.22)))
     p.elbow.rotation.set(elbow,0,0)
     p.hand.rotation.set(0,0,-.08)
@@ -58,7 +68,9 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     p.apron!.rotation.x=Math.max(0,p.thigh.rotation.x-.12)*.8
     p.thigh.rotation.x-=mode*.51
     p.knee.rotation.x+=mode*.88
-    p.boot.rotation.x-=mode*.37
+    p.boot.rotation.x-=mode*.37+.23*flight*(1-mode)
+    r.heels[i].scale.z=1+2.62*mode
+    r.heels[i].scale.x=1+.31*mode
     r.racks[i].rotation.z=-.19
     r.racks[i].rotation.x=-1.36*mode
   }
@@ -68,14 +80,15 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     bone.scale.setScalar(1)
     const top=i<2
     if(i<4){
-      const open=top?.65+.33*flight:.34+.17*flight
+      const open=top?.58+.37*flight:.30+.17*flight
       const target=flight?(side?-1.57:chase?-Math.PI:-2.8)+pitch:top?-2.23:-1.07
-      const angle=mix(top?-.96:-.47,target,mode)
+      const angle=mix(top?-.94:-.37,target,mode)
       const spread=mix(open,flight?.05:top?.55:.33,mode)
       direction.set(Math.sin(spread),-Math.cos(angle)*Math.cos(spread),-Math.sin(angle)*Math.cos(spread))
       if(top)direction.applyAxisAngle(axis,.19).applyAxisAngle(lateral,1.36*mode)
       bone.quaternion.setFromUnitVectors(down,direction)
-    }else bone.rotation.set(-.24,0,i<8?.13:0)
+    }else if(i<8)bone.rotation.set(-.24,0,.13)
+    else bone.rotation.set(.07,0,(i%2?1:-1)*(i<10?-.036:-.014))
     // During the camera orbit move the twelve tips into a crown in frame
     // space. World-space stations resume as soon as the camera comes home.
     const reveal=ease(wind/.24)*(1-ease((wind-.78)/.22))

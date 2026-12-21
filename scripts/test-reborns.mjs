@@ -18,6 +18,35 @@ const {advanceReborns,fireReborns,rebornsReady,switchReborns,buildRebornsHull,bu
 const hull=buildRebornsHull(null),rig=rigMechHull(hull),flight=new ChaseFlight()
 const geo=hull.children.find(o=>o.isMesh).geometry
 assert.equal(new Set(rig.reborns.fangs.map(f=>f.bone)).size,12)
+// Deck contact is split. An uninterrupted slab from toe to heel would
+// satisfy a level-sole check but fill in the arch on the side of the model.
+const boot=rig.sides[0].boot
+const {position,mechPivot}=geo.attributes
+let toe=false,heel=false,arch=false
+for(let i=0;i<position.count;i++){
+  if(mechPivot.getX(i)!==boot.userData.pivot)continue
+  const y=position.getY(i), z=position.getZ(i)
+  assert.ok(y>=-18.801)
+  if(y< -18.79){
+    if(z< -23)toe=true
+    if(z>4)heel=true
+    assert.ok(z< -20 || z>4)
+  }
+  if(z> -10 && z<0){
+    assert.ok(y> -12)
+    arch=true
+  }
+}
+assert.ok(heel && toe && arch)
+const shield=rig.reborns.shield
+assert.equal(shield.parent,rig.sides.find(p=>p.side===-1).elbow)
+for(const [inspection,crouch,fold,slash] of [[true,0,0,0],[false,1,0,0],[false,0,.5,0],[false,0,1,0],[false,0,0,.29]]){
+  poseMechHull(rig,{key:'reborns',landscape:true,inspection,crouch,reborns:{fold,slash}},false,0,0)
+  // The mounting pin must stay on the elbow bearing regardless of pitch.
+  const pin=new Vector3(0,-7.2,9.23).applyMatrix4(shield.matrix)
+  assert.ok(pin.distanceTo(new Vector3(10.57,-17,0))<.01)
+  for(const rear of rig.reborns.heels)assert.equal(rear.scale.z>1,fold>0)
+}
 const view={eye:new Vector3(200,400,1100),width:400,height:800}
 for(const hz of [30,60,120]){
   const pilot=getInitialPlayer(getShipByKey('coreLander'),'reborns')

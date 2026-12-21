@@ -25,9 +25,11 @@ export function isRivalHull(key?: string): key is string {
 }
 
 export function rivalModel(pilot: string, random = Math.random) {
-  if (pilot === 'godGundamBurning') return 'spiegel'
-  if (suits.includes(pilot)) return pairs[pilot as keyof typeof pairs]
+  // Resolve the frame before selecting a rival. Alternate artwork must
+  // never drop either member of a Gundam pair into the fighter lottery.
   const base = pilot.replace(/Elite$/, '').replace(/^mesiah(White)?$/, 'mesiahBlack')
+  if (base === 'godGundamBurning') return 'spiegel'
+  if (suits.includes(base)) return pairs[base as keyof typeof pairs]
   return pick(ships.filter(ship => ship !== base), random)
 }
 
