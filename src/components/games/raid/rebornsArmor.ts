@@ -152,16 +152,8 @@ function cannonHead(){
   return a
 }
 
-function chest(){
+function breastplate(){
   const a=new Kit(),h=new Kit()
-  a.hull(ink,[[-2,21,15],[13,26,21],[22,37,24],[33,43,24],[41,33,20]],.36)
-  a.tube(steel,[0,39,0],[0,50,0],6.95)
-  a.tube(black,[0,43.5,0],[0,45,0],7.2)
-  // Taper the abdominal plates between the red flanks. The breastplate
-  // overlaps the narrower waist through two separate stepped returns.
-  a.hull(steel,[[-2.3,17.8,22.3,0,-3],[3,20.2,22,0,-3],[5.02,16.52,20.74,0,-3],[19,26,23,0,-2]],.42)
-  a.hull(pearl,[[-1.16,17.09,22,0,-3.4],[3.11,20.53,23.25,0,-3.2],[5.36,17.24,22,0,-3.1]],.37)
-  a.hull(white,[[4.74,17.29,22.13,0,-3.26],[8.4,18.43,23.36,0,-3.1],[20,27,24.9,0,-2.67],[29,30,25]],.52)
   a.hull(ink,[[10,3,4,0,-11],[19,16,9,0,-14],[32,21,10,0,-14],[39,13,7,0,-12]])
   a.hull(pearl,[[8,2,5,0,-11],[19,20,10,0,-13],[33,22,12,0,-13],[39,16,10,0,-12]],.33)
   // A dark surround and layered gunmetal lip sit behind the faceted
@@ -186,9 +178,6 @@ function chest(){
   ])
   h.line(seam,.11,[0,10.04,-20.26],[3.31,12.75,-19.78],[8.31,18.78,-18.74])
   a.block(steel,0,12.62,-21.21,1.43,.63,.5)
-  h.hull(red,[[-1,8,14,12,2],[4,10,20,12,2],[19,11,23,14,2],[28,10,21,16,2]])
-  h.plate(ruby,-8,.88,[[9,6],[13,15],[16,16],[15.7,6],[12,3]])
-  h.hull(white,[[15,2,6,10,-9],[24,14,22,16,-5],[35,16,25,17,-4],[42,8,18,18,-3],[46,4,14,21,-2]])
   // Each breast vent opens above the sloped gold inlet. Keep the
   // outer cheek, inset louvers and collar at the same wrap angle.
   const breast=(tint:number,front:number,d:number,path:[number,number][])=>h.plate(tint,front+d/2,d,path,.078,.286)
@@ -210,11 +199,31 @@ function chest(){
   breast(pearl,-25.12,.71,[[12.06,35.32],[15.76,43.55],[20.29,44.44],[21.08,39.57],[19.37,38.03],[19.41,37.68]])
   breast(seam,-25.18,.34,[[11.99,35.22],[15.73,43.56],[15.92,43.58],[12.24,35.22]])
   h.line(seam,.117,[6.37,14.71,-16.41],[4.51,12.45,-17.58],[3.14,10.75,-18.36])
-  h.plate(ruby,-9.72,1.36,[[10.76,1.37],[13.43,12.24],[17.73,16.28],[16.57,5.92],[14.6,1.38]])
-  h.line(wine,.121,[11.65,4.1,-10.43],[14.37,11.78,-10.43],[17.17,14.47,-10.43])
   const tag=new Kit()
   tag.caution(0,0,0,.64)
   h.fit(tag,[14.37,25.61,-20.93],[0,-.278,0])
+  a.pair(h)
+  a.hull(white,[[37.41,9.66,4,0,-20.81],[40.97,12.07,9.99,0,-18.04],[42.08,10.04,8.24,0,-16.43]],.22)
+  a.line(alloy,.114,[-3.58,40.97,-23.12],[-1.44,40.97,-23.12],[-.81,40.49,-23.17])
+  a.caution(1,40.67,-23.34,.62)
+  return a
+}
+
+function chest(){
+  const a=new Kit(),h=new Kit()
+  a.hull(ink,[[-2,21,15],[13,26,21],[22,37,24],[33,43,24],[41,33,20]],.36)
+  a.tube(steel,[0,39,0],[0,50,0],6.95)
+  a.tube(black,[0,43.5,0],[0,45,0],7.2)
+  // Taper the abdominal plates between the red flanks. The breastplate
+  // overlaps the narrower waist through two separate stepped returns.
+  a.hull(steel,[[-2.3,17.8,22.3,0,-3],[3,20.2,22,0,-3],[5.02,16.52,20.74,0,-3],[19,26,23,0,-2]],.42)
+  a.hull(pearl,[[-1.16,17.09,22,0,-3.4],[3.11,20.53,23.25,0,-3.2],[5.36,17.24,22,0,-3.1]],.37)
+  a.hull(white,[[4.74,17.29,22.13,0,-3.26],[8.4,18.43,23.36,0,-3.1],[20,27,24.9,0,-2.67],[29,30,25]],.52)
+  h.hull(red,[[-1,8,14,12,2],[4,10,20,12,2],[19,11,23,14,2],[28,10,21,16,2]])
+  h.plate(ruby,-8,.88,[[9,6],[13,15],[16,16],[15.7,6],[12,3]])
+  h.hull(white,[[15,2,6,10,-9],[24,14,20,16,-4],[35,16,22.5,17,-3],[42,8,18,18,-3],[46,4,14,21,-2]])
+  h.plate(ruby,-9.72,1.36,[[10.76,1.37],[13.43,12.24],[17.73,16.28],[16.57,5.92],[14.6,1.38]])
+  h.line(wine,.121,[11.65,4.1,-10.43],[14.37,11.78,-10.43],[17.17,14.47,-10.43])
   h.tube(black,[18,34,0],[33,34,0],6.2)
   for(let i=0;i<3;i++)h.tube(steel,[23+i*2,34,0],[24+i*2,34,0],6.55)
   h.hose(steel,[[15,4,6],[17,11,8],[22,22,7]],1,1.5,true)
@@ -234,9 +243,9 @@ function chest(){
   h.tube(lemon,[14.46,31,15],[17.5,31,15],5.71,5.71,20)
   h.caution(4.39,18.2,23.95,.72,pearl)
   a.pair(h)
-  a.hull(white,[[37.41,9.66,4,0,-20.81],[40.97,12.07,9.99,0,-18.04],[42.08,10.04,8.24,0,-16.43]],.22)
-  a.line(alloy,.114,[-3.58,40.97,-23.12],[-1.44,40.97,-23.12],[-.81,40.49,-23.17])
-  a.caution(1,40.67,-23.34,.62)
+  // Seat the whole front shell closer to the spine without flattening
+  // the facets of the lens or moving the rear Cannon head and collar.
+  a.fit(breastplate(),[0,0,2.55])
   a.recess(0,43,0,12)
   return a
 }
@@ -514,7 +523,7 @@ function upperArm(){
   return a
 }
 
-function bracer(){
+function bracer(shieldArm:boolean){
   const a=new Kit()
   axle(a,8,0,0,6.45)
   a.hull(red,[[-13,14,17],[-7,21,23],[3,19,18],[6,15,16]])
@@ -536,8 +545,9 @@ function bracer(){
   a.block(black,0,-3.46,-11.25,6,2.18,.42)
   a.block(steel,0,-3.41,-11.51,4.9,.74,.34)
   a.hull(red,[[-23,10,5,0,10],[-10,16,9,0,10],[5,14,9,0,9],[12,8,6,0,8]])
-  a.tube(ruby,[7.9,-17,0],[10.57,-17,0],5.78,5.52,20)
-  a.tube(steel,[10.51,-17,0],[11.12,-17,0],4.96,4.73,20)
+  const bearing=shieldArm?-22:-17
+  a.tube(ruby,[7.9,bearing,0],[10.57,bearing,0],5.78,5.52,20)
+  a.tube(steel,[10.51,bearing,0],[11.12,bearing,0],4.96,4.73,20)
   const drive=new Kit()
   drive.tube(ruby,[0,0,0],[0,2,0],9.3,9.1,24)
   drive.tube(steel,[0,1.9,0],[0,3.7,0],8.8,8.33,24)
@@ -577,10 +587,17 @@ function hand(){
 
 function rifle(){
   const a=new Kit()
-  a.block(black,0,-4,-3,4,5,16)
-  // Open trigger guard and the split long barrel rails.
-  a.profile(ink,0,4,[[0,9],[2,7],[2,5],[-8,5],[-9,9]])
-  a.profile(steel,0,4.65,[[-7,14],[.6,12],[3.14,7],[2,1],[.15,1],[.73,7.27],[-1,9],[-8,10]])
+  // The grip crosses the palm. The long stock follows the outside of
+  // the white cuff while the hinged red support passes under the fist.
+  a.block(black,0,-5,-4,4.21,5.65,16.52)
+  a.profile(ink,0,6.9,[[-8.6,-2.1],[-8.62,5.4],[-10.75,8.36],[-11.48,13.16],
+    [-14.81,13.16],[-17.91,8.54],[-17.23,-4.43]])
+  a.profile(steel,0,5.49,[[-8.15,1.26],[-6.91,4.58],[-8.56,11.65],[-11.6,12.88],[-12.33,7.1]])
+  a.profile(steel,0,4.91,[[-8.27,-6.29],[-5.67,-8.12],[-5.41,-13.65],[-8.67,-15.24],
+    [-8.2,-16.77],[-3.56,-14.38],[-3.61,-7.24],[-8.42,-3.02]])
+  // A transverse hinge joins the lower receiver to the red brace.
+  a.profile(ink,0,5.82,[[-13,-12],[-6.11,-11.84],[-1.15,-17.32],[-1.11,-21.62],[-7,-24.68],[-13.7,-20.73]])
+  a.tube(steel,[-4.16,-20,-3.62],[4.16,-20,-3.62],2.42,2.42,16)
   for(const s of [-1,1]){
     a.profile(ink,3.22*s,1.31,[[-13.65,-41],[-8,-42],[-9,-63],[-12.31,-71],[-13.8,-69.3]])
     a.profile(steel,3.87*s,.74,[[-13.32,-42],[-9.21,-45],[-9.77,-62.45],[-12.56,-67.31]])
@@ -596,9 +613,15 @@ function rifle(){
   a.tube(steel,[0,-67,-12],[0,-82,-12],2.79)
   a.tube(black,[0,-82.1,-12],[0,-82.31,-12],2.02)
   a.tube(purple,[0,-82.31,-12],[0,-82.36,-12],1.26)
-  a.block(ink,0,-26,-2,4,26,2)
+  a.block(ink,0,-29,-2,4,19,2)
   a.block(steel,0,-39,-5,4,3,10)
-  a.block(black,0,-4,-23,2,2,8)
+  for(const side of [-1,1]){
+    a.profile(ink,side*4.21,.81,[[-8.01,5.1],[-13.04,9.44],[-16.98,8.19],
+      [-17.36,-4.57],[-15.13,-4.21],[-14.62,2.06],[-11.76,5.21]])
+    a.profile(alloy,side*4.32,.47,[[-11.23,2.5],[-13.19,3.61],[-12.79,-4.45],[-10.96,-5.21]])
+    a.profile(ink,side*4.16,.66,[[-7.17,-14.77],[-1.36,-18.51],[-1.6,-21.76],[-6.79,-24.09],[-11.53,-20.21]])
+    a.tube(black,[side*4.24,-20,-3.62],[side*4.77,-20,-3.62],1.79,1.69,12)
+  }
   for(let i=0;i<4;i++){
     a.block(steel,0,-47-i*5,-8,5.2,3.65,2.1)
     a.block(ink,0,-47-i*5,-6.93,4.1,2.6,.3)
@@ -609,22 +632,40 @@ function rifle(){
   a.block(ink,0,-18,-19,5,3,4)
   a.block(jade,0,-19.61,-19.4,3.2,.34,1.7)
   for(const s of [-1,1]){
-    for(const [x,r,c] of [[4,8,black],[5,7,steel],[5.6,5.9,ink],[6.1,4.6,purple],[6.35,3.1,iris]])
+    for(const [x,r,c] of [[4.52,7.65,black],[5,7,steel],[5.6,5.9,ink],[6.1,4.6,0x36334a],[6.35,3.36,steel]])
       a.tube(c,[s*(x-1),-12,-12],[s*x,-12,-12],r,r,24)
+    a.profile(ink,s*6.48,.57,[[-13.57,-5.6],[-11.04,-4.7],[-11.02,-10.46],
+      [-9.63,-11.68],[-9.52,-19.13],[-12.45,-18.26],[-12.41,-13.21],[-13.63,-12.32]])
+    a.tube(black,[s*6.56,-12,-12],[s*6.81,-12,-12],1.26,1.22,8)
     a.line(alloy,.15,[s*4.11,-19,-15],[s*4.11,-29,-15],[s*4.11,-32,-11])
     for(let i=0;i<3;i++)a.block(black,4*s,-2+i*2,-12,.6,1,6)
   }
   return a
 }
 
+// Underarm link, from the rear cuff lug to the receiver hinge. The
+// open bend follows the underside of the white gauntlet and fingers.
+function rifleBrace(){
+  const a=new Kit()
+  a.tube(steel,[-4.74,0,0],[4.74,0,0],3.65,3.65,18)
+  a.profile(ruby,0,7.49,[[-2,2.3],[2.38,1.94],[7.23,-13.06],[13.74,-24.06],[14.92,-32.18],
+    [4.61,-41.65],[0,-43],[-1.23,-40.44],[8.5,-30.15],[7.23,-24.11],[2,-14.6],[-2.6,-6.11]])
+  a.profile(red,0,8.22,[[1.18,-1.25],[4.23,-3.1],[8.36,-13.43],[14.3,-23.71],[15.21,-31.84],
+    [4.7,-41.71],[.68,-41.35],[9.8,-31],[8.33,-23.97],[3.84,-14.8]])
+  a.tube(ink,[-4.37,-42,0],[4.37,-42,0],2.4,2.4,16)
+  for(const sign of [-1,1]){
+    a.profile(scarlet,sign*4.04,.57,[[8.92,-17.16],[13.85,-24.18],[14.65,-31.48],[10.88,-34.92],[10.28,-30.54]])
+    a.line(wine,.12,[sign*4.35,-23.91,11.49],[sign*4.35,-29.78,12.81],[sign*4.35,-32.31,11.79])
+    a.tube(steel,[sign*4.35,-42,0],[sign*4.57,-42,0],1.59,1.47,12)
+  }
+  return a
+}
+
+// Distance down the shell to the forearm bearing, behind the broad
+// white panel. Register the shell and its four launch rails to this axis.
+const shieldSeat=34
 function shield(){
   const a=new Kit(),h=new Kit()
-  // The forearm pin is the datum. Extend the prow and shorten the
-  // cross section without scaling the bearing or the four docked Fangs.
-  a.block(ink,0,-7.2,4,10.5,12,3)
-  a.tube(steel,[0,-7.2,5],[0,-7.2,8.95],5.36,4.27,20)
-  a.tube(ruby,[0,-7.2,7.2],[0,-7.2,8.12],4.96,4.96,20)
-  a.tube(black,[0,-7.2,8.95],[0,-7.2,10.6],4.26,4,20)
   a.hull(ruby,[[-101.7,5.17,1.8],[-99.2,7.3,2.91],[-66,14,4.24],[-47,19.5,5.15],
     [-28,21.4,6.6],[-17,18.4,6.35],[-3,13,5.4],[-1.2,9.6,4.6]],.4)
   // The recessed red channel runs between two raised knife edges and
@@ -670,7 +711,13 @@ function shield(){
   a.line(seam,.131,[-8.92,-35.33,-6.97],[-6.5,-35.32,-8.32],[0,-35.35,-8.71],[6.5,-35.32,-8.32],[8.92,-35.33,-6.97])
   a.line(seam,.14,[-4.02,-47.34,-8.19],[-2.35,-47.35,-8.26],[2.35,-47.35,-8.26],[4.02,-47.34,-8.19])
   a.caution(-1.55,-29.62,-8.63,.88)
-  return a
+  const assembly=new Kit()
+  assembly.fit(a,[0,shieldSeat,0])
+  assembly.block(ink,0,0,4,10.5,12,3)
+  assembly.tube(steel,[0,0,5],[0,0,8.95],5.36,4.27,20)
+  assembly.tube(ruby,[0,0,7.2],[0,0,8.12],4.96,4.96,20)
+  assembly.tube(black,[0,0,8.95],[0,0,10.6],4.26,4,20)
+  return assembly
 }
 
 function fang(){
@@ -769,15 +816,19 @@ export function buildRebornsHull(map:Texture|null){
     const side=mirror(body,'side',s)
     shoulder().mount(side,'shoulder',21.85,35)
     const arm=upperArm().mount(side,'arm',32.3,34)
-    const elbow=bracer().mount(arm,'elbow',0,-28)
+    const elbow=bracer(s<0).mount(arm,'elbow',0,-28)
     const fist=hand().mount(elbow,'hand',0,-31)
-    if(s>0)rifle().mount(fist,'buster')
-    else {
-      const guard=shield().mount(elbow,'shield',19.8,-9,.4)
+    if(s>0){
+      rifle().mount(fist,'buster')
+      rifleBrace().mount(elbow,'rifleBrace',0,-15,10.4)
+    }else {
+      const guard=shield().mount(elbow,'shield',19.8,-22,0)
       guard.rotation.y=-Math.PI/2
       guard.scale.y=1.11
       saber().mount(fist,'gnSaber')
-      for(let i=0;i<4;i++)small().mount(guard,'shieldFang'+i,(i%2?1:-1)*(i<2?8.6:3.28),i<2?-15:-31,i<2?6.26:5.73)
+      // Outer pair straddles the hub, inner pair docks below it.
+      for(let i=0;i<4;i++)small().mount(guard,'shieldFang'+i,(i%2?1:-1)*(i<2?9.2:3.5),
+        shieldSeat-(i<2?15:42),i<2?5.55:5.26)
     }
     const rack=socket().mount(side,'rack',18,35,18)
     fang().mount(rack,'topFang',0,.78,7.5)

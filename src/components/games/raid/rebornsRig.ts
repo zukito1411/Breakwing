@@ -20,6 +20,7 @@ export function rebornsJoints(frame:Object3D){
     ...[0,1,2,3].map(i=>frame.getObjectByName('shieldFang'+i)!)]
   return {eye,hunt:{value:0},hips:frame.getObjectByName('hipSway')!,shield:frame.getObjectByName('shield')!,
     heels:[-1,1].map(s=>frame.getObjectByName('hip'+s)!.getObjectByName('heel')!),
+    rifleBrace:frame.getObjectByName('rifleBrace')!,
     saber:frame.getObjectByName('gnSaber')!,rifle:frame.getObjectByName('buster')!,
     drives:sides.map(p=>p.getObjectByName('elbow')!), racks:sides.map(p=>p.getObjectByName('rack')!),
     fangs:fangs.map(bone=>({bone,home:bone.position.clone()}))}
@@ -80,16 +81,13 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   r.eye.rotation.set(-.14*deploy,Math.PI-.22*sway,0)
   r.saber.scale.setScalar(Math.max(pose,slash>0?ease(slash*14):0))
   r.saber.scale.z*=1+.62*hunt
-  r.rifle.rotation.set(-.46*mode,.34*(1-flight),.228*(1-flight))
+  r.rifle.rotation.set(-.46*mode,.14*(1-flight),.18*(1-flight))
   r.rifle.scale.y=1.25
-  r.rifle.scale.x=1.1
-  // Keep the shield on its forearm bearing as the wrist rolls. With the
-  // forearm raised, the tip sweeps alongside the fist, clearing the ground.
+  r.rifle.scale.x=1.16
+  // Pitch about the fixed bearing before the shoulder folds down.
   const dock=draw.crouch??0
-  const guardAngle=mix(-.217,.146,Math.max(dock,flight))
-  r.shield.rotation.x=guardAngle*(1-mode)
-  r.shield.position.y=-17+7.2*r.shield.scale.y*Math.cos(r.shield.rotation.x)
-  r.shield.position.z=7.2*r.shield.scale.y*Math.sin(r.shield.rotation.x)
+  const guardAngle=mix(-.12,.146,Math.max(dock,flight))
+  r.shield.rotation.x=mix(guardAngle,-.52,ease(mode*1.91))
   const pitch=rig.frame.rotation.x+rig.chest.rotation.x
   const point=(side?1.57:chase?Math.PI:2.83)-pitch
   for(let i=0;i<2;i++){
@@ -97,7 +95,7 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
     p.shoulder.rotation.z=.13-.62*mode+.05*flight
     const elbow=mix(mix(.19,.54,flight),-.51,mode)
     const lift=right?mix(.46+1.05*(draw.crouch??0),point,flight):.26+.24*flight
-    const spread=right ? .208+.01*flight : draw.inspection ? .083 : .145+.32*flight
+    const spread=right ? (draw.inspection ? .29 : .208+.01*flight) : draw.inspection ? .083 : .145+.32*flight
     p.arm.rotation.set(mix(right?lift:lift+1.02*dock,-.75,mode)-elbow,.22*mode,
       mix(spread,.62,mode),'XYZ')
     p.elbow.rotation.set(elbow,0,0)
@@ -151,6 +149,15 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
       boot.y=mix(boot.y,-.24,hunt)
       boot.z=mix(boot.z,-.035,hunt)
     }
+    if(right){
+      // The rifle follows the grip. Solve the other end of the brace in
+      // forearm space after the wrist has finished rolling for this pose.
+      r.rifle.updateMatrix()
+      p.hand.updateMatrix()
+      direction.set(0,-20,-3.62).applyMatrix4(r.rifle.matrix).applyMatrix4(p.hand.matrix).sub(r.rifleBrace.position)
+      r.rifleBrace.scale.y=direction.length()/42
+      r.rifleBrace.quaternion.setFromUnitVectors(down,direction.normalize())
+    }
     p.apron!.position.y=p.thigh.position.y+8
     p.apron!.rotation.x=Math.max(0,thigh.x-.12)*.8
     p.apron!.rotation.z=Math.max(0,thigh.z-.23)*.72
@@ -199,10 +206,16 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
       inverse.multiply(rig.frame.matrixWorld)
       const sign=i%2?1:-1
       const [x,y]=stations[i>>1]
-      position.set(sign*x,y,60+12*(i%3)).applyMatrix4(inverse)
+      position.set(sign*x,y,(i>=8?105:60)+12*(i%3)).applyMatrix4(inverse)
       direction.set(sign*.94,(y-65)*.007,.42).transformDirection(inverse)
       const scale=mix(bone.scale.x,1,reveal)
       bone.position.lerp(position.addScaledVector(direction,-reach),reveal)
+      // All four shield Fangs start on the same arm. Swing below the
+      // wrist and behind the lower cannons before crossing to the far side.
+      if(i>=8){
+        position.set(-2,-2,1).transformDirection(inverse)
+        bone.position.addScaledVector(position,135*Math.sin(Math.PI*reveal))
+      }
       bone.quaternion.slerp(aim.setFromUnitVectors(down,direction),reveal)
       bone.scale.set(scale,scale*length,scale)
     }

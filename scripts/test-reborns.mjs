@@ -46,21 +46,34 @@ assert.ok(tipDepth< -37 && tipWidth>0 && tipWidth<ballWidth*.2)
 const shield=rig.reborns.shield
 assert.equal(shield.parent,rig.sides.find(p=>p.side===-1).elbow)
 // Measure the shell without the articulated Fangs or the mounting hardware.
-let length=0,span=0,faceDepth=0
+let top=0,bottom=0,span=0,faceDepth=0,hubSpan=0
 for(let i=0;i<position.count;i++){
   if(mechPivot.getX(i)!==shield.userData.pivot)continue
-  length=Math.max(length,-position.getY(i)*shield.scale.y)
-  span=Math.max(span,2*Math.abs(position.getX(i))*shield.scale.x)
+  const y=position.getY(i)*shield.scale.y, width=2*Math.abs(position.getX(i))*shield.scale.x
+  top=Math.max(top,y)
+  bottom=Math.min(bottom,y)
+  span=Math.max(span,width)
+  if(Math.abs(y)<10)hubSpan=Math.max(hubSpan,width)
   faceDepth=Math.max(faceDepth,-position.getZ(i)*shield.scale.z)
 }
+const length=top-bottom
 assert.ok(length>110 && span>28 && length/span>3.4 && faceDepth<10)
-for(const [inspection,crouch,fold,slash] of [[true,0,0,0],[false,1,0,0],[false,0,.5,0],[false,0,1,0],[false,0,0,.29]]){
-  poseMechHull(rig,{key:'reborns',landscape:true,inspection,crouch,reborns:{fold,slash}},false,0,0)
+// The spindle belongs behind the broad central armor, with shell on both sides.
+assert.ok(top/length> .32 && top/length< .5 && hubSpan>span*.9)
+const {rifleBrace}=rig.reborns
+assert.equal(rifleBrace.parent,rig.sides.find(p=>p.side===1).elbow)
+for(const [inspection,crouch,fold,slash,charge,burst] of [[true,0,0,0],[false,1,0,0],[false,0,.5,0],
+  [false,0,1,0],[false,0,0,.29],[false,0,0,0,1],[false,0,0,0,1,{age:2}]]){
+  poseMechHull(rig,{key:'reborns',landscape:true,inspection,crouch,reborns:{fold,slash,charge,burst}},false,0,0)
   // The mounting pin must stay on the elbow bearing regardless of pitch.
-  const pin=new Vector3(0,-7.2,9.23).applyMatrix4(shield.matrix)
-  assert.ok(pin.distanceTo(new Vector3(10.57,-17,0))<.01)
+  const pin=new Vector3(0,0,9.23).applyMatrix4(shield.matrix)
+  assert.ok(pin.distanceTo(new Vector3(10.57,-22,0))<.01)
+  // Both ends of the brace must stay attached as the wrist changes angle.
+  const hinge=rig.reborns.rifle.localToWorld(new Vector3(0,-20,-3.62))
+  assert.ok(rifleBrace.localToWorld(new Vector3(0,-42,0)).distanceTo(hinge)<.01)
+  assert.ok(rifleBrace.position.distanceTo(new Vector3(0,-15,10.4))<.01)
   if(inspection || crouch===1){
-    const tip=rig.frame.worldToLocal(shield.localToWorld(new Vector3(0,-length/shield.scale.y,0)))
+    const tip=rig.frame.worldToLocal(shield.localToWorld(new Vector3(0,bottom/shield.scale.y,0)))
     const deck=rig.frame.worldToLocal(boot.localToWorld(new Vector3(0,-18.8,0)))
     assert.ok(tip.y>deck.y)
   }

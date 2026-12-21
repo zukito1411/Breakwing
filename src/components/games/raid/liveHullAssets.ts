@@ -79,7 +79,7 @@ export function loadHull(key: string): Promise<HullAsset> {
     } else if (isRaidMech(key)) {
       const ninja=key==='spiegel'
       const file=key==='reborns'?'reborns':key==='ooRaiser'?'00-raiser':key==='infiniteJustice'?'infinite-justice':key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':ninja?'spiegel':'god-gundam'
-      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='reborns'?'-cavity-v4.webp':key==='ooRaiser'?'-cavity-v1.webp':key==='infiniteJustice'?'-cavity-v3.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')))
+      const map=await new TextureLoader().loadAsync(getPublicAssetUrl('assets/ships/'+file+(key==='reborns'?'-cavity-v5.webp':key==='ooRaiser'?'-cavity-v1.webp':key==='infiniteJustice'?'-cavity-v3.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')))
         .catch(()=>null)
       if(map)map.flipY=false
       object.add(key==='reborns'?buildRebornsHull(map):key==='ooRaiser'?buildRaiserHull(map):key==='epyon'?buildEpyon(map):buildMechHull(ninja,map,key==='infiniteJustice'?'infiniteJustice':key==='strikeFreedom'?'strikeFreedom':key==='wingGundam'))
