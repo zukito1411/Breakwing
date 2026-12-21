@@ -47,6 +47,36 @@ for(const [inspection,crouch,fold,slash] of [[true,0,0,0],[false,1,0,0],[false,0
   assert.ok(pin.distanceTo(new Vector3(10.57,-17,0))<.01)
   for(const rear of rig.reborns.heels)assert.equal(rear.scale.z>1,fold>0)
 }
+// Both legs bank with the same frame. No alternating knee lift on strafe.
+for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
+  const stance=turn=>{
+    poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,
+      landscape?0:turn,turn>0?940:330,landscape?turn:0)
+    hull.updateMatrixWorld(true)
+    for(const [i,{bone}] of rig.reborns.fangs.slice(0,4).entries()){
+      const tip=rig.chest.worldToLocal(bone.localToWorld(new Vector3(0,-74,0)))
+      assert.ok(Math.abs(tip.x)>70 && (i<2?tip.y>90:tip.y< -10))
+    }
+    assert.ok(turn*rig.frame.rotation.z>0)
+    return rig.sides.flatMap(p=>[p.thigh,p.knee,p.boot].flatMap(b=>b.matrix.elements.map(v=>Math.round(v*1e6)||0)))
+  }
+  assert.deepEqual(stance(-1),stance(1))
+}
+// Check the held charge and its close-up in suit space.
+for(const rebornsWindup of [0,.69]){
+  poseMechHull(rig,{key:'reborns',landscape:false,reborns:{charge:1,fold:1},rebornsWindup},false,0,0)
+  hull.updateMatrixWorld(true)
+  const {saber,rifle}=rig.reborns
+  const point=(bone,y,z)=>rig.frame.worldToLocal(bone.localToWorld(new Vector3(0,y,z)))
+  const fist=point(saber,-6,0),blade=point(saber,-6,-101)
+  assert.ok(fist.x< -75 && blade.y-fist.y>90)
+  const [left,right]=[-1,1].map(side=>rig.sides.find(p=>p.side===side))
+  assert.ok(point(right.knee,0,0).y>point(left.knee,0,0).y+15)
+  if(rebornsWindup){
+    const muzzle=point(rifle,-82,-12)
+    assert.ok(muzzle.x>90 && muzzle.z< -75)
+  }
+}
 const view={eye:new Vector3(200,400,1100),width:400,height:800}
 for(const hz of [30,60,120]){
   const pilot=getInitialPlayer(getShipByKey('coreLander'),'reborns')
