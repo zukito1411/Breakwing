@@ -184,7 +184,9 @@ export class ChaseFlight {
     if (!this.steering || this.pilot!==pilot) return
     // Paired light traces share one hit lane. Spiegel throws from the right hand.
     let port = shot.epyonMini ? (shot.x-pilot.x)*.7 : shot.railSide ? shot.railSide*1.85 : shot.kind==='coreBlast' ? 0 : shot.kind==='spiegelKunai' ? 1.2 : clampFlight(-2,2,shot.x-pilot.x)
-    if (shot.kind==='freedomRay' && shot.railSide) {
+    // Keep the four GN ports distinct instead of merging each side into one rail.
+    if (shot.gnPort) port=shot.x-pilot.x
+    else if (shot.kind==='freedomRay' && shot.railSide) {
       const spread=pilot.dragoons ? releasePose(pilot.dragoons.age) : pilot.duel?.flight ? fatumBrace(pilot.duel.flight.age) : 0
       port+=shot.railSide*3.2*spread
     }

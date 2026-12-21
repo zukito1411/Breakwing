@@ -90,7 +90,12 @@ for (const model of [...ships, ...pairs.flat()]) {
   const shots = []
   let marks = 0, volleys = 0, impacts = 0
   for (let i = 0; i < 60 * 22; i++) {
+    const first=shots.length
     const action = advanceRival(enemy, pilot, [], 1/60, 1, 80, shot => shots.push(shot))
+    if(model==='reborns' && action==='fire' && enemy.rivalFold>.5){
+      assert.deepEqual(shots.slice(first).map(shot=>shot.gnPort),[1,2,3,4])
+      assert.equal(new Set(shots.slice(first).map(shot=>shot.x)).size,4)
+    }
     if (action === 'mark') {
       if (!marks) assert.equal(shots.length, weapons[model][2], model)
       assert.equal(enemy.rivalStrike.weapon, weapons[model][1])

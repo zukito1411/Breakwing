@@ -30,15 +30,14 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   const r=rig.reborns!, state=draw.reborns
   const flight=draw.inspection?0:rig.airborne
   const wind=draw.rebornsWindup??0
-  // The simulation keeps charge at one throughout the hunt and only
-  // releases it on recall. The preceding camera orbit runs on a separate clock.
+  // Charge only tints the suit. Keep the pilot in the current stance until
+  // the camera intro starts, then maintain the hunt pose until recall.
   const charge=Math.max(state?.charge??0,ease(wind/.31))
   const hunt=r.hunt.value=state?.burst?ease(charge):ease(wind/.31)
-  const mode=ease(draw.inspection?draw.burning??0:state?.fold??0)*(1-ease(charge*1.4))
+  const mode=ease(draw.inspection?draw.burning??0:state?.fold??0)*(1-ease(hunt*1.4))
   const side=draw.landscape&&!chase
   const slash=state?.slash??0
   const reveal=ease(wind/.24)*(1-ease((wind-.78)/.22))
-  const pose=state?.burst?hunt:ease((charge-.27)/.57)
   const brace=mode*(draw.inspection?1:flight)
   // Steering is already spring-damped. In the reversed frame the feet
   // trail sideways along local X, or mostly along Z in the side camera.
@@ -50,15 +49,6 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   rig.chest.rotation.x=mix(rig.chest.rotation.x,-.09,brace)
   rig.chest.rotation.y*=1-brace
   rig.chest.rotation.z*=1-brace
-  // Lead with the rifle as the pilot holds the button. On release
-  // the cut-in blends from this lunge into the symmetric hunt pose.
-  if(pose && !state?.burst){
-    rig.chest.rotation.x=mix(rig.chest.rotation.x,-.07,pose)
-    rig.chest.rotation.y=mix(rig.chest.rotation.y,.23,pose)
-    rig.chest.rotation.z=mix(rig.chest.rotation.z,.035,pose)
-    rig.head.rotation.set(mix(rig.head.rotation.x,.04,pose),
-      mix(rig.head.rotation.y,-.48,pose),mix(rig.head.rotation.z,-.14,pose))
-  }
   if(hunt){
     // Square the shoulders above the pelvis. The suit still translates
     // with the pilot while both legs keep the same open stance.
@@ -79,7 +69,7 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   const deploy=ease(mode/.52)
   r.eye.position.set(0,37+12*deploy,14+3*deploy)
   r.eye.rotation.set(-.14*deploy,Math.PI-.22*sway,0)
-  r.saber.scale.setScalar(Math.max(pose,slash>0?ease(slash*14):0))
+  r.saber.scale.setScalar(Math.max(hunt,slash>0?ease(slash*14):0))
   r.saber.scale.z*=1+.62*hunt
   r.rifle.rotation.set(-.46*mode,.14*(1-flight),.18*(1-flight))
   r.rifle.scale.y=1.25
@@ -112,26 +102,6 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
     boot.x=mix(boot.x-.23*flight,-.2+.14*flight,brace)
     boot.y=mix(boot.y,.24,brace)
     boot.z=mix(boot.z,-.36,brace)
-    if(pose && !state?.burst){
-      // Extend the left forearm, roll its shield under the fist and
-      // counter-rotate the wrist so the GN saber stands upright.
-      p.shoulder.rotation.z+=pose*(right?.29:.46)
-      p.arm.rotation.x=mix(p.arm.rotation.x,right?point-.18:.02,pose)
-      p.arm.rotation.y=mix(p.arm.rotation.y,0,pose)
-      p.arm.rotation.z=mix(p.arm.rotation.z,right?.39:1.55,pose)
-      p.elbow.rotation.x=mix(p.elbow.rotation.x,right?.14:.05,pose)
-      if(!right){
-        p.elbow.rotation.y=-3.09*pose
-        p.hand.rotation.y=1.53*pose
-        p.hand.rotation.z+=.285*pose
-      }
-      thigh.x=mix(thigh.x,right?1.12:-.38,pose)
-      thigh.y=mix(thigh.y,right?-.48:-.26,pose)
-      thigh.z=mix(thigh.z,right?.85:.69,pose)
-      p.knee.rotation.x=mix(p.knee.rotation.x,right?-1.67:-.29,pose)
-      boot.x=mix(boot.x,right?-.87:-.52,pose)
-      boot.z=mix(boot.z,-.12,pose)
-    }
     if(hunt){
       // Lower both arms, elbows bent toward the lens. Roll the
       // shield behind the free hand and rake the blade out above it.

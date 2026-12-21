@@ -1,4 +1,4 @@
-import { gnRound } from './reborns'
+import { fireGNCannons, gnRound } from './reborns'
 import { createEpyonState, swordWave } from './epyon'
 import { cutRelease, lashContact } from './epyonMotion'
 import { CORE_ROUNDS, coreRound, throwKunai } from './coreVolley'
@@ -232,9 +232,12 @@ function advanceVolley(enemy: Enemy, dt: number, cadence: number, available: num
   } else if (model === 'wingGundam') fireWingRifles(enemy, 1, release)
   else if (model === 'strikeFreedom') fireFreedomRifles(enemy, 1, release)
   else if (model === 'reborns') {
-    const cannon=(enemy.rivalFold??0)>.5
-    release(gnRound(enemy,1,cannon?1+volley.round:0))
-    if(cannon && volley.round===2)release(gnRound(enemy,1,4))
+    if((enemy.rivalFold??0)>.5){
+      // Keep one four-shot attack per warning, even under the shot cap.
+      if(available<4 && elapsed<(count-1)*.11)return
+      if(available>=4)fireGNCannons(enemy,1,release)
+      volley.round=count-1
+    }else release(gnRound(enemy,1))
   }
   else if (model === 'infiniteJustice' || model === 'ooRaiser') release(duelRifle(enemy, 1))
   else if (model === 'spiegel') throwKunai(enemy, 1, 1, false, release)

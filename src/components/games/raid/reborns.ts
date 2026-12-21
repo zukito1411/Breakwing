@@ -7,13 +7,13 @@ import type { ChaseFlight } from './chaseFlight'
 const pulses=32, firstPulse=.25, interval=.15, recall=.32
 type Pod = Vec & {lock?:number; z:number; tx:number; ty:number; tz:number; out:number; flash:number; wait:number}
 export type Reborns={
-  armorCredit?:number; cannon:boolean; fold:number; cooldown:number; charge:number; volley:number; round:number
+  armorCredit?:number; cannon:boolean; fold:number; cooldown:number; charge:number; round:number
   pods:Pod[]; slash:number; whip:number; cable?:Pod; burst?:{age:number; tick:number; beam?:Pod}
 }
 const clamp=(n:number,l=0,h=1)=>Math.min(h,Math.max(l,n))
 const pod=():Pod=>({x:0,y:0,z:0,tx:0,ty:0,tz:0,out:0,flash:0,wait:0})
 export function newReborns():Reborns{
-  return {cannon:false,fold:0,cooldown:0,charge:0,volley:0,round:0,slash:0,whip:0,pods:Array.from({length:12},pod)}
+  return {cannon:false,fold:0,cooldown:0,charge:0,round:0,slash:0,whip:0,pods:Array.from({length:12},pod)}
 }
 export function rebornsReady(p:Player,held?:boolean){
   const s=p.reborns
@@ -45,24 +45,24 @@ export function switchReborns(p:Player,held:boolean,cooldown:number){
 type Emit=(shot:Omit<Shot,'id'>)=>void
 export function gnRound(owner:Vec,power:number,port=0,fifth=false):Omit<Shot,'id'>{
   const side=port%2?-1:1
-  return {kind:'freedomRay',gnPort:port,railSide:side,x:owner.x+side*(port?3:1.8),y:owner.y-4,
+  return {kind:'freedomRay',gnPort:port,railSide:side,x:owner.x+side*(port>2?2:port?4.4:1.8),y:owner.y-4,
     vx:0,vy:port?-139:-162,radius:port?2.4:fifth?2.26:1.62,
     damage:Math.ceil(power*(port?2.2:fifth?1.7:1)),pierce:port?5:fifth?4:0}
+}
+export function fireGNCannons(owner:Vec,power:number,emit:Emit,lock?:number){
+  for(let port=1;port<=4;port++){
+    const shot=gnRound(owner,power,port)
+    if(lock!==undefined)shot.gnLock=lock
+    emit(shot)
+  }
 }
 export function fireReborns(p:Player,attack:number,targets:Enemy[],emit:Emit){
   const s=p.reborns??=newReborns()
   if(s.burst || s.fold!==Number(s.cannon) || p.fireCooldown>0)return false
   const power=attack+9
-  if(s.cannon && s.charge<=.25){
-    const n=s.volley++
+  if(s.cannon){
     const target=targets.find(e=>e.hp>0 && e.y>=0 && e.y<p.y && (e.isBoss || e.isMiniBoss || e.eliteFighter))
-    const fire=(port:number)=>{
-      const shot=gnRound(p,power,port)
-      if(target)shot.gnLock=target.id
-      emit(shot)
-    }
-    if(n%3===2)for(let i=1;i<=4;i++)fire(i)
-    else fire((n-Math.floor(n/3))%4+1)
+    fireGNCannons(p,power,emit,target?.id)
     p.fireCooldown=.51
   }else{
     emit(gnRound(p,power,0,++s.round%5===0))
@@ -125,6 +125,9 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
     const b=s.pods[i]
     b.wait=clock(b.wait,dt)
     b.flash=clock(b.flash,dt)
+    // The four large Fangs are also the cannons. Leave them on their
+    // mounts while the button is held so the suit can continue firing.
+    if(i<4 && !burst){b.out=0;continue}
     let target:Enemy|undefined=active.length?active[i%active.length]:undefined
     if(focus || burst){
       // Count firings in [start, tick) for this pod's group.
@@ -149,7 +152,9 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
         b.x=oldX+(b.x-oldX)*step
         b.y=oldY+(b.y-oldY)*step
         b.z=oldZ+(b.z-oldZ)*step
-        b.out=was+clamp(focus-was,-dt*6,dt*6)
+        // During TRANS-AM all twelve follow the same deployment and recall
+        // clock, including any shield Fangs partway through an interception.
+        if(!burst)b.out=was+clamp(focus-was,-dt*6,dt*6)
       }
       if(target){
         sight(b,target,height(target))
@@ -160,7 +165,6 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
       }else sight(b,{x:p.x,y:p.y-30},z)
       continue
     }
-    if(i<4){b.out=clamp(b.out-dt*5);continue}
     const guard=i>=8
     if(!b.wait){
       if(guard){

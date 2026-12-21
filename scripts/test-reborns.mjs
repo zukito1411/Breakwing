@@ -43,6 +43,16 @@ for(let i=0;i<position.count;i++){
 }
 assert.ok(heel && toe && arch)
 assert.ok(tipDepth< -37 && tipWidth>0 && tipWidth<ballWidth*.2)
+// The center of the lens projects beyond its surround and tapers to the lower point.
+let ridge=0, bezel=0, keel=0
+for(let i=0;i<position.count;i++){
+  if(mechPivot.getX(i)!==rig.chest.userData.pivot)continue
+  const x=Math.abs(position.getX(i)),y=position.getY(i),depth=-position.getZ(i)
+  if(x<1 && y>27 && y<32)ridge=Math.max(ridge,depth)
+  if(x>8 && x<10 && y>21 && y<34)bezel=Math.max(bezel,depth)
+  if(x<1 && y>14 && y<17)keel=Math.max(keel,depth)
+}
+assert.ok(bezel>20 && keel>20 && ridge>bezel+5 && ridge>keel+5)
 const shield=rig.reborns.shield
 assert.equal(shield.parent,rig.sides.find(p=>p.side===-1).elbow)
 // Measure the shell without the articulated Fangs or the mounting hardware.
@@ -115,15 +125,22 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
   poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,1,0,1,true)
   assert.equal(hips.quaternion.w,1)
 }
-// The held lunge becomes a level, open stance in the intro and stays
-// unchanged in suit space through steering, right up to the fifth second.
+// Holding the button preserves flight in both forms. Only the intro can
+// start the five-second hunt stance.
 const [left,right]=[-1,1].map(side=>rig.sides.find(p=>p.side===side))
 const point=(bone,y=0,z=0)=>rig.frame.worldToLocal(bone.localToWorld(new Vector3(0,y,z)))
-poseMechHull(rig,{key:'reborns',landscape:false,reborns:{charge:1,fold:1}},false,0,0)
-hull.updateMatrixWorld(true)
-assert.ok(point(right.knee).y>point(left.knee).y+15)
 const {saber,rifle}=rig.reborns
-assert.ok(point(saber,-6,-101).y-point(saber,-6).y>90)
+for(const fold of [0,1])for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
+  const hold=charge=>{
+    poseMechHull(rig,{key:'reborns',landscape,reborns:{charge,fold}},chase,.4,770,.3)
+    hull.updateMatrixWorld(true)
+    assert.equal(saber.scale.z,0)
+    return [rig.frame,rig.chest,rig.head,rifle,shield,left.knee,right.knee,left.boot,right.boot]
+      .flatMap(b=>b.matrixWorld.toArray())
+  }
+  const normal=hold(0)
+  for(const charge of [.3,.5,.8,1])assert.deepEqual(hold(charge),normal)
+}
 function checkHunt(){
   hull.updateMatrixWorld(true)
   const grip=point(saber,-6,-14),tip=point(saber,-6,-101)
@@ -156,8 +173,20 @@ for(const hz of [30,60,120]){
   assert.ok(!rebornsReady(pilot,false))
   for(let i=0;i<hz;i++)tick()
   assert.equal(pilot.reborns.fold,1)
-  for(let i=0;i<3;i++)fire()
-  assert.deepEqual(rounds.slice(5).map(s=>s.gnPort),[1,2,1,2,3,4])
+  const chase=new ChaseFlight()
+  chase.begin(pilot,1,true)
+  for(const charge of [0,0,.25,.6,1]){
+    tick([boss],charge)
+    assert.ok(pilot.reborns.pods.slice(0,4).every(b=>!b.out))
+    const start=rounds.length
+    fire()
+    const salvo=rounds.slice(start)
+    assert.deepEqual(salvo.map(s=>s.gnPort),[1,2,3,4])
+    assert.ok(salvo.every(s=>s.gnLock===boss.id && s.pierce===5))
+    assert.equal(pilot.fireCooldown,.51)
+    for(const shot of salvo)chase.launch(shot,pilot)
+    assert.equal(new Set(salvo.map(s=>s.x)).size,4)
+  }
   const near={x:51,y:78,radius:2,hp:2000,id:23}
   tick([near])
   assert.ok(near.egnerTime>0 && pilot.reborns.cable)
