@@ -47,7 +47,14 @@ for(const [inspection,crouch,fold,slash] of [[true,0,0,0],[false,1,0,0],[false,0
   assert.ok(pin.distanceTo(new Vector3(10.57,-17,0))<.01)
   for(const rear of rig.reborns.heels)assert.equal(rear.scale.z>1,fold>0)
 }
-// Both legs bank with the same frame. No alternating knee lift on strafe.
+// The rear optic clears the collar before the turn completes.
+const {eye,hips}=rig.reborns
+poseMechHull(rig,{key:'reborns',reborns:{fold:0}},false,0,0)
+const stowed=eye.position.y
+poseMechHull(rig,{key:'reborns',reborns:{fold:.55}},false,0,0)
+assert.ok(eye.position.y>stowed+10 && eye.position.y>rig.head.position.y)
+// Check actual leg displacement relative to the torso, as well as the
+// absence of individual leg animation. Side view projects along local Z.
 for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
   const stance=turn=>{
     poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,
@@ -58,9 +65,23 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
       assert.ok(Math.abs(tip.x)>70 && (i<2?tip.y>90:tip.y< -10))
     }
     assert.ok(turn*rig.frame.rotation.z>0)
+    const lens=new Vector3(0,0,-1).transformDirection(eye.matrixWorld)
+    assert.ok(lens.z<0)
+    if(landscape)assert.ok(lens.x>.25)
+    for(const p of rig.sides){
+      const toe=rig.frame.worldToLocal(p.boot.getWorldPosition(new Vector3()))
+      const rest=toe.clone().sub(hips.position).applyQuaternion(hips.quaternion.clone().invert()).add(hips.position)
+      const drift=toe.sub(rest)
+      assert.ok(turn*(landscape?-drift.z:drift.x)>12)
+    }
     return rig.sides.flatMap(p=>[p.thigh,p.knee,p.boot].flatMap(b=>b.matrix.elements.map(v=>Math.round(v*1e6)||0)))
   }
   assert.deepEqual(stance(-1),stance(1))
+  poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,0,0)
+  assert.equal(hips.quaternion.w,1)
+  assert.equal(eye.rotation.y,Math.PI)
+  poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,1,0,1,true)
+  assert.equal(hips.quaternion.w,1)
 }
 // Check the held charge and its close-up in suit space.
 for(const rebornsWindup of [0,.69]){

@@ -445,7 +445,7 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       p.lower.rotation.z=mix(folded,-.66,burn)
     }
   }
-  if(rig.reborns)poseReborns(rig,draw,chase,view?climb:turn,dragoonView)
+  if(rig.reborns)poseReborns(rig,draw,chase,reduced?0:view?climb:turn,dragoonView)
   if(rig.raiser)poseRaiserCombat(rig,draw,chase,climb,turn,reduced,dragoonView)
   if(launch?.follow && !rig.dragon)poseArchangelPilot(rig,draw.key,launch)
   if(rig.justice)poseJustice(rig,draw,chase,reduced,dragoonView)

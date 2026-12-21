@@ -18,7 +18,7 @@ export function rebornsJoints(frame:Object3D){
   const fangs=[...sides.map(p=>p.getObjectByName('topFang')!),...sides.map(p=>p.getObjectByName('bottomFang')!),
     ...[-1,1].flatMap(s=>[0,1].map(i=>frame.getObjectByName('skirt'+s)!.getObjectByName('hipFang'+i)!)),
     ...[0,1,2,3].map(i=>frame.getObjectByName('shieldFang'+i)!)]
-  return {eye,shield:frame.getObjectByName('shield')!,
+  return {eye,hips:frame.getObjectByName('hipSway')!,shield:frame.getObjectByName('shield')!,
     heels:[-1,1].map(s=>frame.getObjectByName('hip'+s)!.getObjectByName('heel')!),
     saber:frame.getObjectByName('gnSaber')!,rifle:frame.getObjectByName('buster')!,
     drives:sides.map(p=>p.getObjectByName('elbow')!), racks:sides.map(p=>p.getObjectByName('rack')!),
@@ -39,10 +39,13 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   const hold=ease((charge-.27)/.57)*(1-ease(((burst?.age??0)-.14)/.38))
   const pose=Math.max(hold,reveal)
   const brace=mode*(draw.inspection?1:flight)
-  // Reverse the whole frame into a broad firing stance. One bank at the
-  // pelvis carries both feet together, independent of the cruise leg cycle.
+  // Steering is already spring-damped. In the reversed frame the feet
+  // trail sideways along local X, or mostly along Z in the side camera.
+  // Rotate the skirt and both legs together without cycling the knees.
+  const sway=brace*flight*Math.max(-1,Math.min(1,strafe))
+  r.hips.rotation.set(side?.19*sway:0,0,(side?-.18:chase?.125:.183)*sway)
   rig.frame.rotation.x=mix(rig.frame.rotation.x,flight*(side?-.23:chase?1.13:-.13),brace)
-  rig.frame.rotation.z=mix(rig.frame.rotation.z,.108*strafe*flight,brace)
+  rig.frame.rotation.z=mix(rig.frame.rotation.z,.075*strafe*flight,brace)
   rig.chest.rotation.x=mix(rig.chest.rotation.x,-.09,brace)
   rig.chest.rotation.y*=1-brace
   rig.chest.rotation.z*=1-brace
@@ -55,11 +58,17 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
       mix(rig.head.rotation.y,-.48,pose),mix(rig.head.rotation.z,-.14,pose))
   }
   rig.power.value=charge*.94
-  rig.frame.rotation.y=Math.PI*mode
-  rig.head.position.y=45-4*mode
-  rig.head.rotation.x+=.15*mode
-  r.eye.position.y=37+9*mode
-  r.eye.rotation.x=-.25*mode
+  // In profile the near barrel would pass directly over the lens.
+  // Open the same three-quarter view for the pilot and inbound rival.
+  const yaw=side?(draw.rival ? .59 : -.59)*brace:0
+  rig.frame.rotation.y=Math.PI*mode+yaw
+  // Lift the rear head early enough to see the sensor before the
+  // half-turn. The Gundam helmet settles into the opposite collar.
+  rig.head.position.y=45-5*mode
+  rig.head.rotation.x=mix(rig.head.rotation.x,-.2,mode)
+  const deploy=ease(mode/.52)
+  r.eye.position.set(0,37+12*deploy,14+3*deploy)
+  r.eye.rotation.set(-.14*deploy,Math.PI-.22*sway,0)
   r.saber.scale.setScalar(Math.max(pose,slash>0?ease(slash*14):0))
   r.rifle.rotation.set(-.46*mode,.34*(1-flight),.228*(1-flight))
   r.rifle.scale.y=1.25
