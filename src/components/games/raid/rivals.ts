@@ -63,7 +63,7 @@ export function activeRival(enemies: readonly Enemy[]) {
 
 export function equipRival(enemy: Enemy, model: string) {
   enemy.rival = model
-  enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * 2.15)
+  enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * 4.3)
   enemy.radius = 6.2
   enemy.color = '#ff586e'
   enemy.x = enemy.originX = 50

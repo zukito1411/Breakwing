@@ -57,7 +57,8 @@ const challenger = model => {
   const enemy = { id: 7, isMiniBoss: true, maxHp: 100, chargeTimer: 0 }
   equipRival(enemy, model)
   assert.equal(enemyHullKey(enemy), model)
-  assert.equal(enemy.hp, 215)
+  assert.equal(enemy.maxHp, 430)
+  assert.equal(enemy.hp, enemy.maxHp)
   assert.equal(activeRival([enemy]), enemy)
   assert.equal(activeRival([{...enemy, hp: 0}]), undefined)
   return enemy
