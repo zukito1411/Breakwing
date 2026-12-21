@@ -23,9 +23,13 @@ assert.equal(new Set(rig.reborns.fangs.map(f=>f.bone)).size,12)
 const boot=rig.sides[0].boot
 const {position,mechPivot}=geo.attributes
 let toe=false,heel=false,arch=false
+let tipDepth=0,tipWidth=0,ballWidth=0
 for(let i=0;i<position.count;i++){
   if(mechPivot.getX(i)!==boot.userData.pivot)continue
-  const y=position.getY(i), z=position.getZ(i)
+  const y=position.getY(i), z=position.getZ(i), width=2*Math.abs(position.getX(i))
+  if(z<tipDepth){tipDepth=z;tipWidth=0}
+  if(z===tipDepth)tipWidth=Math.max(tipWidth,width)
+  if(z< -21 && z> -29)ballWidth=Math.max(ballWidth,width)
   assert.ok(y>=-18.801)
   if(y< -18.79){
     if(z< -23)toe=true
@@ -38,13 +42,28 @@ for(let i=0;i<position.count;i++){
   }
 }
 assert.ok(heel && toe && arch)
+assert.ok(tipDepth< -37 && tipWidth>0 && tipWidth<ballWidth*.2)
 const shield=rig.reborns.shield
 assert.equal(shield.parent,rig.sides.find(p=>p.side===-1).elbow)
+// Measure the shell without the articulated Fangs or the mounting hardware.
+let length=0,span=0,faceDepth=0
+for(let i=0;i<position.count;i++){
+  if(mechPivot.getX(i)!==shield.userData.pivot)continue
+  length=Math.max(length,-position.getY(i)*shield.scale.y)
+  span=Math.max(span,2*Math.abs(position.getX(i))*shield.scale.x)
+  faceDepth=Math.max(faceDepth,-position.getZ(i)*shield.scale.z)
+}
+assert.ok(length>110 && span>28 && length/span>3.4 && faceDepth<10)
 for(const [inspection,crouch,fold,slash] of [[true,0,0,0],[false,1,0,0],[false,0,.5,0],[false,0,1,0],[false,0,0,.29]]){
   poseMechHull(rig,{key:'reborns',landscape:true,inspection,crouch,reborns:{fold,slash}},false,0,0)
   // The mounting pin must stay on the elbow bearing regardless of pitch.
   const pin=new Vector3(0,-7.2,9.23).applyMatrix4(shield.matrix)
   assert.ok(pin.distanceTo(new Vector3(10.57,-17,0))<.01)
+  if(inspection || crouch===1){
+    const tip=rig.frame.worldToLocal(shield.localToWorld(new Vector3(0,-length/shield.scale.y,0)))
+    const deck=rig.frame.worldToLocal(boot.localToWorld(new Vector3(0,-18.8,0)))
+    assert.ok(tip.y>deck.y)
+  }
   for(const rear of rig.reborns.heels)assert.equal(rear.scale.z>1,fold>0)
 }
 // The rear optic clears the collar before the turn completes.

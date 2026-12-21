@@ -97,8 +97,9 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
     p.shoulder.rotation.z=.13-.62*mode+.05*flight
     const elbow=mix(mix(.19,.54,flight),-.51,mode)
     const lift=right?mix(.46+1.05*(draw.crouch??0),point,flight):.26+.24*flight
+    const spread=right ? .208+.01*flight : draw.inspection ? .083 : .145+.32*flight
     p.arm.rotation.set(mix(right?lift:lift+1.02*dock,-.75,mode)-elbow,.22*mode,
-      mix((right?.208:.145)+flight*(right?.01:.32),.62,mode),'XYZ')
+      mix(spread,.62,mode),'XYZ')
     p.elbow.rotation.set(elbow,0,0)
     p.hand.rotation.set(0,0,-.08)
     if(!right && slash>0){

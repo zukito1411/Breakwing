@@ -9,13 +9,13 @@ const modelKeys=Object.keys(JSON.parse(readFileSync('public/assets/ships/models/
 const mechs=['godGundam','godGundamBurning','spiegel','wingGundam','epyon','strikeFreedom','infiniteJustice','ooRaiser','reborns']
 const required = [
   ...['cannon','gundam','burst'].map(name=>'assets/ui/reborns-'+name+'-v1.svg'),
-  'assets/ships/reborns-cavity-v3.webp',
-  'assets/ships/sideview/reborns-launch-v3.webp',
-  'assets/ships/sideview/reborns-rear-v3.webp',
+  'assets/ships/reborns-cavity-v4.webp',
+  'assets/ships/sideview/reborns-launch-v4.webp',
+  'assets/ships/sideview/reborns-rear-v4.webp',
   'assets/ships/00-raiser-cavity-v1.webp',
   'assets/ships/sideview/00-raiser-launch-v2.webp',
   'assets/ships/sideview/00-raiser-rear-v2.webp',
-  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='reborns'?3:key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
+  ...mechs.flatMap(key=>['portrait','landscape'].map(view=>`assets/ships/previews/${key}-${view}-v${key==='reborns'?4:key==='ooRaiser'?2:key==='infiniteJustice'?3:key==='wingGundam'?11:key==='epyon'?10:key.startsWith('godGundam')?9:key==='spiegel'?7:6}.webp`)),
   'assets/GundamEnemy/colony-cavity-v2.webp',
   ...['idle','idle2','attack','attack2','rage'].map(pose=>`assets/GundamEnemy/colony-${pose}-v4.webp`),
   'assets/ships/wing-gundam-cavity-v9.webp',
