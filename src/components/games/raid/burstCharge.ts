@@ -136,8 +136,8 @@ export class BurstCharge {
       if(key==='spiegel')this.add(p.elbow,43,56,0,violet,scale*33)
     }
     if(rig.reborns){
-      this.add(rig.reborns.rifle,0,-82,-12,red,scale*46)
-      rig.reborns.fangs.forEach(({bone},i)=>this.add(bone,0,i<4?-74:-32,0,red,scale*(i<4?27:16)))
+      this.add(rig.reborns.rifle,0,-82,-12,red,scale*19)
+      rig.reborns.fangs.forEach(({bone},i)=>this.add(bone,0,i<4?-74:-32,0,i%3?red:gold,scale*(i<4?48:29)))
     }
     if(rig.dragon)this.add(rig.dragon.edge,0,0,-1,mint,scale*62)
     this.mesh.geometry.setDrawRange(0,this.used/4*6)

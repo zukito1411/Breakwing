@@ -59,10 +59,11 @@ export function rigMechHull(object:Object3D) {
   object.traverse(child=>{
     if(!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial))return
     const material=child.material
-    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length+(raiser||reborns?'-trans-am':'')
+    material.customProgramCacheKey=()=>'raid-rigid-v4-'+palette.length+(reborns?'-reborns':raiser?'-trans-am':'')
     material.onBeforeCompile=shader=>{
       shader.uniforms.mechJoints={value:palette}
       shader.uniforms.mechPower=power
+      if(reborns)shader.uniforms.mechHunt=reborns.hunt
       shader.vertexShader=`uniform mat4 mechJoints[${palette.length}];
         attribute float mechPivot, mechLight, mechFinish;
         varying float vMechLight, vMechFinish; varying vec2 vMechDetail;
@@ -78,7 +79,7 @@ export function rigMechHull(object:Object3D) {
         vMechFinish = mechFinish;
         vMechDetail = mechLight > 2.5 ? position.xy : vec2(uv.y,0.);
       `)
-      shader.fragmentShader='uniform float mechPower; varying float vMechLight, vMechFinish; varying vec2 vMechDetail;\n'+shader.fragmentShader
+      shader.fragmentShader=(reborns?'uniform float mechHunt;':'')+'uniform float mechPower; varying float vMechLight, vMechFinish; varying vec2 vMechDetail;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         float access = 1.;
         if(vMechLight>2.5 && vMechLight<3.5) {
@@ -114,7 +115,7 @@ export function rigMechHull(object:Object3D) {
         totalEmissiveRadiance += diffuseColor.rgb * .052;
         if(vMechLight > 3.5) totalEmissiveRadiance += diffuseColor.rgb*2.6;
         else if(vMechLight > 2.5) diffuseColor.rgb *= .08;
-        else if(vMechLight > 1.5) totalEmissiveRadiance += mechPower*${raiser?'vec3(.01,.61,.32)':'vec3(.01,.48,.2)'};
+        else if(vMechLight > 1.5) totalEmissiveRadiance += mechPower*${reborns?'vec3(.13,.012,.014)':raiser?'vec3(.01,.61,.32)':'vec3(.01,.48,.2)'};
         else if(vMechLight > .5) totalEmissiveRadiance += diffuseColor.rgb*2.6/max(.25,access);
       `)
       // Tint the lit surface so panel lines, specular highlights and the
@@ -127,7 +128,8 @@ export function rigMechHull(object:Object3D) {
         vec3 crimson = dye*(energy+.023*access);
         crimson += vec3(.25,.91,.88)*max(0.,energy-.55);
         crimson += vec3(.91,.092,.21)*raiserRim*raiserRim*raiserRim;
-        outgoingLight = mix(outgoingLight,crimson,mechPower);
+        outgoingLight = mix(outgoingLight,crimson,mechPower${reborns?'*(1.-.73*mechHunt)':''});
+        ${reborns?'if(vMechLight>4.5) outgoingLight=mix(outgoingLight,vec3(1.9,.66,.055),mechHunt);':''}
         #include <opaque_fragment>
       `)
     }

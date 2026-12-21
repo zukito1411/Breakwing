@@ -5,8 +5,8 @@ import type { LiveHullDraw } from './liveHullBridge'
 
 const axis=new Vector3(0,0,1),lateral=new Vector3(1,0,0)
 const down=new Vector3(0,-1,0), position=new Vector3(), direction=new Vector3()
-// Leave extra room for the rifle on the right and the upright left saber.
-const fanAngles=[1.09,1.09,-.36,-.36,1.43,1.43,.70,.33,-.06,-.06,-1.05,-1.05]
+// Six staggered launch positions behind each shoulder.
+const stations=[[141,130],[179,114],[99,143],[125,107],[158,91],[187,137]]
 const inverse=new Matrix4(), aim=new Quaternion()
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 const ease=(t:number)=>t<=0?0:t>=1?1:t*t*(3-2*t)
@@ -18,7 +18,7 @@ export function rebornsJoints(frame:Object3D){
   const fangs=[...sides.map(p=>p.getObjectByName('topFang')!),...sides.map(p=>p.getObjectByName('bottomFang')!),
     ...[-1,1].flatMap(s=>[0,1].map(i=>frame.getObjectByName('skirt'+s)!.getObjectByName('hipFang'+i)!)),
     ...[0,1,2,3].map(i=>frame.getObjectByName('shieldFang'+i)!)]
-  return {eye,hips:frame.getObjectByName('hipSway')!,shield:frame.getObjectByName('shield')!,
+  return {eye,hunt:{value:0},hips:frame.getObjectByName('hipSway')!,shield:frame.getObjectByName('shield')!,
     heels:[-1,1].map(s=>frame.getObjectByName('hip'+s)!.getObjectByName('heel')!),
     saber:frame.getObjectByName('gnSaber')!,rifle:frame.getObjectByName('buster')!,
     drives:sides.map(p=>p.getObjectByName('elbow')!), racks:sides.map(p=>p.getObjectByName('rack')!),
@@ -29,15 +29,15 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   const r=rig.reborns!, state=draw.reborns
   const flight=draw.inspection?0:rig.airborne
   const wind=draw.rebornsWindup??0
-  const burst=state?.burst, charge=Math.max(state?.charge??0,wind,burst?ease((1.35-burst.age)/.35):0)
+  // The simulation keeps charge at one throughout the hunt and only
+  // releases it on recall. The preceding camera orbit runs on a separate clock.
+  const charge=Math.max(state?.charge??0,ease(wind/.31))
+  const hunt=r.hunt.value=state?.burst?ease(charge):ease(wind/.31)
   const mode=ease(draw.inspection?draw.burning??0:state?.fold??0)*(1-ease(charge*1.4))
   const side=draw.landscape&&!chase
   const slash=state?.slash??0
   const reveal=ease(wind/.24)*(1-ease((wind-.78)/.22))
-  // A tap only transforms. Sustain the lunge through the held charge and
-  // its camera move, then return to flight before the beam actually fires.
-  const hold=ease((charge-.27)/.57)*(1-ease(((burst?.age??0)-.14)/.38))
-  const pose=Math.max(hold,reveal)
+  const pose=state?.burst?hunt:ease((charge-.27)/.57)
   const brace=mode*(draw.inspection?1:flight)
   // Steering is already spring-damped. In the reversed frame the feet
   // trail sideways along local X, or mostly along Z in the side camera.
@@ -49,13 +49,22 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   rig.chest.rotation.x=mix(rig.chest.rotation.x,-.09,brace)
   rig.chest.rotation.y*=1-brace
   rig.chest.rotation.z*=1-brace
-  // Lead with the rifle shoulder and look down the barrel.
-  if(pose){
+  // Lead with the rifle as the pilot holds the button. On release
+  // the cut-in blends from this lunge into the symmetric hunt pose.
+  if(pose && !state?.burst){
     rig.chest.rotation.x=mix(rig.chest.rotation.x,-.07,pose)
     rig.chest.rotation.y=mix(rig.chest.rotation.y,.23,pose)
     rig.chest.rotation.z=mix(rig.chest.rotation.z,.035,pose)
     rig.head.rotation.set(mix(rig.head.rotation.x,.04,pose),
       mix(rig.head.rotation.y,-.48,pose),mix(rig.head.rotation.z,-.14,pose))
+  }
+  if(hunt){
+    // Square the shoulders above the pelvis. The suit still translates
+    // with the pilot while both legs keep the same open stance.
+    rig.frame.rotation.x=mix(rig.frame.rotation.x,chase?1.4:side?-.16:0,hunt)
+    rig.frame.rotation.z*=1-hunt
+    rig.chest.rotation.set(mix(rig.chest.rotation.x,-.045,hunt),rig.chest.rotation.y*(1-hunt),rig.chest.rotation.z*(1-hunt))
+    rig.head.rotation.set(mix(rig.head.rotation.x,-.06,hunt),rig.head.rotation.y*(1-hunt),rig.head.rotation.z*(1-hunt))
   }
   rig.power.value=charge*.94
   // In profile the near barrel would pass directly over the lens.
@@ -70,6 +79,7 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
   r.eye.position.set(0,37+12*deploy,14+3*deploy)
   r.eye.rotation.set(-.14*deploy,Math.PI-.22*sway,0)
   r.saber.scale.setScalar(Math.max(pose,slash>0?ease(slash*14):0))
+  r.saber.scale.z*=1+.62*hunt
   r.rifle.rotation.set(-.46*mode,.34*(1-flight),.228*(1-flight))
   r.rifle.scale.y=1.25
   r.rifle.scale.x=1.1
@@ -103,13 +113,13 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
     boot.x=mix(boot.x-.23*flight,-.2+.14*flight,brace)
     boot.y=mix(boot.y,.24,brace)
     boot.z=mix(boot.z,-.36,brace)
-    if(pose){
+    if(pose && !state?.burst){
       // Extend the left forearm, roll its shield under the fist and
       // counter-rotate the wrist so the GN saber stands upright.
       p.shoulder.rotation.z+=pose*(right?.29:.46)
-      p.arm.rotation.x=mix(p.arm.rotation.x,right?mix(point-.18,1.6,reveal):.02,pose)
+      p.arm.rotation.x=mix(p.arm.rotation.x,right?point-.18:.02,pose)
       p.arm.rotation.y=mix(p.arm.rotation.y,0,pose)
-      p.arm.rotation.z=mix(p.arm.rotation.z,right?.39+.535*reveal:1.55,pose)
+      p.arm.rotation.z=mix(p.arm.rotation.z,right?.39:1.55,pose)
       p.elbow.rotation.x=mix(p.elbow.rotation.x,right?.14:.05,pose)
       if(!right){
         p.elbow.rotation.y=-3.09*pose
@@ -122,6 +132,23 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
       p.knee.rotation.x=mix(p.knee.rotation.x,right?-1.67:-.29,pose)
       boot.x=mix(boot.x,right?-.87:-.52,pose)
       boot.z=mix(boot.z,-.12,pose)
+    }
+    if(hunt){
+      // Lower both arms, elbows bent toward the lens. Roll the
+      // shield behind the free hand and rake the blade out above it.
+      p.shoulder.rotation.z=mix(p.shoulder.rotation.z,.17,hunt)
+      p.arm.rotation.set(mix(p.arm.rotation.x,.29,hunt),p.arm.rotation.y*(1-hunt),
+        mix(p.arm.rotation.z,.68,hunt),'XYZ')
+      p.elbow.rotation.set(mix(p.elbow.rotation.x,.91,hunt),mix(p.elbow.rotation.y,right?0:-1.92,hunt),0)
+      p.hand.rotation.set(mix(p.hand.rotation.x,right?-.50:-.41,hunt),
+        mix(p.hand.rotation.y,right?0:.076,hunt),mix(p.hand.rotation.z,right?.34:0,hunt))
+      thigh.x=mix(thigh.x,.18,hunt)
+      thigh.y=mix(thigh.y,-.18,hunt)
+      thigh.z=mix(thigh.z,.332,hunt)
+      p.knee.rotation.x=mix(p.knee.rotation.x,-.32,hunt)
+      boot.x=mix(boot.x,-.91,hunt)
+      boot.y=mix(boot.y,-.24,hunt)
+      boot.z=mix(boot.z,-.035,hunt)
     }
     p.apron!.position.y=p.thigh.position.y+8
     p.apron!.rotation.x=Math.max(0,thigh.x-.12)*.8
@@ -151,8 +178,7 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
       bone.quaternion.setFromUnitVectors(down,direction)
     }else if(i<8)bone.rotation.set(-.24,0,.13)
     else bone.rotation.set(.07,0,(i%2?1:-1)*(i<10?-.036:-.014))
-    // During the camera orbit move the twelve tips into a crown in frame
-    // space. World-space stations resume as soon as the camera comes home.
+    // Fan out behind the shoulders until the camera returns to the field.
     const pod=state?.pods?.[i]
     if(!reveal && (!pod || !view || !pod.out))continue
     const parent=bone.parent!
@@ -170,14 +196,10 @@ export function poseReborns(rig:MechRig,draw:LiveHullDraw,chase:boolean,strafe:n
     }
     if(reveal){
       inverse.multiply(rig.frame.matrixWorld)
-      // Two staggered fans frame the rifle thrust. Long barrels occupy the
-      // four diagonals, with short interceptors in the gaps between them.
       const sign=i%2?1:-1
-      const a=fanAngles[i]
-      const x=sign*Math.cos(a), y=Math.sin(a)
-      const radius=(i<4?137:145)+26*reveal
-      position.set(x*radius,26+y*radius*.89,-19-36*reveal).applyMatrix4(inverse)
-      direction.set(x*.72,y*.64,-1).transformDirection(inverse)
+      const [x,y]=stations[i>>1]
+      position.set(sign*x,y,60+12*(i%3)).applyMatrix4(inverse)
+      direction.set(sign*.94,(y-65)*.007,.42).transformDirection(inverse)
       const scale=mix(bone.scale.x,1,reveal)
       bone.position.lerp(position.addScaledVector(direction,-reach),reveal)
       bone.quaternion.slerp(aim.setFromUnitVectors(down,direction),reveal)

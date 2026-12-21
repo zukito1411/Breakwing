@@ -1,7 +1,11 @@
+import { HUNT_SECONDS } from './dragoons'
 import type { Enemy, Player, Shot, Vec } from './types'
 import type { ChaseFlight } from './chaseFlight'
 
-type Pod = Vec & {z:number; tx:number; ty:number; tz:number; out:number; flash:number; wait:number}
+// Three evenly spaced Fangs fire per pulse. Each of the twelve gets
+// eight passes before the finisher. The camera intro has its own clock.
+const pulses=32, firstPulse=.25, interval=.15, recall=.32
+type Pod = Vec & {lock?:number; z:number; tx:number; ty:number; tz:number; out:number; flash:number; wait:number}
 export type Reborns={
   armorCredit?:number; cannon:boolean; fold:number; cooldown:number; charge:number; volley:number; round:number
   pods:Pod[]; slash:number; whip:number; cable?:Pod; burst?:{age:number; tick:number; beam?:Pod}
@@ -22,6 +26,9 @@ export function switchReborns(p:Player,held:boolean,cooldown:number){
   const s=p.reborns??=newReborns()
   if(held){
     s.burst={age:0,tick:0}
+    for(const b of s.pods){b.flash=0;b.lock=undefined}
+    s.slash=0
+    s.cable=undefined
     s.charge=1
     p.invuln=Math.max(p.invuln,1)
     p.specialCooldown=cooldown
@@ -67,8 +74,8 @@ export function fireReborns(p:Player,attack:number,targets:Enemy[],emit:Emit){
 function sight(b:Pod,target:Vec,z:number){
   b.tx=target.x;b.ty=target.y;b.tz=z
 }
-function station(b:Pod,owner:Vec,z:number,i:number,out:number){
-  const a=i*Math.PI/6
+function station(b:Pod,owner:Vec,z:number,i:number,out:number,phase=0){
+  const a=i*Math.PI/6+phase
   b.x=clamp(owner.x,24,76)+21*Math.cos(a)
   b.y=clamp(owner.y,15,85)+13*Math.sin(a)
   b.z=z-8*Math.sin(a)
@@ -89,8 +96,9 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
   if(s.cable && (s.cable.flash=clock(s.cable.flash,dt))===0)s.cable=undefined
   const burst=s.burst
   if(burst)burst.age+=dt
-  s.charge=burst?clamp((1.35-burst.age)/.35):p.specialCooldown?0:charge
-  const focus=burst?clamp((1.3-burst.age)/.3):clamp((s.charge-.25)/.75)
+  const remaining=burst ? clamp(1-(burst.age-HUNT_SECONDS)/recall) : 0
+  s.charge=burst?remaining:p.specialCooldown?0:charge
+  const focus=burst?remaining:clamp((s.charge-.25)/.75)
   const active=enemies.filter(e=>e.hp>0 && e.y>=0 && e.y<100 && (!flight.enabled || e.y<p.y-1))
   const near=active.find(e=>Math.hypot(e.x-p.x,e.y-p.y,height(e)-z)<e.radius+12)
   const slash=s.slash
@@ -108,19 +116,36 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
       hit(near,3*power)
     }
   }
-  const cross=burst && burst.tick<3 && burst.age+1e-7>=.5+burst.tick*.1
-  if(cross)burst.tick++
+  // Advance past empty volleys too. Late arrivals cannot be struck by
+  // missed shots, and a slow frame can cross multiple firing times.
+  const start=burst?.tick??0
+  if(burst)burst.tick=clamp(1+Math.floor((burst.age-firstPulse+1e-7)/interval),0,pulses)
+  const phase=burst?Math.min(burst.age,HUNT_SECONDS)*1.38:0
   for(let i=0;i<12;i++){
     const b=s.pods[i]
     b.wait=clock(b.wait,dt)
     b.flash=clock(b.flash,dt)
-    const target=active.length ? active[i%active.length] : undefined
+    let target:Enemy|undefined=active.length?active[i%active.length]:undefined
     if(focus || burst){
+      // Count firings in [start, tick) for this pod's group.
+      const offset=3-i%4
+      const due=burst?Math.floor((burst.tick+offset)/4)-Math.floor((start+offset)/4):0
+      if(burst){
+        // Keep each lock through its tracer, then hunt another live
+        // target on the next pass. A lone boss attracts all twelve.
+        const lock=due?undefined:active.find(e=>e.id===b.lock && e.hp>0)
+        const slot=i+Math.floor(Math.max(0,burst.tick-1)/4)
+        target=lock??(active.length?active[slot%active.length]:undefined)
+        if(target && target.hp<=0)target=active.find(e=>e.hp>0)
+        if(b.lock!==target?.id)b.flash=0
+        b.lock=target?.id
+      }
       const center=target??p
       const was=b.out,oldX=b.x,oldY=b.y,oldZ=b.z
-      station(b,center,target?height(target):z,i,focus)
+      station(b,center,target?height(target):z,i,focus,phase)
+      if(burst && flight.enabled)b.y=Math.min(b.y,p.y-8)
       if(was && focus){
-        const step=clamp(dt*14)
+        const step=1-Math.exp(-dt*14)
         b.x=oldX+(b.x-oldX)*step
         b.y=oldY+(b.y-oldY)*step
         b.z=oldZ+(b.z-oldZ)*step
@@ -128,9 +153,9 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
       }
       if(target){
         sight(b,target,height(target))
-        if(cross){
-          b.flash=.106
-          hit(target,power*(i<4?1.15:.53))
+        if(due){
+          b.flash=.115
+          hit(target,due*power*(i<4?1.15:.53))
         }
       }else sight(b,{x:p.x,y:p.y-30},z)
       continue
@@ -165,14 +190,18 @@ export function advanceReborns(p:Player,dt:number,charge:number,attack:number,fl
       hit(target,power*.39)
     }
   }
-  if(burst && !burst.beam && burst.age>=.8){
+  if(burst && !burst.beam && burst.age+1e-7>=HUNT_SECONDS){
     const b=burst.beam={...pod(),x:p.x+1.8,y:p.y-4,z,flash:.2}
     const main=active.find(e=>e.hp>0 && (e.isBoss||e.isMiniBoss))??active.find(e=>e.hp>0)
     sight(b,main??{x:p.x,y:-4},main?height(main):z)
     if(main)hit(main,16*power,true)
   }
-  if(burst?.beam)burst.beam.flash=clamp(1-burst.age,0,.2)
-  if(burst && burst.age>=1.3){s.burst=undefined;s.charge=0}
+  if(burst?.beam)burst.beam.flash=clamp(HUNT_SECONDS+.2-burst.age,0,.2)
+  if(burst && burst.age+1e-7>=HUNT_SECONDS+recall){
+    for(const b of s.pods){b.out=b.flash=0;b.lock=undefined}
+    s.burst=undefined
+    s.charge=0
+  }
 }
 
 // Enemy deployment is derived locally from a single telegraphed lock.

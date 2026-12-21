@@ -150,15 +150,15 @@ export class BurstCamera {
     // Start just off the cheek, follow the saber coupling, then crane down
     // to frame the full staff as the knee lifts. Track the pilot in the live scene.
     const draw=ease(.27,.46,t), open=ease(.46,.66,t)
-    const angle=reborns?.52-.58*reveal : raiser ? -.29+.24*reveal+.36*strike : justice ? -.44+.32*draw-.25*open+.21*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
-    const pitch=reborns?-.01-.055*reveal : raiser ? .04-.08*reveal : justice ? .06-.17*draw+.17*open+.015*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
-    const bank=reborns?.07-.055*reveal : raiser ? -.07+.07*reveal : justice ? -.11+.19*draw-.27*open+.02*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
+    const angle=reborns?.32*(1-reveal) : raiser ? -.29+.24*reveal+.36*strike : justice ? -.44+.32*draw-.25*open+.21*strike : freedom ? -.91+.51*reveal : saber ? .87-.42*reveal : wing ? 1.09-.34*reveal : .84-.36*reveal
+    const pitch=reborns?-.04*(1-reveal) : raiser ? .04-.08*reveal : justice ? .06-.17*draw+.17*open+.015*strike : (saber ? -.22 : wing ? .28 : freedom ? .24 : .14)-reveal*.16+.1*strike
+    const bank=reborns?.04*(1-reveal) : raiser ? -.07+.07*reveal : justice ? -.11+.19*draw-.27*open+.02*strike : (model==='spiegel'?-.18:.105)*(1-1.5*reveal)
     const aspect=side?1/camera.aspect:camera.aspect
     const focal=this.projection.elements[side?0:5]
-    const height=reborns?mix(146,311,reveal):raiser ? 158+478*reveal+162*strike : justice ? 76+91*draw+90*open : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
-    const width=reborns?mix(196,372,reveal):raiser ? 218+106*reveal+145*strike : justice ? 69+189*draw+88*open : mix(114,freedom?345:saber?226:wing?223:187,reveal)
+    const height=reborns?mix(132,270,reveal):raiser ? 158+478*reveal+162*strike : justice ? 76+91*draw+90*open : mix(126,freedom?234:saber?220:wing?187:188,reveal)-20*strike
+    const width=reborns?mix(200,465,reveal):raiser ? 218+106*reveal+145*strike : justice ? 69+189*draw+88*open : mix(114,freedom?345:saber?226:wing?223:187,reveal)
     const range=scale*(Math.max(height,width/aspect)*focal*.5+(justice?24+32*draw:raiser?51:freedom?86:wing?69:27))
-    if(reborns)this.focus.set(8-4*reveal,76-47*reveal,-24-9*reveal).applyMatrix4(frame)
+    if(reborns)this.focus.set(4-4*reveal,76-68*reveal,-16).applyMatrix4(frame)
     else if(raiser)this.focus.set(10+6*reveal,74+102*reveal-32*strike,-19).applyMatrix4(frame)
     else if(justice)this.focus.set(16*open,96-38*draw-51*open,-14-12*draw+29*open).applyMatrix4(frame)
     else this.focus.set(saber?33:0,mix(75,freedom?42:saber?71:wing?53:40,reveal),freedom?-32:wing?-66:-20).applyMatrix4(frame)

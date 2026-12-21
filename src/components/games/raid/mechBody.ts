@@ -1300,7 +1300,9 @@ export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:Arm
       const r=paint.getX(i), g=paint.getY(i), b=paint.getZ(i)
       // Separate bare metal and gilding from the lacquered outer shells.
       if((r>.7 && b<.12 && g>.25) || (r<.19 && g<.26 && b<.36 && g>r*1.23))finish[i]=1
-      if(bone.name==='blade' || bone.name==='greave' || bone.name==='wingEdge')light[i]=4
+      // Only the plasma tube on this joint changes color in TRANS-AM.
+      if(bone.name==='gnSaber' && r>.8 && g<.35)light[i]=5
+      else if(bone.name==='blade' || bone.name==='greave' || bone.name==='wingEdge')light[i]=4
       else if(bone.name==='halo')light[i]=3
       else if(bone.name==='hand')light[i]=2
       else if(paint.getY(i)>.51 && paint.getX(i)<.15)light[i]=1

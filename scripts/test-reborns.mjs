@@ -83,21 +83,28 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
   poseMechHull(rig,{key:'reborns',landscape,reborns:{fold:1}},chase,1,0,1,true)
   assert.equal(hips.quaternion.w,1)
 }
-// Check the held charge and its close-up in suit space.
-for(const rebornsWindup of [0,.69]){
-  poseMechHull(rig,{key:'reborns',landscape:false,reborns:{charge:1,fold:1},rebornsWindup},false,0,0)
+// The held lunge becomes a level, open stance in the intro and stays
+// unchanged in suit space through steering, right up to the fifth second.
+const [left,right]=[-1,1].map(side=>rig.sides.find(p=>p.side===side))
+const point=(bone,y=0,z=0)=>rig.frame.worldToLocal(bone.localToWorld(new Vector3(0,y,z)))
+poseMechHull(rig,{key:'reborns',landscape:false,reborns:{charge:1,fold:1}},false,0,0)
+hull.updateMatrixWorld(true)
+assert.ok(point(right.knee).y>point(left.knee).y+15)
+const {saber,rifle}=rig.reborns
+assert.ok(point(saber,-6,-101).y-point(saber,-6).y>90)
+function checkHunt(){
   hull.updateMatrixWorld(true)
-  const {saber,rifle}=rig.reborns
-  const point=(bone,y,z)=>rig.frame.worldToLocal(bone.localToWorld(new Vector3(0,y,z)))
-  const fist=point(saber,-6,0),blade=point(saber,-6,-101)
-  assert.ok(fist.x< -75 && blade.y-fist.y>90)
-  const [left,right]=[-1,1].map(side=>rig.sides.find(p=>p.side===side))
-  assert.ok(point(right.knee,0,0).y>point(left.knee,0,0).y+15)
-  if(rebornsWindup){
-    const muzzle=point(rifle,-82,-12)
-    assert.ok(muzzle.x>90 && muzzle.z< -75)
-  }
+  const grip=point(saber,-6,-14),tip=point(saber,-6,-101)
+  const stock=point(rifle),muzzle=point(rifle,-82,-12)
+  assert.ok(grip.x< -55 && tip.x<grip.x-110 && tip.y>grip.y+20 && tip.y<grip.y+55)
+  assert.ok(stock.x>55 && muzzle.x>stock.x+65 && muzzle.y<stock.y-15)
+  assert.ok(Math.abs(point(left.knee).y-point(right.knee).y)<1e-6)
+  assert.ok(point(right.boot).x-point(left.boot).x>90)
+  assert.ok(rig.transforms.every(t=>t.local.elements.every(Number.isFinite)))
+  return [tip,muzzle,point(right.boot),point(left.boot)]
 }
+poseMechHull(rig,{key:'reborns',landscape:false,reborns:{charge:1,fold:1},rebornsWindup:.69},false,0,0)
+const introPose=checkHunt()
 const view={eye:new Vector3(200,400,1100),width:400,height:800}
 for(const hz of [30,60,120]){
   const pilot=getInitialPlayer(getShipByKey('coreLander'),'reborns')
@@ -127,20 +134,26 @@ for(const hz of [30,60,120]){
   assert.equal(pilot.invuln,1)
   assert.ok(!rebornsReady(pilot,true))
   hits.length=0
-  for(let i=0;i<hz*1.4;i++){
+  for(let i=1;i<=5*hz;i++){
     tick()
-    if(i===Math.floor(hz*.55)){
-      const s=pilot.reborns
-      assert.equal(s.pods.filter(b=>b.out===1).length,12)
+    const s=pilot.reborns
+    assert.ok(s.charge> .99999 && s.burst && s.pods.every(b=>b.out>.99999))
+    if(i<5*hz)assert.ok(!s.burst.beam)
+    if(i%hz===0){
+      assert.equal(hits.filter(h=>!h.finish).length,3*(1+Math.floor((i/hz-.25+1e-7)/.15)))
+    }
+    if(i===1 || i===hz*3 || i===hz*5){
       const copy=clonePlayer(pilot)
       assert.notEqual(copy.reborns.pods[0],s.pods[0])
       for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
-        poseMechHull(rig,{key:'reborns',landscape,reborns:s},chase,0,0,0,false,0,undefined,view)
-        assert.ok(rig.transforms.every(t=>t.local.elements.every(Number.isFinite)))
+        poseMechHull(rig,{key:'reborns',landscape,reborns:s},chase,i===1?-1:1,i*1000/hz,.65,false,0,undefined,view)
+        checkHunt().forEach((v,k)=>assert.ok(v.distanceTo(introPose[k])<1e-5))
       }
     }
   }
-  assert.equal(hits.length,37)
+  assert.equal(hits.length,97)
+  assert.ok(pilot.reborns.burst.beam.flash>0)
+  for(let i=0;i<Math.ceil(hz*.32);i++)tick()
   assert.equal(hits.filter(h=>h.finish).length,1)
   assert.equal(pilot.reborns.burst,undefined)
   assert.equal(pilot.reborns.fold,1)
@@ -151,6 +164,26 @@ for(const hz of [30,60,120]){
   assert.ok(hits.some(h=>h.enemy===near))
   refitDockedGundam(pilot,'ooRaiser')
   assert.equal(pilot.reborns,undefined)
+}
+// No stockpiled hits across an empty field. Reacquire an arriving
+// enemy on the next pulse and stop hitting a target when it dies.
+{
+  const p=getInitialPlayer(getShipByKey('coreLander'),'reborns')
+  Object.assign(p,{hp:10,specialCooldown:0,x:50,y:78})
+  assert.ok(switchReborns(p,true,23))
+  const targets=[{id:1,x:30,y:35,hp:50,radius:4},{id:2,x:72,y:15,hp:50,radius:4}]
+  const ids=[]
+  const tick=(dt,list)=>advanceReborns(p,dt,0,18,flight,list,[],e=>ids.push(e.id))
+  tick(1.1,[])
+  assert.equal(ids.length,0)
+  tick(.1,targets)
+  assert.equal(ids.length,3)
+  targets[0].hp=0
+  tick(.16,targets)
+  assert.deepEqual(ids.slice(3),[2,2,2])
+  assert.ok(p.reborns.pods.every(b=>b.lock===2))
+  tick(.08,[])
+  assert.ok(p.reborns.pods.every(b=>!b.flash && b.lock===undefined))
 }
 for(const [key,model,green] of [['reborns',hull,0],['ooRaiser',buildRaiserHull(null),1]]){
   const r=rigMechHull(model)

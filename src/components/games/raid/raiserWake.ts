@@ -61,6 +61,7 @@ function driveLights(){
             float edge=1.-smoothstep(.80,1.12,r);
             float glow=exp(-2.2*r*r)+.32*exp(-5.*x*x);
             rgb=vec3(1.,.18,.32)*glow+vec3(.91,.43,.52)*edge+vec3(.55)*exp(-8.*r*r);
+            if(kind>2.5)rgb=vec3(1.,.21,.008)*glow+vec3(1.,.66,.095)*edge+vec3(.52,.32,.14)*exp(-8.*r*r);
             rgb*=smoothstep(0.,.055,t)*(1.-smoothstep(.95,1.,t));
           }else{
             // Conical GN exhaust. Keep its centre translucent behind the fins.
@@ -174,12 +175,28 @@ export class RaiserWake {
       light.setXYZ(used,alpha*gn.burstFx*gn.beam,0,0)
       end.setXYZW(used++,tip.x,tip.y,tip.z,2)
     }
+    // Use the same saber joint for core and halo so the glow follows
+    // the wrist through the reveal, the hunt, and the return stroke.
+    const hunt=rig.reborns?.hunt.value??0
+    if(rig.reborns && hunt>0){
+      const blade=rig.reborns.saber.matrixWorld
+      const grip=this.point.set(0,-6,-14).applyMatrix4(blade)
+      const tip=this.nozzle.set(0,-6,-101).applyMatrix4(blade)
+      centers.setXYZW(used,grip.x,grip.y,grip.z,scale*10)
+      light.setXYZ(used,alpha*hunt,0,0)
+      end.setXYZW(used++,tip.x,tip.y,tip.z,3)
+    }
     for(let i=0;i<2;i++){
       const socket=rig.reborns?.drives[i]
       const drive=socket??gn!.drives[i].drive, binder=socket??gn!.drives[i].binder
       const v=this.point.set(socket?0:12,0,socket?19:9).applyMatrix4(drive.matrixWorld)
       const outlet=this.nozzle.set(0,-29,4).applyMatrix4(binder.matrixWorld)
       const axis=this.axis.set(0,-1,.21).transformDirection(binder.matrixWorld)
+      if(hunt){
+        const sign=i?1:-1
+        axis.set(sign,.47,.78).transformDirection(rig.frame.matrixWorld)
+        v.lerp(outlet.set(sign*42,71,17).applyMatrix4(rig.frame.matrixWorld),hunt)
+      }
       if(power>0 && gn){
         v.lerp(outlet,power)
         centers.setXYZW(used,outlet.x,outlet.y,outlet.z,scale*72)
@@ -199,10 +216,11 @@ export class RaiserWake {
         const speed=scale*(.32+.085*k+.11*power)
         s.born=t
         s.life=330+65*Math.cos(3.1*a)
-        s.radius=scale*(5.35+1.75*k+power*1.25)
+        s.radius=scale*(5.35+1.75*k+power*1.25+hunt*(1.9+1.7*k))
         s.origin.lerpVectors(previous,v,first || now===this.last?1:Math.max(0,(t-this.last)/(now-this.last)))
         s.velocity.set(.37*Math.sin(a)+(i?.18:-.18),chase?-.5+.41*Math.cos(a):-1,chase?1:.40*Math.cos(a))
         if(gn)s.velocity.multiplyScalar(1-power).addScaledVector(axis,power)
+        else if(hunt)s.velocity.multiplyScalar(1-hunt).addScaledVector(axis,1.38*hunt)
         s.velocity.x+=power*.45*Math.sin(a)
         s.velocity.y+=power*.37*Math.cos(a)
         s.velocity.z+=power*.45*k
