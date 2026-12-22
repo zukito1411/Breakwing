@@ -105,10 +105,10 @@ jobs:
       - name: Verify release APK has valid signature
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/Breakwing-release.apk"
+          APK="android/app/build/outputs/apk/release/Breakwing-Nightly-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zukito.spaceimpactdefender3d'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zukito.spaceimpactdefender3d.nightly'"
 
       - name: Verify APK media separation
         run: |
@@ -116,7 +116,7 @@ jobs:
           import json
           from zipfile import ZipFile
 
-          with ZipFile("android/app/build/outputs/apk/release/Breakwing-release.apk") as apk:
+          with ZipFile("android/app/build/outputs/apk/release/Breakwing-Nightly-release.apk") as apk:
               files = set(apk.namelist())
               manifest = json.loads(apk.read("assets/public/native-assets.json"))
               assert "assets/public/assets/brand/zuki-logo-v1.png" in files
