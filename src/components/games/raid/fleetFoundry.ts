@@ -31,208 +31,8 @@ function rivet(a:Armor,x:number,y:number,z:number,r=.59){
   a.tube(steel,[x,y,z+.8],[x,y,z-.2],r,r,6)
   a.tube(voidPaint,[x,y,z],[x,y,z-.28],r*.46,r*.46,6)
 }
-// Helmet dimensions are local to the neck bearing. The width of the cheek
-// skirts, the depth of the eye recess and the length of the crest are independent.
-const bone=0xf9fcff, cool=0xd2deec, shadow=0x8698b4, gold=0xffbd32, sun=0xffec89, ruby=0xcb1938
-type Helm={span:number,rise:number,blade:number,temple:number,glass:number,chin:number,mask:number}
-const helms:Record<Frame,Helm>={
-  kiln:   {span:27,rise:38,blade:gold,temple:ruby,glass:0x49ff9c,chin:0xb71425,mask:bone},
-  mantis: {span:24,rise:36,blade:0xe6b245,temple:0x17233b,glass:0x71ffd8,chin:0x151e32,mask:cool},
-  cirrus: {span:26,rise:34,blade:gold,temple:0x2359ad,glass:0x41ffbc,chin:ruby,mask:bone},
-  hound:  {span:23,rise:37,blade:0xc22336,temple:0x291a2c,glass:0x61ff99,chin:0x851226,mask:0xc0c6d5},
-  loom:   {span:32,rise:35,blade:bone,temple:0x132851,glass:0x4bf3ff,chin:ruby,mask:bone},
-  kestrel:{span:28,rise:33,blade:gold,temple:0x9a192d,glass:0x58ffd6,chin:0x801730,mask:bone},
-  tide:   {span:22,rise:32,blade:bone,temple:0x154899,glass:0x4bff92,chin:ruby,mask:bone},
-  vesper: {span:30,rise:31,blade:bone,temple:bone,glass:0x4ef4ff,chin:ruby,mask:bone},
-}
-export function cockpit(id:Frame){
-  const a=new Armor(1.64), [p,q,t,,w,m]=schemes[id], b=voidPaint
-  const {span,rise,blade,temple,glass,chin,mask}=helms[id]
-  const dark=id==='hound', scout=id==='mantis', jet=id==='kestrel', royal=id==='loom'
-  const cap=dark?p:jet?0xb92433:w, under=dark?0x580d24:jet?0x81132a:cool
-  const cheek=scout?q:cap, rail=dark?0x38192a:jet?0x681527:shadow
-  // Open lower hem over the bearing, and a recessed, faceted inner helmet.
-  a.tube(steel,[0,-6,0],[0,6,0],6.2,6.8,14)
-  a.curve(q,[[1,13,14,0,-2],[6,18,20,0,-1],[15,22,23,0,-1],[22,21,21],[25,16,15]],.82)
-  a.curve(rail,[[5,18,12,0,4],[10,24,18,0,3],[19,24,21,0,3],[24,19,17,0,4]],.86)
-  a.archedShell(cap,[
-    [[0,16,-10],[6,17,-10],[10,16,-8],[12.2,14,-3],[12.4,11,4],[10.5,7,9],[6,6,12],[0,7,13]],
-    [[0,21,-11],[6,21,-10],[10,20,-8],[12.2,19,-3],[12.4,17,4],[10.6,16,9],[6,15,13],[0,15,14.3]],
-    [[0,25,-8],[5,25,-7.5],[8.9,24,-5.5],[11,23,-1.5],[11,22,4],[9,22,9],[5,21,12],[0,21,13]],
-    [[0,28,-3],[4,27.5,-3],[6,27,-1.5],[7,26.8,.6],[7,26.5,4],[6,26,7],[4,25,10],[0,25,11]],
-    [[0,28.5,0],[1.5,28.5,0],[2,28.5,1],[3,28.5,2],[3,28.5,4],[2,28.5,6],[1.5,28.5,7],[0,28.5,7]],
-  ])
-  a.hull(b,[[6,12,8,0,-8],[12,19,12,0,-9],[17,21,10,0,-9],[20,18,9,0,-7]],.48)
-  for(const s of pair){
-    const f=mirror(a,s)
-    // The nose ridge, respirator and mandible angle away from the eyes.
-    // The lower lip turns back underneath the chin in profile.
-    a.wrap(s,[mask,scout?shadow:cool,rail,steel],[
-      [[0,13.5,-17.35],[1.2,12.1,-16.8],[4.7,11.3,-15.2],[6.7,12,-13.2],[8.3,13,-10]],
-      [[0,9.5,-18.3],[1.5,9.3,-17.6],[5.3,9.5,-15.8],[6.9,10.6,-13.2],[8.3,10.5,-9]],
-      [[0,6.2,-17.85],[1.5,6.4,-17.3],[4.65,6.9,-15.5],[6,7.6,-13.2],[7.4,8.1,-10]],
-      [[0,1.8,-15.5],[1.6,2.1,-15.4],[3.4,3.6,-14.6],[4.6,4.5,-13],[6.8,6.3,-9]],
-    ])
-    if(dark||id==='vesper'){
-      f(dark?t:0xd89921,-17.3,1.1,[[1.6,2.1],[3.6,7.7],[6.4,9.6],[5.1,5.3],[3,2.9]],.39)
-      f(mask,-18,.85,[[1.8,5],[2.8,9.8],[5.1,10.9],[4.5,8.3],[3.2,7.1]],.4)
-    }else if(id==='tide'){
-      f(steel,-17.58,.43,[[3.4,4],[5.8,10.7],[6.7,11.8],[5.5,7.2]],.36)
-    }else{
-      const count=scout?3:2
-      for(let j=0;j<count;j++){
-        const y=6.45+1.4*j
-        f(steel,-18.28,.58,[[1.57,y],[4.79,y+.46],[4.66,y+1.37],[1.55,y+.8]],.49)
-        f(b,-18.54,.25,[[1.72,y+.15],[4.6,y+.59],[4.52,y+1.21],[1.72,y+.69]],.49)
-        f(shadow,-18.68,.14,[[1.75,y+.55],[4.52,y+1.07],[4.5,y+1.22],[1.73,y+.71]],.49)
-      }
-    }
-    // A narrow slit under a projecting brow. The dark gasket extends
-    // beyond both ends of the illuminated glass and wraps the temple.
-    f(b,-15.69,3.3,[[.2,12.2],[1.4,16.4],[10.7,20.1],[9.2,14.2],[5.7,11.3],[1.9,11.8]],.31)
-    f(dark?t:chin,-17.27,.71,[[1.8,12.36],[6.35,12.6],[9.2,15.9],[6.7,11.9],[2.8,11.4]],.32)
-    const outer=scout?15.7:dark?17.7:id==='tide'?16.28:16.85
-    f(0x063038,-17.45,.72,[[1.3,13.3],[9.6,outer+.65],[7.8,13.9],[6.3,12.63],[2.8,12.55]],.32)
-    f(glass,-17.8,.45,[[1.87,13.59],[9,outer],[7.32,14.02],[5.9,13.23],[3.1,13.08]],.32)
-    f(0xc9fff6,-18.02,.19,[[3.3,13.83],[7.86,outer-.58],[5.3,13.93],[4.08,13.56]],.32)
-    f(steel,-17.9,.85,[[.8,14.7],[9.9,outer+.27],[10.3,18.9],[1.5,16.3]],.32)
-    // Cheek flanges with a joint line, cut-in vent and bright machined lip.
-    a.wrap(s,[under,cheek,cheek,rail],[
-      [[8.2,19,-13.7],[10.3,20,-12.4],[11.4,20,-9.4],[12.7,21,-4],[12.2,19,1]],
-      [[7.8,13,-14.4],[9.5,14.4,-14.1],[11.6,16,-10.5],[13,14.3,-4],[12.6,13,2]],
-      [[6.4,7.2,-14.8],[8,7.9,-14.8],[10.9,9.8,-11.8],[12.1,9.6,-5.2],[12,8.4,1]],
-      [[4.1,.5,-14.2],[5.6,.25,-14.1],[9.1,4.5,-11.6],[11.4,5.6,-5.3],[10.5,5,2]],
-    ])
-    f(b,-15,.9,[[5.2,3.6],[7.5,10],[9.9,15.9],[8.4,8.3]],.066)
-    f(cheek,-15.4,1.1,[[4.2,.15],[4.9,4],[7.7,7.3],[9.3,11.4],[8.6,6.1],[5.5,2]],.082)
-    f(rail,-15.9,.28,[[5.3,3.2],[8.61,6.95],[8.16,6],[5.28,2.83]],.07)
-    a.profile(b,s*12.28,2.5,[[-9,20],[-3,23],[6,19],[8,10],[3,5],[-6,5]])
-    a.profile(cheek,s*12.72,2.2,[[-8,20],[-2,21.9],[4,19],[6,9],[1,5],[-6,4.3],[-9,9]])
-    if(id==='tide'||royal||jet){
-      for(const [x,r,c] of [[13,5.6,rail],[13.6,5.15,cap],[14.2,4.41,b],[14.5,3.65,temple],[14.82,2.9,id==='tide'?0x129666:steel],[15,2.2,glass]]){
-        a.tube(c,[s*x,13.3,-.7],[s*(x+.43),13.3,-.7],r,r*.95,16)
-      }
-      a.profile(cap,13.7*s,2.35,[[.1,6.1],[4.3,11.5],[3.6,18],[8,16],[8.65,7],[4,4.35]])
-      a.profile(rail,14.9*s,.55,[[3,7],[4,8],[8.4,10],[8.4,9.4],[4.2,7.55]])
-    }else{
-      a.profile(b,13.7*s,1.46,[[-6.7,18],[-2.3,19],[3.8,16],[3.4,8.4],[-5.3,7.1]])
-      for(let j=0;j<4;j++){
-        const y=8.52+j*2.18
-        a.profile(j===3?temple:m,14.4*s,1.35,[[-5.88,y-.5],[2.66,y+.67],[2.96,y+1.69],[-5.8,y+.51]])
-      }
-      a.profile(cheek,s*14.26,1.72,[[-8,18],[-6.5,19],[-6,7],[.3,5.3],[-6,4],[-8.4,7]])
-    }
-    a.profile(under,11.24*s,3.6,[[-3,5],[7,7],[10,14],[8,22],[12,17],[13.5,5],[6,2.92]])
-    a.profile(cap,12.79*s,1.46,[[4.6,5.5],[8,9],[7,19],[10,17],[12,5],[8.5,4.5]])
-    a.profile(steel,13.46*s,.49,[[5,6.5],[11.6,7.9],[11.65,8.3],[6.3,7.33]])
-    // Each pair of auxiliary fins is seated into its own temple mechanism.
-    if(id==='cirrus'){
-      for(let j=0;j<3;j++){
-        const y=10+3*j
-        a.profile(j?cap:temple,s*(13.9+j*.62),1.87,[[1,y],[6,y+4],[21+j*2,y+6+j],[15,y+2],[6,y-1.4]])
-      }
-      a.spike(t,[s*14,18,4],[s*18.7,29,16],3,3)
-    }else if(dark){
-      a.profile(temple,11.3*s,4.2,[[-8,18],[6,24],[22,34],[16,18],[9,13],[3,12]])
-      a.profile(p,13.3*s,1.85,[[-5,18],[3,22],[22,34],[13,21],[7,17]])
-      a.profile(t,14.2*s,.75,[[-4,18],[9,25],[6,21]])
-      a.spike(p,[s*11,9,2],[s*17,1,15],6,6)
-    }else if(scout){
-      a.profile(q,12*s,3,[[1,17],[5,22],[19,28],[12,17],[8,13]])
-      a.profile(rail,13.4*s,1.3,[[3,18],[16,26],[10,19]])
-    }else if(jet||id==='tide'){
-      a.profile(temple,12*s,3,[[1,17],[4,21],[19,jet?29:23],[10,16]])
-      a.profile(w,13.4*s,1.1,[[3,17],[18,jet?28:22],[10,17]])
-    }
-    // Laminated brow and spear-shaped crest with a raised central fold.
-    a.wrap(s,[cap,cap,under],[
-      [[0,28,-4],[5,27,-4.5],[9,24,-5],[11.2,22,-1]],
-      [[0,23,-13],[5,23,-12.8],[9,21,-11.5],[12,18,-5]],
-      [[0,15.1,-17.8],[5,17,-16.6],[9.6,18.1,-14.9],[12,16.6,-6]],
-    ])
-    f(cheek,-18.67,1.63,[[0,13.8],[2.5,18],[12.1,20.5],[11,17.75],[3.5,14.84]],.28)
-    const edge=blade===bone?shadow:dark?0x721229:0xb76a16
-    const heel=dark?10:jet?8:11, bend=scout?26:royal?22:23, dz=dark?-1:jet?-6:-8
-    const width=scout?2.5:dark?6:jet?3.7:4.7
-    a.foldedPanel([[rise,s*(span-.17),s*span,dz,dz,-.27],
-      [bend,s*heel,s*(heel+width),-15.4,-14.9,-1.84],
-      [18,s*2,s*9.3,-18.3,-17.1,-2.04],
-      [15.2,s*.8,s*3.9,-18.9,-18.5,-1.12]],
-      [[0,.16,edge],[.08,.51,blade],[.51,.98,blade===gold?sun:dark?0xee4350:cool],[.94,.3,blade],[1,.07,edge]],edge)
-    if(id==='kiln'||royal||id==='vesper'){
-      const x=royal?17:id==='kiln'?13.6:10.8,y=royal?46:id==='kiln'?37:36
-      a.spike(royal?gold:id==='kiln'?ruby:cap,[s*5.5,18.1,-17.2],[s*x,y,-11],5.1,4)
-    }
-    if(id==='vesper'||id==='tide'){
-      f(id==='vesper'?gold:p,-19.12,1.5,[[1.1,14.23],[5.3,17.5],[12,19.3],[8.4,16.8],[3,14.6]],.26)
-    }
-    // Forked temple armor, inset fasteners and cheek air channels.
-    if(id==='kiln'||id==='cirrus'||royal){
-      f(steel,-15.4,1.15,[[6.35,4.83],[8.2,10.6],[10.7,14.9],[9.9,10.1],[8.9,6.44]],.12)
-      f(cheek,-16.1,1.29,[[5.6,2.37],[6.7,5.88],[9.3,9.76],[10.1,13.6],[10.5,8.9],[9.22,6.43]],.13)
-      for(let j=0;j<2;j++)f(steel,-16.84,.43,[[7.21+j*.67,5+j*1.33],[8+j*.77,6.3+j*1.31],
-        [8.69+j*.7,6.72+j*1.29],[7.8+j*.73,5.49+j*1.31]],.13)
-    }
-    if(scout){
-      f(q,-17.8,3.4,[[5,4],[8.5,11.4],[10.32,17.23],[11,10.4],[10,5],[7,1.71]],.24)
-      f(steel,-19.5,1.03,[[7.5,5],[9.1,12.7],[9.95,10.7],[9.24,6.3]],.24)
-      f(0xae222c,-18.82,1.54,[[.18,14.09],[2.66,16.48],[8.26,17.33],[6.73,16.41],[1.77,14.7]],.2)
-      a.profile(q,s*5.3,1.74,[[-12,22.2],[-7,27],[8,26.95],[11,21],[1,24]])
-    }else if(dark){
-      f(q,-15.98,1.7,[[5.8,2.6],[7.32,8.4],[10.15,11.33],[9.5,5.8],[7.3,2.1]],.104)
-      a.spike(p,[s*10,10,-10],[s*6,-1.7,-15.3],4.7,5)
-      a.spike(q,[s*3,20,-16],[s*8,37,-5],6,5)
-      a.spike(p,[s*4,20,-17],[s*8,37,-5],3,4.7)
-    }else if(id==='tide'){
-      f(cap,-15.3,1.35,[[5,1],[7.8,9],[12.15,16],[11,8.8],[8.2,4.2]],.134)
-      f(p,-15.9,.93,[[8.3,6.4],[11.7,15.29],[10.86,8.64]],.134)
-    }else if(id==='vesper'){
-      f(gold,-19.3,1,[[1.1,14.8],[3.19,17.4],[10.8,18.76],[4.17,16.58]],.23)
-      a.spike(w,[s*5.41,17.83,-17.63],[s*28.4,29.1,-7.5],3.22,4.14)
-    }else if(jet){
-      a.spike(w,[s*6,20,-13],[s*19,29,-6],3.6,3)
-    }
-    a.profile(b,s*4.45,.8,[[-10,24],[-5,27],[3,29],[10,26],[7,25],[0,27.2]])
-    a.profile(cap,s*4.82,1,[[ -10,24],[-4.9,27.7],[3,29.5],[10,26.5],[5,26.6],[0,27.8]])
-    f(rail,12.6,2.1,[[1,6],[8,8],[9.6,16],[5,22],[1,22]])
-    f(cap,13.38,1.84,[[2,6.3],[7.8,8.6],[8.9,16],[5,20.8],[1,21.7]])
-    for(let i=0;i<3;i++)f(steel,14.43,1.1,[[1.6,9+i*2.7],[6.5,10+i*2.7],[6.8,11+i*2.7],[1.6,10+i*2.7]])
-  }
-  // Small chin key below the mask. Keep the vent rows exposed above it.
-  a.hull(chin,[[-.22,2.13,2.2,0,-16.1],[1.3,3.65,3.71,0,-16.9],[4.9,3.1,3.48,0,-17.43],[6.1,1.85,1.8,0,-17.6]],.51)
-  a.plate(dark?gold:scout?steel:0xec3941,-18.84,.56,[[-.82,1.46],[0,5.62],[.82,1.46],[0,.8]])
-  const h=jet?45:royal?32:dark?30:31
-  a.profile(under,0,5.63,[[-16,21],[-14,26],[-7,30],[3,30],[11,27],[14,20],[5,20]])
-  a.profile(cap,0,4.56,[[-16,22],[-13,27],[-7,h],[2,h-(jet?11:1)],[10,27],[14,21],[4,19]])
-  if(jet){
-    a.profile(w,0,3.67,[[-14,24],[-6,47],[-3,42],[-1,28],[-8,24]])
-    a.profile(m,1.88,.66,[[-9,32],[-4,34],[-4,35],[-9,33]])
-  }
-  a.hull(b,[[13,.69,1,0,-18.7],[18,8.4,5,0,-18],[24,6.9,6,0,-14],[28,4,5,0,-11]])
-  const badge=dark?temple:scout?steel:royal||id==='kiln'?ruby:cap
-  a.hull(badge,[[13.25,.4,1,0,-19.4],[18.35,7.6,4.5,0,-18.9],[22.3,6.3,4.8,0,-17.3],[25,5.8,4,0,-14.7]])
-  a.hull(id==='vesper'||dark?t:cap,[[21,5.4,4,0,-16.6],[25.36,6.3,5,0,-15.8],[29,4.83,5,0,-10.8],[30.58,3.9,4,0,-7.45]])
-  a.plate(b,-18.47,1.58,[[-2.36,21.94],[2.36,21.94],[2.05,25.51],[-2.05,25.51]])
-  a.plate(glass,-19.37,.61,[[-1.8,22.32],[1.8,22.32],[1.56,24.98],[-1.56,24.98]])
-  if(id==='vesper'||id==='cirrus'||id==='tide'||dark){
-    a.hull(dark?0x27734e:id==='cirrus'?0x0d8a6a:id==='tide'?0x264998:0x374689,[[15.5,.35,1,0,-20],[18.7,5.6,3.13,0,-20.56],[21,4.3,2.37,0,-19.8]])
-  }
-  if(scout){
-    a.hull(q,[[16,2.2,2,0,-19.5],[20,7.2,4,0,-19.45],[27,6,6,0,-16.4],[29,4.5,3,0,-10]])
-    a.plate(steel,-21,1.44,[[-3.6,20.22],[3.6,20.22],[3.3,25.6],[-3.3,25.6]])
-    a.plate(b,-21.91,1.17,[[-2.92,21],[2.92,21],[2.53,24.9],[-2.53,24.9]])
-    a.plate(glass,-22.53,.79,[[-2,21.7],[2,21.7],[1.8,24.1],[-1.8,24.1]])
-  }else if(dark){
-    a.hull(p,[[21.5,4.2,4,0,-16.8],[26,6,6,0,-14.7],[31,4.84,5,0,-8],[35,.6,2,0,-5.5]])
-  }else if(id==='kiln'||royal){
-    a.plate(0x8a102c,-21.47,.57,[[-2.1,18.46],[2.1,18.46],[1.57,20.4],[-1.57,20.4]])
-    for(let j=0;j<2;j++)a.block(0xef3d3c,0,18.8+j*.89,-21.86,3.58-j*.35,.42,.32)
-  }
-  a.hull(rail,[[19,7,4,0,12],[24,7,4,0,11],[28,4.84,5,0,8]])
-  a.plate(b,14.07,1.3,[[-3.21,20],[3.21,20],[2.87,24],[-2.87,24]])
-  a.plate(glass,14.81,.6,[[-2.26,21.43],[2.26,21.43],[2.03,23.34],[-2.03,23.34]])
-  return a
-}
+const cool=0xd2deec, shadow=0x8698b4, gold=0xffbd32, ruby=0xcb1938
+export { cockpit } from './mechHelmets'
 
 export function sternSight(){
   const a=new Armor()
@@ -875,13 +675,14 @@ export function foil(id:Exclude<Frame,'tide'>,part:string){
 export function finishFrame(root:Group,id:Frame){
   const [p,q,t,l,w,m]=schemes[id].map(c=>new Color(c))
   const red=new Color(id==='hound'?0x8c142d:0xc61d32)
-  const recolor=/^(waist|boot|heel|arm|elbow|knee|thigh|apron|rail|hipRails|hipGuard|hand|shield|guard|swordIII|drive|rack|fatum|fatumCannons|saber|talons|buster|hipFang\d|shieldFang\d|rifleBrace|lash|sheathed)$/
+  // Purpose-built receivers, barrels and hilts carry their own paint.
+  const recolor=/^(waist|boot|heel|arm|elbow|knee|thigh|apron|hipRails|hipGuard|hand|shield|guard|drive|rack|fatum|fatumCannons|talons|hipFang\d|shieldFang\d|rifleBrace|lash|sheathed)$/
   root.traverse(node=>{
     const g=node.userData.panel as BufferGeometry|undefined
     if(!g || !recolor.test(node.name))return
     const shade=g.attributes.color
     const boot=node.name==='boot'||node.name==='heel'
-    const weapon=/^(rail|saber|lash|hand|swordIII|fatumCannons|hipRails|rifleBrace)$/.test(node.name)
+    const weapon=/^(lash|hand|fatumCannons|hipRails|rifleBrace)$/.test(node.name)
     const accent=boot&&id==='mantis'?q:boot||node.name==='waist'||node.name==='shield'||id==='tide'?red:p
     const stealth=id==='mantis' && /^(knee|elbow|waist)$/.test(node.name)
     const enamelPlate=id==='kestrel' && /^(thigh|apron|hipGuard|elbow|arm)$/.test(node.name) ||

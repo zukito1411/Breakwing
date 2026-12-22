@@ -22,8 +22,6 @@ function bearing(a:Armor,x:number,y:number,z:number,r:number) {
     a.tube(color,[x+sign*r,y,z],[x+sign*r*h,y,z],r*k,r*k,10)
   }
 }
-// Epyon's mask is deeply set between the cheek rails. The brow rolls
-// back into the dome while the lower white edge tucks behind the chin.
 const obsidian=0x171926, iron=0x292c36, ash=0x434755
 
 function skirt(){
@@ -159,28 +157,33 @@ function sword(){
   const a=shell()
   a.tube(dark,[0,0,20],[0,0,-27],2.6,3.9)
   for(const z of [17,11,-10,-18])a.tube(silver,[0,0,z],[0,0,z-2],3.7,4.3)
-  a.block(blue,0,0,-15,8,24,6)
-  a.tube(green,[0,0,-19],[0,0,-24],6,7)
+  a.tube(gold,[0,0,-16],[0,0,-21],5.2,7.8,8)
+  a.tube(black,[0,0,-21],[0,0,-25],7.46,6.6,8)
+  a.tube(0xff1427,[0,0,-24],[0,0,-27],5.6,5.7,12)
+  // Swept guards frame a transverse bearing. The cable still terminates
+  // at the pommel, on the other side of the fist from the emitter.
   for(const s of [-1,1]){
-    a.profile(blue,s*6,5,[[-11,0],[-20,-10],[-60,-2],[-31,7],[-20,12]])
-    a.profile(slate,s*8.5,2,[[-19,8],[-26,-4],[-58,-2],[-32,3]])
-    a.tube(silver,[s*7,0,-19],[s*10,0,-20],3)
-    a.tube(green,[s*10,0,-20],[s*11,0,-20],1.8)
+    a.profile(dark,s*6.3,4.6,[[-10,0],[-16,-9],[-28,-10],[-46,-5],[-30,2],[-22,10],[-17,9]])
+    a.profile(red,s*8.53,1.6,[[-15,-3],[-23,-8],[-44,-5],[-31,-2],[-24,6],[-17,8]])
+    a.profile(gold,s*9.41,.6,[[-18,7],[-22,7],[-31,-2],[-42,-4],[-28,-4]])
+    for(const [x,r,c] of [[9.6,5.1,black],[10,4.3,gold],[10.3,3.3,wine],[10.61,2.2,0xff2630]])
+      a.tube(c,[s*(x-1),0,-20],[s*x,0,-20],r,r,10)
+    a.profile(wine,0,5.3,[[-12,s*2],[-17,s*11],[-10,s*23],[-22,s*16],[-29,s*4]])
+    a.profile(gold,0,5.7,[[-11,s*22],[-20,s*15],[-27,s*7],[-22,s*14]])
   }
   return a
 }
 function blade(){
   const a=shell()
-  // A solid tapered edge keeps its width when the wrist rolls edge-on.
-  a.tube(0x0afb38,[0,0,1],[0,0,-30],6.2,11,10)
-  a.tube(0x0bdf45,[0,0,-30],[0,0,-158],11,5.3,10)
-  a.tube(0x57ff36,[0,0,-158],[0,0,-bladeLength],5.3,.12,10)
+  // Faceted plasma with a raised hot spine. Both cutting bevels taper
+  // to the very same tip used by the projected trail and Excalibur.
+  a.tube(0xfd0b1b,[0,0,1],[0,0,-26],5.31,6.2,8)
+  a.tube(0xff1821,[0,0,-26],[0,0,-bladeLength],6.2,.08,8)
   for(const s of [-1,1]){
-    a.profile(0x0cca3c,0,5,[[-4,s*4],[-24,s*15],[-68,s*14],[-149,s*7],[-178,0],[-26,0]])
-    for(let i=0;i<12;i++){
-      const z=-12-i*12.3, width=15-i*.66-(i%3)*.48
-      a.spike(0x5afe28,[0,s*width*.67,z],[0,s*(width+3.4),z-18-i%3*3],5.5,12)
-    }
+    a.profile(0xe60414,0,3.9,[[-1,s*3],[-21,s*15],[-40,s*12.7],[-34,s*17],
+      [-71,s*13.1],[-153,s*6],[-bladeLength,0],[-15,0]])
+    a.profile(0xff3425,0,4.2,[[-8,s*5],[-27,s*11],[-97,s*9],[-161,s*4],[-bladeLength,0],[-43,s*4.1]])
+    a.profile(0xff8972,s*2.32,.74,[[-4,0],[-21,6.4],[-81,4.5],[-179,0],[-81,-4.5],[-21,-6.4]])
   }
   return a
 }
@@ -200,9 +203,9 @@ function plasmaSheath(){
         across*=inversesqrt(max(.000001,dot(across,across)));
         float width=length(modelViewMatrix[0].xyz);
         // Only the extended blade stretches length faster than width.
-        // Lift the hot filament to the surface, keeping normal cuts unchanged.
+        // Keep the filament just ahead of the spine in either pose.
         charge=smoothstep(1.03,1.46,length(modelViewMatrix[2].xyz)/max(width,.00001));
-        line-=normalize(line)*charge*width*11.5*(1.-beam.y*.72);
+        line-=normalize(line)*width*(6.45+charge*.7)*(1.-beam.y*.83);
         line+=across*beam.x*width*39.;
         gl_Position=projectionMatrix*vec4(line,1.);
       }`,
@@ -216,11 +219,11 @@ function plasmaSheath(){
         float base=smoothstep(0.,.095,t);
         float aura=exp(-5.4*r*r);
         float filament=exp(-105.*r*r);
-        float flare=1.-abs(fract(t*13.7+beam.x*.47)*2.-1.);
+        float flare=1.-abs(fract(t*4.7+beam.x*.47)*2.-1.);
         float rim=1.-smoothstep(.0,.11,abs(r-.41+.083*flare));
-        vec3 color=vec3(.015,1.,.095)*aura*.68 + vec3(.54,1.,.35)*filament
-          + vec3(.68,1.,.065)*rim*.72;
-        color+=charge*(vec3(.95,1.,.86)*filament+vec3(.19,.85,.49)*exp(-22.*r*r));
+        vec3 color=vec3(1.,.007,.029)*aura*.72 + vec3(1.,.62,.48)*filament
+          + vec3(1.,.073,.014)*rim*.65;
+        color+=charge*(vec3(1.,.86,.74)*filament+vec3(.98,.12,.053)*exp(-22.*r*r));
         float alpha=max(color.g,max(color.r,color.b));
         if(alpha*base<.012)discard;
         gl_FragColor=vec4(color/alpha,min(1.,alpha)*base);

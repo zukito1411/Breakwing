@@ -139,7 +139,7 @@ export class BurstCharge {
       this.add(rig.reborns.rifle,0,-82,-12,red,scale*19)
       rig.reborns.fangs.forEach(({bone},i)=>this.add(bone,0,i<4?-74:-32,0,i%3?red:gold,scale*(i<4?48:29)))
     }
-    if(rig.dragon)this.add(rig.dragon.edge,0,0,-1,mint,scale*62)
+    if(rig.dragon)this.add(rig.dragon.edge,0,0,-1,red,scale*62)
     this.mesh.geometry.setDrawRange(0,this.used/4*6)
     this.centers.needsUpdate=this.paint.needsUpdate=true
     this.mesh.visible=u.power.value>0

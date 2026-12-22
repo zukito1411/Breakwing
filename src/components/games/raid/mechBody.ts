@@ -165,6 +165,19 @@ function forearm() {
 function hand(gilded=false, armored=false){
   const graphite=gilded?gold:0x505a70, joint=gilded?brass:0x303e52
   const a=new Armor()
+  if(armored){
+    // Kiln Titan punches with four independent hammer faces. The bronze
+    // knuckle rail follows the fist, leaving the forearm free to extend.
+    a.profile(midnight,6.12,4.25,[[-7,-3],[-5,.6],[5,.6],[7,-3],[7,-10],[-7,-10]])
+    a.profile(vermilion,8.3,1.88,[[-6.1,-3],[-4,-.3],[4,-.3],[6.1,-3],[5,-9],[-5,-9]])
+    a.profile(brass,9.31,.85,[[-4,-6.6],[0,-1.14],[4,-6.6],[0,-4.4]])
+    for(let i=0;i<4;i++){
+      const z=(i-1.5)*3.53, y=-10.62+Math.abs(i-1.5)*.66
+      a.hull(brass,[[y-4.52,4.81,2.8,4.72,z],[y-3.2,6.14,3.24,4.8,z],[y+2.33,4.6,3.11,5.67,z]])
+      a.block(gold,5.1,y-3,z,5.84,3.36,2.94)
+      a.block(amber,7.62,y-2.9,z,1.27,2.04,1.94)
+    }
+  }
   a.tube(gap,[0,1,0],[0,-5,0],5.4)
   a.curve(joint,[[-10,10,12],[-6,12,14],[-2,10,12]],.55,12)
   if(gilded){
@@ -487,7 +500,7 @@ export function packMech(frame:Group,material:MeshStandardMaterial,armorFit?:Arm
       if((r>.7 && b<.12 && g>.25) || (r<.19 && g<.26 && b<.36 && g>r*1.23))finish[i]=1
       // Only the plasma tube on this joint changes color in TRANS-AM.
       if(bone.name==='gnSaber' && r>.8 && g<.35)light[i]=5
-      else if(bone.name==='blade' || bone.name==='greave' || bone.name==='wingEdge')light[i]=4
+      else if(bone.name==='edge' || bone.name==='blade' || bone.name==='greave' || bone.name==='wingEdge')light[i]=4
       else if(bone.name==='halo')light[i]=3
       else if(bone.name==='hand')light[i]=2
       else if(paint.getY(i)>.51 && paint.getX(i)<.15)light[i]=1

@@ -216,6 +216,16 @@ export function freedomRifle(){
     a.profile(steel,s*4.4,1.6,[[-11,-45],[-5,-43],[-6,-61],[-10,-64]])
     for(let i=0;i<4;i++)a.block(black,5.5*s,-48-i*2.5,-8,.55,1,4)
   }
+  // Starweaver's matching pistols split into gilded tines around the bore.
+  // A green cell on either face stays visible when both wrists turn in.
+  for(const s of [-1,1]){
+    a.profile(navy,s*4.46,2.5,[[-16,-43],[-6,-42],[-4,-63],[-6.8,-81],[-9,-70],[-12,-72],[-15,-84]])
+    a.profile(white,s*5.82,1.43,[[-16,-44],[-11,-52],[-12,-67],[-15,-83],[-17.9,-60]])
+    a.profile(gold,s*6.58,.72,[[-15.1,-49],[-13.2,-54],[-14.7,-74],[-16.7,-61]])
+    a.profile(gold,s*5.72,1.15,[[-8,-49],[-4.32,-55],[-5.3,-66],[-6.7,-79],[-8.1,-65]])
+    for(const [x,r,c] of [[7.94,6.81,navy],[8.31,5.87,gold],[8.74,4.72,black],[9.03,3.1,lens]])
+      a.tube(c,[s*(x-1),-21,-13],[s*x,-21,-13],r,r,8)
+  }
   for(const [y,end,r,c] of [[-54,-77,2.55,steel],[-60,-66,3.2,navy],[-62,-64,3.3,silver],[-74,-85,2.1,black],[-82,-85,2.5,silver],[-85,-86,1.7,lens]])
     a.tube(c,[0,y,-9],[0,end,-9],r,r,10)
   return a

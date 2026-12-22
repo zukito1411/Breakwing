@@ -4,7 +4,7 @@ import { Kit, white, pearl, seam, ruby, red, scarlet, gold, black, ink, steel, a
 import { packMech } from './mechBody'
 import { tallFrame } from './mechStance'
 
-const wine=0x770523, purple=0x301369, lemon=0xffda58
+const wine=0x770523, lemon=0xffda58
 
 function waist(){
   const a=new Kit(), h=new Kit()
@@ -320,7 +320,21 @@ function rifle(){
   a.profile(black,0,5,[[-18,9],[-20,10],[-20,-34],[-17,-36]])
   a.tube(steel,[0,-67,-12],[0,-82,-12],2.79)
   a.tube(black,[0,-82.1,-12],[0,-82.31,-12],2.02)
-  a.tube(purple,[0,-82.31,-12],[0,-82.36,-12],1.26)
+  a.tube(0xff235f,[0,-82.31,-12],[0,-82.36,-12],1.26)
+  // The braced cannon has a separate heat shroud and four vent fins.
+  // Stop behind the muzzle and leave the underside free for the stock.
+  a.hull(wine,[[-77,7,5,0,-12],[-67,11,13,0,-13],[-48,13,19,0,-13],[-33,10,14,0,-14]])
+  for(const s of [-1,1]){
+    a.profile(red,5.87*s,2.6,[[-20,-34],[-10,-41],[-6,-52],[-12,-76],[-18,-66],[-22,-49]])
+    a.profile(white,7.28*s,.71,[[-20,-41],[-16,-47],[-14,-68],[-19,-59]])
+    a.profile(gold,7.57*s,.56,[[-17,-46],[-12,-51],[-12.54,-66],[-15,-61]])
+    a.profile(ink,7.19*s,.64,[[-12,-44],[-8,-50],[-11,-62],[-12,-55]])
+  }
+  for(let j=0;j<4;j++){
+    const y=-39-j*6
+    a.profile(ink,0,7.43,[[-18,y+1],[-26+j*.92,y-6],[-27+j*.92,y-9],[-17,y-4]])
+    a.profile(scarlet,0,7.82,[[-21,y-2.46],[-26+j*.92,y-6],[-27+j*.92,y-8.31],[-21,y-4.29]])
+  }
   a.block(ink,0,-29,-2,4,19,2)
   a.block(steel,0,-39,-5,4,3,10)
   for(const side of [-1,1]){

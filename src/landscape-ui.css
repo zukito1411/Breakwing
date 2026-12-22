@@ -592,7 +592,7 @@
 .raid [data-mech-skill="strikeFreedom"] { --skill-rim: #7cffbe; }
 .raid [data-mech-skill="infiniteJustice"] { --skill-rim: #fc879d; }
 .raid [data-mech-skill="ooRaiser"] { --skill-rim: #ff5277; }
-.raid [data-mech-skill="epyon"] { --skill-rim: #86f6ab; }
+.raid [data-mech-skill="epyon"] { --skill-rim: #ff5c63; }
 .raid [data-epyon-action="dragon"] { --skill-tile: 0 100%; }
 .raid [data-epyon-action="suit"] { --skill-tile: 50% 100%; }
 .raid [data-epyon-action="excalibur"] { --skill-tile: 100% 100%; }
@@ -704,7 +704,7 @@
 }
 .raid__hold-meter svg { position: absolute; inset: 0; width: 100%; fill: none; stroke: #384957; stroke-width: 3; }
 .raid__hold-meter circle + circle { stroke: #7ee5ff; stroke-linecap: round; }
-.raid__hold-meter[data-skill="epyon"] circle + circle { stroke: #8affae; }
+.raid__hold-meter[data-skill="epyon"] circle + circle { stroke: #ff5059; }
 .raid__hold-meter[data-skill="infiniteJustice"] circle + circle { stroke: #ff99be; }
 .raid__hold-meter small { color: #c2d5e7; font: 600 9px/1.2 var(--ui-mono); }
 .raid[data-burst] .raid__hold-meter { display: none; }

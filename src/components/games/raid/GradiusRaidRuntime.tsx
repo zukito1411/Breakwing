@@ -8564,8 +8564,8 @@ export function GradiusRaid({
         recordMark(enemy,hit)
         enemy.hp-=directHit(enemy,enemy.x,power,'special')
         enemy.hitFlash=.18
-        spawnSparks(enemy.x,enemy.y,'#afff56',enemy.isBoss?36:9,8,-.52,lift)
-        addRipple(enemy.x,enemy.y,'#68ff94',enemy.isBoss?24:7,lift)
+        spawnSparks(enemy.x,enemy.y,'#ff7951',enemy.isBoss?36:9,8,-.52,lift)
+        addRipple(enemy.x,enemy.y,'#ff203e',enemy.isBoss?24:7,lift)
         if(enemy.hp<=0)markEnemyDefeatedBySuit(enemy)
         else playBossCriticalStinger(enemy)
       }
@@ -8941,7 +8941,9 @@ export function GradiusRaid({
           }
           const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff'
             : isOrganicBoss(enemy) ? (enemy.bossKind==='snake'?'#b8f571':'#fb87e6')
-            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind.startsWith('epyon') || shot.kind==='freedomRay' ? '#70ff87' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
+            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61'
+            : shot.kind==='epyonSlash' ? '#ff4242' : shot.kind==='epyonLash' ? '#ff966b'
+            : shot.kind==='epyonRay' || shot.kind==='freedomRay' ? '#70ff87' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
           spawnSparks(hitX, hitY, hitColor, tracer ? 2 : enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
             bossShielded ? undefined : getHullImpactDirection(contact.x - enemy.x, contact.y - enemy.y, shot.vx, shot.vy), hitLift)
