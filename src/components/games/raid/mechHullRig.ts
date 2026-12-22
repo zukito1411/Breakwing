@@ -345,7 +345,7 @@ function poseStrike(rig:MechRig,strike:NonNullable<LiveHullDraw['strike']>,reduc
   rig.waist.position.y=frame.hip
   for(const p of rig.sides)p.thigh.position.y=frame.hip
   const reach=kick ? frame.thighLength+frame.shinLength-3 : upper ? 56 : block ? 37 : 78
-  rig.frame.position.set(0,(upper ? -14 : -7)*wind-(kick ? 20 : 39),reach)
+  rig.frame.position.set(0,(upper ? -14 : -7)*wind-(kick ? 20 : 39),reach).multiplyScalar(strike.blend ?? 1)
   rig.frame.rotation.set(lean,side*turn,side*(kick?.28:spin?.32:.12)*drive,'YXZ')
   rig.chest.rotation.set(-.12*wind-.10*drive,-side*twist,side*(upper?-.22:.14)*drive)
   rig.head.rotation.set(-lean*.7+(upper?.3:0)*drive,side*twist*.80,-side*.10*drive)

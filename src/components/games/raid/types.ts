@@ -411,6 +411,7 @@ export type GodGundamPassiveStrike = Vec & {
   size: number
   targetRadius: number
   burning?: boolean
+  impactOnly?: boolean
   clone?: boolean
   attackSideOverride?: -1 | 1
 }

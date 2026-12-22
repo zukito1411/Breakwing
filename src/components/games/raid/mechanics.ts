@@ -210,6 +210,8 @@ export function animateStageClearPlayer(player: Player, dt: number, laneX: numbe
     player.y = Math.max(-26, player.y - dt * 38)
     player.engineBoost = Math.max(player.engineBoost ?? 0, 1.18)
   }
+  // A killing blow can begin the flyout before regular player timers run.
+  if (player.barrageRecovery) player.barrageRecovery = Math.max(0, player.barrageRecovery - dt)
   player.invuln = Math.max(player.invuln, 0.45)
 }
 

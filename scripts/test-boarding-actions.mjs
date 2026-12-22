@@ -109,7 +109,7 @@ const raidRuntime = read('GradiusRaidRuntime.tsx')
 const barrageSource = raidRuntime.slice(raidRuntime.indexOf('  const finishBarrage ='), raidRuntime.indexOf('  const destroyPlayer = useCallback('))
 const testBarrageSource = `
   const useCallback = fn => fn
-  const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
+  const BARRAGE_RECOVERY_SECONDS = 5
   const progressRef = {}
   const isGodGundamBarragePilot = pilot => pilot.model === 'godGundam' || pilot.model === 'spiegel'
   export function finish(host, guest, barrage, dt) {
@@ -125,16 +125,18 @@ const testBarrageSource = `
 const { finish } = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(testBarrageSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText).toString('base64'))
 for (const casterIsGuest of [false, true]) {
   for (const elapsed of [0, 1 / 30, 1 / 60, 1 / 120]) {
-    const host = { model: 'godGundam', hp: 1, x: 25, y: 118, invuln: 0 }
-    const guest = { model: 'spiegel', hp: 2, x: 75, y: 118, invuln: 7 }
-    assert.equal(finish(host, guest, { startX: 40, casterIsGuest }, elapsed), null)
-    assert.equal(host.x, casterIsGuest ? 25 : 40)
-    assert.equal(guest.x, casterIsGuest ? 40 : 75)
-    assert.equal(host.y, 82)
-    assert.equal(guest.y, 84)
-    assert.equal(host.invuln - elapsed, 5)
-    assert.equal(host.barrageRecovery - elapsed, 5)
-    assert.equal(guest.barrageRecovery - elapsed, 5)
+    const host = { model: 'godGundam', hp: 1, x: 25, y: 80, invuln: 0 }
+    const guest = { model: 'spiegel', hp: 2, x: 75, y: 70, invuln: 7 }
+    const pilot = casterIsGuest ? guest : host
+    const partner = casterIsGuest ? host : guest
+    const before = { ...partner }
+    assert.equal(finish(host, guest, { startX: 40, startY: 62, casterIsGuest }, elapsed), null)
+    assert.deepEqual(partner, before)
+    assert.equal(pilot.x, 40)
+    assert.equal(pilot.y, 62)
+    assert.equal(pilot.godMeleeCloak, 0)
+    if (!casterIsGuest) assert.equal(host.invuln - elapsed, 5)
+    assert.equal(pilot.barrageRecovery - elapsed, 5)
     assert.equal(guest.invuln, 7)
   }
 }

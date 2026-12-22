@@ -23,13 +23,13 @@ import { getRaidExhaustScale, getRaidShipBaseVisualKey, getRaidShipNozzles, uses
 import { updateFlightPose, type FlightPose } from './combatFeel'
 import { COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame } from './combatArt'
 import type { ShipCosmeticEquipState } from '../../../progression'
-import { drawCanvasSprite, drawCanvasSpriteContain, drawSpriteGlow, getRaidSideShipCanvasSprite, getShipCanvasSprite, warmCanvasSpriteFilter } from './assets'
+import { drawCanvasSprite, drawCanvasSpriteContain, drawSpriteGlow, getGodGundamBarrageCanvasSprite, getRaidSideShipCanvasSprite, getShipCanvasSprite, warmCanvasSpriteFilter } from './assets'
 import type { CanvasSpriteEntry } from './assets'
 import { hexToRgba } from './bossRender'
 import { ALLY_PLAYER_COLOR, DEG, FORCE_FIELD_ARMOR, GOD_GUNDAM_BURNING_BODY_SCALE, GOD_GUNDAM_BURNING_BODY_Y_OFFSET, GOD_GUNDAM_BURNING_HALO_SCALE, GOD_GUNDAM_BURNING_HALO_Y_OFFSET, MESIAH_DRONE_HOME_OFFSET, MESIAH_DRONE_MAX_FIRE_RANGE, MESIAH_DRONE_MIN_FIRE_RANGE, MESIAH_DRONE_MOBILE_HOME_OFFSET, PLAYER_COLOR, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES, SPIEGEL_AFTERIMAGE_CAP, getShipSpriteSize } from './constants'
 import { coreBlastSpriteCache } from './effectsRender'
 import { getCoreLanderBurningRage, getCoreLanderFireInterval, isCoreLanderBurning } from './mechanics'
-import { getCoreLanderCombatModelFromVisualShipKey, getOptionSupportStacks, normalizeMesiahDrones, normalizeMesiahScoutDrones } from './state'
+import { getCoreLanderBarrageFilter, shouldMirrorCoreLanderBarragePose, getCoreLanderCombatModelFromVisualShipKey, getOptionSupportStacks, normalizeMesiahDrones, normalizeMesiahScoutDrones } from './state'
 import type { CoreLanderCombatModel, Enemy, GamePhase, MesiahDroneUnit, Player, PowerKind, SpiegelAfterimage, Vec } from './types'
 import { clamp, distSq, drawRadialEllipse } from './utils'
 
@@ -754,9 +754,10 @@ export function drawRaidPlayer(
   chaseHeight = 0,
   spatialEngines = false,
   ascent = 0,
+  barrage?: import('./barrageMotion').BarragePose,
 ) {
-  const x = toX(player.x)
-  const y = toY(player.y)
+  const x = barrage?.x ?? toX(player.x)
+  const y = barrage?.y ?? toY(player.y)
   let pose = flightPoses.get(color)
   if (!pose) {
     if (flightPoses.size >= 8) flightPoses.delete(flightPoses.keys().next().value!)
@@ -786,7 +787,7 @@ export function drawRaidPlayer(
   const sideVisualKey = !rigged && coreLanderCombatModel==='epyon' && (player.epyon?.fold ?? 0)>=.5
     ? 'epyonDragon' : coreLanderCombatModel ?? visualShipKey
   const sideSprite = landscape && !rigged ? getRaidSideShipCanvasSprite(sideVisualKey) : null
-  const renderSize = coreLanderCombatModel ? size * 1.08 : size
+  const renderSize = (coreLanderCombatModel ? size * 1.08 : size) * (barrage?.scale ?? 1)
   const dockPose=coreLanderCombatModel&&presentation?.carrierAge!==undefined?sampleMechDock(presentation.carrierAge,landscape,reducedMotion):null
   const dockReady=Boolean(!rigged&&dockPose&&coreLanderCombatModel&&getMechDockAtlas(coreLanderCombatModel).loaded)
   const cosmeticShipKey = coreLanderCombatModel ?? player.ship.key
@@ -888,7 +889,7 @@ export function drawRaidPlayer(
   }
   if (!rigged && !isDown && coreLanderBurningBlend > 0.04) {
     if (coreLanderCombatModel === 'spiegel') {
-      if ((player.godMeleeCloak ?? 0) <= 0) {
+      if (!barrage && (player.godMeleeCloak ?? 0) <= 0) {
         drawSpiegelBurningMirage(ctx, sideSprite?.loaded ? sideSprite : getShipCanvasSprite('spiegel'), renderSize, coreLanderBurningBlend, player.spiegelAfterimageStrength ?? 0, player.spiegelAfterimages ?? [], toX, toY, landscape && Boolean(sideSprite?.loaded))
       }
     } else {
@@ -930,6 +931,7 @@ export function drawRaidPlayer(
   const cycle = player.bayCycle ?? 0
   const liveHullDrawn = drawLiveHull(ctx, bankingKey, x, y, renderSize * scale, liveBank, alpha,
     landscape, color, { pilot: true, carrierLane:presentation?.carrierLane,
+      strike: barrage?.strike, escortRange: chaseHeight ? barrage?.depth : undefined,
       raiserTransAm: attackActive && isRaiserTransAm(player,visualShipKey),
       reborns: visualShipKey==='reborns' ? player.reborns : undefined,
       duel: (visualShipKey==='infiniteJustice' || visualShipKey==='ooRaiser') && attackActive ? player.duel : undefined,
@@ -949,7 +951,7 @@ export function drawRaidPlayer(
       ctx.canvas.dataset.mechActionStage=protectionAttackPose.stage
       ctx.canvas.dataset.mechActionFrame=String(protectionAttackPose.frame)
     }
-    if (!isDown && bankingKey==='spiegel' && coreLanderBurningBlend>.04 && !reducedMotion) {
+    if (!barrage && !isDown && bankingKey==='spiegel' && coreLanderBurningBlend>.04 && !reducedMotion) {
       // Limit the trail to the three newest distinct positions per pilot.
       const trail=player.spiegelAfterimages??[]
       for(let i=0;i<Math.min(3,trail.length);i++){
@@ -992,7 +994,7 @@ export function drawRaidPlayer(
     if (!rigged && !liveHullDrawn) drawShipProtection(ctx, x, protectionY, protectionSize, time,
       field, shield, protectionHull, still, capacity)
   }
-  if (!presentation?.hideCombatFx && !player.duel?.cut?.burst && player.shield <= 0 && player.invuln > 0) drawInvulnerabilityShimmer(ctx, x, y, renderSize, time)
+  if (!barrage && !presentation?.hideCombatFx && !player.duel?.cut?.burst && player.shield <= 0 && player.invuln > 0) drawInvulnerabilityShimmer(ctx, x, y, renderSize, time)
 
   if (rigged) {
     if (conditionHull) drawPlayerCondition(ctx,player,phase,x,conditionY,conditionSize,time,color,conditionHull,reducedMotion)
@@ -1045,7 +1047,17 @@ export function drawRaidPlayer(
     drawRaidExhaustBloom(exhaustCtx, x, y, renderSize, engineBoost / 1.35, coreLanderBurning, nozzles)
   }
   if (coreLanderCombatModel) {
-  if(dockReady&&dockPose&&coreLanderCombatModel){
+  const strikeSprite = barrage && barrage.strike.blend > .15
+    ? getGodGundamBarrageCanvasSprite(coreLanderCombatModel, barrage.strike.move) : null
+  if (barrage && strikeSprite?.loaded) {
+    ctx.save()
+    ctx.translate(x,y)
+    if (landscape) ctx.rotate(-Math.PI/2)
+    if (shouldMirrorCoreLanderBarragePose(coreLanderCombatModel, barrage.strike.side)) ctx.scale(-1,1)
+    drawCanvasSpriteContain(ctx, strikeSprite, 0, 0, renderSize,
+      getCoreLanderBarrageFilter(coreLanderCombatModel, coreLanderBurning), alpha, 0, 1, masteryPaintColor)
+    ctx.restore()
+  } else if(dockReady&&dockPose&&coreLanderCombatModel){
     drawMechDockPose(ctx,coreLanderCombatModel,dockPose,x,y,renderSize,alpha,presentation?.deckContact)
   } else if (sideSprite?.loaded) {
     // The playfield turns clockwise; rotate the right-facing art into its

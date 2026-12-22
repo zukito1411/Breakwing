@@ -4,16 +4,16 @@ import { sampleChaseStrike } from './chaseStrikePath'
 import { bossChargeKind, bossChargeProgress } from './bossWarnings'
 import { BOSS_FX, drawBossFx, drawBossFxLane, COMBAT_TILE, drawRaidCombatTexture, getRaidCombatFrame, getRaidExplosionFrame } from './combatArt'
 import { impactAlpha, impactFrameProgress } from './combatFeel'
-import { getCanvasSpriteDimensions, RAID_DERELICT_WRECK_FILTER, RAID_SPIEGEL_SHADOW_CLONE_FILTER, RAID_SPIEGEL_SHADOW_CLONE_IMPACT_STOPS, drawCanvasImageContain, drawCanvasSpriteContain, getDerelictWreckCanvasSprite, getDerelictWreckVariantIndex, getGodGundamBarrageCanvasSprite, getRaidOtherCanvasSprite, getRaidSideShipCanvasSprite, getShipCanvasSprite } from './assets'
+import { getCanvasSpriteDimensions, RAID_DERELICT_WRECK_FILTER, RAID_SPIEGEL_SHADOW_CLONE_FILTER, RAID_SPIEGEL_SHADOW_CLONE_IMPACT_STOPS, drawCanvasImageContain, drawCanvasSpriteContain, getDerelictWreckCanvasSprite, getDerelictWreckVariantIndex, getGodGundamBarrageCanvasSprite, getRaidOtherCanvasSprite } from './assets'
 import type { CachedCanvasDrawSource } from './assets'
 import { PICKUP_VOICE_SAMPLE_URLS } from './audio'
 import { forEachDevilBossBeamLane, forEachFinalBossBeamLane, getDevilBossBeamRadius, getDevilBossChargeDuration, getFinalBossBeamRadius } from './bossAttacks'
-import { FINAL_BOSS_BEAM_CHARGE_SECONDS, GOD_GUNDAM_BARRAGE_FRAME_SECONDS, HEIGHT, NUKE_FLASH_SECONDS, SPIEGEL_SHADOW_CLONE_VISUAL_ALPHA_MULTIPLIER, WIDTH } from './constants'
+import { FINAL_BOSS_BEAM_CHARGE_SECONDS, HEIGHT, NUKE_FLASH_SECONDS, SPIEGEL_SHADOW_CLONE_VISUAL_ALPHA_MULTIPLIER, WIDTH } from './constants'
 import { getRandomEventLabel } from './events'
 import { COMET_ASSET_HEAD_ANGLE, DEG } from './constants'
 import { drawPowerPickupIcon, traceRegularPolygon } from './playerRender'
 import { getCoreLanderBarrageEnergyColor, getCoreLanderBarrageFilter, getCoreLanderBarrageImpactStops, getCoreLanderBarragePoseScale, getCoreLanderBarrageSequence, getCoreLanderBarrageShadowColor, getGodGundamGameplayRenderSize, powerColor, powerGlyph, shouldMirrorCoreLanderBarragePose } from './state'
-import type { AsteroidHazard, DerelictWreck, Enemy, GodGundamBarrage, GodGundamPassiveStrike, MeteorHazard, NukeStrike, PowerKind, PowerUp, RaidRandomEvent } from './types'
+import type { AsteroidHazard, DerelictWreck, Enemy, GodGundamPassiveStrike, MeteorHazard, NukeStrike, PowerKind, PowerUp, RaidRandomEvent } from './types'
 import { clamp, drawRadialEllipse, getCanvasCacheScale, traceRoundedRect, trimOldestMapEntry } from './utils'
 
 export const homingMissileSpriteCache = new Map<number, HTMLCanvasElement>()
@@ -21,8 +21,6 @@ export const homingMissileSpriteCache = new Map<number, HTMLCanvasElement>()
 export const coreBlastSpriteCache = new Map<string, HTMLCanvasElement>()
 
 export const powerPickupMagnetGlowSpriteCache = new Map<string, CachedCanvasDrawSource>()
-
-export const godBarrageDrawTargetsScratch: Enemy[] = []
 
 export const godBarrageDamageTargetsScratch: Enemy[] = []
 
@@ -224,172 +222,6 @@ function meleeApproach(progress:number, live:boolean, retreat:number) {
   return enter*enter*(3-2*enter)-retreat*leave*leave*(3-2*leave)
 }
 
-export function drawGodGundamBarrage(
-  ctx: CanvasRenderingContext2D,
-  barrage: GodGundamBarrage,
-  enemies: Enemy[],
-  toX: (value: number) => number,
-  toY: (value: number) => number,
-  viewportWidth: number,
-  time: number,
-  landscape = false,
-  sizeScale = 1,
-  chase?: import('./chaseView').ChaseView,
-) {
-  const durationFade = Math.min(1, barrage.age / 0.32, (barrage.duration - barrage.age) / 0.42)
-  if (durationFade <= 0) return
-
-  const model = barrage.model ?? 'godGundam'
-  const sequence = getCoreLanderBarrageSequence(model)
-  const live = liveHullsEnabled()
-  const burning = Boolean(barrage.burning)
-  const barrageFilter = getCoreLanderBarrageFilter(model, burning)
-  const impactStops = getCoreLanderBarrageImpactStops(model, burning)
-  const energyColor = getCoreLanderBarrageEnergyColor(model, burning)
-  const shadowColor = getCoreLanderBarrageShadowColor(model, burning)
-  const visibleTargets = godBarrageDrawTargetsScratch
-  visibleTargets.length = 0
-  for (let index = 0; index < enemies.length; index += 1) {
-    const enemy = enemies[index]
-    if (enemy.hp > 0 && enemy.y > -18 && enemy.y < HEIGHT + 16) visibleTargets.push(enemy)
-  }
-  const visibleTargetCount = visibleTargets.length
-  if (visibleTargetCount === 0) return
-
-  const baseSize = getGodGundamGameplayRenderSize(viewportWidth, landscape, sizeScale)
-  const dashDuration = 0.46
-  const dashProgress = clamp(barrage.age / dashDuration, 0, 1)
-  if (dashProgress < 1) {
-    const invDash = 1 - dashProgress
-    const easedDash = 1 - invDash * invDash * invDash
-    const target=chase?.contacts.get('enemy:'+barrage.targetId)
-    const startX=toX(chase ? chase.xAt(barrage.startX,barrage.startY) : barrage.startX)
-    const startY=toY(chase ? chase.yAt(barrage.startY,chase.flight.lift) : barrage.startY)
-    const endX=toX(target?.x ?? chase?.xAt(barrage.targetX,barrage.targetY) ?? barrage.targetX)
-    const endY=toY(target?.y ?? chase?.yAt(barrage.targetY) ?? barrage.targetY)
-    const distance=1+((target?.distance??1)-1)*easedDash
-    const spriteSize=baseSize/distance
-    const x = startX + (endX - startX) * easedDash
-    const y = startY + (endY - startY) * easedDash
-    const angle = Math.atan2(endY - startY, endX - startX)
-    const dashAlpha = Math.sin(dashProgress * Math.PI)
-    const dashKey = model === 'godGundam' && burning ? 'godGundamBurning' : model
-    const sideDashSprite = landscape ? getRaidSideShipCanvasSprite(dashKey) : null
-    const dashSprite = sideDashSprite?.loaded ? sideDashSprite : getShipCanvasSprite(dashKey)
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = (model === 'spiegel' ? 0.42 : 0.72) * dashAlpha
-    ctx.lineCap = 'round'
-    if (model !== 'spiegel') {
-      const trail = ctx.createLinearGradient(startX, startY, x, y)
-      trail.addColorStop(0, 'rgba(250,204,21,0)')
-      trail.addColorStop(0.42, 'rgba(250,204,21,0.28)')
-      trail.addColorStop(1, 'rgba(255,255,255,0.78)')
-      ctx.strokeStyle = trail
-      ctx.lineWidth = Math.max(4, spriteSize * 0.08)
-      ctx.beginPath()
-      ctx.moveTo(startX, startY)
-      ctx.lineTo(x, y)
-      ctx.stroke()
-    }
-    ctx.translate(x, y)
-    if(liveHullsEnabled()){
-      if(!chase)ctx.rotate(angle+Math.PI/2)
-      drawLiveHull(ctx,model,0,0,baseSize*.82,0,.86*dashAlpha,landscape,'fx:dash:'+model,
-        {burning:burning?1:0,attack:.8,escortRange:chase?distance:undefined})
-      ctx.restore()
-    } else {
-    ctx.rotate(sideDashSprite?.loaded ? angle : angle + Math.PI / 2)
-    drawCanvasSpriteContain(ctx, dashSprite, 0, 0, spriteSize * 0.82, sideDashSprite?.loaded ? 'none' : barrageFilter, 0.86 * dashAlpha, 0, 1, energyColor)
-    ctx.restore()
-    }
-  }
-
-  const comboAge = Math.max(0, barrage.age - dashDuration * 0.45)
-  let primaryIndex = 0
-  for (let index = 0; index < visibleTargetCount; index += 1) {
-    if (visibleTargets[index].id === barrage.targetId) {
-      primaryIndex = index
-      break
-    }
-  }
-  const seedOffset = barrage.seed % 0.09
-  const spriteScale = 1 / GOD_GUNDAM_BARRAGE_FRAME_SECONDS
-  for (let drawIndex = 0; drawIndex < visibleTargetCount; drawIndex += 1) {
-    const targetIndex = drawIndex === 0 ? primaryIndex : drawIndex <= primaryIndex ? drawIndex - 1 : drawIndex
-    const target = visibleTargets[targetIndex]
-    const targetX = toX(target.x)
-    const targetY = toY(target.y)
-    const depth=chase?.depthOf(target)
-    const scale=chase?.effectScale(target)??1
-    const spriteSize=baseSize*scale
-    const targetRadiusX = Math.max(28, viewportWidth * (target.radius / WIDTH) * 0.72)*scale
-    const layers = live ? (target.isBoss ? 2 : 1) : target.isBoss ? 4 : target.isMiniBoss ? 3 : 2
-    for (let layer = layers - 1; layer >= 0; layer -= 1) {
-      const localAge = comboAge - drawIndex * 0.055 - layer * 0.105 + seedOffset
-      if (localAge < 0) continue
-
-      const frame = Math.floor(localAge * spriteScale)
-      const pose = sequence[(frame + layer + drawIndex) % sequence.length]
-      const frameProgress = (localAge % GOD_GUNDAM_BARRAGE_FRAME_SECONDS) * spriteScale
-      const approach = meleeApproach(frameProgress, live, .16)
-      const side = pose.side
-      const attackSide = side === 0 ? ((frame + drawIndex) % 2 === 0 ? -1 : 1) : side
-      let startX = targetX + attackSide * (targetRadiusX + spriteSize * (target.isBoss ? 0.5 : 0.38))
-      let hitX = targetX + attackSide * targetRadiusX * 0.22
-      let startY = toY(target.y + pose.offsetY*scale) + Math.sin(time / 95 + frame * 1.7 + target.id) * spriteSize * 0.018
-      let hitY = toY(target.y + pose.impactY*scale)
-      if (landscape) {
-        // Rotate only the presentation offsets: attacks approach the target
-        // along the upright pose's facing direction, with unchanged hit timing.
-        const startOffsetX = startX - targetX
-        const hitOffsetX = hitX - targetX
-        startX = targetX + startY - targetY
-        startY = targetY - startOffsetX
-        hitX = targetX + hitY - targetY
-        hitY = targetY - hitOffsetX
-      }
-      const x = startX + (hitX - startX) * approach
-      const y = startY + (hitY - startY) * approach
-      const alpha = durationFade * (1 - layer * 0.18) * Math.sin(Math.min(1, frameProgress) * Math.PI)
-      if (alpha <= 0.02) continue
-
-      if (frameProgress > 0.42 && frameProgress < 0.72) {
-        ctx.save()
-        ctx.globalCompositeOperation = 'lighter'
-        ctx.globalAlpha = alpha * 0.68
-        drawRadialEllipse(ctx, hitX, hitY, spriteSize * 0.22, spriteSize * 0.14, impactStops)
-        ctx.strokeStyle = 'rgba(255,255,255,0.72)'
-        ctx.lineWidth = Math.max(1, spriteSize * 0.018)
-        ctx.beginPath()
-        ctx.moveTo(x + (landscape ? -spriteSize * .04 : attackSide * spriteSize * .22), y - (landscape ? attackSide * spriteSize * .22 : spriteSize * .04))
-        ctx.lineTo(hitX - (landscape ? 0 : attackSide * spriteSize * .18), hitY + (landscape ? attackSide * spriteSize * .18 : 0))
-        ctx.stroke()
-        ctx.restore()
-      }
-
-      const poseScale = getCoreLanderBarragePoseScale(model, pose.pose)
-      if(live){
-        drawLiveHull(ctx,model,x,y,spriteSize*(target.isBoss?1:.86)*poseScale,0,alpha,landscape,
-          'fx:combo:'+target.id+':'+layer,{burning:burning?1:0,
-            escortRange:depth && depth*.93,strike:{side:attackSide,move:pose.pose,progress:frameProgress}})
-        continue
-      }
-      const sprite = getGodGundamBarrageCanvasSprite(model, pose.pose)
-      ctx.save()
-      ctx.translate(x, y)
-      if (landscape) ctx.rotate(-Math.PI / 2)
-      if (shouldMirrorCoreLanderBarragePose(model, attackSide)) ctx.scale(-1, 1)
-      // Large per-sprite software shadows are costly on Android Canvas.
-    // Impact glows remain visible via separate additive energy effects.
-    ctx.shadowBlur = typeof window !== 'undefined' && window.innerHeight <= 600 ? 0 : Math.max(8, spriteSize * 0.08)
-      ctx.shadowColor = shadowColor
-      drawCanvasSpriteContain(ctx, sprite, 0, 0, spriteSize * (target.isBoss ? 1 : 0.86) * poseScale, barrageFilter, alpha, 0, 1, energyColor)
-      ctx.restore()
-    }
-  }
-}
-
 export function drawGodGundamPassiveStrikes(
   ctx: CanvasRenderingContext2D,
   strikes: GodGundamPassiveStrike[],
@@ -453,6 +285,9 @@ export function drawGodGundamPassiveStrikes(
     }
     ctx.restore()
 
+    // Special attacks move the pilot itself. Retain the hit flash on
+    // every target and draw a second body only for deliberate clones.
+    if (strike.impactOnly) continue
     for (let layer = layers - 1; layer >= 0; layer -= 1) {
       const localProgress = clamp(progress * 1.18 - layer * 0.16, 0, 1)
       if (localProgress <= 0 || localProgress >= 1) continue

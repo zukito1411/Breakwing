@@ -16,7 +16,7 @@ type LiveHullPose = {
   pilot?: boolean; ascent?: number; thrust?: number; exhaustPaint?: string; escortRange?: number
   wear?: StructuralWear; steer?: number; bay?: number; service?: number; exposed?: boolean; recoil?: number
   bossForceField?: number; pilotProtection?: PilotHullProtection
-  burning?: number; strike?: { side: number; move: string; progress: number }
+  burning?: number; strike?: { side: number; move: string; progress: number; yaw?: number; blend?: number }
   justiceWindup?:number; raiserWindup?:number; raiserTransAm?:boolean
   rebornsWindup?:number
   reborns?: import('./reborns').Reborns

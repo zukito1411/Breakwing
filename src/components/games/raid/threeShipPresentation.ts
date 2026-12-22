@@ -943,16 +943,20 @@ export class ThreeShipPresentation implements LiveHullSink {
     }
     const dragon = node.rig?.dragon && draw.landscape && !chase && !draw.inspection
       ? dragonBlend(draw.epyon?.fold ?? 0,this.reduced.matches) : 0
-    if (node.rig && draw.strike) {
-      // Attacks approach along the physical screen axis in every view.
-      group.rotation.set(0,draw.strike.side*1.32,angle+(draw.landscape ? Math.PI/2 : 0),'ZYX')
-    } else if (node.rig && draw.landscape && !chase && !draw.inspection) {
+    if (node.rig && draw.landscape && !chase && !draw.inspection) {
       orientSideMech(group.rotation,angle,dock,draw.dragoons ? fullBurstPose(draw.dragoons) : draw.wingBrace)
       // Expose the rifle side and visor between the forward GN binders.
       if(node.rig.raiser)group.rotation.y-=.32*(1-dock)
       // A folded dragon flies along +Y like a fighter. Transfer both
       // the view and roll to the fighter basis during the same fold.
       if (dragon) group.quaternion.slerp(this.viewTurn.copy(this.headingTurn).multiply(this.flightViewTurn),dragon)
+    }
+    if (node.rig && draw.strike) {
+      // Preserve the normal flight heading on both ends of a special.
+      const { side, yaw, blend = 1 } = draw.strike
+      if (blend < 1) this.viewTurn.copy(group.quaternion)
+      group.rotation.set(0, yaw ?? side*1.32, angle+(draw.landscape ? Math.PI/2 : 0), 'ZYX')
+      if (blend < 1) group.quaternion.slerp(this.viewTurn, 1-blend)
     }
     // Player frames normally show their stern. Turn the rival towards the
     // pilot in its own flight plane, keeping the deck and the visor upright.

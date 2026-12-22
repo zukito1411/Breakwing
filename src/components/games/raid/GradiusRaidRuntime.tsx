@@ -23,6 +23,7 @@ import { drawWingBeam } from './wingBeamRender'
 import { bubbleHitDamage, throwKunai, nextCoreRound, startCoreVolley } from './coreVolley'
 import { ChaseTouchStick } from './chaseTouchStick'
 import { ChaseFlight, inChaseFiringArc } from './chaseFlight'
+import { BARRAGE_RETURN_END, BarrageMotion, castingBarrage } from './barrageMotion'
 import { ChaseView, chasePilotScale, drawFlightSight } from './chaseView'
 import { drawChaseAlerts, drawChaseAttacks, drawChaseBoss } from './chaseWarnings'
 import { CoopLink, readCoopInput } from './coopLink'
@@ -119,8 +120,8 @@ import { PixiRaidBackground, RAID_BOSS_BACKGROUND_THEME_FINAL, RAID_BOSS_BACKGRO
 import { DEFAULT_RAID_PALETTE, type RaidPalette } from './raidPalette'
 import { forEachDevilBossBeamLane, forEachFinalBossBeamLane, getDevilBossBeamRadius, getDevilBossChargeDuration, getFinalBossBeamLaneCount, getFinalBossBeamRadius } from './bossAttacks'
 import { clearNormalEnemyRasters, drawRaidEliteFighterBar, drawRaidEnemy, getNormalEnemyFilter, pruneNormalEnemyRasters } from './bossRender'
-import { ALLY_PLAYER_COLOR, ASTEROID_CLUSTER_SPAWN_DELAY_SECONDS, ASTEROID_CLUSTER_WARNING_SECONDS, BOSS_COLORS, BOSS_ENTRANCE_SLAM_SECONDS, BOSS_ENTRANCE_SLOWMO_SCALE, BOSS_RESPAWN_SECONDS, BOSS_RUSH_ATTACK_COOLDOWN_SCALE, BOSS_RUSH_ENTRY_SPEED_SCALE, BOSS_RUSH_MOTION_SCALE, BOSS_RUSH_SPECIAL_RECHARGE_SCALE, BOSS_RUSH_STAGES, CORE_LANDER_AOE_RADIUS, DARK_ENEMY_COLORS, DEG, DEVIL_BOSS_MAX_STAGE_GAP, DEVIL_BOSS_MIN_STAGE_GAP, DIFFICULTY_CONFIGS, ELITE_POWER_DROP_CHANCE, EMPTY_WEAPON_FLAGS, EMPTY_WEAPON_TIMERS, FINAL_BOSS_BEAM_CHARGE_SECONDS, FINAL_BOSS_BEAM_LIFE_SECONDS, FORCE_FIELD_ARMOR, GAMEPLAY_ALERT_SNAPSHOT_INTERVAL_MS, GAMEPLAY_SNAPSHOT_INTERVAL_MS, GOD_GUNDAM_BARRAGE_DURATION_SECONDS, GOD_GUNDAM_BARRAGE_HIT_INTERVAL_SECONDS, GOD_GUNDAM_DEFEAT_HOLD_SECONDS, GOD_GUNDAM_MELEE_DAMAGE_PER_SECOND, GOD_GUNDAM_MELEE_EXHAUST_COOLDOWN_SECONDS, GOD_GUNDAM_MELEE_EXHAUST_LIMIT_SECONDS, GOD_GUNDAM_MELEE_HEAT_RECOVERY_PER_SECOND, GOD_GUNDAM_MELEE_VISUAL_DURATION_SECONDS, GOD_GUNDAM_MELEE_VISUAL_INTERVAL_SECONDS, HEIGHT, HOMING_RETARGET_SECONDS, HOMING_RETARGET_STAGGER_SECONDS, IDLE_SNAPSHOT_INTERVAL_MS, MAX_ASTEROIDS, MAX_ION_STRIKES, MAX_METEORS, MAX_RAID_STAGE, MAX_WRECKS, MESIAH_DRONE_FIRE_INTERVAL_SECONDS, MESIAH_ROCKET_FIRE_INTERVAL_SECONDS, MINI_BOSS_COLORS, MULTIPLAYER_BOSS_HP_MULTIPLIER, MULTIPLAYER_CONNECTION_CHECK_MS, MULTIPLAYER_CORRECTION_DRAIN_RATE, MULTIPLAYER_ENTITY_MARGIN, MULTIPLAYER_GUEST_SNAP_DISTANCE_SQ, MULTIPLAYER_GUEST_STALE_MS, MULTIPLAYER_HEARTBEAT_INTERVAL_MS, MULTIPLAYER_HEARTBEAT_TIMEOUT_MS, MULTIPLAYER_MAX_ASTEROIDS, MULTIPLAYER_MAX_BUFFERED_BYTES, MULTIPLAYER_MAX_ENEMIES, MULTIPLAYER_MAX_ENEMY_SHOTS, MULTIPLAYER_MAX_GUEST_CORRECTION, MULTIPLAYER_MAX_ION_STRIKES, MULTIPLAYER_MAX_METEORS, MULTIPLAYER_MAX_POWERUPS, MULTIPLAYER_MAX_RIPPLES, MULTIPLAYER_MAX_SHOTS, MULTIPLAYER_MAX_SPARKS, MULTIPLAYER_MAX_WRECKS, MULTIPLAYER_REMOTE_BUFFER_MAX, MULTIPLAYER_REMOTE_CORRECTION_BLEND, MULTIPLAYER_REMOTE_INPUT_BLEND, MULTIPLAYER_REMOTE_INPUT_SNAP_DISTANCE_SQ, MULTIPLAYER_STATE_LOST_MS, MULTIPLAYER_STATE_STALE_MS, NORMAL_POWER_DROP_COOLDOWN, NUKE_FLASH_SECONDS, NUKE_MISSILE_SECONDS, PLAYER_COLOR, PLAYER_MAX_RANK, POWER_PITY_KILLS, RAID_BACKGROUND_THEME_COUNT, RAID_CHECKPOINTS, RANDOM_EVENT_WARNING_SECONDS, SHIP_OPTIONS, SIDE_VALUES, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES, SPIEGEL_KUNAI_DAMAGE_MULTIPLIER, SPIEGEL_KUNAI_SPLASH_DAMAGE_MULTIPLIER, SPIEGEL_SHADOW_CLONE_OFFSET, STAGE_CLEAR_SECONDS, STAGE_ENTRY_SECONDS, VICTORY_BLACKOUT_SECONDS, WEAPON_FIRE_INTERVALS, WEAPON_KEYS, WEAPON_STACK_CAPS, WIDTH, getBossRushStage, getNextBossRushStage, getShipSpriteSize, pickEndlessBossKind, shouldForceLocalDerelictWreckTest, shouldForceLocalDevilBossTest } from './constants'
-import { drawBossAttackZones, drawAsteroidHazard, drawAsteroidWarning, drawDerelictWreck, drawDevilChargeWarnings, drawFinalChargeLines, drawGodGundamBarrage, drawGodGundamPassiveStrikes, drawMeteorHazard, drawNukeBlast, drawNukeMissile, drawNukeTarget, drawHomingTargetLock, drawPowerUpCanvas, drawRandomEventWarning, getHomingMissileSprite, getNukeMissilePoint, godBarrageDamageTargetsScratch } from './effectsRender'
+import { ALLY_PLAYER_COLOR, ASTEROID_CLUSTER_SPAWN_DELAY_SECONDS, ASTEROID_CLUSTER_WARNING_SECONDS, BOSS_COLORS, BOSS_ENTRANCE_SLAM_SECONDS, BOSS_ENTRANCE_SLOWMO_SCALE, BOSS_RESPAWN_SECONDS, BOSS_RUSH_ATTACK_COOLDOWN_SCALE, BOSS_RUSH_ENTRY_SPEED_SCALE, BOSS_RUSH_MOTION_SCALE, BOSS_RUSH_SPECIAL_RECHARGE_SCALE, BOSS_RUSH_STAGES, CORE_LANDER_AOE_RADIUS, DARK_ENEMY_COLORS, DEG, DEVIL_BOSS_MAX_STAGE_GAP, DEVIL_BOSS_MIN_STAGE_GAP, DIFFICULTY_CONFIGS, ELITE_POWER_DROP_CHANCE, EMPTY_WEAPON_FLAGS, EMPTY_WEAPON_TIMERS, FINAL_BOSS_BEAM_CHARGE_SECONDS, FINAL_BOSS_BEAM_LIFE_SECONDS, FORCE_FIELD_ARMOR, GAMEPLAY_ALERT_SNAPSHOT_INTERVAL_MS, GAMEPLAY_SNAPSHOT_INTERVAL_MS, BARRAGE_RECOVERY_SECONDS, GOD_GUNDAM_BARRAGE_DURATION_SECONDS, GOD_GUNDAM_BARRAGE_HIT_INTERVAL_SECONDS, GOD_GUNDAM_DEFEAT_HOLD_SECONDS, GOD_GUNDAM_MELEE_DAMAGE_PER_SECOND, GOD_GUNDAM_MELEE_EXHAUST_COOLDOWN_SECONDS, GOD_GUNDAM_MELEE_EXHAUST_LIMIT_SECONDS, GOD_GUNDAM_MELEE_HEAT_RECOVERY_PER_SECOND, GOD_GUNDAM_MELEE_VISUAL_DURATION_SECONDS, GOD_GUNDAM_MELEE_VISUAL_INTERVAL_SECONDS, HEIGHT, HOMING_RETARGET_SECONDS, HOMING_RETARGET_STAGGER_SECONDS, IDLE_SNAPSHOT_INTERVAL_MS, MAX_ASTEROIDS, MAX_ION_STRIKES, MAX_METEORS, MAX_RAID_STAGE, MAX_WRECKS, MESIAH_DRONE_FIRE_INTERVAL_SECONDS, MESIAH_ROCKET_FIRE_INTERVAL_SECONDS, MINI_BOSS_COLORS, MULTIPLAYER_BOSS_HP_MULTIPLIER, MULTIPLAYER_CONNECTION_CHECK_MS, MULTIPLAYER_CORRECTION_DRAIN_RATE, MULTIPLAYER_ENTITY_MARGIN, MULTIPLAYER_GUEST_SNAP_DISTANCE_SQ, MULTIPLAYER_GUEST_STALE_MS, MULTIPLAYER_HEARTBEAT_INTERVAL_MS, MULTIPLAYER_HEARTBEAT_TIMEOUT_MS, MULTIPLAYER_MAX_ASTEROIDS, MULTIPLAYER_MAX_BUFFERED_BYTES, MULTIPLAYER_MAX_ENEMIES, MULTIPLAYER_MAX_ENEMY_SHOTS, MULTIPLAYER_MAX_GUEST_CORRECTION, MULTIPLAYER_MAX_ION_STRIKES, MULTIPLAYER_MAX_METEORS, MULTIPLAYER_MAX_POWERUPS, MULTIPLAYER_MAX_RIPPLES, MULTIPLAYER_MAX_SHOTS, MULTIPLAYER_MAX_SPARKS, MULTIPLAYER_MAX_WRECKS, MULTIPLAYER_REMOTE_BUFFER_MAX, MULTIPLAYER_REMOTE_CORRECTION_BLEND, MULTIPLAYER_REMOTE_INPUT_BLEND, MULTIPLAYER_REMOTE_INPUT_SNAP_DISTANCE_SQ, MULTIPLAYER_STATE_LOST_MS, MULTIPLAYER_STATE_STALE_MS, NORMAL_POWER_DROP_COOLDOWN, NUKE_FLASH_SECONDS, NUKE_MISSILE_SECONDS, PLAYER_COLOR, PLAYER_MAX_RANK, POWER_PITY_KILLS, RAID_BACKGROUND_THEME_COUNT, RAID_CHECKPOINTS, RANDOM_EVENT_WARNING_SECONDS, SHIP_OPTIONS, SIDE_VALUES, SPACE_ET_PASSIVE_FORCE_FIELD_CHARGES, SPIEGEL_KUNAI_DAMAGE_MULTIPLIER, SPIEGEL_KUNAI_SPLASH_DAMAGE_MULTIPLIER, SPIEGEL_SHADOW_CLONE_OFFSET, STAGE_CLEAR_SECONDS, STAGE_ENTRY_SECONDS, VICTORY_BLACKOUT_SECONDS, WEAPON_FIRE_INTERVALS, WEAPON_KEYS, WEAPON_STACK_CAPS, WIDTH, getBossRushStage, getNextBossRushStage, getShipSpriteSize, pickEndlessBossKind, shouldForceLocalDerelictWreckTest, shouldForceLocalDevilBossTest } from './constants'
+import { drawBossAttackZones, drawAsteroidHazard, drawAsteroidWarning, drawDerelictWreck, drawDevilChargeWarnings, drawFinalChargeLines, drawGodGundamPassiveStrikes, drawMeteorHazard, drawNukeBlast, drawNukeMissile, drawNukeTarget, drawHomingTargetLock, drawPowerUpCanvas, drawRandomEventWarning, getHomingMissileSprite, getNukeMissilePoint, godBarrageDamageTargetsScratch } from './effectsRender'
 import { BLACK_HOLE_CAPTURE_SECONDS, beginCanvasGravityWarp, endCanvasGravityWarp, gravityWarp, recordBlackHoleCapture, resetCanvasGravityWarp, sampleBlackHoleCapture, type GravityField } from './blackHoleDistortion'
 import { beginCruiseEliteAttack, CRUISE_BOSS_APPROACH_SECONDS, cruiseEliteShouldWithdraw, fireCruiseCrossfire, fireCruiseEliteAttack, getCampaignCruiseSeconds, getCruiseEncounter, getCruiseOpeningLayout, getCruiseWingSize, placeCruiseWing } from './cruiseEncounters'
 import { drawCruiseAttackWarnings, drawCruiseCrossfireStatus, drawRaidFighterDefense, drawRaidFighterShield } from './cruiseEncounterRender'
@@ -301,6 +302,7 @@ export function GradiusRaid({
   const networkChaseRef = useRef<boolean | undefined>(undefined)
   const networkLevelFieldRef = useRef(false)
   const [chaseCamera] = useState(() => new ChaseView(flight))
+  const [barrageMotion] = useState(() => [new BarrageMotion(), new BarrageMotion()])
   const shipSize = useRaidShipSize()
   const shipSizeRef = useRef(shipSize)
   shipSizeRef.current = shipSize
@@ -1030,6 +1032,7 @@ export function GradiusRaid({
         current.godMeleeHeat = nextGuestPlayer.godMeleeHeat ?? current.godMeleeHeat ?? 0
         current.godMeleeExhaust = nextGuestPlayer.godMeleeExhaust ?? current.godMeleeExhaust ?? 0
         current.godMeleeVisualTimer = nextGuestPlayer.godMeleeVisualTimer ?? current.godMeleeVisualTimer ?? 0
+        current.barrageRecovery = nextGuestPlayer.barrageRecovery
         current.godMeleeCloak = nextGuestPlayer.godMeleeCloak ?? current.godMeleeCloak ?? 0
         current.godMeleeChainX = nextGuestPlayer.godMeleeChainX ?? current.godMeleeChainX ?? current.x
         current.godMeleeChainY = nextGuestPlayer.godMeleeChainY ?? current.godMeleeChainY ?? current.y
@@ -1307,6 +1310,14 @@ export function GradiusRaid({
     const guestPlayer = remotePlayerRef.current
     if (!guestPlayer || guestPlayer.hp <= 0) return
     guestPlayer.sizeScale = shipSizeRef.current
+    const barrage = castingBarrage(godBarrageRef.current, true)
+    if (barrage) {
+      guestPlayer.x = barrage.startX
+      guestPlayer.y = barrage.startY
+      pointerTargetRef.current = null
+      pointerVisualRef.current = null
+      return
+    }
 
     if (stageEntryRef.current > 0 || carrierStopRef.current?.remaining) {
       pointerTargetRef.current = null
@@ -2272,11 +2283,7 @@ export function GradiusRaid({
         (CARRIER_LAUNCH_SECONDS - CARRIER_DEPARTURE_START) : undefined
       const approach = recovery && stop && !underway ? (CARRIER_RECOVERY_SECONDS - stop.remaining) / CHASE_APPROACH_SECONDS : undefined
       const cameraPilot=ownShipRef ?? playerRef.current
-      const combo=godBarrageRef.current
-      // During a barrage the simulation parks the pilot offscreen. Keep
-      // the lens on the launch plane through the dash and the return.
-      const follow=combo && isGodGundamBarragePilot(cameraPilot,progressRef.current) ? {x:cameraPilot.x,y:combo.startY,chaseY:cameraPilot.chaseY} : cameraPilot
-      chase.update(time, sceneryRunTokenRef.current, follow, phaseRef.current === 'paused',
+      chase.update(time, sceneryRunTokenRef.current, cameraPilot, phaseRef.current === 'paused',
         reducedMotion, sameScreenCoopRef.current, ownShipRef?.engineBoost ?? 0, launch, approach, cssWidth/cssHeight,
         (carrierAge-CARRIER_IGNITION_START)/(CARRIER_DEPARTURE_START-CARRIER_IGNITION_START), pitch)
     } else chaseCamera.reset()
@@ -3389,9 +3396,6 @@ export function GradiusRaid({
       const visible=shotIntro ? strikes.filter(strike=>strike.model!==shotIntro.model) : strikes
       drawGodGundamPassiveStrikes(ctx, visible, toX, toY, cssWidth, landscapeRef.current, shipSizeRef.current, chase)
     }
-    if (godBarrageRef.current) {
-      drawGodGundamBarrage(ctx, godBarrageRef.current, visibleEnemies, toX, toY, cssWidth, time, landscapeRef.current, shipSizeRef.current, chase)
-    }
 
     let homingLockId: number | undefined
     for (const shot of visibleShots) {
@@ -3430,8 +3434,11 @@ export function GradiusRaid({
     const pilotX = pitch && landscapeRef.current ? (x: number) => toX(x-12*pitch) : toX
     const pilotY = pitch && !landscapeRef.current && !chase ? (y: number) => toY(y-12*pitch) : toY
     const showEscorts = stageEntryRef.current <= 0 || (orbitEntryRef.current && !carrierActive)
-    const hideOwnShipForBarrage = !focusOwnPilot && Boolean(ownShipRef && !stageClearActive && isGodGundamBarragePilot(ownShipRef, progressRef.current) && (godBarrageRef.current || (ownShipRef.godMeleeCloak ?? 0) > 0))
-    const hideAllyShipForBarrage = (!shotIntro || focusOwnPilot) && Boolean(allyShipRef && !stageClearActive && isGodGundamBarragePilot(allyShipRef, progressRef.current) && (godBarrageRef.current || (allyShipRef.godMeleeCloak ?? 0) > 0))
+    const hiddenByPassive = (pilot: Player | null, guest: boolean) => Boolean(
+      pilot && !stageClearActive && (pilot.godMeleeCloak ?? 0) > 0 && isGodGundamBarragePilot(pilot, progressRef.current) &&
+      !castingBarrage(godBarrageRef.current, guest) && (pilot.barrageRecovery ?? 0) <= BARRAGE_RETURN_END)
+    const hideOwnShipForBarrage = !focusOwnPilot && hiddenByPassive(ownShipRef, isGuestView)
+    const hideAllyShipForBarrage = (!shotIntro || focusOwnPilot) && hiddenByPassive(allyShipRef, !isGuestView)
     const hideDevilAssistForBarrage = Boolean(devilAssistShipRef && !stageClearActive && isGodGundamBarragePilot(devilAssistShipRef, progressRef.current) && (devilAssistShipRef.godMeleeCloak ?? 0) > 0)
     if (showEscorts && gfxProfile.drawOptionShips && ownShipRef && !hideOwnShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(ownShipRef) : ownShipRef, pilotX, pilotY, cssWidth, time, PLAYER_COLOR, getRaidPlayerVisualShipKey(ownShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, ownShipRef)
     if (showEscorts && gfxProfile.drawOptionShips && allyShipRef && !hideAllyShipForBarrage) drawRaidOptions(ctx, chase ? chase.pilot(allyShipRef) : allyShipRef, pilotX, pilotY, cssWidth, time, ALLY_PLAYER_COLOR, getRaidPlayerVisualShipKey(allyShipRef, progressRef.current), landscapeRef.current, exhaustCtx, spatialHazards, chase, allyShipRef)
@@ -3450,17 +3457,25 @@ export function GradiusRaid({
     if(!gpuForegroundDrawn)drawDestructionEffects(ctx,destructionEffects,cssWidth,cssHeight)
     const drawPilot = (source: Player, color: string, captured = false) => {
       const pilot = chase && !captured ? chase.pilot(source) : source
+      const visual = getRaidPlayerVisualShipKey(pilot, progressRef.current)
+      const guest = source === remotePlayerRef.current
+      const motion = barrageMotion[guest ? 1 : 0]
+      const rush = !captured && source !== devilAssistShipRef && !shotIntro && (visual === 'godGundam' || visual === 'spiegel')
+        ? motion.sample(castingBarrage(godBarrageRef.current, guest), pilot, visibleEnemies, visibleAsteroids,
+            visibleEnemyShots, cssWidth, cssHeight, landscapeRef.current, chase, reducedMotion)
+        : undefined
+      if (rush) motion.drawWake(ctx, rush, visual === 'spiegel')
       drawRaidPlayer(ctx, pilot, captured ? 'playing' : phaseRef.current, pilotX, pilotY, cssWidth, time, color,
-        getCachedEquippedCosmetics(pilot.ship.key), getRaidPlayerVisualShipKey(pilot, progressRef.current),
+        getCachedEquippedCosmetics(pilot.ship.key), visual,
         sameScreenIdentityAura && !captured && color !== '#facc15' ? color : null, journeyRim,
         pixiBackground?.getEclipseAt(pilotX(pilot.x), pilotY(pilot.y)), sunlight, reducedMotion, landscapeRef.current,
         captured ? { scale: 1, engine: .28, hideCombatFx: true } : undefined, projectileGlow, exhaustCtx,
-        chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch)
+        chase ? cssHeight : 0, spatialHazards, captured ? 0 : pitch, rush)
       if (comfort().marker && !shotIntro && !captured && !stageClearActive && pilot.hp > 0 && playing &&
           (source === ownShipRef || sameScreenIdentityAura && source === allyShipRef)) {
         ctx.save()
         ctx.beginPath()
-        ctx.arc(pilotX(pilot.x),pilotY(pilot.y),3.5,0,2*Math.PI)
+        ctx.arc(rush?.x ?? pilotX(pilot.x),rush?.y ?? pilotY(pilot.y),3.5,0,2*Math.PI)
         ctx.fillStyle = source === ownShipRef ? '#f9fbff' : '#54e3ff'
         ctx.fill()
         ctx.lineWidth = 2
@@ -3487,7 +3502,7 @@ export function GradiusRaid({
             pilotX(pilot.x), pilotY(pilot.y), side => shipsRef.current?.mechReleaseOffset(color,'wingGundam',side), reducedMotion)
         }
       }
-      if (chase && pilot.hp > 0 && !captured) {
+      if (chase && pilot.hp > 0 && !captured && !rush) {
         if (!stageClearActive && stageEntryRef.current <= 0 && (source === ownShipRef || sameScreenCoopRef.current))
           drawFlightSight(ctx, chase, source, cssWidth, cssHeight, source === ownShipRef ? '#84f4fe' : '#ffd480')
       }
@@ -4163,7 +4178,10 @@ export function GradiusRaid({
         damageMultiplier: getGodGundamBarrageDamageMultiplier(player, barrageModel),
         burning: isCoreLanderBurning(player),
       }
-      player.y = HEIGHT + 18
+      // Keep the simulation and camera on the launch plane. Timers pause
+      // while casting, so the collision guard lasts until finishBarrage.
+      player.godMeleeCloak = 0
+      player.barrageRecovery = Math.max(player.barrageRecovery ?? 0, 0.16)
       const barrageColor = barrageModel === 'spiegel' ? '#f87171' : '#facc15'
       const launchColor = barrageModel === 'spiegel' ? '#e2e8f0' : '#fef3c7'
       addRipple(barrageTarget.x, barrageTarget.y, barrageColor, barrageTarget.isBoss ? 18 : 13)
@@ -6016,16 +6034,14 @@ export function GradiusRaid({
     const barrage = godBarrageRef.current
     if (!barrage) return
     godBarrageRef.current = null
-    const protectPilot = (pilot: Player | null, guest: boolean) => {
-      if (!pilot || pilot.hp <= 0 || !isGodGundamBarragePilot(pilot, progressRef.current)) return
-      if (Boolean(barrage.casterIsGuest) === guest) pilot.x = clamp(barrage.startX, 8, 92)
-      pilot.y = Math.min(pilot.y, guest ? 84 : 82)
-      const recovery = 5 + elapsedBeforeCollision
-      pilot.barrageRecovery = recovery
-      pilot.invuln = Math.max(pilot.invuln, recovery)
-    }
-    protectPilot(playerRef.current, false)
-    protectPilot(remotePlayerRef.current, true)
+    const pilot = barrage.casterIsGuest ? remotePlayerRef.current : playerRef.current
+    if (!pilot || pilot.hp <= 0 || !isGodGundamBarragePilot(pilot, progressRef.current)) return
+    pilot.x = barrage.startX
+    pilot.y = barrage.startY
+    pilot.godMeleeCloak = 0
+    const recovery = BARRAGE_RECOVERY_SECONDS + elapsedBeforeCollision
+    pilot.barrageRecovery = recovery
+    pilot.invuln = Math.max(pilot.invuln, recovery)
   }, [])
 
   const destroyPlayer = useCallback((targetPlayer: Player, horizon?: Vec) => {
@@ -6536,9 +6552,10 @@ export function GradiusRaid({
 
     const previousPlayerX = player.x
     const previousPlayerY = player.y
-    const playerInGodBarrage = Boolean(godBarrageRef.current && isGodGundamBarragePilot(player, progressRef.current))
+    const playerInGodBarrage = castingBarrage(godBarrageRef.current, false)
     if (playerInGodBarrage) {
-      player.y = HEIGHT + 18
+      player.x = playerInGodBarrage.startX
+      player.y = playerInGodBarrage.startY
       player.invuln = Math.max(player.invuln, 0.16)
       pointerTargetRef.current = null
       pointerVisualRef.current = null
@@ -6558,9 +6575,10 @@ export function GradiusRaid({
     const remotePlayer = remotePlayerRef.current
     const previousRemoteX = remotePlayer?.x ?? 0
     const previousRemoteY = remotePlayer?.y ?? 0
-    const remotePlayerInGodBarrage = Boolean(remotePlayer && godBarrageRef.current && isGodGundamBarragePilot(remotePlayer, progressRef.current))
+    const remotePlayerInGodBarrage = castingBarrage(godBarrageRef.current, true)
     if (remotePlayerInGodBarrage && remotePlayer) {
-      remotePlayer.y = HEIGHT + 18
+      remotePlayer.x = remotePlayerInGodBarrage.startX
+      remotePlayer.y = remotePlayerInGodBarrage.startY
       remotePlayer.invuln = Math.max(remotePlayer.invuln, 0.16)
       remotePointerTargetRef.current = null
       remotePointerVisualRef.current = null
@@ -8349,6 +8367,7 @@ export function GradiusRaid({
         size: 1,
         targetRadius: target.radius,
         burning: isCoreLanderBurning(owner),
+        impactOnly: !preserveChain && !!godBarrageRef.current && owner === (godBarrageRef.current.casterIsGuest ? remotePlayerRef.current : playerRef.current),
         clone: preserveChain,
         attackSideOverride,
       })
