@@ -85,8 +85,19 @@ pose(0)
 const open=bindings[0].rail.rotation.z
 const angles=()=>bindings.map(b=>b.rail.rotation.z)
 const cruising=angles()
+// In both resting views the bores hang straight in chest space, even
+// when we return from the wide strike pose.
+for(const fold of [1,0]){
+  const inspection={pitch:0,focus:0,fold}
+  poseMechHull(rig,{...draw,inspection,burning:1},false,0,0)
+  poseMechHull(rig,{...draw,inspection},false,0,0)
+  for(const {rail} of rig.sides){
+    const inChest=y=>rig.chest.worldToLocal(rail.localToWorld(model.position.clone().set(0,y,freedomTip[2])))
+    const bore=inChest(freedomTip[1]).sub(inChest(0)).normalize()
+    assert.ok(Math.abs(bore.x)<.02 && bore.y<-.9,'inspection rifle splayed out from the wrist')
+  }
+}
 // The rear inspection shows the same four rays per side as free flight.
-poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0,fold:0}},false,0,0)
 assert.deepEqual(angles(),cruising)
 for(const side of rig.sides){
   const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)

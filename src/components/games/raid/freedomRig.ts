@@ -87,13 +87,13 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   for(const p of rig.sides){
     const hinge=p.hinge!, binders=p.binders!
     if(draw.inspection){
-      p.arm.rotation.z=.409
-      p.elbow.rotation.z=-.266
-      p.hand.rotation.z=-.21
+      // Clear the hip rails, then counter the arm's outward roll at
+      // the wrist so the rifles hang straight without twisting the grips.
+      p.arm.rotation.z=.34
+      p.hand.rotation.z=-p.arm.rotation.z
       p.thigh.rotation.z+=.027
       p.boot.rotation.z-=.027
     }
-    if(p.rail)p.rail.rotation.z=draw.inspection ? .42*(1-brace) : 0
     if(full){
       // Spread both upper arms, bend the elbows forward and lift the
       // rifles above the waist pair. The left boot trails the right.

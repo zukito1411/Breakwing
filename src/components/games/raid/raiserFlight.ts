@@ -1,4 +1,4 @@
-import { Kit, white, pearl, mist, seam, royal, blue, indigo, black, gap, ink, steel, alloy, aqua, jade, glass } from './raiserKit'
+import { Kit, white, pearl, mist, seam, royal, blue, indigo, black, gap, ink, steel, alloy, aqua, jade, glass, gold } from './raiserKit'
 
 export function drive(){
   const a=new Kit()
@@ -214,25 +214,26 @@ export function swordIII(){
 
 export function gnBlade(){
   const h=new Kit()
-  // The green material wraps both edges and continues past the white spine.
-  h.hull(glass,[[-125,.26,.24],[-116,4.3,1.55],[-93,13.4,2.84],[-59,19.64,3.44],[-35,20.47,3.5],[-29,17.52,3.7],[-23,15,3.9]],.68)
+  // Katana profile in the plane of the fold. The cutting edge sweeps
+  // up to the spine, ending on the original tip and beam axis.
+  // Each station gives length, edge, spine and half thickness.
+  const sections=[
+    [23,-5.6,4.3,2.24],[34,-6.25,3.51,2.05],[46,-7.32,2.02,1.92],
+    [58,-8.21,.74,1.82],[70,-8.86,-.16,1.7],[82,-9.16,-.7,1.56],
+    [94,-9.04,-.88,1.43],[106,-8.51,-.74,1.31],[112,-8.06,-.58,1.2],
+    [116,-7.13,-.44,1.02],[120,-4.72,-.26,.75],[125,-.13,0,.12],
+  ]
   for(const s of [-1,1]){
-    const edge=new Kit()
-    edge.hull(jade,[[-124,.63,.51,.13],[-116,2.98,1.74,1.22],[-93,3.07,3.17,5.52],[-59,3.03,3.81,8.96],
-      [-36,3.85,3.98,8.73],[-29,3.48,3.61,7.3],[-24,3.53,3.88,6.08]],.54)
-    edge.line(aqua,.24,[9.73,-36,-1.44],[9.88,-59,-1.26],[6.21,-93,-1.18],[1.71,-116,-.77],[0,-124,0])
-    h.fit(edge,[0,0,0],[0,0,0],s)
-    const face=new Kit()
-    face.foldedPanel([[-23,-5.53,5.53,0,0,-4.91],[-31,-7.33,7.33,0,0,-4.25],[-37,-7.36,7.36,0,0,-4.22],
-      [-39,-8.36,8.36,0,0,-4.11],[-59,-8.03,8.03,0,0,-3.88],[-91,-4.91,4.91,0,0,-2.6],[-115,-.28,.28,0,0,-.98]],
-      [[0,.46,mist],[.17,.78,pearl],[.5,1,white],[.83,.78,pearl],[1,.46,mist]],mist)
-    // Long blue spine with an emerald channel, visible in both modes.
-    face.plate(indigo,-4.72,.8,[[-3.7,-29],[3.7,-29],[4.72,-54],[0,-98],[-4.65,-54]],.1,0,-.017)
-    face.plate(jade,-5.14,.46,[[-1.17,-34],[1.17,-34],[2.82,-56],[0,-92],[-2.81,-56]],.1,0,-.017)
-    face.plate(aqua,-5.44,.24,[[0,-38],[.89,-55],[0,-85],[-.89,-55]],.1,0,-.017)
-    face.line(seam,.114,[-3,-43,-3.3],[-2.79,-57,-3.1],[-1.34,-59.8,-3.56],[-.72,-81,-2.84])
-    face.caution(-2.18,-34.1,-4.26,1.19,indigo)
-    h.fit(face,[0,0,0],[0,s>0?0:Math.PI,0])
+    // Both faces share one sharp edge, a polished bevel and a recessed
+    // energy channel below the darker, flat back of the blade.
+    h.foldedPanel(sections.map(([d,edge,back,r])=>[-d,edge,back,0,0,r*s]),[
+      [0,.04,white],[.11,.42,aqua],[.21,.62,jade],[.26,.7,pearl],
+      [.62,1,mist],[.7,.96,indigo],[.77,.74,ink],[.85,.74,steel],[.94,.91,alloy],[1,.82,steel],
+    ],steel)
+    h.plate(ink,2.14*s,1.15,[[-6.7,-24],[5,-23],[4.12,-32],[1.45,-37],[-6.21,-36]])
+    h.plate(royal,2.8*s,.58,[[-5.53,-24],[4.28,-24],[3.31,-31],[.91,-35],[-5.39,-34]])
+    h.plate(gold,2.97*s,.96,[[-6.77,-32],[4.07,-33],[3.62,-36],[-6.99,-35]])
+    h.plate(aqua,3.16*s,.33,[[-2.12,-25],[-.65,-25],[-.32,-31],[-1.77,-30]])
   }
   // Offset from the axle so a half-turn moves the edge from the
   // barrel centerline to a parallel channel beneath the forearm.

@@ -78,6 +78,9 @@ function partSize(joint,limit=Infinity){
 }
 const jetSize=partSize(rig.frame.getObjectByName('pack'))
 assert.ok(jetSize.y>jetSize.x && jetSize.x>90 && jetSize.z<30,'interceptor silhouette')
+// Measure the blade beyond its hinge and collar, in its own fold plane.
+const edge=partSize(rig.raiser.blade,-15), point=partSize(rig.raiser.blade,-95)
+assert.ok(partSize(rig.raiser.blade).y>=102 && edge.z<14 && point.z<5.5,'slim blade must taper at full reach')
 for(const {binder} of rig.raiser.drives){
   const panel=partSize(binder), end=partSize(binder,-72)
   assert.ok(panel.z<21 && end.z<5 && panel.y>130,'tapered stabilizer')
