@@ -336,7 +336,7 @@ type ArmorFit = Record<string, readonly [number, number, number?]>
 // The martial suit keeps its articulated chest cover and six binders.
 // Match its shorter breastplate to the long thigh and shin pivots.
 const godFit: ArmorFit = {
-  head:[.83,.82,.92], chest:[.94,.96,.87], hatch:[.90,.90,.76],
+  head:[.764,.803,.884], chest:[.94,.96,.87], hatch:[.90,.90,.76],
   // Thin each folded or deployed fin in its own plane, keeping the hinge spacing.
   upper:[.965,.62], middle:[.965,.62], lower:[.965,.62],
   waist:[.95,.92,.95], shoulder:[1.02,.74,1.08], pack:[.87,.85,.84],
@@ -345,12 +345,12 @@ const godFit: ArmorFit = {
   boot:[.89,1],
 }
 const spiegelFit: ArmorFit = {
-  head:[.865,.86,.825], hand:[.95,.96],
+  head:[.783,.85,.823], hand:[.95,.96],
 }
 const freedomFit: ArmorFit = {
   // Keep the guide axes unscaled so detached pods still aim in world space.
   yoke:[1,.64], binder:[.91,.62], spar:[.92,.55], dragoon:[.99,.66], pack:[.95,.64],
-  head:[.81,.83,.85], chest:[.94,.91,.96], waist:[.925,.9], hipRails:[.925,.9], apron:[.925,.9],
+  head:[.75,.84,.833], chest:[.94,.91,.96], waist:[.925,.9], hipRails:[.925,.9], apron:[.925,.9],
   arm:[.85,.86,.895], elbow:[.84,.85,.905], hand:[.94,.94], shoulder:[.96,.82,.93],
   thigh:[.945,.93], knee:[.88,.90], boot:[.88,.94],
 }
@@ -358,7 +358,7 @@ const wingFit: ArmorFit = {
   waist:[.98,.89,1.12], chest:[.92,.87,.96], pack:[.83,.78], shoulder:[.91,.69,.94],
   arch:[1,.82], fan:[1,.78], mantle:[.84,.55],
   arm:[.87,.88], elbow:[.84,.85], hand:[.94,.95], rail:[.85,.9],
-  thigh:[.94,.91], knee:[.90,.90], boot:[.91,.92], head:[.738,.78,.852],
+  thigh:[.94,.91], knee:[.90,.90], boot:[.91,.92], head:[.727,.788,.852],
 }
 
 // The center and diameter of the luminous throat in the tilted engine frame.
@@ -393,7 +393,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   if(variant==='infiniteJustice'){
     justiceFrame(frame,enginePair(false),hand)
     finishFrame(frame,'kestrel')
-    return packMech(frame,material,{head:[.733,.752,.79],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
+    return packMech(frame,material,{head:[.707,.775,.8],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
       hand:[.92,.92],thigh:[.94,.94],knee:[.92,.80],boot:[.94,.94],shoulder:[.96,.94],guard:[.96,.95]})
   }
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)
@@ -404,7 +404,10 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   if(freedom)part(freedomHipRails(),'hipRails',waist,0,-9)
   const chest=part(cuirass(style),'chest',frame,0,belt)
   if(god)part(blastDoor(),'hatch',chest,0,21.8,-24.6)
-  part(cockpit(style),'head',chest,0,neck-(freedom?2:god?3:0))
+  // Seat Kiln's jaw over the forward lip of its taller collar. Move the
+  // neck pivot with it, so the same bearing stays seated during a punch.
+  const headY=neck-(god?5.6:freedom?2:0)
+  part(cockpit(style),'head',chest,0,headY,god?-1.55:0)
   const pack=part(turbine(style),'pack',chest,0,god?32:30,19)
   part(enginePair(ninja),'engines',pack,0,freedom?-16:ninja?-11:-6,freedom?14:ninja?16:21).rotation.x=-.71
   if(!ninja && !wing) {

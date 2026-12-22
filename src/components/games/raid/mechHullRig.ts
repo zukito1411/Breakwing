@@ -430,10 +430,10 @@ export function poseMechHull(rig:MechRig,draw:LiveHullDraw,chase:boolean,turn:nu
       // the visor. Hand the full span back to the Buster pose.
       const sweep=view ? flight*(1-spread)*(1-brace) : 0
       p.hinge.rotation.set(-.1-.24*flight+.27*spread-(.22+busterLean)*brace+.27*sweep,
-        p.side*mix(-.48-.12*crouch-.16*flight+(view ? .14 : .54)*spread-.12*sweep,-.20,brace),
+        p.side*mix(-.42-.12*crouch-.22*flight+(view ? .14 : .54)*spread-.12*sweep,-.20,brace),
         p.side*(.06+.25*stroke+.04*brace))
-      p.arch.rotation.z=.08+.14*spread+.21*stroke
-      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.24+.43*flight+1.02*spread+stroke-.13*brace)
+      p.arch.rotation.z=.26+.14*spread+.21*stroke
+      p.fan.rotation.set((-.15+(chase ? .57 : -.22)*flight)*(1-spread), .11-.30*stroke, -.345+.535*flight+1.02*spread+stroke-.13*brace)
       p.mantle.rotation.set(-.15-.49*crouch+.38*flight*(1-spread),-.10,-.03+.36*crouch+.32*flight+.41*spread+.25*stroke+.47*brace)
     }
     if(p.hinge && p.upper && p.middle && p.lower) {
@@ -563,11 +563,11 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     // little later than the leading spar, then settles behind it.
     const sail=a.sail!,vane=a.vane!
     const flare=(.29*ready+.14*drive+.11*follow)*(attack?1:.72)
-    const sweep=show ? -.15 : side ? -.04 : .16
+    const sweep=show ? -.25 : side ? -.13 : -.055
     const wingPower=1-.42*flat
     const lead=wingPower*(stroke+.15*climb-.18*dive+.26*growth)
     const trailAngle=wingPower*(lag-.44*stroke+.18*climb-.32*dive+.28*growth)
-    a.hinge!.rotation.set(.12*lead,s*(mix(show?-.60:side?-.84:-.41,chase?-.23:-.09,span)
+    a.hinge!.rotation.set(.12*lead,s*(mix(show?-.52:side?-.84:-.41,chase?-.23:-.09,span)
       +wingPower*(.12*climb-.26*dive+.16*growth)),0)
     sail.scale.set(mix(1.43,1.21,span),mix(1.55,1.23,span),1)
     sail.rotation.set((chase?.09:-.26)*span,0,mix(sweep+flare+.08*deck,.04,span)+.22*tuck*(1-span)+lead)

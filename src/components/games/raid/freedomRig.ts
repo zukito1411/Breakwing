@@ -49,7 +49,9 @@ export function braceLimbs(p:MechRig['sides'][number],brace:number){
 }
 
 // Four sockets per yoke. The top and bottom pairs fold at different depths.
-const spread=[.65,1.39,1.99,2.76], burst=[.56,1.01,2.13,2.62]
+// The paired foils form an upper and lower plane in cruise. The eight
+// launch sockets and the full salvo fan remain independent.
+const spread=[.646,.859,2.342,2.56], burst=[.56,1.01,2.13,2.62]
 const folded=[2.744,3.018,2.753,3.04]
 const hingeX=[9,6,1,-7], hingeY=[5,-2,-12,0]
 const foldX=[5,5,8,3], foldY=[21,15,15,9]

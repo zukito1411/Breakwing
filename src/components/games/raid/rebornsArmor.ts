@@ -505,7 +505,7 @@ export function buildRebornsHull(map:Texture|null){
         shieldSeat-(i<2?15:42),i<2?5.55:5.26)
     }
     const rack=socket().mount(side,'rack',18,35,18)
-    foil('vesper','panel').mount(rack,'topFang',0,.78,7.5)
+    foil('vesper','upper').mount(rack,'topFang',0,.78,7.5)
     foil('vesper','panel').mount(side,'bottomFang',18.1,23.6,19.4)
     const skirt=mirror(beltPlate,'skirt',s)
     for(let i=0;i<2;i++)small().mount(skirt,'hipFang'+i,4+12*i,-5,19)
@@ -517,5 +517,5 @@ export function buildRebornsHull(map:Texture|null){
     heel().mount(foot,'heel',0,0,13.5)
   }
   finishFrame(frame,'vesper')
-  return packMech(frame,new MeshStandardMaterial({map,transparent:true,vertexColors:true,metalness:.22,roughness:.52}))
+  return packMech(frame,new MeshStandardMaterial({map,transparent:true,vertexColors:true,metalness:.22,roughness:.52}),{head:[.823,.856,.812]})
 }

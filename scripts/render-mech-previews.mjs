@@ -58,7 +58,7 @@ try {
         const displayYaw=raiser ? -2.71 : justice ? 2.84 : key==='epyon' ? -3.04 : key==='godGundam' ? 2.86 : -2.93
         const flightYaw=raiser ? -2.32 : justice ? -2.48 : wing ? -2.5+.18*crouch : -2.22
         model.rotation.set(inspection ? .10 : wing ? -.25 : .08,inspection ? displayYaw : landscape ? flightYaw : 0,0,'YXZ')
-        const pose=inspection ? {pitch:0,focus:0,fold:freedom?.22:justice?.79:1} : undefined
+        const pose=inspection ? {pitch:0,focus:0,fold:freedom?.075:justice?.79:1} : undefined
         poseMechHull(rig,{key,landscape,inspection:pose,crouch,deckContact,burning},false,0,0)
         renderer.render(scene,camera)
       }
@@ -66,7 +66,7 @@ try {
       const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true})
       const source=renderer.domElement, n=1536
       renderer.setSize(n,n)
-      camera.position.z=freedom?1200:key==='epyon'?1570:1160
+      camera.position.z=freedom?1260:key==='epyon'?1570:wing?1340:1160
       for(const side of [false,true]){
         render(side,!side)
         canvas.width=canvas.height=n
@@ -86,7 +86,7 @@ try {
       if(reborns||raiser||justice||freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
         canvas.width=canvas.height=1024
-        camera.position.z=raiser?990:justice?930:freedom?1080:wing?930:1280
+        camera.position.z=raiser?990:justice?930:freedom?1080:wing?1090:1280
         if(freedom)camera.position.y=28
         for(const [i,dock] of [1,1,.56,0].entries()){
           render(true,false,dock,freedom ? Number(i===1) : undefined)
