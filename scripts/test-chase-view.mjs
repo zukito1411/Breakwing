@@ -58,6 +58,52 @@ for (const [w,h] of [[844,390],[1024,768],[1920,1080],[2460,1080]]) {
   }
 }
 
+// A PC formation reads closer without zooming the pilot or separating
+// combat effects from the hulls they belong to. Reuse the lens on resize.
+{
+  const flight=new ChaseFlight(), screen={matches:false}
+  const lens=(()=>{
+    globalThis.window={matchMedia:query=>{
+      assert.match(query,/min-width: 1024px/)
+      assert.match(query,/pointer: fine/)
+      return screen
+    }}
+    try { return new ChaseView(flight) }
+    finally { delete globalThis.window }
+  })()
+  const hero={...pilot,x:50,y:82,chaseY:53}
+  flight.begin(hero,1,true)
+  const frame=(desktop,shared=false,launch=undefined)=>{
+    screen.matches=desktop
+    lens.update(0,1,hero,false,false,shared,0,launch,undefined,16/9)
+  }
+  frame(false)
+  const stations=[14,30,45], distances=stations.map(y=>lens.range(y))
+  const pilotY=lens.pilot(hero).y, rear=lens.range(90)
+  frame(true)
+  close(lens.pilot(hero).y,pilotY)
+  close(lens.range(90),rear)
+  for (const [i,y] of stations.entries()) {
+    const enemy=fighter(62,y)
+    const [contact]=lens.list([enemy],'enemy')
+    const gain=distances[i]/contact.distance
+    assert(gain>1.13 && gain<1.18,'modest desktop magnification across the combat lane')
+    const impact=lens.impact({...enemy,lift:flight.enemyLift(enemy)})
+    close(contact.x,impact.x);close(contact.y,impact.y)
+    const [bolt]=lens.list([{x:62,y,kind:'enemy',vx:0,vy:20}],'incoming')
+    close(bolt.distance,contact.distance)
+  }
+  for(let y=-99;y<93;y++) assert(lens.range(y)>lens.range(y+1),'continuous approach')
+  frame(false)
+  close(lens.range(30),distances[1])
+  frame(true,false,.5)
+  close(lens.range(30),distances[1])
+  frame(false,true)
+  const sharedDepth=lens.range(30)
+  frame(true,true)
+  close(lens.range(30),sharedDepth)
+}
+
 pilot.x=50
 const flight=new ChaseFlight(),view=new ChaseView(flight)
 flight.begin(pilot,2,true)

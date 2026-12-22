@@ -40,6 +40,11 @@ export class ChaseView {
   private aspect = 2
   private ux = .047
   private du = STRIDE
+  // Read one live media query per camera. It tracks window resizes and
+  // pointer changes without installing a listener or measuring the DOM.
+  private readonly desktop = typeof window === 'undefined' ? undefined :
+    window.matchMedia?.('(min-width: 1024px) and (min-height: 561px) and (pointer: fine)')
+  private closeFlight = false
   private station = 82
   private liftScale = .043
   private horizon = .33
@@ -137,6 +142,7 @@ export class ChaseView {
     // lateral thrust and climb, leaving a little lead room in front of the nose.
     this.ux=shared ? aspect*.0083 : Math.min(.051,aspect*.026)
     this.du=shared ? .017 : STRIDE
+    this.closeFlight = !deck && !shared && !!this.desktop?.matches
     this.liftScale=shared && !deck ? .014 : .043
     this.station=shared ? 85 : deck ? 82 : Math.max(13,Math.min(93,pilot.y))
     this.center = shared ? 50 : x-Math.max(-10,Math.min(10,(x-this.followX)*.55+(x-50)*.12))
@@ -166,10 +172,12 @@ export class ChaseView {
   eyeX(width: number) { return width*this.principal }
   eyeY(height: number) { return height*this.horizon }
   range(y: number) {
-    // The old gate magnified an entire wing in its last two grid units.
-    // Match the derivative on both sides of zero and join the combat rail
-    // smoothly at 14. All actors, lights and trails share this approach.
-    const base = 1 + (this.station-y)*this.du
+    // Bring the formation closer on PC. Ease back to the original depth
+    // within two focal lengths of the pilot, keeping passes and rear clipping
+    // unchanged. Hulls, projectiles and effects all share this projection.
+    const depth = (this.station-y)*this.du
+    const base = 1 + depth * (this.closeFlight ? 1 - .17*ease(depth/2) : 1)
+    // Join the entry curve smoothly at 14 and match its slope across zero.
     if (y >= 14) return Math.max(.14,base)
     if (y >= 0) {
       const t = 1-y/14
