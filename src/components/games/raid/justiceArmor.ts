@@ -369,10 +369,13 @@ function beam(length:number){
 // so the exhaust, muzzle flashes and deployed cannon beams follow its bank.
 const podX=29, ductOffset=5.26
 const gunPivot=16
-export const cannonTip=[12.25,65,6] as const
-export const fatumPorts=[-podX,podX].map(x=>[x,-49.5,2,15])
+// Shape the skin in local space so the wing pivots, round barrels and
+// detached aircraft retain rigid transforms. Scale only the Z offsets.
+export const lifterDepth=.63
+export const cannonTip=[12.25,65,6*lifterDepth] as const
+export const fatumPorts=[-podX,podX].map(x=>[x,-49.5,2*lifterDepth,15])
 // At shoulder range each engine's two nozzle throats are visible separately.
-export const fatumLiftPorts=[-podX,podX].flatMap(x=>[-ductOffset,ductOffset].map(dx=>[x+dx,-49.9,2,7.8]))
+export const fatumLiftPorts=[-podX,podX].flatMap(x=>[-ductOffset,ductOffset].map(dx=>[x+dx,-49.9,2*lifterDepth,7.8]))
 const claret=0x771035, cerise=0xac2354, berry=0xb83160, orchid=0xd04974
 
 // A pair of drawn-out ram intakes, waisted at the wing pivot. Each aft
@@ -581,7 +584,7 @@ export function justiceFrame(frame:Group,engines:Armor,hand:()=>Armor){
   }
   const pack=mount.mount(torso,'pack',0,29,19)
   engines.mount(pack,'engines',0,-15,5)
-  const jet=fatum().mount(pack,'fatum',0,-8,21)
+  const jet=fatum().mount(pack,'fatum',0,-8,15)
   fatumCannons().mount(jet,'fatumCannons',0,gunPivot,cannonTip[2])
   const mirror=(parent:Object3D,name:string,s:number)=>{
     const bone=new Group()
@@ -592,7 +595,7 @@ export function justiceFrame(frame:Group,engines:Armor,hand:()=>Armor){
   }
   for(const s of [-1,1]){
     const joint=mirror(jet,'sweep',s)
-    const vane=foil('kestrel','panel').mount(joint,'fatumWing',36,-5,-2)
+    const vane=foil('kestrel','panel').mount(joint,'fatumWing',36,-5,-2*lifterDepth)
     beam(92).mount(vane,'wingEdge',10,14,0).rotation.z=1.466
     const side=mirror(torso,'side',s)
     guardPlate('kestrel').mount(side,'shoulder',27.2,34,0)

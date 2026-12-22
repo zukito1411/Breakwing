@@ -289,5 +289,5 @@ export function buildRaiser(material:MeshStandardMaterial){
   const frame=raiserFrame()
   finishFrame(frame,'tide')
   poseRaiser(frame)
-  return packMech(frame,material,{head:[.801,.846,.866]})
+  return packMech(frame,material,{head:[.718,.82,.906]})
 }

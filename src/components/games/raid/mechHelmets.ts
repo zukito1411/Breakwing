@@ -13,13 +13,13 @@ type Head={
   eyeX:number, eyeY:number, inner:number, jaw:number, keel:number, tip:[number,number]
 }
 const heads:Record<Frame,Head>={
-  kiln:    {shell:white,skirt:pearl,brow:white,eye:0x17fd46,chin:red,rail:red,eyeX:8.9,eyeY:16.9,inner:14.3,jaw:6.1,keel:5.8,tip:[6.4,1.6]},
+  kiln:    {shell:white,skirt:pearl,brow:white,eye:0x17fd46,chin:red,rail:red,eyeX:8.9,eyeY:16.9,inner:14.3,jaw:6.1,keel:5.8,tip:[5.68,.65]},
   mantis:  {shell:0x24314b,skirt:ink,brow:mist,eye:0x19eeb1,chin:ink,rail:mist,eyeX:9.9,eyeY:15.7,inner:14.6,jaw:5.2,keel:4,tip:[4.7,2.7]},
   cirrus:  {shell:white,skirt:pearl,brow:white,eye:0x00ed66,chin:red,rail:steel,eyeX:8.5,eyeY:16.5,inner:14.1,jaw:5.45,keel:4.5,tip:[4.6,-.35]},
   hound:   {shell:0xa51531,skirt:0x490d24,brow:0xca1532,eye:0xffbd12,chin:red,rail:gold,eyeX:9.7,eyeY:18.4,inner:13.7,jaw:5.4,keel:4.2,tip:[6.5,-1.2]},
   loom:    {shell:white,skirt:0x1d3871,brow:pearl,eye:0x12e6ff,chin:0xb41430,rail:gold,eyeX:9.3,eyeY:17.1,inner:13.85,jaw:5.5,keel:4.3,tip:[5.35,.5]},
-  kestrel: {shell:0xc41634,skirt:wine,brow:white,eye:0x09f88c,chin:wine,rail:wine,eyeX:9.35,eyeY:16,inner:13.85,jaw:5.85,keel:4.7,tip:[8,1.2]},
-  tide:    {shell:white,skirt:0x1a4083,brow:cobalt,eye:0x2aff65,chin:red,rail:cobalt,eyeX:8.65,eyeY:16.3,inner:14.65,jaw:5.95,keel:5.1,tip:[6.9,3.3]},
+  kestrel: {shell:0xc41634,skirt:wine,brow:white,eye:0x09f88c,chin:wine,rail:wine,eyeX:9.35,eyeY:16,inner:13.85,jaw:5.85,keel:4.7,tip:[7,.88]},
+  tide:    {shell:white,skirt:0x1a4083,brow:cobalt,eye:0x2aff65,chin:red,rail:cobalt,eyeX:8.65,eyeY:16.3,inner:14.65,jaw:5.95,keel:5.1,tip:[5.92,1.64]},
   vesper:  {shell:pearl,skirt:0x561328,brow:gold,eye:0x23bbff,chin:0xb11228,rail:brass,eyeX:8.2,eyeY:17.4,inner:14.2,jaw:5.3,keel:4.35,tip:[4.9,.65]},
 }
 function flank(a:Armor,s:number){
@@ -105,25 +105,32 @@ function mask(a:Armor,s:number,id:Frame,h:Head,chinTop:number){
 function cheeks(a:Armor,s:number,id:Frame,h:Head){
   const f=flank(a,s), [x,y]=h.tip, cap=h.shell
   const outer=id==='mantis'?ink:id==='vesper'?white:cap
-  a.wrap(s,[h.skirt,outer,outer,h.skirt],[
-    [[8.4,19,-13.8],[10.2,20,-12.4],[11.4,20,-9.4],[12.7,21,-4],[12.2,19,1]],
-    [[8.4,13.2,-14.25],[9.5,14.6,-14],[11.6,16,-10.5],[13,14.3,-4],[12.6,13,2]],
-    [[6.9,7.2,-14.9],[8.6,8,-14.8],[11,10,-11.8],[12.1,9.5,-5.2],[12,8.4,1]],
-    [[x-1.22,y+.4,-14.12],[x,y,-14.4],[9.67,y+3.8,-11.2],[11.4,5.6,-5.3],[10.5,5,2]],
+  // The ridge sweeps down and forward from the temple. Fold the outer
+  // facet back to the ear, bringing both edges together beside the chin.
+  const point=x-.45, bevel=id==='hound'||id==='mantis'||id==='kestrel'?h.skirt:pearl
+  a.wrap(s,[gap,outer,bevel,outer,h.skirt],[
+    [[8,19,-13.8],[9,19,-14],[10.2,20,-13.6],[11.4,20,-9.4],[12.7,21,-4],[12.2,19,1]],
+    [[7.4,13,-14.8],[8.46,13.1,-15.2],[10.52,14.6,-15.68],[11.8,15,-10.5],[13,14.3,-4],[12.6,13,2]],
+    [[5.6,7.1,-15.16],[6.52,7.4,-16.1],[8.72,8.2,-17.11],[10.18,9,-12.3],[11.74,9.5,-5.2],[12,8.4,1]],
+    [[point-.93,y+.72,-16.11],[point-.5,y+.12,-16.91],[point,y,-17.56],[point+1.24,y+1.51,-14.3],[9.8,4.7,-6.8],[10.5,5,2]],
   ])
-  f(gap,-15.86,.86,[[x-1.6,y+.6],[6.05,9.64],[10.3,17.48],[8.8,7.55]],.12)
+  // Set the accent into the sloping front facet. All trims share its rake.
+  const stripe=id==='kiln'?red:id==='tide'?cobalt:id==='mantis'?h.eye:
+    id==='hound'||id==='kestrel'?pearl:id==='loom'?gold:h.skirt
+  f(bevel,-17.89,.64,[[point-.36,y+.4],[6.12,7.1],[9.86,14.1],[8.65,8.14]],-.09,.21)
+  f(stripe,-18.22,.56,[[point-.12,y+.82],[6.79,7.4],[9.45,12.56],[8.21,8.04]],-.09,.21)
+  // The side inlet follows the bevel around the jaw instead of ending
+  // at the front edge. Recess its dark throat behind a narrow return lip.
+  const cheek=(paint:number,offset:number,d:number,path:Outline)=>
+    a.profile(paint,s*(11.99+offset),d,path,s*.34,s*.26)
+  cheek(outer,0,1.04,[[-15.79,5.51],[-12.44,13.46],[-9.36,14.3],[-9.85,8.79],[-13.08,5.55],[-15.6,4.53]])
+  cheek(gap,.53,.31,[[-15.04,5.54],[-12.1,11.92],[-9.95,13.38],[-10.65,9.27],[-13.08,6.52]])
+  cheek(id==='mantis'?steel:stripe,.7,.22,[[-14.52,6.15],[-11.84,11.32],[-10.26,12.74],[-11.3,9.64]])
   if(id==='kiln'||id==='tide'){
-    f(outer,-16.15,1.36,[[x-1.93,y+.22],[5.94,5.3],[9.58,12.63],[10.91,9.2],[9.56,5.68],[x+.61,y]],.12)
-    f(id==='kiln'?red:cobalt,-16.9,.57,[[x-.67,y+1],[7.3,6.14],[9.59,10.27],[8.7,6.1]],.13)
-    for(let k=0;k<2;k++)f(steel,-17.11,.26,[[7.25+k*.71,5.31+k*1.5],[9.7+k*.38,7.42+k*1.4],[9.16+k*.38,6.19+k*1.4],[7.02+k*.71,4.92+k*1.5]],.13)
-  }else if(id==='hound'||id==='mantis'){
-    f(h.skirt,-16.7,1.65,[[x-1.8,y],[6.1,8.2],[10.68,17],[10.94,8],[x+1.67,y+2.14]],.16)
-    f(id==='hound'?red:steel,-17.72,.9,[[x-1.3,y+.16],[7.14,7.83],[10.2,14.8],[9.04,7.75]],.17)
-    f(id==='hound'?pearl:h.eye,-18.04,.5,[[x-1.8,y-.9],[6.53,8.56],[8.35,10.96],[7.6,6.6]],.17)
-  }else{
-    f(outer,-16.35,1.36,[[x-1.17,y],[6.36,6.42],[10.5,15.11],[10.82,10.18],[9.6,6.22],[x+.18,y]],.12)
-    f(h.skirt,-17.02,.61,[[x-.62,y+1.31],[7.95,8.06],[10.04,12.34],[9.24,8.17]],.12)
-    f(id==='loom'?gold:id==='kestrel'?white:mist,-17.45,.32,[[x-.66,y+1.02],[7.4,6.68],[9.09,9.43],[7.86,6.26]],.12)
+    for(let k=0;k<2;k++){
+      const u=7.02+k*.82, v=5.89+k*1.55
+      f(steel,-18.61,.25,[[u-.21,v],[u+1.52,v+2.05],[u+1.38,v+1.31],[u-.39,v-.43]],-.09,.21)
+    }
   }
 }
 
@@ -141,12 +148,14 @@ function temple(a:Armor,s:number,id:Frame,h:Head){
     a.profile(c,14*s,2.4,[[.1,6.1],[4.3,11.5],[3.6,18],[8,16],[8.65,7],[4,4.35]])
     a.profile(shade,15.2*s,.5,[[3,7],[4,8],[8.4,10],[8.4,9.4],[4.2,7.55]])
   }else{
-    a.profile(gap,13.74*s,1.64,[[-7,18],[-2,19],[4,16],[3,8],[-5,7]])
+    // Rake the grille and its surround together as the jaw narrows.
+    const lean=.14*s
+    a.profile(gap,13.74*s-15*lean,1.64,[[-7,18],[-2,19],[4,16],[3,8],[-5,7]],0,lean)
     for(let j=0;j<4;j++){
       const y=8.35+j*2.26
-      a.profile(j===3?h.brow:mist,14.37*s,1.4,[[-5.8,y-.5],[2.9,y+.76],[3.2,y+1.7],[-5.7,y+.55]])
+      a.profile(j===3?h.brow:mist,14.37*s-15*lean,1.4,[[-5.8,y-.5],[2.9,y+.76],[3.2,y+1.7],[-5.7,y+.55]],0,lean)
     }
-    a.profile(c,s*14.2,1.71,[[-8,18],[-6.41,19],[-6,7],[1,5],[-6,4],[-8.4,7]])
+    a.profile(c,s*14.2-15*lean,1.71,[[-8,18],[-6.41,19],[-6,7],[1,5],[-7.4,3.1],[-9,8.4]],0,lean)
   }
   switch(id){
     case 'kiln':

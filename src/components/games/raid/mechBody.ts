@@ -1,5 +1,5 @@
 import { guard, foil, cockpit, turbine, cuirass, finishFrame, blastDoor } from './fleetFoundry'
-import { justiceFrame } from './justiceArmor'
+import { justiceFrame, lifterDepth } from './justiceArmor'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Group, Mesh, MeshStandardMaterial, Sphere, Vector3, Uint8BufferAttribute, type BufferGeometry, type Object3D, type Texture } from 'three'
 import { freedomThigh, freedomShin, freedomBoot, freedomArm, freedomRifle, freedomWaist, freedomHipRails, freedomSkirt, freedomWings } from './freedomArmor'
@@ -358,7 +358,7 @@ const godFit: ArmorFit = {
   boot:[.89,1],
 }
 const spiegelFit: ArmorFit = {
-  head:[.783,.85,.823], hand:[.95,.96],
+  head:[.704,.818,.868], hand:[.95,.96],
 }
 const freedomFit: ArmorFit = {
   // Keep the guide axes unscaled so detached pods still aim in world space.
@@ -406,7 +406,8 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   if(variant==='infiniteJustice'){
     justiceFrame(frame,enginePair(false),hand)
     finishFrame(frame,'kestrel')
-    return packMech(frame,material,{head:[.707,.775,.8],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
+    return packMech(frame,material,{fatum:[1,lifterDepth],fatumWing:[1,.78],
+      head:[.707,.775,.8],chest:[.826,.94,.97],arm:[.92,.94],elbow:[.95,.95],
       hand:[.92,.92],thigh:[.94,.94],knee:[.92,.80],boot:[.94,.94],shoulder:[.96,.94],guard:[.96,.95]})
   }
   const part=(armor:Armor,name:string,parent:Object3D,x=0,y=0,z=0)=>armor.mount(parent,name,x,y,z)

@@ -430,17 +430,6 @@ export function turbine(id:Exclude<Frame,'tide'>){
 // separate dorsal and ventral skins, an exposed spar and an inset light.
 export function foil(id:Exclude<Frame,'tide'>,part:string){
   const a=new Armor(.93),[p,q,t,l,w,m]=schemes[id],b=voidPaint
-  function skin(path:Outline,color:number,trim:number,depth=8,z=0){
-    const x=path.reduce((v,c)=>v+c[0],0)/path.length
-    const y=path.reduce((v,c)=>v+c[1],0)/path.length
-    const inset=(n:number):Outline=>path.map(([u,v])=>[x+(u-x)*n,y+(v-y)*n])
-    a.plate(q,z,depth,path)
-    for(const s of pair){
-      a.plate(color,z+s*depth*.49,depth*.31,inset(.965))
-      a.plate(trim,z+s*depth*.66,depth*.126,inset(.79))
-      a.plate(color,z+s*depth*.72,depth*.11,inset(.72))
-    }
-  }
   function line(x:number,y:number,u:number,v:number,r=1.5,c=l,z=6.3){
     for(const s of pair)a.tube(c,[x,y,z*s],[u,v,z*s],r,r*.56,6)
   }
@@ -568,42 +557,57 @@ export function foil(id:Exclude<Frame,'tide'>,part:string){
     }
     hinge()
   }else if(id==='loom'){
-    const blue=0x1549ac
+    const blue=0x1556ca, cobalt=0x0a318b, edge=0x438def, carbon=0x202c43
     if(part==='yoke'){
-      skin([[-8,-13],[6,-19],[30,-9],[35,21],[24,41],[18,13],[1,9]],q,m,10)
-      hinge(18,12,8.5)
-    }else if(part==='dragoon'){
-      // The two faces clamp the same narrow launch rail. A continuous
-      // spine leads to the registered emitter at y = 124 on separation.
-      a.hull(q,[[0,8,10],[8,18,15],[36,21,14],[72,15,12],[113,6,8],[123,3,5]],.34)
-      a.plate(b,0,8,[[0,6],[13,20],[16,61],[5,116],[2,120],[-2,101]])
+      // A swept housing covers the four staggered pivots when parked.
+      a.plate(q,0,12,[[-12,8],[-5,-12],[8,-15],[19,3],[36,14],[47,37],[16,26],[3,25]])
       for(const s of pair){
-        const face=(c:number,z:number,d:number,path:Outline)=>a.plate(c,z*s,d,path,.07)
-        face(blue,6.43,3.7,[[-10,6],[2,13],[11,33],[10,57],[2,118],[-3,109],[-10,56]])
-        face(0x2663c6,8.6,1.4,[[-9,18],[-4,23],[-4,52],[1,109],[-4,86],[-8,54]])
-        face(q,8.74,1.38,[[6,24],[10,35],[9,61],[4,87],[5,55]])
-        face(w,8.54,1.2,[[-9,10],[1,15],[9,32],[-2,24],[-8,22]])
-        face(t,9.31,1.3,[[4,25],[10,32],[9,39],[6,34]])
-        face(steel,9.15,1.29,[[-6,47],[5,55],[4,58],[1,55],[-7,50]])
-        face(q,9.28,1.35,[[-4,62],[1,67],[0,95]])
-        face(m,7.33,1.6,[[1,98],[5,96],[3,112],[1,120],[-1,117]])
-        for(let j=0;j<3;j++)face(b,9.6,1.4,[[-5,29+3*j],[2,32+3*j],[2,34+3*j],[-5,31+3*j]])
+        a.plate(carbon,6.1*s,2.4,[[-10,8],[-3,-10],[7,-12],[14,5],[34,16],[46,36],[13,21],[1,20]])
+        a.plate(steel,7.4*s,1.2,[[1,20],[16,24],[45,36],[32,27],[13,19]])
+        a.plate(ruby,6.5*s,1.7,[[14,1],[36,14],[42,25],[26,14]])
+        a.plate(t,7.63*s,1.1,[[33,26],[43,34],[40,28],[34,24]])
+        a.plate(b,7.42*s,1.3,[[1,-7],[9,1],[19,14],[6,11],[-5,7]])
       }
-      a.tube(m,[0,110,0],[0,122,0],3.5,2.5)
-      a.tube(l,[0,122,0],[0,124,0],2.5,1.8)
-      hinge(0,7,5.8)
-    }else if(part==='spar'){
-      a.plate(q,0,7,[[1,0],[11,12],[17,73],[13,96],[1,71],[-5,34]])
+      hinge(4,4,7)
+    }else if(part==='dragoon'){
+      // The detachable blue shell has a broad knuckle, then a long
+      // two-facet taper to the firing axis. Keep the muzzle at (0,124,0).
+      a.hull(q,[[0,9,9],[11,19,12],[43,23,11],[64,18,9],[112,5,4],[123,2,2]],.35)
       for(const s of pair){
-        a.plate(blue,s*4.2,2.2,[[4,7],[10,18],[15,68],[12,83],[3,59]])
-        a.plate(t,s*5.6,1.12,[[7,21],[9,24],[11,59],[8,50]])
+        a.foldedPanel([[123,-.86,.86,0,0,.95*s],[110,-3.9,3.9,.8*s,.8*s,2.3*s],
+          [62,-9.4,9.4,2*s,2*s,4.9*s],[45,-12.43,12.43,2*s,2*s,6.41*s],
+          [21,-11.62,11.62,2*s,2*s,6.53*s],[6,-6.8,6.8,2*s,2*s,5.42*s]],
+          [[0,.04,cobalt],[.09,.57,blue],[.44,1,edge],[.51,1,blue],[.91,.54,cobalt],[1,.06,cobalt]],q)
+        const face=(c:number,z:number,d:number,path:Outline)=>a.plate(c,z*s,d,path,.07)
+        face(w,8.07,1.25,[[-10,10],[-6,4],[7,10],[11,21],[5,19]])
+        face(t,8.61,1,[[3,16],[10,19],[10,23],[6,21]])
+        face(cobalt,8.52,.8,[[-6,43],[6,47],[5,50],[-6,46]])
+        a.plate(q,11.97*s,.63,[[-2.5,53],[.6,56],[.14,94],[-1.23,79]],.07,0,-.079*s)
+        for(let j=0;j<3;j++)face(b,8.62,.82,[[-5,24+4*j],[4,27+4*j],[4,29+4*j],[-5,26+4*j]])
+      }
+      a.tube(m,[0,119,0],[0,123,0],1.95,1.32,8)
+      a.tube(l,[0,123,0],[0,124,0],1.24,.89,8)
+      hinge(0,3,4.5)
+    }else if(part==='spar'){
+      // A stepped graphite leading edge stays behind as the pod departs.
+      // Leave a slit between the two tips even when the weapon is seated.
+      a.plate(b,0,6.4,[[-4,0],[10,6],[18,24],[18,42],[21,49],[20,61],[17,67],
+        [17,85],[15,91],[9,133],[6,118],[7,74],[10,46],[6,23],[-4,13]])
+      for(const s of pair){
+        a.plate(carbon,s*3.36,1.12,[[1,6],[10,8],[17,25],[17,42],[20,51],[19,60],
+          [14,78],[9,129],[9,73],[12,45],[9,23]])
+        a.plate(steel,s*3.83,.66,[[17,67],[16,85],[10,116],[13,81]])
+        a.plate(t,s*3.94,.83,[[10,26],[13,31],[13,53],[10,64],[11,42]])
+        a.plate(t,s*3.61,.51,[[8,76],[10,69],[8.5,98],[7.4,102]])
       }
     }else{
-      a.plate(q,0,13,[[-7,-3],[7,1],[16,21],[14,46],[7,81],[3,103],[-5,82],[-13,30]])
+      // Narrow articulated neck between the pivot and the launch shoe.
+      a.plate(q,0,12,[[-7,-4],[6,-5],[12,12],[9,28],[13,43],[9,61],[0,68],[-11,52],[-9,27],[-13,16]])
       for(const s of pair){
-        a.plate(p,s*6.8,3,[[0,4],[13,21],[12,39],[3,71],[-10,31]])
-        a.plate(m,s*8.46,1.24,[[-8,26],[-1,39],[11,46],[5,46],[-8,38]])
-        a.plate(t,s*8.52,1.9,[[-4,6],[7,15],[9,21],[1,15],[-5,15]])
+        a.plate(carbon,s*6.27,2.2,[[-9,12],[6,3],[10,14],[7,27],[11,43],[8,51],[-8,43],[-5,29]])
+        a.plate(p,s*7.38,1.3,[[-7,15],[2,11],[7,16],[4,28],[9,43],[-6,37],[-3,26]])
+        a.plate(m,s*8.04,.85,[[-6,25],[-3,20],[8,32],[7,37]])
+        a.plate(t,s*7.63,1.03,[[-9,10],[-1,16],[-1,19],[-9,15]])
       }
       hinge()
     }
@@ -680,6 +684,7 @@ export function finishFrame(root:Group,id:Frame){
   root.traverse(node=>{
     const g=node.userData.panel as BufferGeometry|undefined
     if(!g || !recolor.test(node.name))return
+    if(id==='cirrus' && node.name==='shield')return // Retain the tinted canopy and intake trim.
     const shade=g.attributes.color
     const boot=node.name==='boot'||node.name==='heel'
     const weapon=/^(lash|hand|fatumCannons|hipRails|rifleBrace)$/.test(node.name)

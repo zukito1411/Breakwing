@@ -48,13 +48,13 @@ export function braceLimbs(p:MechRig['sides'][number],brace:number){
   p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
 }
 
-// Four sockets per yoke. The top and bottom pairs fold at different depths.
-// The paired foils form an upper and lower plane in cruise. The eight
-// launch sockets and the full salvo fan remain independent.
-const spread=[.646,.859,2.342,2.56], burst=[.56,1.01,2.13,2.62]
-const folded=[2.744,3.018,2.753,3.04]
-const hingeX=[9,6,1,-7], hingeY=[5,-2,-12,0]
-const foldX=[5,5,8,3], foldY=[21,15,15,9]
+// Angles run clockwise from the vertical on the right yoke. Cruise
+// shows four separate rays. Bracing opens a clear firing lane between
+// the two upper and two lower blades. Each pair stacks in its own plane.
+const spread=[.62,1.38,1.94,2.78], burst=[.61,1.08,2.06,2.57]
+const folded=[2.745,3.085,2.765,3.107]
+const hingeX=[5,9,8,2], hingeY=[9,2,-6,-10]
+const foldX=[6,1,5,0], foldY=[17,13,13,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
   const guns=rig.freedom!, full=fullBurstPose(salvo)
@@ -118,18 +118,21 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     }else if(brace)braceLimbs(p,brace)
     hinge.rotation.set(-.04-.055*fold+.09*dive-.31*clearance,
       -p.side*(.13-.035*fold+(sideView?.45*(1-clearance):0)),0,'YXZ')
-    hinge.children[0].rotation.z=.065-1.03*fold
-    hinge.children[0].position.set(3-7*fold,2+11*fold,4.5+3*fold)
+    hinge.children[0].rotation.z=.09-.33*fold
+    hinge.children[0].position.set(-3-3*fold,1+11*fold,8+7*fold)
     if(salvo && view)hinge.updateWorldMatrix(true,false)
     for(let i=0;i<4;i++){
       const b=binders[i],idx=i+(p.side>0?4:0)
       b.separation=salvo?undocked(salvo,idx):0
       const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
-      const fan=i%2===0?-.10:.12
-      const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed+fan*full,folded[i],fold)
+      const fan=i%2===0?-.075:.075
+      // Let the leading pair clear the folded stack first, then fan
+      // the lower pair down without crossing the upper sockets.
+      const phase=fold+(i<2?-.32:.32)*fold*(1-fold)
+      const angle=lerp(open+fan*full,folded[i],phase)
       b.rail.rotation.set(lerp(-.045+.03*i,-.046+.012*i,fold),0,-angle,'ZXY')
       b.rail.position.set(lerp(hingeX[i],foldX[i],fold),lerp(hingeY[i],foldY[i],fold),
-        lerp((i%2)*4-2,(i<2?-5:8)+i%2*2.5,fold))
+        lerp((i%2)*4-2,(i<2?-7:8)+i%2*2,fold))
       b.blade.rotation.z=(i%2?-1:1)*.21*b.separation
       const pod=b.pod
       pod.position.set(0,52,0)

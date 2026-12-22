@@ -85,6 +85,19 @@ pose(0)
 const open=bindings[0].rail.rotation.z
 const angles=()=>bindings.map(b=>b.rail.rotation.z)
 const cruising=angles()
+// The rear inspection shows the same four rays per side as free flight.
+poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0,fold:0}},false,0,0)
+assert.deepEqual(angles(),cruising)
+for(const side of rig.sides){
+  const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)
+  assert.ok(a<Math.PI/4 && b<Math.PI/2 && c>Math.PI/2 && d>3*Math.PI/4)
+  assert.ok(Math.min(b-a,c-b,d-c)>.4,'cruise blades collapsed into pairs')
+}
+poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0,fold:0},burning:1},false,0,0)
+for(const side of rig.sides){
+  const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)
+  assert.ok(b-a>.3 && c-b>.85 && d-c>.3,'braced blades need a clear central firing lane')
+}
 // Liftoff precedes leg extension. All eight rails must be free to open
 // while crouching, then retrace the same path as the pilot returns.
 for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){

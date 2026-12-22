@@ -157,6 +157,8 @@ export function FlightDeck({
         if(i===3)Object.assign(goal,{yaw:3.04,zoom:.65,focus:.13})
         if(i===2)Object.assign(goal,{yaw:-.19,pitch:.04,zoom:.9,focus:.04})
       }
+      // Inspect the complete open fan from behind before bracing for a salvo.
+      if(key==='strikeFreedom' && i===2)Object.assign(goal,{yaw:0,zoom:.61,focus:.16,fold:0})
       if (key==='epyon' && i===0) goal.yaw=-2.90
       pose.yaw -= Math.round((pose.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI
       redraw()
