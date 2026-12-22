@@ -1,9 +1,9 @@
-name: Signed Breakwing Nightly APK
+name: Signed Breakwing APK Release
 
 on:
   push:
     branches:
-      - nightly
+      - main
     paths:
       - '**'
       - '!.github/workflows/**'
@@ -12,22 +12,28 @@ on:
       - '!presentation-review/**'
       - '!AGENTS.md'
       - '!README.md'
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
 
 # Publish the new build without removing earlier releases or tags.
 permissions:
   contents: write
 
-# Never cancel signing or a media upload when Nightly receives another commit.
+# Serialize releases across the rename. Keep the original concurrency group.
 concurrency:
-  group: breakwing-android-signed-nightly
+  group: space-impact-defenders-3d-android-signed-main
   cancel-in-progress: false
 
 jobs:
   signed-android-release:
-    if: github.ref == 'refs/heads/nightly'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      apk_artifact: ${{ steps.archive.outcome }}
+      apk_digest: ${{ steps.release.outputs.digest }}
+      asset_id: ${{ steps.release.outputs.asset_id }}
+
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
@@ -139,13 +145,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/Breakwing-Nightly-release.apk"
+          APK="android/app/build/outputs/apk/release/Breakwing-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
-          # Nightly must never overwrite the stable 3D app (or the legacy 2D app).
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zukito.spaceimpactdefender3d.nightly'"
-
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "application-label:'Breakwing-Nightly'"
+          # Reject a build that would overwrite the separately installed 2D game.
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zukito.spaceimpactdefender3d'"
 
           # Pin the public signing certificate from the last pre-rebrand APK (v266).
           EXPECTED_CERT="$(
@@ -164,7 +168,7 @@ jobs:
           fi
 
           mkdir -p release-output
-          cp "$APK" "release-output/Breakwing-Nightly-v${GITHUB_RUN_NUMBER}-release.apk"
+          cp "$APK" "release-output/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
 
       # A full Actions storage quota must not block the signed release.
       # The release upload and the final checksum check remain mandatory.
@@ -173,14 +177,14 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: Breakwing-Nightly-APK-${{ github.run_number }}
-          path: release-output/Breakwing-Nightly-v${{ github.run_number }}-release.apk
+          name: Breakwing-APK-${{ github.run_number }}
+          path: release-output/Breakwing-v${{ github.run_number }}-release.apk
           if-no-files-found: error
           retention-days: 3
 
       - name: Report unavailable Actions storage
         if: steps.archive.outcome == 'failure'
-        run: echo "::warning::APK artifact upload failed. The GitHub prerelease upload is still required."
+        run: echo "::warning::APK artifact upload failed. The itch.io job will verify the GitHub Release asset instead."
 
       - name: Publish missing media packs
         env:
@@ -188,9 +192,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="$(jq -er '.baseUrl | capture("/download/(?<tag>android-nightly-assets-v[0-9]+)/$").tag' dist/native-assets.json)"
+          TAG="$(jq -er '.baseUrl | capture("/download/(?<tag>android-3d-assets-v[0-9]+)/$").tag' dist/native-assets.json)"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Breakwing Nightly Android media' \
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Breakwing Android media' \
               --notes 'Immutable 3D game media packs for this repository only.' --prerelease --latest=false
           fi
           RELEASE_ID="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')"
@@ -214,11 +218,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="android-nightly-v${GITHUB_RUN_NUMBER}"
-          APK="release-output/Breakwing-Nightly-v${GITHUB_RUN_NUMBER}-release.apk"
+          TAG="android-3d-v${GITHUB_RUN_NUMBER}"
+          APK="release-output/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
           ASSET="$(basename "$APK")"
           test -s "$APK"
-          RELEASE_NOTES="Breakwing-Nightly for Android from ${GITHUB_SHA}. Installs alongside stable Breakwing with a separate save. Update over a previous Nightly to keep Nightly progress."
+          RELEASE_NOTES="Breakwing for Android, built from ${GITHUB_SHA}. Install over the previous 3D release to keep your progress. The original 2D game remains separate."
 
           # Creating a release and uploading the APK in one gh command can fail
           # with an uploads.github.com 404 before the new release propagates.
@@ -231,9 +235,9 @@ jobs:
           else
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Breakwing-Nightly Android 1.0.${GITHUB_RUN_NUMBER}" \
+              --title "Breakwing Android 1.0.${GITHUB_RUN_NUMBER}" \
               --notes "$RELEASE_NOTES" \
-              --prerelease --latest=false
+              --latest
           fi
 
           RELEASE_ID=""
@@ -285,3 +289,116 @@ jobs:
           echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum "$APK" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "Published and verified $ASSET in release $TAG (id $RELEASE_ID)."
+
+  publish-itch-android:
+    name: Publish signed APK to itch.io
+    needs: signed-android-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      ITCH_ANDROID_CHANNEL: ${{ vars.ITCH_ANDROID_CHANNEL || 'android' }}
+    steps:
+      - name: Check itch.io publishing credential
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$BUTLER_API_KEY" ]]; then
+            echo "::error::Add BUTLER_API_KEY to this 3D repository's Actions secrets."
+            exit 1
+          fi
+
+      - name: Check for a newer published Android release
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A manually rerun older workflow must not replace a newer Android release.
+          newest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^android-3d-v[0-9]+$")) | ltrimstr("android-3d-v") | tonumber] | max // 0')"
+          if (( newest > GITHUB_RUN_NUMBER )); then
+            echo "Android v${newest} is already available. Skipping older itch.io upload."
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download the verified APK from this run
+        if: steps.freshness.outputs.publish == 'true' && needs.signed-android-release.outputs.apk_artifact == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: Breakwing-APK-${{ github.run_number }}
+          path: ${{ runner.temp }}/itch-download
+
+      # Use the exact asset ID from this run, never the latest release.
+      - name: Fetch the published asset when Actions storage is unavailable
+        if: steps.freshness.outputs.publish == 'true' && needs.signed-android-release.outputs.apk_artifact == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ needs.signed-android-release.outputs.asset_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/itch-download"
+          file="$RUNNER_TEMP/itch-download/Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
+          for attempt in {1..8}; do
+            if gh api -H 'Accept: application/octet-stream' \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$file" && test -s "$file"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Cannot fetch the signed APK from this release."
+          exit 1
+
+      - name: Stage only the signed APK for itch.io
+        if: steps.freshness.outputs.publish == 'true'
+        id: apk
+        env:
+          APK_DIGEST: ${{ needs.signed-android-release.outputs.apk_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="Breakwing-v${GITHUB_RUN_NUMBER}-release.apk"
+          download_dir="$RUNNER_TEMP/itch-download"
+          upload_dir="$RUNNER_TEMP/itch-android"
+          test -s "$download_dir/$apk"
+          [[ "$APK_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$APK_DIGEST" "$download_dir/$apk" | sha256sum --check --strict
+          mkdir -p "$upload_dir"
+          mv "$download_dir/$apk" "$upload_dir/Breakwing-release.apk"
+          echo "upload_dir=$upload_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Install itch.io Butler
+        if: steps.apk.outputs.upload_dir != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/butler.zip"
+          install_dir="$RUNNER_TEMP/itch-butler"
+          curl --fail --show-error --silent --location --retry 3 \
+            https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o "$archive"
+          unzip -q "$archive" -d "$install_dir"
+          chmod +x "$install_dir/butler"
+          "$install_dir/butler" -V
+          echo "$install_dir" >> "$GITHUB_PATH"
+
+      - name: Push APK to the Android channel
+        if: steps.apk.outputs.upload_dir != ''
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          APK_DIRECTORY: ${{ steps.apk.outputs.upload_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BUTLER_API_KEY" ]]; then
+            echo "::error::The repository Actions secret BUTLER_API_KEY is required to publish to itch.io."
+            exit 1
+          fi
+          target="zukiaoki/breakwing:$ITCH_ANDROID_CHANNEL"
+          butler push "$APK_DIRECTORY" "$target" --userversion "1.0.${GITHUB_RUN_NUMBER}"
+          echo "Pushed Android 1.0.${GITHUB_RUN_NUMBER} to $target." >> "$GITHUB_STEP_SUMMARY"
