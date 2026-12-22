@@ -38,20 +38,23 @@ assert.ok(g.attributes.uv.array.every(v=>v>=0 && v<=1))
 assert.equal(new Set(g.attributes.mechPivot.array).size,panels.length)
 for(const p of panels)assert.ok(p.userData.panel.index.array.every(i=>i<p.userData.panel.attributes.position.count))
 const blade=frame.getObjectByName('gnBlade')
-const tip=()=>blade.localToWorld(new T.Vector3(0,-102,-7.8))
+blade.userData.panel.computeBoundingBox()
+const reach=-blade.userData.panel.boundingBox.min.y
+assert.equal(reach,116)
+const tip=()=>blade.localToWorld(new T.Vector3(0,-reach,-7.8))
 const inGun=()=>blade.parent.worldToLocal(tip())
 const binder=()=>frame.getObjectByName('binder').localToWorld(new T.Vector3(0,-109,0))
 poseRaiser(frame)
-assert.ok(inGun().y>75 && binder().y<0)
+assert.ok(Math.abs(inGun().y-92)<1e-4 && binder().y<0)
 for(const s of [-1,1]){
   const boot=frame.getObjectByName('hip'+s).getObjectByName('boot')
   const foot=boot.localToWorld(new T.Vector3(0,0,-21)).sub(boot.getWorldPosition(new T.Vector3()))
   assert.ok(Math.abs(foot.y)<.001 && foot.x*s>0)
 }
 poseRaiser(frame,1)
-assert.ok(inGun().y>75 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
+assert.ok(Math.abs(inGun().y-92)<1e-4 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
 poseRaiser(frame,1,1)
-assert.ok(inGun().y<-125 && Math.abs(inGun().z)<1e-4)
+assert.ok(Math.abs(inGun().y+140)<1e-4 && Math.abs(inGun().z)<1e-4)
 const p={visualShipKey:'ooRaiser',x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0}
 const view=new ChaseFlight(), far={id:1,x:50,y:16,hp:5000,maxHp:5000,radius:5}
 const near={...far,id:2,y:69}
@@ -65,6 +68,17 @@ const binderPose=()=>rig.raiser.drives.map(({drive,binder},i)=>[
 ])
 poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0}},false,0,0)
 const stowed=binderPose()
+// Check the motion in both directions, including a reversal mid-draw.
+const inspect=burning=>{
+  poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0},burning},false,0,0)
+  assert.equal(rig.raiser.beam,0)
+  return rig.raiser.blade.localToWorld(new T.Vector3(0,-reach,-7.8))
+}
+const resting=inspect(0), halfway=inspect(.5)
+inspect(1)
+assert.ok(rig.sides[0].knee.rotation.x<-1.5 && rig.sides[1].knee.rotation.x>-.3,'cut needs a leading knee')
+assert.ok(Math.abs(rig.raiser.blade.rotation.x)<1e-6)
+assert.ok(inspect(.5).distanceTo(halfway)<1e-5 && inspect(0).distanceTo(resting)<1e-5)
 // Measure in the installed parts' own axes so turning the viewer cannot
 // make a thick wing pass the profile check. Include the local fit scale.
 function partSize(joint,limit=Infinity){
@@ -79,8 +93,8 @@ function partSize(joint,limit=Infinity){
 const jetSize=partSize(rig.frame.getObjectByName('pack'))
 assert.ok(jetSize.y>jetSize.x && jetSize.x>90 && jetSize.z<30,'interceptor silhouette')
 // Measure the blade beyond its hinge and collar, in its own fold plane.
-const edge=partSize(rig.raiser.blade,-15), point=partSize(rig.raiser.blade,-95)
-assert.ok(partSize(rig.raiser.blade).y>=102 && edge.z<14 && point.z<5.5,'slim blade must taper at full reach')
+const edge=partSize(rig.raiser.blade,-15), point=partSize(rig.raiser.blade,7-reach)
+assert.ok(edge.z<14 && point.z<5.5,'slim blade must taper at full reach')
 for(const {binder} of rig.raiser.drives){
   const panel=partSize(binder), end=partSize(binder,-72)
   assert.ok(panel.z<21 && end.z<5 && panel.y>130,'tapered stabilizer')

@@ -214,14 +214,14 @@ export function swordIII(){
 
 export function gnBlade(){
   const h=new Kit()
-  // Katana profile in the plane of the fold. The cutting edge sweeps
-  // up to the spine, ending on the original tip and beam axis.
+  // Extend the run between the fixed collar and the upswept point.
+  // After the axle offset the tip sits 116 units along the beam axis.
   // Each station gives length, edge, spine and half thickness.
   const sections=[
-    [23,-5.6,4.3,2.24],[34,-6.25,3.51,2.05],[46,-7.32,2.02,1.92],
-    [58,-8.21,.74,1.82],[70,-8.86,-.16,1.7],[82,-9.16,-.7,1.56],
-    [94,-9.04,-.88,1.43],[106,-8.51,-.74,1.31],[112,-8.06,-.58,1.2],
-    [116,-7.13,-.44,1.02],[120,-4.72,-.26,.75],[125,-.13,0,.12],
+    [23,-5.6,4.3,2.24],[34,-6.25,3.51,2.05],[48,-7.32,2.02,1.92],
+    [62,-8.21,.74,1.82],[76,-8.86,-.16,1.7],[91,-9.16,-.7,1.56],
+    [105,-9.04,-.88,1.43],[119,-8.51,-.74,1.31],[126,-8.06,-.58,1.2],
+    [130,-7.13,-.44,1.02],[134,-4.72,-.26,.75],[139,-.13,0,.12],
   ]
   for(const s of [-1,1]){
     // Both faces share one sharp edge, a polished bevel and a recessed

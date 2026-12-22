@@ -3,6 +3,7 @@ import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
 import type { ChaseView } from './chaseView'
 import { podLength } from './freedomArmor'
+import { showStarweaverSalvo } from './hangarStrike'
 import { HUNT_START, fullBurstPose, releasePose, undocked } from './dragoons'
 
 export type DragoonView={width:number;height:number;eye:Vector3;chase?:ChaseView}
@@ -58,7 +59,8 @@ const foldX=[6,1,5,0], foldY=[17,13,13,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
   const guns=rig.freedom!, full=fullBurstPose(salvo)
-  const brace=draw.inspection ? draw.burning??0 : salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
+  const demo=draw.inspection ? draw.burning??0 : 0
+  const brace=salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
   guns.pose=full
   guns.elapsed=salvo?.burst ? Math.max(0,salvo.age-HUNT_START) : 0
   guns.pulse=0
@@ -73,7 +75,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   // contact curve in reverse on approach, independent of the camera.
   const dock=draw.inspection?.fold ?? 1-rig.airborne
   const deployed=salvo ? Math.max(undocked(salvo,0),undocked(salvo,3)) : 0
-  const lock=Math.max(brace,deployed)
+  const lock=Math.max(demo,brace,deployed)
   const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-lock)
   const dive=Math.max(0,-rig.lift)*(1-lock)
   // Sweep the stowed tips aft to clear the floor in the low launch stance.
@@ -163,4 +165,5 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       b.pulse=state.flash
     }
   }
+  if(demo)showStarweaverSalvo(rig,demo)
 }

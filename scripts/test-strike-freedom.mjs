@@ -105,6 +105,9 @@ for(const side of rig.sides){
   assert.ok(Math.min(b-a,c-b,d-c)>.4,'cruise blades collapsed into pairs')
 }
 poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0,fold:0},burning:1},false,0,0)
+const [leadLeg,trailLeg]=rig.sides
+assert.ok(leadLeg.knee.rotation.x<-1.4 && trailLeg.knee.rotation.x>-.5,'salvo must tuck just the lead leg')
+assert.ok(rig.frame.rotation.z<-.2 && !rig.freedom.pose,'inspection bank should not trigger a live salvo')
 for(const side of rig.sides){
   const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)
   assert.ok(b-a>.3 && c-b>.85 && d-c>.3,'braced blades need a clear central firing lane')
