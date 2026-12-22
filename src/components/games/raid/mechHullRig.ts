@@ -567,7 +567,7 @@ function poseDragon(rig:MechRig,draw:LiveHullDraw,chase:boolean,time:number,redu
     const wingPower=1-.42*flat
     const lead=wingPower*(stroke+.15*climb-.18*dive+.26*growth)
     const trailAngle=wingPower*(lag-.44*stroke+.18*climb-.32*dive+.28*growth)
-    a.hinge!.rotation.set(.12*lead,s*(mix(show?-.94:side?-.84:-.41,chase?-.23:-.09,span)
+    a.hinge!.rotation.set(.12*lead,s*(mix(show?-.60:side?-.84:-.41,chase?-.23:-.09,span)
       +wingPower*(.12*climb-.26*dive+.16*growth)),0)
     sail.scale.set(mix(1.43,1.21,span),mix(1.55,1.23,span),1)
     sail.rotation.set((chase?.09:-.26)*span,0,mix(sweep+flare+.08*deck,.04,span)+.22*tuck*(1-span)+lead)

@@ -336,7 +336,7 @@ type ArmorFit = Record<string, readonly [number, number, number?]>
 // The martial suit keeps its articulated chest cover and six binders.
 // Match its shorter breastplate to the long thigh and shin pivots.
 const godFit: ArmorFit = {
-  head:[.83,.82,.92], chest:[.90,.92,.70], hatch:[.90,.90,.76],
+  head:[.83,.82,.92], chest:[.94,.96,.87], hatch:[.90,.90,.76],
   // Thin each folded or deployed fin in its own plane, keeping the hinge spacing.
   upper:[.965,.62], middle:[.965,.62], lower:[.965,.62],
   waist:[.95,.92,.95], shoulder:[1.02,.74,1.08], pack:[.87,.85,.84],
@@ -404,7 +404,7 @@ export function buildMechHull(ninja:boolean, surface:Texture|null=null, variant:
   if(freedom)part(freedomHipRails(),'hipRails',waist,0,-9)
   const chest=part(cuirass(style),'chest',frame,0,belt)
   if(god)part(blastDoor(),'hatch',chest,0,21.8,-24.6)
-  part(cockpit(style),'head',chest,0,neck-(freedom?2:0))
+  part(cockpit(style),'head',chest,0,neck-(freedom?2:god?3:0))
   const pack=part(turbine(style),'pack',chest,0,god?32:30,19)
   part(enginePair(ninja),'engines',pack,0,freedom?-16:ninja?-11:-6,freedom?14:ninja?16:21).rotation.x=-.71
   if(!ninja && !wing) {

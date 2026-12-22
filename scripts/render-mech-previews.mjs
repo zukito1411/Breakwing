@@ -53,8 +53,13 @@ try {
       }
       const images={}
       function render(landscape,inspection,crouch=0,deckContact){
-        model.rotation.set(inspection ? .10 : wing ? -.25 : .08,inspection ? (raiser ? -2.52 : justice ? 2.84 : key==='epyon' ? -2.95 : key==='godGundam' ? 2.50 : -2.88) : landscape ? (raiser ? -2.32 : justice ? -2.48 : wing ? -2.5+.18*crouch : -2.22) : 0,0,'YXZ')
-        poseMechHull(rig,{key,landscape,inspection,crouch,deckContact,burning},false,0,0)
+        // Favor a shallow three-quarter angle so the far wing and both
+        // shoulder assemblies clear the helmet in the selection card.
+        const displayYaw=raiser ? -2.71 : justice ? 2.84 : key==='epyon' ? -3.04 : key==='godGundam' ? 2.86 : -2.93
+        const flightYaw=raiser ? -2.32 : justice ? -2.48 : wing ? -2.5+.18*crouch : -2.22
+        model.rotation.set(inspection ? .10 : wing ? -.25 : .08,inspection ? displayYaw : landscape ? flightYaw : 0,0,'YXZ')
+        const pose=inspection ? {pitch:0,focus:0,fold:freedom?.22:justice?.79:1} : undefined
+        poseMechHull(rig,{key,landscape,inspection:pose,crouch,deckContact,burning},false,0,0)
         renderer.render(scene,camera)
       }
       // Fit both the tips and boots without stretching the model in either orientation.
