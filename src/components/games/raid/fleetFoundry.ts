@@ -589,7 +589,7 @@ export function guard(id:Frame){
   return a
 }
 
-export function turbine(id:Frame){
+export function turbine(id:Exclude<Frame,'tide'>){
   const a=new Armor(1.1),[p,q,t,l,w,m]=schemes[id],b=voidPaint
   a.hull(q,[[-24,23,13,0,6],[-10,38,28,0,7],[9,35,30,0,7],[19,25,19,0,5]])
   for(const s of pair){
@@ -608,18 +608,16 @@ export function turbine(id:Frame){
       a.spike(w,[s*13,0,11],[s*32,-32,20],11,11)
       a.spike(p,[s*14,-4,12],[s*22,-39,17],11,10)
     }
-    if(id==='mantis'||id==='tide'){
-      const h=id==='mantis'?44:71
+    if(id==='mantis'){
+      const h=44
       mirror(a,s)(q,10,12,[[7,1],[12,-h],[23,-h*.6],[22,8],[14,17]])
       mirror(a,s)(p,16,5,[[12,-1],[14,-h*.9],[23,-h*.58],[21,2]])
       mirror(a,s)(t,19,1.2,[[15,-14],[15,-h*.66],[18,-32],[18,-13]])
-      if(id==='mantis'){
-        f(q,14,7,[[15,6],[27,7],[36,18],[38,37],[31,32],[26,20]])
-        f(q,18,3,[[21,13],[33,21],[36,32],[29,24]])
-        f(l,20,1.8,[[25,19],[31,23],[34,28],[31,26]])
-        a.spike(m,[s*19,1,12],[s*36,-32,21],11,11)
-        a.spike(q,[s*18,5,18],[s*32,-24,24],10,7)
-      }
+      f(q,14,7,[[15,6],[27,7],[36,18],[38,37],[31,32],[26,20]])
+      f(q,18,3,[[21,13],[33,21],[36,32],[29,24]])
+      f(l,20,1.8,[[25,19],[31,23],[34,28],[31,26]])
+      a.spike(m,[s*19,1,12],[s*36,-32,21],11,11)
+      a.spike(q,[s*18,5,18],[s*32,-24,24],10,7)
     }
   }
   a.hull(id==='hound'?p:w,[[-17,3,7,0,18],[-4,14,12,0,18],[15,19,9,0,16],[22,8,5,0,12]])
@@ -630,7 +628,7 @@ export function turbine(id:Frame){
 
 // Bilateral construction: these parts sit on mirrored pivots. Each has
 // separate dorsal and ventral skins, an exposed spar and an inset light.
-export function foil(id:Frame,part:string){
+export function foil(id:Exclude<Frame,'tide'>,part:string){
   const a=new Armor(.93),[p,q,t,l,w,m]=schemes[id],b=voidPaint
   function skin(path:Outline,color:number,trim:number,depth=8,z=0){
     const x=path.reduce((v,c)=>v+c[0],0)/path.length
@@ -810,46 +808,43 @@ export function foil(id:Frame,part:string){
       hinge()
     }
   }else if(id==='kestrel'){
-    skin([[-8,-8],[13,13],[60,17],[103,3],[79,-2],[65,-11],[12,-17]],p,w,9)
-    skin([[34,-2],[67,-3],[86,-39],[59,-24]],q,t,5)
-    for(const d of pair){
-      a.plate(w,d*7,2,[[23,6],[56,12],[99,4],[70,2],[45,-5],[34,-5]])
-      a.plate(p,d*8,1.5,[[38,4],[62,9],[87,5],[60,6]])
-      a.plate(q,d*7,2,[[13,-9],[33,1],[51,-3],[55,-9]])
-      for(let j=0;j<3;j++)a.block(m,29+5*j,-5,d*8.5,2,6,1.4)
-    }
-    // Twin swept tail fins rise above the skiff's thrust line when the
-    // wings extend. The lower plane stays clear of the folding edge.
-    a.profile(p,24,6,[[3,8],[12,5],[35,-18],[41,-38],[20,-27],[8,-16],[3,-12]],.34)
-    a.profile(w,27.1,1.6,[[9,2],[34,-19],[38,-31],[32,-25],[24,-19]],.34)
-    a.profile(q,27.2,1.64,[[12,-7],[28,-22],[32,-29],[17,-18]],.34)
-    a.profile(t,27.3,1.62,[[12,-2],[25,-14],[21,-12]],.34)
-    a.profile(p,73,4,[[0,6],[7,5],[21,-12],[24,-23],[8,-15],[1,-10]],.57)
-    a.profile(w,75.1,1.5,[[5,4],[20,-12],[22,-18],[9,-8]],.57)
-    line(11,10,58,13,1.4,t,7);hinge()
-  }else if(id==='tide'){
-    // Split engine fairings around the drive axle. A swept porcelain
-    // trailing blade detaches visually from the shorter blue ram intake.
-    a.hull(q,[[-77,4,6,6,0],[-42,20,20,2,0],[-8,26,25,0,0],[15,24,24,-1,0],[28,9,15,-3,0]],.36)
-    a.plate(w,0,9,[[-13,16],[-9,34],[2,22],[-2,-9],[-8,-51],[-26,-105],[-25,-59],[-21,-9]])
-    a.plate(steel,0,12,[[-10,12],[-5,22],[-4,-30],[-19,-79],[-14,-39]])
+    // The beam runs from (10,14) to (101.5,4.4). Leave a shallow
+    // channel along that edge, parallel to the blade in both poses.
+    a.plate(q,0,3.6,[[-6,-7],[1,8],[10,13.4],[99,4.1],[103,2.4],[87,-3],[50,-12],[18,-16],[5,-12]])
+    a.plate(steel,0,2.4,[[7,11.8],[10,14],[101,4.4],[99,3.2],[41,8]])
+    a.plate(q,0,2.3,[[25,1],[64,-3],[90,-24],[83,-24],[49,-15],[33,-14]])
     for(const s of pair){
-      const plate=(c:number,z:number,d:number,poly:Outline)=>a.plate(c,z*s,d,poly)
-      plate(w,6.7,3.64,[[-12,19],[-7,33],[1,20],[-8,-39],[-26,-105],[-24,-58],[-19,-10]])
-      plate(m,8.7,1.41,[[-15,-12],[-12,-28],[-18,-61],[-21,-66],[-19,-24]])
-      plate(q,9.5,.81,[[-14,-9],[-11,-20],[-13,-24],[-16,-12]])
-      plate(w,10,6.3,[[-13,11],[-9,30],[3,29],[11,17],[13,-5],[1,-14],[-12,-2]])
-      plate(steel,13.44,1.46,[[-10,21],[-5,25],[4,23],[7,19],[-6,20]])
-      plate(0x244db3,13,4.4,[[-12,4],[-8,16],[2,19],[11,12],[14,1],[10,-31],[5,-66],[1,-77],[-8,-42]])
-      plate(0x3961c8,15.5,1.7,[[-11,2],[-7,13],[1,16],[8,11],[11,4],[3,-57],[-2,-65],[-7,-38]])
-      plate(q,16.4,1.3,[[7,9],[10,5],[8,-23],[4,-37],[4,-14]])
-      plate(p,16.61,1.26,[[-10,4],[-4,10],[4,11],[3,-33],[-1,-61],[-8,-27]])
-      plate(m,17.24,.68,[[-8,-19],[3,-22],[3,-23],[-8,-20]])
-      for(let j=0;j<3;j++)plate(b,17.37,.8,[[-5,7-j*3],[2,8-j*3],[2,9-j*3],[-5,8-j*3]])
-      a.mark(w,2,-3,-12,s*17.35,8,2.28)
+      const face=(c:number,z:number,d:number,poly:Outline)=>a.plate(c,s*z,d,poly,.085)
+      // Exposed flaperon below the trailing edge and a single continuous
+      // spar. All the paint and fasteners taper with the section below.
+      face(0x861934,1.26,.65,[[39,-9],[64,-6],[87,-23],[64,-16],[51,-14]])
+      face(p,1.6,.45,[[47,-12],[67,-9],[87,-23],[78,-20]])
+      face(t,1.9,.32,[[58,-12],[68,-11],[84,-21],[67,-12]])
+      face(p,1.95,1.28,[[1,4],[11,12],[97,3.1],[103,2.25],[76,-5.6],[54,-8],[38,-12],[18,-14],[4,-9]])
+      face(0xe33842,2.6,.54,[[10,11.6],[59,6.6],[90,3.5],[49,4.8],[16,9.3]])
+      face(w,2.65,.68,[[19,9.8],[31,9.4],[58,-.5],[96,2.9],[76,-3.8],[51,-5.8],[32,2]])
+      face(q,2.63,.64,[[9,-8],[18,6],[24,4],[42,-6],[32,-10],[17,-12]])
+      face(0xa81d35,2.94,.66,[[6,4],[14,10],[18,8],[13,-5],[20,-13],[9,-10]])
+      face(steel,3,.39,[[18,2],[25,1],[32,-4],[36,-6],[19,-9],[16,-5]])
+      for(let i=0;i<4;i++){
+        const x=18+i*3.5,y=1-i*1.48
+        face(b,3.24,.32,[[x,y],[x+2.1,y-1],[x+4,-7.4],[x+2,-7.2]])
+      }
+      face(w,3.28,.37,[[9,5],[13,8.5],[14,7.5],[10,3.5]])
+      face(t,3.1,.38,[[32,8.9],[53,6.6],[45,6],[35,7]])
+      face(q,2.73,.49,[[68,5.4],[70,5.2],[76,-4.3],[74,-4.7]])
+      face(l,2.87,.5,[[91,.9],[101,2.4],[98,1.1],[91,-.55]])
     }
-    a.tube(q,[-3,0,0],[15,0,0],7,7,10)
-    for(let j=0;j<3;j++)a.tube(j===2?l:m,[14+j,-3,1],[15+j,-3,1],5-j,5-j,12)
+    a.taperDepth(.0078)
+    // Short canted rudder at the engine end. Build it after tapering so
+    // it stands clear of the skin without thickening the outer wing.
+    a.profile(p,19,2.35,[[1,6],[5,3],[19,-14],[21,-24],[14,-21],[3,-12],[1,-7]],.42)
+    for(const s of pair){
+      a.profile(w,19+1.16*s,.41,[[5,.6],[18,-14],[19.9,-21],[17,-17],[12,-11]],.42)
+      a.profile(q,19+1.17*s,.4,[[6,-6],[15,-17],[16,-19],[7,-11]],.42)
+    }
+    a.tube(q,[0,0,-4.2],[0,0,4.2],6.3,6.3,12)
+    a.tube(m,[0,0,-4.5],[0,0,4.5],4.8,4.8,12)
   }else if(id==='vesper'){
     const top=part==='upper'
     a.hull(q,[[-74,3.2,3.7],[-51,6.75,6],[-17,13,9.8],[0,10,10],[4,7,6]],.3)

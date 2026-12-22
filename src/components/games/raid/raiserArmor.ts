@@ -1,5 +1,5 @@
-import { guard as guardPlate, cockpit, cuirass, foil, turbine, finishFrame } from './fleetFoundry'
-import { drive, jets, swordIII, gnBlade, gnHinge } from './raiserFlight'
+import { guard as guardPlate, cockpit, cuirass, finishFrame } from './fleetFoundry'
+import { interceptor, stabilizer, drive, jets, swordIII, gnBlade, gnHinge } from './raiserFlight'
 import { Group, MeshStandardMaterial, type Texture } from 'three'
 import { packMech } from './mechBody'
 import { tallFrame } from './mechStance'
@@ -217,10 +217,10 @@ export function raiserFrame(){
   const body=cuirass('tide').mount(frame,'chest',0,belt)
   pelvis().mount(frame,'waist',0,belt)
   cockpit('tide').mount(body,'head',0,neck+midriff-3,-2.95)
-  const pack=turbine('tide').mount(body,'pack',0,29+midriff,23.5)
+  const pack=interceptor().mount(body,'pack',0,29+midriff,23.5)
   // Keep the docking point fixed and carry the jet sockets with the hull.
-  pack.scale.set(1.2,1.18,1.14)
-  pack.rotation.x=-.21
+  pack.scale.set(1.2,1.18,.87)
+  pack.rotation.x=-.155
   jets().mount(pack,'engines',0,-22,-5)
   const mirror=(parent:Group,name:string,s:number)=>{
     const joint=new Group()
@@ -233,7 +233,7 @@ export function raiserFrame(){
     const side=mirror(body,'side',s)
     const shoulder=guardPlate('tide').mount(side,'shoulder',18,32+midriff,0)
     const gn=drive().mount(shoulder,'drive',31,8,-2)
-    foil('tide','panel').mount(gn,'binder',24,-1,1.4).scale.set(1.06,1.07,1.06)
+    stabilizer().mount(gn,'binder',24,-1,1.4).scale.set(1.06,1.07,1.06)
     const upper=arm().mount(side,'arm',30,31+midriff,0)
     const elbow=forearm().mount(upper,'elbow',0,-29)
     const fist=hand(s>0).mount(elbow,'hand',0,-30)

@@ -71,7 +71,9 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
       const spread=mix(.36+.05*demo,.17,flight)
       p.arm.rotation.set(pitch-elbow,0,spread,'XYZ')
       p.elbow.rotation.set(elbow,0,0)
-      p.hand.rotation.set(.035*recoil,0,-.10)
+      // Keep the folded blade under the delta on the display stand.
+      // Return to the normal grip as the blade unfolds.
+      p.hand.rotation.set(show?-.26*(1-deploy):.035*recoil,0,-.10)
     }else{
       p.arm.rotation.set(-.06-.32*flight,0,.27+.30*flight,'ZXY')
       p.elbow.rotation.set(.29+.46*flight,0,0)

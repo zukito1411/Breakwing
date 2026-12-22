@@ -65,6 +65,23 @@ const binderPose=()=>rig.raiser.drives.map(({drive,binder},i)=>[
 ])
 poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0}},false,0,0)
 const stowed=binderPose()
+// Measure in the installed parts' own axes so turning the viewer cannot
+// make a thick wing pass the profile check. Include the local fit scale.
+function partSize(joint,limit=Infinity){
+  const bounds=new T.Box3(), point=new T.Vector3(), {position,mechPivot}=g.attributes
+  for(let i=0;i<position.count;i++){
+    if(mechPivot.getX(i)===joint.userData.pivot && position.getY(i)<limit)
+      bounds.expandByPoint(point.fromBufferAttribute(position,i).multiply(joint.scale))
+  }
+  assert.ok(!bounds.isEmpty())
+  return bounds.getSize(point)
+}
+const jetSize=partSize(rig.frame.getObjectByName('pack'))
+assert.ok(jetSize.y>jetSize.x && jetSize.x>90 && jetSize.z<30,'interceptor silhouette')
+for(const {binder} of rig.raiser.drives){
+  const panel=partSize(binder), end=partSize(binder,-72)
+  assert.ok(panel.z<21 && end.z<5 && panel.y>130,'tapered stabilizer')
+}
 const assertBinders=(expected,max=1e-6)=>{
   for(const [i,joints] of binderPose().entries())for(const [j,q] of joints.entries())
     assert.ok(q.angleTo(expected[i][j])<max,`binder ${i} hinge ${j} moved`)
