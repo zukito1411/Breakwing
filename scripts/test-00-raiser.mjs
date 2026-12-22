@@ -38,20 +38,23 @@ assert.ok(g.attributes.uv.array.every(v=>v>=0 && v<=1))
 assert.equal(new Set(g.attributes.mechPivot.array).size,panels.length)
 for(const p of panels)assert.ok(p.userData.panel.index.array.every(i=>i<p.userData.panel.attributes.position.count))
 const blade=frame.getObjectByName('gnBlade')
-const tip=()=>blade.localToWorld(new T.Vector3(0,-102,-7.8))
+blade.userData.panel.computeBoundingBox()
+const reach=-blade.userData.panel.boundingBox.min.y
+assert.equal(reach,116)
+const tip=()=>blade.localToWorld(new T.Vector3(0,-reach,-7.8))
 const inGun=()=>blade.parent.worldToLocal(tip())
 const binder=()=>frame.getObjectByName('binder').localToWorld(new T.Vector3(0,-109,0))
 poseRaiser(frame)
-assert.ok(inGun().y>75 && binder().y<0)
+assert.ok(Math.abs(inGun().y-92)<1e-4 && binder().y<0)
 for(const s of [-1,1]){
   const boot=frame.getObjectByName('hip'+s).getObjectByName('boot')
   const foot=boot.localToWorld(new T.Vector3(0,0,-21)).sub(boot.getWorldPosition(new T.Vector3()))
   assert.ok(Math.abs(foot.y)<.001 && foot.x*s>0)
 }
 poseRaiser(frame,1)
-assert.ok(inGun().y>75 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
+assert.ok(Math.abs(inGun().y-92)<1e-4 && frame.getObjectByName('chest').worldToLocal(binder()).z>100)
 poseRaiser(frame,1,1)
-assert.ok(inGun().y<-125 && Math.abs(inGun().z)<1e-4)
+assert.ok(Math.abs(inGun().y+140)<1e-4 && Math.abs(inGun().z)<1e-4)
 const p={visualShipKey:'ooRaiser',x:50,y:82,hp:8,fireCooldown:0,specialCooldown:0,invuln:0}
 const view=new ChaseFlight(), far={id:1,x:50,y:16,hp:5000,maxHp:5000,radius:5}
 const near={...far,id:2,y:69}
@@ -65,6 +68,37 @@ const binderPose=()=>rig.raiser.drives.map(({drive,binder},i)=>[
 ])
 poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0}},false,0,0)
 const stowed=binderPose()
+// Check the motion in both directions, including a reversal mid-draw.
+const inspect=burning=>{
+  poseMechHull(rig,{key:'ooRaiser',inspection:{pitch:0,focus:0},burning},false,0,0)
+  assert.equal(rig.raiser.beam,0)
+  return rig.raiser.blade.localToWorld(new T.Vector3(0,-reach,-7.8))
+}
+const resting=inspect(0), halfway=inspect(.5)
+inspect(1)
+assert.ok(rig.sides[0].knee.rotation.x<-1.5 && rig.sides[1].knee.rotation.x>-.3,'cut needs a leading knee')
+assert.ok(Math.abs(rig.raiser.blade.rotation.x)<1e-6)
+assert.ok(inspect(.5).distanceTo(halfway)<1e-5 && inspect(0).distanceTo(resting)<1e-5)
+// Measure in the installed parts' own axes so turning the viewer cannot
+// make a thick wing pass the profile check. Include the local fit scale.
+function partSize(joint,limit=Infinity){
+  const bounds=new T.Box3(), point=new T.Vector3(), {position,mechPivot}=g.attributes
+  for(let i=0;i<position.count;i++){
+    if(mechPivot.getX(i)===joint.userData.pivot && position.getY(i)<limit)
+      bounds.expandByPoint(point.fromBufferAttribute(position,i).multiply(joint.scale))
+  }
+  assert.ok(!bounds.isEmpty())
+  return bounds.getSize(point)
+}
+const jetSize=partSize(rig.frame.getObjectByName('pack'))
+assert.ok(jetSize.y>jetSize.x && jetSize.x>90 && jetSize.z<30,'interceptor silhouette')
+// Measure the blade beyond its hinge and collar, in its own fold plane.
+const edge=partSize(rig.raiser.blade,-15), point=partSize(rig.raiser.blade,7-reach)
+assert.ok(edge.z<14 && point.z<5.5,'slim blade must taper at full reach')
+for(const {binder} of rig.raiser.drives){
+  const panel=partSize(binder), end=partSize(binder,-72)
+  assert.ok(panel.z<21 && end.z<5 && panel.y>130,'tapered stabilizer')
+}
 const assertBinders=(expected,max=1e-6)=>{
   for(const [i,joints] of binderPose().entries())for(const [j,q] of joints.entries())
     assert.ok(q.angleTo(expected[i][j])<max,`binder ${i} hinge ${j} moved`)
@@ -188,7 +222,7 @@ for(const hp of [3,4]){
   fireDuel(normal,16,view,[far],s=>strengths.push(s.damage))
   fireDuel(melee,16,view,[near],()=>{})
   advanceDuel(melee,.19,view,[near],(_,power)=>strengths.push(power))
-  assert.ok(!isDuelBurst(melee) && !melee.invuln && !normal.invuln,'passive Trans-Am does not block hits')
+  assert.ok(!isDuelBurst(melee) && !melee.invuln && !normal.invuln,'passive Redline does not block hits')
   assert.deepEqual(strengths,hp===3?[19,95]:[16,83])
 }
 for(const pointer of [null,{x:70,y:82}]){
@@ -238,7 +272,7 @@ for(const key of ['ooRaiser','infiniteJustice']){
 }
 const sortie=pilot(6,'infiniteJustice')
 assert.ok(beginDuel(sortie,false,16,23))
-assert.ok(!isDuelBurst(sortie) && !sortie.invuln,'Fatum-01 tap does not shield the pilot')
+assert.ok(!isDuelBurst(sortie) && !sortie.invuln,'Skiff tap does not shield the pilot')
 for(const key of ['ooRaiser','infiniteJustice']){
   const owner=pilot(3,key), power=[]
   const capital={...far,isBoss:true,maxHp:10000,hp:10000}
@@ -278,7 +312,7 @@ assert.ok(ghosts(70,35,true)>0)
 assert.equal(ghosts(300,35,true),0,'stationary afterimages expire')
 assert.equal(ghosts(350,60,false),0,'healing above 3 HP removes the effect')
 passiveWake.dispose()
-console.log('00 Raiser |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
+console.log('Ion Strider |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
 
 if(process.argv[2]){
   // Convert the game's vertex paint into portable glTF PBR finishes.
@@ -288,7 +322,7 @@ if(process.argv[2]){
   const finishes=[
     material('Ceramic white',.34,.13),material('Cobalt lacquer',.285,.23),
     material('Joint alloy',.33,.52),material('Vermilion',.275,.21),material('Solar gold',.25,.36),
-    material('GN condenser',.14,.28,0x0a2616),material('Optical slit',.18,.24,0x05c79e),
+    material('Ion condenser',.14,.28,0x0a2616),material('Optical slit',.18,.24,0x05c79e),
     material('Particle edge',.19,.25,0x005837),
   ]
   for(const p of panels){
@@ -337,13 +371,13 @@ if(process.argv[2]){
       tracks.push(new T.QuaternionKeyframeTrack(p.name+'.quaternion',times,samples[i]))
   })
   const root=new T.Group()
-  root.name='00 Raiser'
+  root.name='Ion Strider'
   root.rotation.y=Math.PI
   root.scale.setScalar(.085)
   root.add(frame)
   const box=new T.Box3().setFromObject(frame,true)
   frame.position.y=-box.min.y
-  const clip=new T.AnimationClip('GN Sword III | Deploy and sweep',-1,tracks)
+  const clip=new T.AnimationClip('arc blade | Deploy and sweep',-1,tracks)
   globalThis.FileReader=class {
     async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend()}
   }

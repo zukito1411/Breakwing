@@ -133,7 +133,7 @@ const SHIP_OPTIONS = [
   { key: 'xwing', name: 'Crosswing Nova' },
   { key: 'spaceEt', name: 'Space Jet' },
   { key: 'mesiah', name: 'Mesiah' },
-  { key: 'coreLander', name: 'God Gundam' },
+  { key: 'coreLander', name: 'Kiln Titan' },
 ]
 
 const getShipName = (shipKey: string) => SHIP_OPTIONS.find((ship) => ship.key === shipKey)?.name ?? 'Black Comet'

@@ -3,6 +3,7 @@ import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
 import type { ChaseView } from './chaseView'
 import { podLength } from './freedomArmor'
+import { showStarweaverSalvo } from './hangarStrike'
 import { HUNT_START, fullBurstPose, releasePose, undocked } from './dragoons'
 
 export type DragoonView={width:number;height:number;eye:Vector3;chase?:ChaseView}
@@ -48,15 +49,18 @@ export function braceLimbs(p:MechRig['sides'][number],brace:number){
   p.boot.rotation.x=lerp(p.boot.rotation.x,-.28,brace)
 }
 
-// Four sockets per yoke. The top and bottom pairs fold at different depths.
-const spread=[.65,1.39,1.99,2.76], burst=[.56,1.01,2.13,2.62]
-const folded=[2.744,3.018,2.753,3.04]
-const hingeX=[9,6,1,-7], hingeY=[5,-2,-12,0]
-const foldX=[5,5,8,3], foldY=[21,15,15,9]
+// Angles run clockwise from the vertical on the right yoke. Cruise
+// shows four separate rays. Bracing opens a clear firing lane between
+// the two upper and two lower blades. Each pair stacks in its own plane.
+const spread=[.62,1.38,1.94,2.78], burst=[.61,1.08,2.06,2.57]
+const folded=[2.745,3.085,2.765,3.107]
+const hingeX=[5,9,8,2], hingeY=[9,2,-6,-10]
+const foldX=[6,1,5,0], foldY=[17,13,13,9]
 export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:DragoonView){
   const salvo=draw.dragoons
   const guns=rig.freedom!, full=fullBurstPose(salvo)
-  const brace=draw.inspection ? draw.burning??0 : salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
+  const demo=draw.inspection ? draw.burning??0 : 0
+  const brace=salvo?.burst ? full : salvo ? releasePose(salvo.age) : 0
   guns.pose=full
   guns.elapsed=salvo?.burst ? Math.max(0,salvo.age-HUNT_START) : 0
   guns.pulse=0
@@ -71,7 +75,7 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   // contact curve in reverse on approach, independent of the camera.
   const dock=draw.inspection?.fold ?? 1-rig.airborne
   const deployed=salvo ? Math.max(undocked(salvo,0),undocked(salvo,3)) : 0
-  const lock=Math.max(brace,deployed)
+  const lock=Math.max(demo,brace,deployed)
   const fold=Math.max(dock,Math.max(0,Math.min(1,rig.lift*1.35)))*(1-lock)
   const dive=Math.max(0,-rig.lift)*(1-lock)
   // Sweep the stowed tips aft to clear the floor in the low launch stance.
@@ -85,13 +89,13 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
   for(const p of rig.sides){
     const hinge=p.hinge!, binders=p.binders!
     if(draw.inspection){
-      p.arm.rotation.z=.409
-      p.elbow.rotation.z=-.266
-      p.hand.rotation.z=-.21
+      // Clear the hip rails, then counter the arm's outward roll at
+      // the wrist so the rifles hang straight without twisting the grips.
+      p.arm.rotation.z=.34
+      p.hand.rotation.z=-p.arm.rotation.z
       p.thigh.rotation.z+=.027
       p.boot.rotation.z-=.027
     }
-    if(p.rail)p.rail.rotation.z=draw.inspection ? .42*(1-brace) : 0
     if(full){
       // Spread both upper arms, bend the elbows forward and lift the
       // rifles above the waist pair. The left boot trails the right.
@@ -116,18 +120,21 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
     }else if(brace)braceLimbs(p,brace)
     hinge.rotation.set(-.04-.055*fold+.09*dive-.31*clearance,
       -p.side*(.13-.035*fold+(sideView?.45*(1-clearance):0)),0,'YXZ')
-    hinge.children[0].rotation.z=.065-1.03*fold
-    hinge.children[0].position.set(3-7*fold,2+11*fold,4.5+3*fold)
+    hinge.children[0].rotation.z=.09-.33*fold
+    hinge.children[0].position.set(-3-3*fold,1+11*fold,8+7*fold)
     if(salvo && view)hinge.updateWorldMatrix(true,false)
     for(let i=0;i<4;i++){
       const b=binders[i],idx=i+(p.side>0?4:0)
       b.separation=salvo?undocked(salvo,idx):0
       const open=lerp(spread[i],burst[i],lock)+(i<2?-.12:.085)*dive
-      const fan=i%2===0?-.10:.12
-      const angle=lerp(open+(i===1?.14:i===2?-.11:0)*deployed+fan*full,folded[i],fold)
+      const fan=i%2===0?-.075:.075
+      // Let the leading pair clear the folded stack first, then fan
+      // the lower pair down without crossing the upper sockets.
+      const phase=fold+(i<2?-.32:.32)*fold*(1-fold)
+      const angle=lerp(open+fan*full,folded[i],phase)
       b.rail.rotation.set(lerp(-.045+.03*i,-.046+.012*i,fold),0,-angle,'ZXY')
       b.rail.position.set(lerp(hingeX[i],foldX[i],fold),lerp(hingeY[i],foldY[i],fold),
-        lerp((i%2)*4-2,(i<2?-5:8)+i%2*2.5,fold))
+        lerp((i%2)*4-2,(i<2?-7:8)+i%2*2,fold))
       b.blade.rotation.z=(i%2?-1:1)*.21*b.separation
       const pod=b.pod
       pod.position.set(0,52,0)
@@ -158,4 +165,5 @@ export function poseFreedom(rig:MechRig,draw:LiveHullDraw,chase:boolean,view?:Dr
       b.pulse=state.flash
     }
   }
+  if(demo)showStarweaverSalvo(rig,demo)
 }

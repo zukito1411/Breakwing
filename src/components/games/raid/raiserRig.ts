@@ -1,4 +1,5 @@
 import { poseRaiserStrike } from './raiserMotion'
+import { showIonStriderCut } from './hangarStrike'
 import { Vector3, type Object3D } from 'three'
 import { contacts, SLASH } from './duel'
 import { RAISER_AUTHORED_BURST_SECONDS as FINISH, RAISER_BURST_SECONDS, raiserBurstPoseTime } from './raiserTransAm'
@@ -66,19 +67,22 @@ export function poseRaiserCombat(rig:MechRig,draw:LiveHullDraw,chase:boolean,cli
     drive.rotation.set(0,0,.41)
     binder.rotation.set(-.24+.045*trim,.41,-.085+.06*trim,'ZXY')
     if(p.side===1){
-      const elbow=mix(.31+.32*demo,.62+(sideView?.52:0)+.12*recoil,flight)
-      const pitch=mix(show?.56+.49*demo:1.45,aim,flight)
-      const spread=mix(.36+.05*demo,.17,flight)
+      const elbow=mix(.31,.62+(sideView?.52:0)+.12*recoil,flight)
+      const pitch=mix(show?.56:1.45,aim,flight)
+      const spread=mix(.36,.17,flight)
       p.arm.rotation.set(pitch-elbow,0,spread,'XYZ')
       p.elbow.rotation.set(elbow,0,0)
-      p.hand.rotation.set(.035*recoil,0,-.10)
+      // Stow the longer tip behind the shoulder, clear of the drive
+      // and backpack through the first part of the unfolding arc.
+      p.hand.rotation.set(show?.14*(1-deploy):.035*recoil,0,-.10)
     }else{
       p.arm.rotation.set(-.06-.32*flight,0,.27+.30*flight,'ZXY')
       p.elbow.rotation.set(.29+.46*flight,0,0)
       p.hand.rotation.set(0,0,-.09)
     }
   }
-  if(cut || prep)poseRaiserStrike(rig,prep?prep-1:t,cut?.move??0,!!prep || burst,chase,sideView,climb,reduced,prep?prep-1:elapsed)
+  if(demo)showIonStriderCut(rig,demo)
+  else if(cut || prep)poseRaiserStrike(rig,prep?prep-1:t,cut?.move??0,!!prep || burst,chase,sideView,climb,reduced,prep?prep-1:elapsed)
   const open=.29*flight+.67*deploy
   for(let i=0;i<gn.fingers.length;i++)gn.fingers[i].rotation.z=-1.55+open*(1.37-.087*i)
 }

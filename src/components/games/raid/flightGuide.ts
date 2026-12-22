@@ -10,10 +10,10 @@ export const guideText = {
 }
 
 const rebornsGuide: Record<LanguageCode,[string,string,string,string,string]> = {
-  en:['GN Buster Rifle, saber and Fin Fangs','Cannon','Reverse into armored artillery mode. Tap again to return.','TRANS-AM','Deploy all twelve Fangs and finish with a rifle beam.'],
-  zh:['GN破坏步枪、光束军刀与浮游炮','加农','切换至重炮形态，再次点击复原。','TRANS-AM','释放十二枚浮游炮，最后发射步枪光束。'],
-  ja:['GNバスターライフル、サーベル、フィンファング','キャノン','砲撃形態に変形。再タップで戻る。','TRANS-AM','ファング12基で包囲し、ライフルでとどめを刺す。'],
-  ko:['GN 버스터 라이플, 사벨과 핀 팡','캐논','포격 모드로 전환합니다. 다시 누르면 복귀합니다.','TRANS-AM','팡 12기를 전개하고 라이플 빔으로 마무리합니다.'],
+  en:['Siege rifle, saber and seekers','Cannon','Reverse into armored artillery mode. Tap again to return.','REDLINE','Deploy all twelve seekers and finish with a rifle beam.'],
+  zh:['离子破坏步枪、光束军刀与浮游炮','加农','切换至重炮形态，再次点击复原。','REDLINE','释放十二枚浮游炮，最后发射步枪光束。'],
+  ja:['イオンライフル、サーベル、追尾ドローン','キャノン','砲撃形態に変形。再タップで戻る。','REDLINE','ドローン12基で包囲し、ライフルでとどめを刺す。'],
+  ko:['Ion 버스터 라이플, 사벨과 추적 드론','캐논','포격 모드로 전환합니다. 다시 누르면 복귀합니다.','REDLINE','드론 12기를 전개하고 라이플 빔으로 마무리합니다.'],
 }
 
 export function modelGuide(model: CoreLanderModel, language: LanguageCode) {
@@ -26,10 +26,10 @@ export function modelGuide(model: CoreLanderModel, language: LanguageCode) {
     spiegel: [g.ninja, hud.barrage, t.barrage],
     wingGundam: [g.rifle, hud.buster, t.wing],
     epyon: [g.striker, hud.dragon, t.dragon, 'Excalibur', t.blade],
-    strikeFreedom: [h.freedomAttack, 'DRAGOON', t.pods, 'Full Burst', t.burst],
-    infiniteJustice: [h.infiniteJusticeAttack, 'Fatum-01', t.lifter, 'Infinite Assault', t.assault],
+    strikeFreedom: [h.freedomAttack, 'SWARM', t.pods, 'Full Burst', t.burst],
+    infiniteJustice: [h.infiniteJusticeAttack, 'Skiff', t.lifter, 'Talon Dive', t.assault],
     reborns: rebornsGuide[language],
-    ooRaiser: [h.raiserAttack, 'Trans-Am', t.raiser],
+    ooRaiser: [h.raiserAttack, 'Redline', t.raiser],
   }
   const [attack, tap, tapEffect, hold, holdEffect] = entries[model]
   const keys = t.tap + ' · ' + tap + (hold ? '   /   ' + t.hold + ' 3s · ' + hold : '')

@@ -85,6 +85,33 @@ pose(0)
 const open=bindings[0].rail.rotation.z
 const angles=()=>bindings.map(b=>b.rail.rotation.z)
 const cruising=angles()
+// In both resting views the bores hang straight in chest space, even
+// when we return from the wide strike pose.
+for(const fold of [1,0]){
+  const inspection={pitch:0,focus:0,fold}
+  poseMechHull(rig,{...draw,inspection,burning:1},false,0,0)
+  poseMechHull(rig,{...draw,inspection},false,0,0)
+  for(const {rail} of rig.sides){
+    const inChest=y=>rig.chest.worldToLocal(rail.localToWorld(model.position.clone().set(0,y,freedomTip[2])))
+    const bore=inChest(freedomTip[1]).sub(inChest(0)).normalize()
+    assert.ok(Math.abs(bore.x)<.02 && bore.y<-.9,'inspection rifle splayed out from the wrist')
+  }
+}
+// The rear inspection shows the same four rays per side as free flight.
+assert.deepEqual(angles(),cruising)
+for(const side of rig.sides){
+  const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)
+  assert.ok(a<Math.PI/4 && b<Math.PI/2 && c>Math.PI/2 && d>3*Math.PI/4)
+  assert.ok(Math.min(b-a,c-b,d-c)>.4,'cruise blades collapsed into pairs')
+}
+poseMechHull(rig,{...draw,inspection:{pitch:0,focus:0,fold:0},burning:1},false,0,0)
+const [leadLeg,trailLeg]=rig.sides
+assert.ok(leadLeg.knee.rotation.x<-1.4 && trailLeg.knee.rotation.x>-.5,'salvo must tuck just the lead leg')
+assert.ok(rig.frame.rotation.z<-.2 && !rig.freedom.pose,'inspection bank should not trigger a live salvo')
+for(const side of rig.sides){
+  const [a,b,c,d]=side.binders.map(b=>-b.rail.rotation.z)
+  assert.ok(b-a>.3 && c-b>.85 && d-c>.3,'braced blades need a clear central firing lane')
+}
 // Liftoff precedes leg extension. All eight rails must be free to open
 // while crouching, then retrace the same path as the pilot returns.
 for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
@@ -102,7 +129,7 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
     assert.ok(side.apron.rotation.x>0,'skirt did not lift with the crouched thigh')
     for(const {pod} of side.binders){
       const tip=pod.localToWorld(model.position.clone().set(0,123,0))
-      assert.ok(tip.y>sole.y,'parked DRAGOON tip crossed the deck')
+      assert.ok(tip.y>sole.y,'parked SWARM tip crossed the deck')
     }
   }
   const rising=deck(.5)
@@ -282,4 +309,4 @@ for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
   assert.ok(rig.hipRails.rotation.x===0)
 }
 beams.dispose()
-console.log('Strike Freedom: tap, hold, cooldowns, 12 synchronized weapons, co-op, targeting, flight and docking passed')
+console.log('Starweaver: tap, hold, cooldowns, 12 synchronized weapons, co-op, targeting, flight and docking passed')

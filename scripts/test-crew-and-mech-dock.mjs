@@ -12,18 +12,18 @@ for(const landscape of[false,true]){
  assert.equal(lib.sampleMechDock(5.4,landscape,true),null)
  for(const reduced of[false,true])for(const hz of[30,60,120])for(let i=0;i<lib.CARRIER_LAUNCH_SECONDS*hz;i++){
   const age=i/hz,ship=lib.sampleCarrierLaunch(age,landscape,reduced),pose=lib.sampleMechDock(age,landscape,reduced)
-  if(ship.backdrop>0)assert.equal(pose?.frame,1,'Gundam changes its crouched pose while still inside the dock')
+  if(ship.backdrop>0)assert.equal(pose?.frame,1,'Frame changes its crouched pose while still inside the dock')
   if(pose&&pose.frame!==1)assert.equal(ship.backdrop,0,'flight transition must begin only outside')
  }
 }
 for(const model of['godGundam','spiegel'])for(let frame=0;frame<4;frame++)for(const [x,y,a]of lib.getMechDockNozzles(model,frame).roots){assert.ok(Number.isFinite(x)&&Number.isFinite(y));assert.ok(a>0&&a<.04)}
-for(const [file,height] of [
+for(const [file,height,width=1536] of [
  ['god-gundam-launch-v3.webp',1024], ['spiegel-launch-v1.webp',1024],
- ['god-gundam-flight-v4.webp',1024], ['god-gundam-actions-v3.webp',1024],
- ['god-gundam-burning-flight-v5.webp',1024], ['god-gundam-burning-actions-v4.webp',1024],
+ ['god-gundam-flight-v4.webp',1024], ['spiegel-actions-v1.webp',1024],
+ ['god-gundam-burning-flight-v5.webp',1024], ['god-gundam-burning-two-palm-v1.webp',1024,2304], ['god-gundam-two-palm-v1.webp',1024,2304],
 ]){
- const b=readFileSync(new URL('../art/source-ships/sideview/'+file,import.meta.url))
+ const b=readFileSync(new URL('../public/assets/ships/sideview/'+file,import.meta.url))
  assert.equal(b.toString('ascii',12,16),'VP8X');assert.ok(b[20]&16,file+' must retain its silhouette alpha')
- assert.equal(b.readUIntLE(24,3)+1,1536);assert.equal(b.readUIntLE(27,3)+1,height)
+ assert.equal(b.readUIntLE(24,3)+1,width);assert.equal(b.readUIntLE(27,3)+1,height)
 }
-console.log('Crew eased patrol stops; Gundam ready/crouch/lift/fly timing, pose-mounted nozzles and alpha assets passed')
+console.log('Crew eased patrol stops; Frame ready/crouch/lift/fly timing, pose-mounted nozzles and alpha assets passed')

@@ -268,7 +268,7 @@ export function drawChaseAttacks(ctx:Context,view:ChaseView,enemies:readonly Ene
 export function drawChaseBoss(ctx:Context,view:ChaseView,boss:Enemy,w:number,h:number) {
   if (boss.hp<=0 || sampleCommandBossCloak(boss)>.8) return
   const stage=boss.bossArtStage
-  const name=boss.bossKind==='devil'?'Devil Gundam':getGenericBossArt(boss.bossKind??null,stage)?.name
+  const name=boss.bossKind==='devil'?'Abyssal Maw':getGenericBossArt(boss.bossKind??null,stage)?.name
     ?? campaignContact(boss.bossKind==='squid'?5:boss.bossKind==='snake'?10:15)?.name ?? ''
   const width=Math.min(262,w*.31), size=Math.max(10,Math.min(14,h*.028))
   const hp=sat(boss.hp/Math.max(1,boss.maxHp))

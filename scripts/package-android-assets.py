@@ -7,7 +7,7 @@ import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-RELEASE = "android-3d-assets-v2"
+RELEASE = "android-nightly-assets-v1"
 BASE_URL = f"https://github.com/zukito1411/Breakwing/releases/download/{RELEASE}/"
 MEDIA_METADATA_SUFFIXES = {".txt", ".json"}
 

@@ -2,7 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { MechRig } from './mechHullRig'
 import type { LiveHullDraw } from './liveHullBridge'
 import { braceTorso, braceLimbs, weaponWorld, type DragoonView } from './freedomRig'
-import { cannonTip } from './justiceArmor'
+import { cannonTip, lifterDepth } from './justiceArmor'
 import { contacts, newPose, sampleJustice, windupSeconds } from './justiceMotion'
 import { RAISER_BURST_SECONDS, RAISER_RUSH_PASS_SECONDS } from './raiserTransAm'
 import { fatumBrace, fatumSeparation, FINISH, SLASH } from './duel'
@@ -118,7 +118,7 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
   const portrait=!chase && !draw.landscape && !draw.inspection
   const back=portrait ? (rush ? 1-armed : 1) : 0
   const stow=Math.max(ease(.18,.88,fold),back*(1-Math.max(brace,out)))
-  j.cannons.position.z=cannonTip[2]+11*stow
+  j.cannons.position.z=cannonTip[2]+(11*lifterDepth+1.6)*stow
   j.cannons.rotation.x=Math.PI*stow
   // Flight already resolves screen-up for each view. Let the attached
   // engines follow that throttle, yielding to the detached jet on release.
@@ -128,7 +128,10 @@ export function poseJustice(rig:MechRig,draw:LiveHullDraw,chase:boolean,reduced:
   const cruise=chase ? -1.265 : -1.455
   const flightPitch=mix(cruise,-1.595,armed)+(chase?.63:.53)*rise
   const saddleY=3-10*fold+landing*2+armed*2-41*back*(1-fold)
-  jet.position.set(0,saddleY+7*rise,26-3*fold+landing*5+armed*2+4*rise)
+  // Seat the thinner shell against the harness when flat. The aircraft
+  // still swings clear of the shoulders before its guns pitch forward.
+  const inset=8*Math.max(fold,back)
+  jet.position.set(0,saddleY+7*rise,26-3*fold-inset+landing*5+armed*2+4*rise)
   jet.rotation.set(mix(mix(flightPitch,-.095,back),-.045-.47*landing,fold),0,0)
   jet.scale.setScalar(size)
   j.guard.position.set(0,0,0)

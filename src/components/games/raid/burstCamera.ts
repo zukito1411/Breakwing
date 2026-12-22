@@ -186,7 +186,7 @@ export class BurstCamera {
     key.position.lerp(this.dir.set(-.48,.89,-1).transformDirection(frame).multiplyScalar(1800).add(key.target.position),f)
     fill.position.lerp(this.dir.set(.94,.28,.71).transformDirection(frame).multiplyScalar(1800).add(fill.target.position),f)
     key.color.lerp(this.keyColorScratch.setHex(0xfff1df),f)
-    fill.color.lerp(this.keyColorScratch.setHex(raiser?0xff3b67:justice?0xff86ca:saber?0x77ffba:model==='godGundam'?0xff9846:0x79c7ff),f)
+    fill.color.lerp(this.keyColorScratch.setHex(raiser?0xff3b67:justice?0xff86ca:saber?0xff3741:model==='godGundam'?0xff9846:0x79c7ff),f)
     key.intensity=mix(this.keyPower,3.64,f)
     fill.intensity=mix(this.fillPower,2.96,f)
     sky.intensity=mix(this.skyPower,1.28,f)

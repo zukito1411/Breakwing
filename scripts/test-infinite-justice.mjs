@@ -85,6 +85,21 @@ const jet=rig.justice.jet,start=jet.matrixWorld.clone()
 // Check the packed surfaces after articulation, including the mirrored
 // underside. A shorter outer panel must still clear the engine when raised.
 const {position,mechPivot}=mesh.geometry.attributes
+// Measure the lifting surface in wing space, excluding its inboard rudder.
+// Slimming the airfoil must not move the beam rail or cut off the tip.
+for(const {wing,edge} of rig.justice.wings){
+  let outerDepth=0, tipDepth=0, span=0
+  for(let i=0;i<position.count;i++){
+    if(mechPivot.getX(i)!==wing.userData.pivot)continue
+    const x=position.getX(i), z=Math.abs(position.getZ(i))
+    span=Math.max(span,x)
+    if(x>=38)outerDepth=Math.max(outerDepth,z)
+    if(x>=85)tipDepth=Math.max(tipDepth,z)
+  }
+  assert.ok(outerDepth<3 && tipDepth<1.4 && tipDepth<outerDepth)
+  const beamEnd=new Vector3(0,-92,0).applyQuaternion(edge.quaternion).add(edge.position)
+  assert.ok(span>=beamEnd.x && span-beamEnd.x<3)
+}
 function wingSpan(fold) {
   draw.inspection={fold}
   pose()
@@ -253,4 +268,4 @@ assert.equal(light.mesh.geometry.drawRange.count,0)
 assert.ok(jet.matrixWorld.equals(start))
 light.dispose()
 beams.dispose()
-console.log('Infinite Justice verified at 30/60/120 Hz, both attacks, independent pilots, cannon origins and docking.',mesh.geometry.index.count/3,'triangles')
+console.log('Red Kestrel verified at 30/60/120 Hz, both attacks, independent pilots, cannon origins and docking.',mesh.geometry.index.count/3,'triangles')

@@ -235,7 +235,7 @@ function SpecialHoldMeter({press, pilot, side}: {press:SpecialPress; pilot:Playe
   },[press])
   if(!tenths || pilot.hp<=0 || pilot.specialCooldown>0)return null
   const model=pilot.visualShipKey
-  const skill=model==='reborns'?'TRANS-AM':model==='infiniteJustice'?'Infinite Assault':model==='strikeFreedom'?'Full Burst'
+  const skill=model==='reborns'?'REDLINE':model==='infiniteJustice'?'Talon Dive':model==='strikeFreedom'?'Full Burst'
     :model==='epyon' && !pilot.epyon?.excaliburCooldown?'Excalibur':null
   if(!skill)return null
   const seconds=tenths/10, duration=EXCALIBUR_HOLD_MS/1000
@@ -8564,8 +8564,8 @@ export function GradiusRaid({
         recordMark(enemy,hit)
         enemy.hp-=directHit(enemy,enemy.x,power,'special')
         enemy.hitFlash=.18
-        spawnSparks(enemy.x,enemy.y,'#afff56',enemy.isBoss?36:9,8,-.52,lift)
-        addRipple(enemy.x,enemy.y,'#68ff94',enemy.isBoss?24:7,lift)
+        spawnSparks(enemy.x,enemy.y,'#ff7951',enemy.isBoss?36:9,8,-.52,lift)
+        addRipple(enemy.x,enemy.y,'#ff203e',enemy.isBoss?24:7,lift)
         if(enemy.hp<=0)markEnemyDefeatedBySuit(enemy)
         else playBossCriticalStinger(enemy)
       }
@@ -8941,7 +8941,9 @@ export function GradiusRaid({
           }
           const hitColor = bossShielded ? '#fbbf24' : fighterShielded ? '#8eeaff'
             : isOrganicBoss(enemy) ? (enemy.bossKind==='snake'?'#b8f571':'#fb87e6')
-            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61' : shot.kind.startsWith('epyon') || shot.kind==='freedomRay' ? '#70ff87' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
+            : enemy.isMiniBoss || enemy.eliteFighter ? '#ffba61'
+            : shot.kind==='epyonSlash' ? '#ff4242' : shot.kind==='epyonLash' ? '#ff966b'
+            : shot.kind==='epyonRay' || shot.kind==='freedomRay' ? '#70ff87' : shot.kind === 'wingRail' ? '#48ffdb' : shot.kind === 'laser' || shot.kind === 'needle' ? '#8defff'
             : shot.kind === 'rocket' || shot.kind === 'homing' ? '#ffb45d' : enemy.isBoss ? '#fff7ad' : enemy.isMiniBoss ? '#e9d5ff' : '#fca5a5'
           spawnSparks(hitX, hitY, hitColor, tracer ? 2 : enemy.isBoss ? 10 : enemy.isMiniBoss ? 7 : 4, enemy.isBoss || enemy.isMiniBoss ? 6 : 4,
             bossShielded ? undefined : getHullImpactDirection(contact.x - enemy.x, contact.y - enemy.y, shot.vx, shot.vy), hitLift)
@@ -9962,20 +9964,20 @@ export function GradiusRaid({
     const hint=hold ? '✦ '+hold+'s' : hudText.holdExcalibur
     if(pilot.visualShipKey==='reborns'){
       const s=pilot.reborns, remaining=Math.ceil(s?.cooldown??0)
-      const form=s?.cannon?'Gundam':'Cannon'
+      const form=s?.cannon?'Frame':'Cannon'
       const tapText=form+(remaining?' '+remaining+'s':'')
       return {ready:rebornsReady(pilot),action:charging?'burst':form.toLowerCase(),charging,hint,tapText,
-        holdText:charging?'TRANS-AM':hint,title:tapText+' · TRANS-AM '+hint}
+        holdText:charging?'REDLINE':hint,title:tapText+' · REDLINE '+hint}
     }
     if(justice){
-      const tapText=tap?'F-01 '+tap+'s':'FATUM-01'
-      const holdText=hold?'Assault '+hold+'s':charging?'Infinite Assault':hint
-      const title='Fatum-01'+(tap?' '+tap+'s':'')+' · Infinite Assault '+(hold?hold+'s':hudText.holdExcalibur)
+      const tapText=tap?'SK '+tap+'s':'SKIFF'
+      const holdText=hold?'Dive '+hold+'s':charging?'Talon Dive':hint
+      const title='Skiff'+(tap?' '+tap+'s':'')+' · Talon Dive '+(hold?hold+'s':hudText.holdExcalibur)
       return {ready:duelReady(pilot),action:charging || (tap && !hold)?'burst':'tap',charging,hint,tapText,holdText,title}
     }
-    const tapText=tap ? 'DRG '+tap+'s' : 'DRAGOON'
+    const tapText=tap ? 'SWM '+tap+'s' : 'SWARM'
     const holdText=hold ? 'Burst '+hold+'s' : charging ? 'Full Burst' : hint
-    const title=(tap ? 'DRAGOON '+tap+'s' : hudText.launchDragoons)+' · Full Burst '+(hold ? hold+'s' : hudText.holdExcalibur)
+    const title=(tap ? 'SWARM '+tap+'s' : hudText.launchDragoons)+' · Full Burst '+(hold ? hold+'s' : hudText.holdExcalibur)
     return {ready:freedomReady(pilot),action:burst?'burst':'tap',charging,hint,tapText,holdText,title}
   }
   const freedom=usingFreedom ? freedomHud(player,0) : undefined
@@ -10043,11 +10045,11 @@ export function GradiusRaid({
     }
   }
   const transAm = specialModel === 'ooRaiser'
-  const specialLabel = transAm ? 'Trans-Am' : epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
-    : epyonAction === 'dragon' ? hudText.dragon : specialModel==='infiniteJustice' ? 'FATUM-01' : usingFreedom ? 'DRAGOON' : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
-  const specialLaunchLabel = transAm ? 'Trans-Am' : freedom ? freedom.title : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
-  const specialLockedLabel = transAm ? 'Trans-Am' : specialModel==='reborns' ? 'Cannon · TRANS-AM' : specialModel==='infiniteJustice' ? 'Fatum-01 · Infinite Assault' : usingFreedom ? hudText.dragoonLocked : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
-  const specialCoolingLabel = transAm ? 'Trans-Am '+hudText.cooldown : specialModel==='infiniteJustice' ? 'Infinite Assault '+hudText.cooldown : usingFreedom ? 'Full Burst '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
+  const specialLabel = transAm ? 'Redline' : epyonAction === 'excalibur' ? 'Excalibur' : epyonAction === 'suit' ? hudText.suit
+    : epyonAction === 'dragon' ? hudText.dragon : specialModel==='infiniteJustice' ? 'SKIFF' : usingFreedom ? 'SWARM' : usingWing ? hudText.buster : usingGodBarrage ? hudText.barrage : hudText.nuke
+  const specialLaunchLabel = transAm ? 'Redline' : freedom ? freedom.title : usingEpyon ? (player.epyon?.dragon ? hudText.toSuit : hudText.toDragon)+' · Excalibur '+bladeHint : usingWing ? hudText.launchBuster : usingGodBarrage ? hudText.launchBarrage : hudText.launchNuke
+  const specialLockedLabel = transAm ? 'Redline' : specialModel==='reborns' ? 'Cannon · REDLINE' : specialModel==='infiniteJustice' ? 'Skiff · Talon Dive' : usingFreedom ? hudText.dragoonLocked : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterLocked : usingGodBarrage ? hudText.barrageLocked : hudText.nukeLocked
+  const specialCoolingLabel = transAm ? 'Redline '+hudText.cooldown : specialModel==='infiniteJustice' ? 'Talon Dive '+hudText.cooldown : usingFreedom ? 'Full Burst '+hudText.cooldown : usingEpyon ? hudText.switchMode : usingWing ? hudText.busterCooling : usingGodBarrage ? hudText.barrageCooling : hudText.nukeCooling
   const specialAvailableLabel = transAm || usingFreedom || usingEpyon ? specialLaunchLabel : usingWing ? hudText.busterAvailable : usingGodBarrage ? hudText.barrageAvailable : hudText.nukeAvailable
   const nukeDisplay = freedom ? freedom.tapText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? `${nukeCooldown}s` : specialLabel
   const nukeHint = freedom ? freedom.holdText : snapshot.phase === 'playing' && snapshot.nukeCooldown > 0 ? hudText.cooldown
@@ -10168,7 +10170,7 @@ export function GradiusRaid({
     }
     const charging = hudPlayer === player ? epyonAction === 'excalibur'
       : sameScreenCoop ? specialPress[1].icon(hudPlayer.epyon) === 'excalibur' : Boolean(hudPlayer.epyon?.excaliburCharge)
-    const label = model==='ooRaiser' ? 'Trans-Am' : model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
+    const label = model==='ooRaiser' ? 'Redline' : model==='epyon' ? charging ? 'Excalibur' : hudPlayer.epyon?.dragon ? hudText.suit : hudText.dragon : model === 'wingGundam'
       ? hudText.buster : usesBarrage ? hudText.barrage : hudText.nuke
     const cooldown = Math.ceil(hudPlayer.specialCooldown ?? 0)
     const hint = cooldown > 0
@@ -10374,7 +10376,7 @@ export function GradiusRaid({
         <button className="raid__nuke-quick raid__blade-p2" data-mech-skill={coopAlly.visualShipKey}
           data-freedom-action={secondFreedom?.action} data-charging={secondFreedom?.charging || undefined}
           data-epyon-action={coopAlly.visualShipKey==='epyon' ? specialPress[1].icon(coopAlly.epyon) : undefined} type="button" {...specialControls(1)}
-          aria-label={coopAlly.visualShipKey==='ooRaiser' ? 'P2 Trans-Am' : secondFreedom ? 'P2 '+secondFreedom.title : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
+          aria-label={coopAlly.visualShipKey==='ooRaiser' ? 'P2 Redline' : secondFreedom ? 'P2 '+secondFreedom.title : 'P2 '+hudText.switchMode+' · Excalibur '+hudText.holdExcalibur}>
           {secondFreedom && <small className="raid__blade-hint">{secondFreedom.hint}</small>}
           {coopAlly.visualShipKey==='epyon' && <small className="raid__blade-hint">{secondCooldown ? '⚔ '+secondCooldown+'s' : hudText.holdExcalibur}</small>}
           <b>P2</b>

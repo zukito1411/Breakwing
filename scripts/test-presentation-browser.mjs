@@ -119,7 +119,7 @@ try {
     assert.equal(await deck.getAttribute('data-dock-clamp-release'),'0','clamps grip the vehicle during briefing')
     assert.equal(await deck.getAttribute('data-ladder-extension'),'1','boarding ladder must be deployed')
     await page.screenshot({path:`presentation-review/${name}-docked.png`})
-    if(item.model)assert.equal(await page.locator('.raid__fx-canvas').getAttribute('data-mech-dock-frame'),'1','Gundam must hold the reference crouch on the deck')
+    if(item.model)assert.equal(await page.locator('.raid__fx-canvas').getAttribute('data-mech-dock-frame'),'1','Frame must hold the reference crouch on the deck')
     const angle=await deck.getAttribute('data-fan-angle')
     if(reduced){
       await page.waitForTimeout(500)
@@ -308,7 +308,7 @@ try {
     const raid = recovery.locator('.raid')
     await recovery.waitForFunction(() => document.querySelector('.raid')?.getAttribute('data-carrier-stage') === 'approach', {}, { timeout: 75000 })
     await recovery.screenshot({ path: 'presentation-review/mesiah-recovery-approach.png' })
-    await briefing.getByRole('heading', { name: 'Intercept Devil Gundam' }).waitFor({ timeout: 60000 })
+    await briefing.getByRole('heading', { name: 'Intercept Abyssal Maw' }).waitFor({ timeout: 60000 })
     assert.equal(await raid.getAttribute('data-carrier-stage'), 'docked')
     assert.equal(await raid.locator('.raid__carrier-deck').getAttribute('data-dock-clamp-release'), '0')
     assert.equal(await briefing.locator('.raid__carrier-back').count(), 0)
@@ -343,7 +343,7 @@ try {
     assert.match(await paragraph.getAttribute('aria-label'), /backup channel/)
     await finishLine()
     await advance.click()
-    assert.match(await paragraph.getAttribute('aria-label'), /draw Devil Gundam away from the carrier/)
+    assert.match(await paragraph.getAttribute('aria-label'), /draw Abyssal Maw away from the carrier/)
     await briefing.locator('.raid__carrier-skip').click()
     await recovery.locator('.raid__boss-warning').waitFor({ timeout: 75000 })
     assert.equal(await briefing.count(), 0)
@@ -355,7 +355,7 @@ try {
     // The boss warning starts before Devil Gundam enters firing range. Software rendering can slow that approach.
     await recovery.waitForFunction(() => window.playedAudio.includes('/audio/boss/beam-charge.ogg') &&
       ['/audio/boss/beam-fire.ogg', '/audio/boss/creature-strike.ogg'].some(path => window.playedAudio.includes(path)), {}, { timeout: 90000 })
-    console.log('Mesiah briefing switches between commander and enemy; Devil Gundam has its own battle music and timed attack sounds')
+    console.log('Mesiah briefing switches between commander and enemy; Abyssal Maw has its own battle music and timed attack sounds')
   } finally {
     await recovery.close()
   }

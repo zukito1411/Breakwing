@@ -14,9 +14,35 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/components/games/raid/epyonArmor'
   export * from './src/components/games/raid/mechHullRig'
 `},bundle:true,write:false,format:'esm',platform:'browser'})
-const {epyonWave,ChaseView,ChaseFlight,drawChaseWave,drawExcalibur,waveSegments,SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
+const {epyonWave,ChaseView,ChaseFlight,drawChaseWave,drawEpyonWave,drawEpyonCharge,drawExcalibur,waveSegments,SpecialPress,startExcalibur,advanceExcalibur,excaliburDamage,excaliburContact,plantedReach,plantedHalfSpan,cutAngles,cutRelease,buildMechHull,epyonCooldown,fireEpyon,switchEpyon,buildEpyon,rigMechHull,poseMechHull}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const body=buildEpyon(null),rig=rigMechHull(body)
+// Check the packed edge independently of the camera-facing glow. The
+// blade remains visible when the wrist rolls or the glow is occluded.
+{
+  const {mechPivot,color,mechLight}=body.children.find(o=>o.isMesh).geometry.attributes
+  let vertices=0
+  for(let i=0;i<color.count;i++){
+    if(mechPivot.getX(i)!==rig.dragon.edge.userData.pivot)continue
+    assert(color.getX(i)>color.getY(i) && color.getX(i)>color.getZ(i),'crimson blade')
+    assert.equal(mechLight.getX(i),4,'the edge must emit light')
+    vertices++
+  }
+  assert(vertices>0)
+  const colors=[]
+  const ctx={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){},
+    moveTo(){},lineTo(){},quadraticCurveTo(){},fill(){colors.push(this.fillStyle)}}
+  for(const side of [true,false]){
+    drawEpyonWave(ctx,{angle:0,epyonAge:.22},0,0,100,false,side)
+    drawEpyonCharge(ctx,{excaliburCharge:1,fold:0},0,0,150,side,false)
+  }
+  assert(colors.length>0)
+  for(const paint of colors){
+    const [r,g,b]=paint.startsWith('#') ? paint.slice(1).match(/../g).map(x=>parseInt(x,16))
+      : paint.slice(5).split(',').map(Number)
+    assert(r>g && r>b,'Canvas sword effects must match the red edge')
+  }
+}
 const target=new Vector3(-542,18,23)
 const draw={key:'epyon',landscape:true}
 const marks=new Set()
@@ -340,8 +366,8 @@ const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
 const suit=dimensions(body,'epyon')
 const god=dimensions(buildMechHull(false),'godGundam')
 const spiegel=dimensions(buildMechHull(true),'spiegel')
-assert(spiegel.upper>.28 && spiegel.upper<.34 && Math.abs(spiegel.height/wing.height-1)<.04,'Spiegel proportions')
-assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'God Gundam proportions')
+assert(spiegel.upper>.28 && spiegel.upper<.34 && Math.abs(spiegel.height/wing.height-1)<.04,'Glass Mantis proportions')
+assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'Kiln Titan proportions')
 assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
 assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
 assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')
@@ -356,4 +382,4 @@ for(const {boot} of rig.sides){
   assert(Math.abs(Math.abs(sole.x)-288*plantedHalfSpan)<.001,'boots must match the deck shadows')
 }
 
-console.log('Epyon proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')
+console.log('Rift Hound proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')

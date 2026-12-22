@@ -1381,7 +1381,7 @@ async function testInformationLayouts() {
       assert.ok(reachable, `Ship roster clipped at ${width}×${height}`)
       await model.tap()
       await page.locator('.gundam-picker [data-model="ooRaiser"]').tap()
-      assert.match(await model.innerText(), /00 Raiser/i)
+      assert.match(await model.innerText(), /Ion Strider/i)
       await roster.first().tap()
       await back()
       await press('Leaderboards')

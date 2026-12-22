@@ -255,7 +255,7 @@ export function getRaidPlayerVisualShipKey(player: Player, progress: ReturnType<
 }
 
 export function getRaidGundamName(visualKey: string) {
-  return visualKey === 'reborns' ? 'Reborns Gundam' : visualKey === 'ooRaiser' ? '00 Raiser' : visualKey === 'infiniteJustice' ? 'Infinite Justice' : visualKey === 'strikeFreedom' ? 'Strike Freedom' : visualKey === 'epyon' ? 'Gundam Epyon' : visualKey === 'wingGundam' ? 'Wing Gundam' : visualKey === 'spiegel' ? 'Gundam Spiegel' : 'God Gundam'
+  return visualKey === 'reborns' ? 'Crimson Reversal' : visualKey === 'ooRaiser' ? 'Ion Strider' : visualKey === 'infiniteJustice' ? 'Red Kestrel' : visualKey === 'strikeFreedom' ? 'Starweaver' : visualKey === 'epyon' ? 'Rift Hound' : visualKey === 'wingGundam' ? 'Cirrus' : visualKey === 'spiegel' ? 'Glass Mantis' : 'Kiln Titan'
 }
 
 export function getCoreLanderCombatModelFromVisualShipKey(visualShipKey?: string | null): CoreLanderCombatModel | null {

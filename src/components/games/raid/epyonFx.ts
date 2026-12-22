@@ -48,7 +48,7 @@ export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: numb
     const len = (.09+.33*u)*(1-.38*Math.abs(px))
     const flare = .014*(1-u)
     const dx = px*len*.54
-    ctx.fillStyle = i%3 ? 'rgba(50,255,75,.49)' : 'rgba(199,255,50,.7)'
+    ctx.fillStyle = i%3 ? 'rgba(255,33,47,.49)' : 'rgba(255,124,58,.7)'
     ctx.beginPath()
     ctx.moveTo(px-flare,py+u*.09)
     ctx.quadraticCurveTo(px-dx*.8,py+len*.23,px-dx,py+len)
@@ -56,7 +56,7 @@ export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: numb
     ctx.fill()
     if (reduced) continue
     const sx = px+dx*.37, sy = py+len+.15*u
-    ctx.fillStyle = i%2 ? '#c6ff7f' : '#31ff61'
+    ctx.fillStyle = i%2 ? '#ffb385' : '#ff2632'
     ctx.beginPath()
     ctx.moveTo(sx-.008,sy)
     ctx.lineTo(sx+.008,sy)
@@ -68,15 +68,15 @@ export function drawEpyonWave(ctx: CanvasRenderingContext2D, shot: Shot, x: numb
     ctx.moveTo(side*1.09,.47)
     ctx.quadraticCurveTo(side*.64,-.14,side*.10,-.22)
     ctx.quadraticCurveTo(side*.63,-.11,side*1.09,.47)
-    ctx.fillStyle = 'rgba(178,255,81,.75)'
+    ctx.fillStyle = 'rgba(255,124,78,.75)'
     ctx.fill()
   }
   ctx.restore()
 }
 const widths = [.93,.66,.47,.34,.235,.142,.059]
 const colors = [
-  'rgba(16,250,100,.055)', 'rgba(10,250,45,.12)', 'rgba(12,255,61,.2)',
-  'rgba(8,250,54,.32)', 'rgba(36,255,25,.55)', 'rgba(116,255,55,.78)', '#eaffcf',
+  'rgba(244,3,52,.055)', 'rgba(250,5,42,.12)', 'rgba(255,6,38,.2)',
+  'rgba(255,10,22,.32)', 'rgba(255,28,22,.55)', 'rgba(255,95,64,.78)', '#ffebe3',
 ]
 
 const ridge=new Float32Array((waveSegments+1)*3)
@@ -206,7 +206,7 @@ function drawSweep(ctx:CanvasRenderingContext2D,blade:Blade,age:number,reduced:b
     // Translucent fan behind the moving hand. Its outer edge is the
     // path the tip actually took, including perspective foreshortening.
     ctx.globalAlpha=heat*(reduced?.11:.27)
-    ctx.fillStyle='#24ff68'
+    ctx.fillStyle='#ff152b'
     ctx.beginPath()
     ctx.moveTo(a.x,a.y)
     ctx.lineTo(a.tx,a.ty)
@@ -272,7 +272,7 @@ export function drawExcalibur(ctx:CanvasRenderingContext2D,state:import('./epyon
       ctx.beginPath()
       ctx.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r)
       ctx.lineTo(x+Math.cos(a)*r*.64,y+Math.sin(a)*r*.64)
-      ctx.strokeStyle=i%2?'#56ff8e':'#cfff6c'
+      ctx.strokeStyle=i%2?'#ff3549':'#ffb378'
       ctx.lineWidth=1.6
       ctx.stroke()
     }
