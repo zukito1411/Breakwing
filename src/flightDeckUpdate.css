@@ -102,3 +102,8 @@
 #root .home-settings__sections {grid-auto-rows:max-content;align-items:start}
 #root .raid__panel--settings > .flight-comfort,#root .home-settings__sections > .flight-comfort { min-height:max-content; width:100%; flex:none }
 #root .home-settings__sections > .trial-button {width:100%}
+
+@media (orientation: landscape) and (min-width: 960px) and (min-height: 540px) {
+  /* A square sprite must fit the thumbnail height without expanding a grid row. */
+  #root .raid-hangar__ship-thumb { display: block; }
+}
