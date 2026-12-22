@@ -8,19 +8,19 @@ const gold=0xffb626, brass=0xac5711, glint=0xffe47c, red=0xd71631, wine=0x7e102a
 const sides=[-1,1]
 type Outline=[number,number][]
 type Head={
-  shell:number, skirt:number, brow:number, eye:number, chin:number,
-  // Outer eye corner, height of the inside corner, jaw width, chin width and cheek tip.
+  shell:number, skirt:number, brow:number, eye:number, chin:number, rail:number,
+  // Outer brow corner, height of the inside corner, jaw width, chin width and cheek tip.
   eyeX:number, eyeY:number, inner:number, jaw:number, keel:number, tip:[number,number]
 }
 const heads:Record<Frame,Head>={
-  kiln:    {shell:white,skirt:pearl,brow:white,eye:0x17fd46,chin:red,eyeX:8.9,eyeY:16.9,inner:14.3,jaw:6.1,keel:5.8,tip:[6.4,1.6]},
-  mantis:  {shell:0x24314b,skirt:ink,brow:mist,eye:0x19eeb1,chin:ink,eyeX:9.9,eyeY:15.7,inner:14.6,jaw:5.2,keel:4,tip:[4.7,2.7]},
-  cirrus:  {shell:white,skirt:pearl,brow:white,eye:0x00ed66,chin:red,eyeX:8.5,eyeY:16.5,inner:14.1,jaw:5.45,keel:4.5,tip:[4.6,-.35]},
-  hound:   {shell:0xa51531,skirt:0x490d24,brow:0xca1532,eye:0xff970d,chin:red,eyeX:9.7,eyeY:18.4,inner:13.7,jaw:5.4,keel:4.2,tip:[6.5,-1.2]},
-  loom:    {shell:white,skirt:0x1d3871,brow:pearl,eye:0x12e6ff,chin:0xb41430,eyeX:9.3,eyeY:17.1,inner:13.85,jaw:5.5,keel:4.3,tip:[5.35,.5]},
-  kestrel: {shell:0xc41634,skirt:wine,brow:white,eye:0x09f88c,chin:wine,eyeX:9.35,eyeY:16,inner:13.85,jaw:5.85,keel:4.7,tip:[8,1.2]},
-  tide:    {shell:white,skirt:0x1a4083,brow:cobalt,eye:0x2aff65,chin:red,eyeX:8.65,eyeY:16.3,inner:14.65,jaw:5.95,keel:5.1,tip:[6.9,3.3]},
-  vesper:  {shell:pearl,skirt:0x561328,brow:gold,eye:0x23bbff,chin:0xb11228,eyeX:8.2,eyeY:17.4,inner:14.2,jaw:5.3,keel:4.35,tip:[4.9,.65]},
+  kiln:    {shell:white,skirt:pearl,brow:white,eye:0x17fd46,chin:red,rail:red,eyeX:8.9,eyeY:16.9,inner:14.3,jaw:6.1,keel:5.8,tip:[6.4,1.6]},
+  mantis:  {shell:0x24314b,skirt:ink,brow:mist,eye:0x19eeb1,chin:ink,rail:mist,eyeX:9.9,eyeY:15.7,inner:14.6,jaw:5.2,keel:4,tip:[4.7,2.7]},
+  cirrus:  {shell:white,skirt:pearl,brow:white,eye:0x00ed66,chin:red,rail:steel,eyeX:8.5,eyeY:16.5,inner:14.1,jaw:5.45,keel:4.5,tip:[4.6,-.35]},
+  hound:   {shell:0xa51531,skirt:0x490d24,brow:0xca1532,eye:0xffbd12,chin:red,rail:gold,eyeX:9.7,eyeY:18.4,inner:13.7,jaw:5.4,keel:4.2,tip:[6.5,-1.2]},
+  loom:    {shell:white,skirt:0x1d3871,brow:pearl,eye:0x12e6ff,chin:0xb41430,rail:gold,eyeX:9.3,eyeY:17.1,inner:13.85,jaw:5.5,keel:4.3,tip:[5.35,.5]},
+  kestrel: {shell:0xc41634,skirt:wine,brow:white,eye:0x09f88c,chin:wine,rail:wine,eyeX:9.35,eyeY:16,inner:13.85,jaw:5.85,keel:4.7,tip:[8,1.2]},
+  tide:    {shell:white,skirt:0x1a4083,brow:cobalt,eye:0x2aff65,chin:red,rail:cobalt,eyeX:8.65,eyeY:16.3,inner:14.65,jaw:5.95,keel:5.1,tip:[6.9,3.3]},
+  vesper:  {shell:pearl,skirt:0x561328,brow:gold,eye:0x23bbff,chin:0xb11228,rail:brass,eyeX:8.2,eyeY:17.4,inner:14.2,jaw:5.3,keel:4.35,tip:[4.9,.65]},
 }
 function flank(a:Armor,s:number){
   return (paint:number,z:number,depth:number,path:Outline,rake=0,tilt=0)=>
@@ -64,68 +64,42 @@ function shell(a:Armor,id:Frame,h:Head){
 }
 
 function eyes(a:Armor,s:number,id:Frame,h:Head){
-  const f=flank(a,s), {eyeX:x,eyeY:y,inner:i}=h
-  const narrow=id==='mantis'||id==='hound', lower=narrow?i-1.05:i-1.37
-  // Black gaskets surround two independent recessed lenses. Keep a band
-  // of shadow above each eye even after the material adds its emission.
-  f(gap,-16.3,2.9,[[.15,12],[1,17],[11,20.5],[10.6,14],[6.2,10.4],[1.5,11.3]],.33)
-  f(id==='hound'?brass:steel,-17.92,.45,[[1.15,i-.35],[x+.35,y+.17],[x-1,y-1.9],[5.4,lower-.56],[2.3,lower-.28]],.33)
-  f(h.eye,-18.12,.4,[[1.58,i-.2],[x,y],[x-1.84,y-1.57],[5.2,lower],[2.68,lower+.12]],.33)
-  f(id==='hound'?glint:0xbaffca,-18.36,.11,[[2.69,i-.46],[x-1.64,y-.64],[5.23,lower+.6],[3.9,lower+.56]],.33)
-  f(ink,-18.45,.8,[[.5,i+.04],[x+.5,y+.21],[11,19.7],[2.5,17.2]],.33)
-  f(h.brow,-18.98,1.12,[[0,i-.54],[1.8,i+2.58],[11.6,y+3.5],[10.6,y+.97],[4,i+1.3]],.33)
-  // Close the negative space under the optics with a tapered orbital rim.
+  const f=flank(a,s), x=h.eyeX-.8, y=h.eyeY-(id==='hound'?1.15:.32), i=h.inner-.23
+  // Keep the recess wide, but set the glass in from both ends. The lower
+  // bevel and glint follow the same brow angle on every frame.
+  const top=(u:number)=>i+(y-i)*(u-2.1)/(x-2.1)
+  const height=id==='mantis'?1.02:1.29
   const rim=id==='hound'?wine:id==='mantis'?steel:id==='tide'?cobalt:pearl
-  f(rim,-18.25,.56,[[1.46,11.96],[5.38,lower-.62],[x-.22,y-1.44],
+  const trim=id==='loom'?gold:id==='kiln'||id==='kestrel'?red:id==='hound'?brass:h.skirt
+  f(gap,-16.3,2.9,[[.15,12],[1,17],[11,20.5],[10.6,14],[6.2,10.4],[1.5,11.3]],.33)
+  f(rim,-18.25,.56,[[1.34,11.94],[5.38,11.82],[x+.6,y-1.03],
     [7.4,10.9],[5.96,9.08],[4.69,10.44]],.36)
-  if(id==='kiln'||id==='loom'||id==='kestrel'){
-    f(id==='loom'?gold:red,-18.62,.45,[[2,lower-.31],[5.5,lower-.5],[x-.52,y-1.61],[7.2,11.76],[4.6,11.35]],.34)
-  }
+  f(trim,-18.62,.45,[[1.77,i-.77],[x+.68,y-.29],[x-.89,top(x-.89)-height-1.05],
+    [3.12,i-1.87],[2.04,i-1.52]],.34)
+  f(gap,-18.98,.36,[[1.03,i+.17],[x+.74,y+.4],[x-.8,top(x-.8)-height-.5],
+    [3.18,i-1.47],[1.85,i-1.09]],.33)
+  f(h.eye,-19.21,.23,[[2.1,i],[x,y],[x-1.04,top(x-1.04)-height],[3.22,i-.85],[2.57,i-.55]],.33)
+  f(id==='hound'?glint:0xbaffca,-19.36,.1,[[2.91,top(2.91)-.22],[x-.81,top(x-.81)-.22],
+    [x-1.36,top(x-1.36)-.52],[3.45,top(3.45)-.54]],.33)
+  f(ink,-19.42,.52,[[.5,i+.26],[x+.93,y+.46],[11,19.7],[2.5,17.2]],.33)
+  f(h.brow,-19.56,.92,[[0,i-.31],[1.8,i+2.81],[11.6,y+3.82],[10.6,y+1.29],[4,i+1.53]],.33)
 }
 
-// The primary surface folds back from a narrow bridge. Vents follow the
-// slope of each half, instead of floating on a second flat face.
-function mask(a:Armor,s:number,id:Frame,h:Head){
+// Kestrel's closed, folded faceplate. The raised shield and the two
+// swept jaw rails follow each frame's cheek width and armor colors.
+function mask(a:Armor,s:number,id:Frame,h:Head,chinTop:number){
   const f=flank(a,s), j=h.jaw, predator=id==='hound', scout=id==='mantis'
-  const face=predator?0x495366:scout?pearl:white
-  const lip=predator?ink:scout?mist:pearl
-  const peak=id==='kestrel'?13.5:12.68
+  const face=predator?0x495366:scout?steel:white
+  const lip=predator||scout?ink:pearl
   a.wrap(s,[face,face,lip,steel],[
-    [[0,peak,-18.54],[1.45,12.01,-17.92],[j-.8,10.96,-16.58],[j+.43,11.84,-14.3],[8.57,12.8,-10]],
+    [[0,13.5,-18.54],[1.45,12.01,-17.92],[j-.8,10.96,-16.58],[j+.43,11.84,-14.3],[8.57,12.8,-10]],
     [[0,10.14,-19.22],[1.15,9.82,-18.74],[j,9.44,-16.37],[j+.9,10,-14.56],[8.3,10,-9]],
     [[0,6.09,-18.84],[1.35,6.12,-18.15],[j-.61,6.46,-16.35],[j+.31,7,-14.29],[7.6,8,-9]],
     [[0,2.15,-16.17],[1.96,2.65,-16.07],[3.1,3.52,-15.37],[4.6,4.36,-13.3],[6.8,6.3,-9]],
   ])
-  if(id==='kiln'||id==='cirrus'||id==='loom'){
-    const count=id==='kiln'?3:2, pitch=count===3?1.29:1.66
-    for(let k=0;k<count;k++){
-      const y=6.64+k*pitch, end=j-.82+k*.28, lift=id==='loom'?1.24:id==='kiln'?.29:.63
-      f(steel,-19.43,.35,[[1.01,y],[end,y+lift],[end+.15,y+lift+1.09],[1.12,y+.77]],.49)
-      f(gap,-19.62,.15,[[1.36,y+.18],[end-.13,y+lift+.18],[end,y+lift+.85],[1.41,y+.65]],.49)
-    }
-  }else if(predator){
-    f(gap,-19.34,.52,[[.71,10.46],[5.4,8.9],[4.64,5.54],[2.3,4.26]],.48)
-    for(let k=0;k<3;k++){
-      const x=1.13+k*1.48
-      f(k?mist:pearl,-19.72,.43,[[x,10.18-k*.4],[x+1.23,9.75-k*.39],[x+.71,5.53+k*.67]],.46)
-    }
-    f(gold,-18.1,1.2,[[3.82,3.92],[5.84,10.5],[8.2,12.16],[6.7,6.65]],.31)
-  }else if(scout){
-    f(ink,-19.58,.54,[[.36,9.1],[5.66,11.14],[5.13,8.28],[2.57,4.75],[.32,6.2]],.5)
-    for(let k=0;k<3;k++){
-      const x=1.1+k*1.18
-      f(mist,-19.88,.19,[[x,8.6+k*.46],[x+.56,8.81+k*.46],[x+.14,5.97+k*.58],[x-.34,6.21+k*.5]],.49)
-    }
-  }else if(id==='tide'){
-    f(steel,-19.53,.39,[[3,5.69],[4.6,10.94],[5.84,10.58],[4.62,7.23]],.5)
-    f(ink,-19.78,.14,[[3.53,6.68],[4.86,10.33],[5.48,10.35],[4.4,7.64]],.5)
-  }else if(id==='kestrel'){
-    f(pearl,-19.36,.46,[[0,12.43],[4.9,10.52],[3.48,7.64],[0,5.31]],.47)
-    f(wine,-19.13,.53,[[2.6,4.95],[5.21,10.61],[6.1,11.12],[4.52,6.71]],.47)
-  }else{
-    f(brass,-19.2,.62,[[1.83,5.36],[4.53,10.4],[6.5,11],[5.14,6.06],[3.45,4.13]],.49)
-    f(glint,-19.56,.24,[[2.31,5.73],[4.81,10.12],[5.87,10.5],[3.81,6.17]],.49)
-  }
+  const plate=predator?steel:scout?0x32405a:pearl
+  f(plate,-19.36,.46,[[0,12.43],[j-.95,10.52],[j-2.37,7.64],[h.keel*.27,chinTop],[0,chinTop]],.47)
+  f(h.rail,-19.13,.53,[[j-3.25,4.95],[j-.64,10.61],[j+.25,11.12],[j-1.33,6.71]],.47)
 }
 
 function cheeks(a:Armor,s:number,id:Frame,h:Head){
@@ -191,17 +165,21 @@ function temple(a:Armor,s:number,id:Frame,h:Head){
       break
     case 'cirrus':
       for(let j=0;j<3;j++){
-        const y=8.6+3.62*j
-        a.profile(j?white:cobalt,s*(14+j*.58),1.76,[[1,y],[6,y+4],[22+j*2,y+6+j],[15,y+2],[6,y-1.4]])
-        a.profile(j?mist:ink,s*(14.9+j*.58),.32,[[3,y+.53],[16,y+3.87],[7,y+.3]])
+        // Fan the feathers out from the ear, with the longest blade on top.
+        const y=8.6+3.62*j, sweep=s*(.31+.035*j), root=s*(14+j*.58)
+        a.profile(j?white:cobalt,root,1.76,[[1,y],[6,y+4],[22+j*2,y+6+j],[15,y+2],[6,y-1.4]],sweep,0,[y+4,y+6+j,root])
+        a.profile(j?mist:ink,root+s*.9,.32,[[3,y+.53],[16,y+3.87],[7,y+.3]],sweep)
       }
       break
-    case 'hound':
-      a.profile(shade,11.3*s,4.2,[[-8,18],[6,24],[25,32],[16,18],[9,13],[3,12]])
-      a.profile(c,13.31*s,1.85,[[-5,18],[3,22],[25,32],[13,21],[7,17]])
-      a.profile(gold,14.29*s,.7,[[-3,18],[14,26],[6,21]])
+    case 'hound': {
+      // Flare both skins past the horns and close them on a common tip.
+      const sweep=s*.53, tip:[number,number,number]=[21,33,13.3*s]
+      a.profile(shade,11.3*s,4.2,[[-8,18],[6,24],[25,33],[15,19],[9,14],[3,12]],sweep,0,tip)
+      a.profile(c,13.31*s,1.85,[[-5,18],[3,22],[25,33],[13,21],[7,17]],sweep,0,tip)
+      a.profile(gold,14.29*s,.7,[[-3,18],[14,26],[6,21]],sweep)
       a.spike(c,[s*11,9,2],[s*18,-1.5,15],6,6)
       break
+    }
     case 'loom':
       a.profile(shade,s*13,2.6,[[2,18],[6,21],[16,31],[14,17],[6,12]])
       a.profile(white,s*14.21,1.26,[[5,14],[6,20],[16,31],[12,18]])
@@ -316,17 +294,17 @@ function forehead(a:Armor,id:Frame,h:Head){
 
 export function cockpit(id:Frame){
   const a=new Armor(1.55),h=heads[id]
+  const w=h.keel, long=id==='hound'||id==='kestrel', chinTop=long?6.65:5.75
   shell(a,id,h)
   for(const s of sides){
-    mask(a,s,id,h)
+    mask(a,s,id,h,chinTop)
     eyes(a,s,id,h)
     cheeks(a,s,id,h)
     temple(a,s,id,h)
     crest(a,s,id)
   }
-  const w=h.keel, long=id==='hound'||id==='kestrel'
   a.hull(h.chin,[[long?-.84:.04,w*.51,2.41,0,-15.98],[1.55,w,4.3,0,-17.37],
-    [4.8,w*.91,4.4,0,-17.86],[long?6.65:5.75,w*.53,2.34,0,-18.03]],.44)
+    [4.8,w*.91,4.4,0,-17.86],[chinTop,w*.53,2.34,0,-18.03]],.44)
   a.plate(id==='mantis'?steel:long?gold:0xf43239,-20.02,.36,
     [[-w*.22,1.54],[0,.86],[w*.22,1.54],[w*.17,4.71],[0,5.38],[-w*.17,4.71]],.09,0,-.086)
   forehead(a,id,h)
