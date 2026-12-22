@@ -93,8 +93,8 @@ for (const model of ['godGundam','godGundamBurning','spiegel','wingGundam','epyo
 assert.equal(art.cleanVisualShipKey('wingGundam','coreLander'),'wingGundam')
 assert.equal(art.cleanVisualShipKey('wingGundam','rocket'),'rocket')
 assert.equal(art.getRaidPlayerVisualShipKey({...core,visualShipKey:'wingGundam'},{}),'wingGundam')
-assert.equal(art.getRaidGundamName('ooRaiser'),'00 Raiser')
-assert.equal(art.getRaidGundamName('wingGundam'),'Wing Gundam')
+assert.equal(art.getRaidGundamName('ooRaiser'),'Ion Strider')
+assert.equal(art.getRaidGundamName('wingGundam'),'Cirrus')
 assert.equal(art.cleanVisualShipKey('epyon','coreLander'),'epyon')
 for(const model of ['strikeFreedom','infiniteJustice','ooRaiser','reborns']){
   for(const score of [0,4_999_999,5_000_000,9_999_999]){
@@ -106,5 +106,5 @@ for(const model of ['strikeFreedom','infiniteJustice','ooRaiser','reborns']){
   assert.equal(art.sanitizePlayerVisualShipKey('coreLander',model),model)
 }
 assert.equal(art.cleanVisualShipKey('epyon','rocket'),'rocket')
-assert.equal(art.getRaidGundamName('epyon'),'Gundam Epyon')
-console.log('Playable art: Elite Redesigns, Mesiah paint, Gundam selection and legacy migration, relay validation and asset alpha passed')
+assert.equal(art.getRaidGundamName('epyon'),'Rift Hound')
+console.log('Playable art: Elite Redesigns, Mesiah paint, Frame selection and legacy migration, relay validation and asset alpha passed')

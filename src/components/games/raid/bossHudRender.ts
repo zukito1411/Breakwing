@@ -467,7 +467,7 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, enemy: Enemy, x: numb
     ctx.fillStyle = 'rgba(254,226,226,0.94)'
     ctx.shadowBlur = 10
     ctx.shadowColor = 'rgba(239,68,68,0.74)'
-    ctx.fillText('DEVIL GUNDAM', x, barY - 8)
+    ctx.fillText('ABYSSAL MAW', x, barY - 8)
     ctx.font = `850 ${Math.max(7, size * 0.017)}px Orbitron, system-ui, sans-serif`
     ctx.fillStyle = 'rgba(251,146,60,0.76)'
     ctx.fillText('DG CELL CORE INTEGRITY', x, barY + height + 15)

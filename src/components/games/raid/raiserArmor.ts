@@ -1,64 +1,13 @@
-import { yoke, drive, binder, boat, jets, swordIII, gnBlade, gnHinge } from './raiserFlight'
+import { guard as guardPlate, cockpit, cuirass, foil, turbine, finishFrame } from './fleetFoundry'
+import { drive, jets, swordIII, gnBlade, gnHinge } from './raiserFlight'
 import { Group, MeshStandardMaterial, type Texture } from 'three'
 import { packMech } from './mechBody'
 import { tallFrame } from './mechStance'
-import { raiserHead } from './raiserHead'
-import { Kit, white, pearl, mist, seam, royal, blue, indigo, azur, ruby, red, gold, sun, black, gap, ink, steel, alloy, jade, axle, strut } from './raiserKit'
+import { Kit, white, pearl, mist, seam, royal, blue, indigo, ruby, red, black, ink, steel, alloy, axle, strut } from './raiserKit'
 
 // Keep the belt pivot at the standard deck height. The extra distance to
 // the shoulder line belongs to the abdomen, clear of both hip sockets.
 const midriff=6
-function breast(){
-  const a=new Kit()
-  a.hull(ink,[[-midriff,22,17],[.2,24,18],[6,26,20],[16,35,26],[22,42,25],[31,44,25],[37,37,24]],.36)
-  a.curve(steel,[[32,29,25],[35,26,23],[38,21,21],[39,17,17]],.74)
-  a.curve(black,[[37,16,15],[39,13,13],[43,12,12],[46,14,14]],.84)
-  for(let i=0;i<3;i++)a.tube(i===1?jade:ink,[0,40+i,0],[0,40.77+i,0],6.56)
-  a.hull(gold,[[31,25,13,0,6],[37.5,26,16,0,6],[40,21,14,0,6]],.28)
-  a.hull(indigo,[[-4,7,9,0,-7],[2,10,12,0,-7],[12,14.5,16,0,-9],[22,18,18,0,-10],[31,21,16,0,-9]],.27)
-  a.foldedPanel([[29,-9,9,-14,-14,-6],[23,-8.1,8.1,-15,-15,-7.4],[17,-6.7,6.7,-13,-13,-7.45],
-    [2,-4.92,4.92,-11,-11,-4.62],[-2,-4.2,4.2,-10.5,-10.5,-3.8],[-3.3,-3.56,3.56,-10,-10,-3.23]],
-    [[0,.29,indigo],[.16,.83,blue],[.5,1,royal],[.84,.83,indigo],[1,.29,indigo]],indigo)
-  // A high, open neck guard folds into the long narrow white chest plate.
-  a.foldedPanel([[35,-10.1,10.1,-13,-13,-4.2],[31,-8.95,8.95,-14.4,-14.4,-5],
-    [27,-5.7,5.7,-17,-17,-4.2],[21,-3.42,3.42,-20.51,-20.51,-2.5],[20.19,-3.11,3.11,-20.5,-20.5,-2.5]],
-    [[0,.46,mist],[.13,.85,pearl],[.5,1,white],[.87,.85,pearl],[1,.46,pearl]],pearl)
-  a.plate(blue,-19.64,.28,[[-1.1,31.34],[1.1,31.34],[.58,30.08],[-.58,30.08]])
-  const h=new Kit()
-  h.plate(steel,-10.38,5,[[5,24],[19.1,24],[17.8,15.2],[12,10.6],[7,10]],.12,.13)
-  h.plate(ink,-12.97,.52,[[13.6,18],[14.67,18.8],[14.1,15.21],[10,12.18],[8,12.18],[8,12.82],[10,12.82],[13.48,15.55]],.1,.13)
-  h.hull(red,[[-midriff,10.8,19.9,10,0],[-4.3,12.6,22.1,10.52,0],
-    [.4,13.6,24.4,10.76,0],[8.4,11.7,23.2,10.66,0],[14.8,8,14,11.1,1]],.32)
-  h.hull(ruby,[[-6.6,10.32,18.28,9.76,0],[-5.77,11.08,20.17,10,0]],.36)
-  h.plate(red,-11.56,1.7,[[4.7,-3.7],[6.3,9.74],[11.84,10.22],[13.44,4.08],[12.5,-1.98],[9.79,-4.53]],.1,0,-.035)
-  h.line(ruby,.12,[5.3,-2.91,-12.28],[9.45,.84,-12.51],[12.48,6.2,-12.71])
-  h.hull(blue,[[18,7.5,16,19,1],[24,10,25,19,1],[33,11,27,18,1],[37,8,22,17,1]],.26)
-  h.tube(steel,[18,31,0],[30,31,0],6.8)
-  for(let i=0;i<4;i++)h.tube(black,[22+1.5*i,31,0],[23+1.5*i,31,0],7.13)
-  h.hull(royal,[[17,5,10,21.7,-1],[20,11.9,17,17.92,-6],[25,17.4,22,15.85,-6.04],
-    [30.5,16.4,21.35,15.77,-5],[35,14,16,16.55,-3],[37.66,8,9,18,-2]],.23)
-  // A raked, recessed intake below each clavicle.
-  const vent=new Kit()
-  vent.plate(blue,0,4.7,[[-8.51,1],[-6.25,4],[6.78,4.43],[8.16,-1.88],[5.53,-3.68],[-6.23,-3.42]])
-  vent.plate(indigo,-2.41,1.1,[[-6.44,1.36],[5.92,1.92],[6.31,-1.85],[-5.96,-1.85]])
-  vent.plate(gap,-3,.26,[[-5.78,1.03],[5.46,1.42],[5.8,-1.52],[-5.67,-1.52]])
-  vent.plate(gold,-3.41,.82,[[-5.41,.49],[5.16,.82],[5.33,-.76],[-5.17,-1]])
-  vent.plate(sun,-3.85,.09,[[-5.24,.42],[5.03,.76],[4.99,.38],[-5.18,.17]])
-  vent.plate(azur,-2.4,.14,[[-5.88,3.99],[5.84,4.23],[5.29,3.79],[-6.49,3.37]])
-  vent.caution(3,-2.45,-2.46,.54,pearl)
-  h.fit(vent,[15.2,25.3,-15.56],[-.14,-.14,.23])
-  h.profile(gold,10.2,2.7,[[-13,32],[-12,37],[-5,40],[8,40],[9,38],[.5,34]])
-  h.hull(white,[[29,1.2,6,8.64,-13.21],[33,2.1,7,9.39,-13.51],[36,1.65,5,10.5,-13.7],[46.9,.48,.84,12.97,-12.81]],.4)
-  h.hull(white,[[33,5,7,7.29,-13.63],[36.8,4.43,5.57,7.53,-13.65],[37.7,3,4.67,7.83,-13.61]])
-  h.hose(steel,[[14.8,5,6],[19.1,12,5],[21.89,19,2]],1.2,1.62,true)
-  a.pair(h)
-  a.line(seam,.064,[-3.86,25.29,-21.16],[0,25.29,-21.81],[3.86,25.29,-21.16])
-  a.line(indigo,.121,[-4.31,17,-20.03],[0,17,-20.46],[4.31,17,-20.03])
-  a.recess(0,38,-6,15)
-  const chest=new Kit()
-  chest.fit(a,[0,midriff,0])
-  return chest
-}
 
 function pelvis(){
   const a=new Kit()
@@ -265,10 +214,10 @@ export function raiserFrame(){
   const {belt,hip,neck,thighLength,shinLength}=tallFrame
   const frame=new Group()
   frame.name='mech'
-  const body=breast().mount(frame,'chest',0,belt)
+  const body=cuirass('tide').mount(frame,'chest',0,belt)
   pelvis().mount(frame,'waist',0,belt)
-  raiserHead().mount(body,'head',0,neck+midriff-3,-2.95)
-  const pack=boat().mount(body,'pack',0,29+midriff,23.5)
+  cockpit('tide').mount(body,'head',0,neck+midriff-3,-2.95)
+  const pack=turbine('tide').mount(body,'pack',0,29+midriff,23.5)
   // Keep the docking point fixed and carry the jet sockets with the hull.
   pack.scale.set(1.2,1.18,1.14)
   pack.rotation.x=-.21
@@ -282,9 +231,9 @@ export function raiserFrame(){
   }
   for(const s of [1,-1]){
     const side=mirror(body,'side',s)
-    const shoulder=yoke().mount(side,'shoulder',18,32+midriff,0)
+    const shoulder=guardPlate('tide').mount(side,'shoulder',18,32+midriff,0)
     const gn=drive().mount(shoulder,'drive',31,8,-2)
-    binder().mount(gn,'binder',24,-1,1.4).scale.set(1.06,1.07,1.06)
+    foil('tide','panel').mount(gn,'binder',24,-1,1.4).scale.set(1.06,1.07,1.06)
     const upper=arm().mount(side,'arm',30,31+midriff,0)
     const elbow=forearm().mount(upper,'elbow',0,-29)
     const fist=hand(s>0).mount(elbow,'hand',0,-30)
@@ -338,6 +287,7 @@ export function buildRaiserHull(map:Texture|null){
 
 export function buildRaiser(material:MeshStandardMaterial){
   const frame=raiserFrame()
+  finishFrame(frame,'tide')
   poseRaiser(frame)
   return packMech(frame,material)
 }

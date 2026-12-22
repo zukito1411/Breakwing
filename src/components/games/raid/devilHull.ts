@@ -5,11 +5,11 @@ import { Armor, SUIT_ATLAS_SIZE, unwrapArmor } from './mechArmor'
 import type { DevilBossPose } from './types'
 
 const black=0x141621, graphite=0x303440, gunmetal=0x474c57, steel=0x78808e, silver=0xb5bdca
-const red=0xbb162b, wine=0x65162d, scarlet=0xe53332, gold=0xffaa13, amber=0xffdf46
+const red=0x127c78, wine=0x0d3539, scarlet=0x2ab5a0, gold=0xffaa13, amber=0xffdf46
 const basalt=0x232634, nickel=0x989fae, slate=0x586173, enamel=0x667ba5
-const brass=0xb7680e, lemon=0xffed89, emerald=0x9eff59, ruby=0x8d0d26
-const cobalt=0x272269, blue=0x4f4dc4, mist=0x94a7cb, pine=0x224438, jade=0x48735a
-const ivory=0xfff9ea, pearl=0xcdd7e5, eye=0x45ff61, plasma=0xff4818
+const brass=0xb7680e, emerald=0x9eff59, ruby=0xaa4808
+const cobalt=0x123942, blue=0x287770, mist=0x94a7cb, pine=0x224438, jade=0x26847c
+const ivory=0xfde8c2, pearl=0xcdd7e5, eye=0x45ff61, plasma=0xff4818
 type Point=[number,number,number]
 type Section=[number,number,number,number?,number?]
 type Joint={bone:Group, pivot:Point}
@@ -235,112 +235,64 @@ function chest() {
   return body
 }
 
-function crown() {
-  const head=new Panels(1,new Armor(.82))
-  head.shell(black,[[116,27,25,0,24],[126,65,55,0,26],[152,92,70,0,30],[179,90,68,0,34],[190,53,58,0,33]],.8)
-  head.pipe(basalt,[0,114,39],[0,136,39],13,18)
-  head.shell(cobalt,[[119,27,26,0,29],[128,72,60,0,32],[145,91,74,0,31],[173,92,69,0,31],[187,68,60,0,33]],.67)
-  head.shell(black,[[143,64,26,0,59],[162,60,28,0,61],[184,38,21,0,61]])
-  head.shell(graphite,[[151,29,24,0,65],[162,46,28,0,68],[182,39,28,0,70],[192,18,22,0,72]])
-  for(const s of [-1,1]){
-    const p=new Panels(s,head.a)
-    p.pipe(black,[31,163,33],[49,163,33],19,17)
-    p.pipe(slate,[49,163,33],[52,163,33],15,13)
-    p.pipe(cobalt,[52,163,33],[54,163,33],11,9)
-    p.shell(cobalt,[[131,14,26,39,42],[144,21,31,40,43],[173,20,27,42,41],[185,12,16,40,41]])
-    p.plate(blue,58,8,[[37,133],[47,137],[50,161],[44,179],[41,152]],-.07)
-    p.plate(graphite,63,6,[[40,141],[46,145],[47,168],[42,176]],-.07)
-    p.plate(slate,67,3,[[42,145],[44,148],[45,165],[43,169]],-.07)
-    // The large helmet is also the colony's face. Wrap its white mask
-    // back under the fins so the outer jaw remains solid in profile.
-    p.shell(indigo,[[125,11,14,31,50],[139,30,36,31,50],[164,32,35,32,48],[185,21,28,32,47],[193,6,16,35,42]])
-    p.wrap([indigo,violet,cobalt,blue,violet,indigo],[
-      [[15,127,62],[22,120,63],[28,118,60],[33,117,56],[36,118,51],[37,120,46],[36,128,37]],
-      [[20,147,75],[27,140,73],[36,133,71],[44,129,63],[46,131,60],[48,133,52],[49,138,39]],
-      [[22,166,77],[30,165,76],[39,162,69],[46,159,64],[49,160,59],[51,161,51],[52,163,36]],
-      [[14,186,77],[22,187,75],[32,185,69],[40,182,63],[44,182,57],[46,182,51],[47,178,37]],
-      [[11,191,68],[18,194,67],[27,196,60],[33,196,55],[36,196,51],[39,192,44],[41,187,36]]])
-    p.sidePlate(indigo,49,4,[[23,139],[42,133],[57,144],[58,164],[51,178],[29,179]])
-    p.sidePlate(slate,51.5,2,[[31,142],[42,140],[53,149],[53,165],[43,175],[30,171]])
-    p.sidePlate(black,53,1.4,[[34,144],[42,144],[49,150],[50,164],[39,172],[33,167]])
-    for(let k=0;k<5;k++){
-      const y=149+k*4
-      p.sidePlate(k===0?gold:titanium,54,1.6,[[34,y],[46,y+1],[47,y+3],[34,y+1.8]])
-    }
-    p.plate(black,85,10,[[0,139],[36,132],[31,158],[20,167],[6,162],[0,155]],-.46)
-    p.plate(0x065044,91,3,[[1,151],[30,141],[26,151],[14,158],[7,158]],-.46)
-    p.plate(0x09c565,93,1.5,[[2,152],[29,142],[24,151],[13,157],[7,156]],-.46)
-    p.plate(eye,94,1,[[4,152],[26,144],[21,151],[12,155],[8,155]],-.46)
-    p.plate(emerald,94.7,.6,[[7,152],[22,146],[17,151],[11,153]],-.46)
-    p.plate(cobalt,93,6,[[0,136],[38,123],[36,140],[29,143],[4,153],[0,155]],-.46)
-    p.plate(blue,96,2,[[0,148],[33,135],[29,141],[3,152]],-.46)
-    // Purple cheek pods wrap around the narrow white respirator.
-    p.wrap([pearl,titanium,indigo,violet,cobalt,indigo],[
-      [[6,157,94],[13,158,94],[17,156,91],[24,153,86],[29,150,82],[33,150,76],[39,146,66]],
-      [[10,162,97],[15,163,97],[18,161,94],[24,159,90],[30,154,89],[36,155,78],[42,154,65]],
-      [[9,177,97],[14,178,97],[18,177,94],[23,176,90],[30,173,89],[34,170,78],[40,168,66]],
-      [[6,187,94],[10,188,94],[15,185,91],[20,183,87],[24,182,84],[28,178,77],[35,175,67]],
-      [[5,189,89],[8,191,87],[13,189,83],[18,186,80],[21,184,78],[26,181,73],[34,178,65]]])
-    p.plate(indigo,100,11,[[19,163],[32,151],[45,152],[42,182],[37,189],[20,185]],-.45)
-    p.plate(violet,106,6,[[20,164],[32,153],[42,154],[38,180],[30,185],[21,182]],-.45)
-    p.plate(blue,110,2,[[20,164],[28,156],[32,157],[26,164],[24,177],[21,181]],-.45)
-    p.plate(black,110,3,[[31,160],[39,158],[36,176],[30,179]],-.45)
-    for(let j=0;j<3;j++){
-      const y=162+j*5
-      p.plate(steel,112,2,[[32,y],[38,y-1],[37,y+1],[31,y+2]],-.45)
-    }
-    p.plate(0xf7ce43,114,4,[[11,178],[20,178],[48,200],[18,186],[11,184]],-.23)
-    p.plate(lemon,116,1,[[12,178],[20,178],[48,200],[19,181]],-.23)
-    p.plate(slate,105,.8,[[13,162],[16,166],[15,177],[12,181],[14.4,176],[15.2,166]],-.48)
-    p.pipe(slate,[18,175,94],[18,175,96],1.3)
-    p.pipe(pearl,[18,175,96],[18,175,96.6],.72)
-    // Temple spurs and a second, shorter pair of gold crests.
-    p.spike(gold,[26,149,85],[86,135,61],8,6)
-    p.spike(lemon,[26,148,88],[86,135,61],3,3)
-    p.spike(amber,[23,153,84],[69,151,65],5,5)
-    p.spike(gold,[8,134,75],[75,71,45],16,10)
-    p.spike(lemon,[9,131,81],[75,71,45],6,5)
-    p.plate(indigo,88,12,[[24,137],[34,129],[39,134],[37,145],[30,153],[24,148]],-.32)
-    p.plate(violet,94,6,[[26,136],[34,130],[37,135],[32,145],[28,146]],-.32)
-    p.plate(gold,100,5,[[27,139],[33,135],[34,148],[29,151],[26,146]],-.38)
-    // Blade thickness, sweep and the ridge all converge at the distal tip.
-    p.fold([[86,96,96.4,36,36,.7],[100,63,81,57,51,5],[111,37,62,69,61,9],
-      [122,17,42,79,72,14],[130,2,29,88,78,16],[140,0,14,91,87,15],[151,0,.3,96,96,6]],
-      [[0,.2,amber],[.09,.61,lemon],[.18,.76,amber],[.47,1,gold],[.74,.71,0xe79012],[.95,.3,brass],[1,.15,brass]],brass)
-    p.plate(brass,104,4,[[5,135],[15,125],[20,124],[14,136],[5,144]],-.61)
-    p.plate(gold,106,3,[[6,135],[15,126],[18,125],[12,135],[6,141]],-.61)
-    p.recess(30,175,44,23)
+// Nested abyssal pressure bells. The large iris is an intake lined with
+// ceramic teeth. The smaller turret has three independent optical ports.
+function pressureBell(turret:boolean){
+  const h=new Panels(1,new Armor(turret?1.08:.8))
+  const k=turret?.46:1, y=turret?7:155, z=turret?31:41
+  const at=(x:number,b:number,c:number):Point=>[k*x,y+k*b,z+k*c]
+  h.shell(black,[[-45,18,20],[-35,70,59],[-15,100,75],[12,94,82],[32,74,66],[41,40,35]]
+    .map(([b,w,d]):Section=>[y+k*b,w*k,d*k,0,z]),.83)
+  const ring=(x:number,b:number,r:number,c:number,t:number,color:number,r2=r)=>{
+    h.pipe(color,at(x,b,c),at(x,b,t),r*k,r2*k)
   }
-  // The vents turn over a single continuous center ridge.
-  head.fold([[154,-2,2,91,91,10],[158,-10,10,89,89,16],[162,-15,15,87,87,19],
-    [176,-13,13,87,87,19],[186,-9,9,87,87,16],[190,-5,5,88,88,12]],
-    [[0,.14,steel],[.07,.5,pearl],[.15,.77,ivory],[.5,1,frost],[.85,.77,pearl],[.93,.5,titanium],[1,.14,steel]],steel)
-  for(const s of [-1,1]){
-    const p=new Panels(s,head.a)
-    for(let j=0;j<2;j++){
-      const y=161+6*j
-      p.plate(black,106.5,1,[[0,y],[7,y+1.5],[9,y+3],[8.4,y+5],[0,y+2.6]],-.38)
-      p.plate(slate,107,.6,[[0,y+2],[8.6,y+4],[8.3,y+5],[0,y+2.9]],-.38)
-    }
-    p.plate(steel,106,.6,[[6.6,176],[9,174],[9,175],[7.3,177],[7,181],[6.5,182]],-.41)
+  ring(0,0,43,3,30,cobalt,44)
+  ring(0,0,44,30,36,jade,41)
+  ring(0,0,39,35,39,brass,38)
+  ring(0,0,36,39,42,black,34)
+  for(let j=0;j<18;j++){
+    const t=j*Math.PI/9
+    const polar=(r:number,c:number,angle=t)=>at(Math.cos(angle)*r,Math.sin(angle)*r,c)
+    h.pipe(j%3===1?amber:gunmetal,polar(40,34),polar(38,42),3.6*k,2*k)
+    if(!turret)h.spike(j%2?ivory:pearl,polar(32,41),polar(j%3?21:16,53,t+.14),9*k,8*k)
   }
-  head.fold([[175,-6,6,98,98,10],[181,-10,10,96,96,18],[194,-11,11,96,96,17],[198,-6,6,94,94,14]],
-    [[0,.24,wine],[.14,.75,red],[.29,.95,hotRed],[.45,1,lacquer],[.79,.95,ruby],[1,.3,wine]],wine)
-  head.fold([[103,-2,2,65,65,10],[114,-10,10,74,74,19],[129,-9,9,83,83,20],[140,-4,4,88,88,14]],
-    [[0,.05,wine],[.1,.6,ruby],[.23,.85,red],[.42,1,lacquer],[.74,.87,cherry],[1,.13,wine]],wine)
-  head.plate(ruby,95,12,[[-5,117],[0,112],[5,117],[3,128],[0,130],[-3,128]],0,-.03)
-  head.plate(0x4f0b19,101,3,[[-3,119],[0,116],[3,119],[2,124],[-2,124]])
-  head.fold([[130,-9,9,91,91,14],[136,-11,11,92,92,16],[146,-7,7,95,95,16],[152,-3,3,96,96,12]],
-    [[0,.2,brass],[.15,.69,gold],[.28,.95,amber],[.62,1,gold],[.83,.74,brass],[1,.1,brass]],brass)
-  head.plate(brass,110,3,[[-4,136],[4,136],[3,144],[0,147],[-3,144]])
-  head.plate(amber,112,2,[[-2.8,137],[2.8,137],[2,144],[0,145],[-2,144]])
-  return head
+  for(const [x,b,r] of turret?[[0,-8,17],[-16,12,11],[16,12,11]]:[[0,0,18]]){
+    ring(x,b,r,41,46,steel,r*.88)
+    ring(x,b,r*.82,46,49,0x053439)
+    ring(x,b,r*.68,49,51,eye,r*.54)
+    ring(x,b,r*.48,51,52,0x00ad85,r*.34)
+    ring(x,b,r*.24,52,53,ivory)
+  }
+  for(const side of [-1,1]){
+    const p=new Panels(side,h.a)
+    if(!turret){
+      // Splayed gill fans cast a protective hood around the smaller turret.
+      for(let j=0;j<5;j++){
+        const x=99-j*5, b=-59+j*14
+        p.spike(j%2?jade:cobalt,at(36,j*8-17,-5),at(x,b,-20),26,24)
+        p.pipe(blue,at(39,j*8-19,5),at(x,b,-17),5,2)
+        p.pipe(j%2?amber:eye,at(x-13,b+7,-10),at(x,b,-16),2,.6)
+      }
+    }
+    p.hose(blue,12*k,5*k,[at(34,13,11),at(51,3,15),at(57,-24,17),at(39,-43,14),at(19,-46,16)],true)
+    p.spike(brass,at(20,-46,16),at(13,-36,35),10*k,10*k)
+    for(let i=0;i<4;i++){
+      const b=i*11-16
+      p.spike(i%2?jade:cobalt,at(38,b,4),at(67-i*4,b+21,-12),23*k,21*k)
+      p.pipe(amber,at(41,b,22),at(52,b+7,14),2*k,1*k)
+    }
+    p.pipe(slate,at(30,28,11),at(44,24,29),13*k,9*k)
+    p.spike(pearl,at(44,24,28),at(28,51,61),16*k,14*k)
+  }
+  return h
 }
+
+function crown(){return pressureBell(false)}
 
 // The upper mobile suit is suspended from a flexible spine in the giant
 // helmet. Its head and both arm chains have their own aiming pivots.
-const lacquer=0xda1229, cherry=0x9b0d25, hotRed=0xfd3745, frost=0xe9f2ff
-const violet=0x302888, indigo=0x191940, titanium=0x929ead
+const lacquer=0x118c86, cherry=0x084955, hotRed=0x40cbb0, frost=0xe9f2ff
+const violet=0x135649, indigo=0x10262c, titanium=0x929ead
 function rider(){
   const top=new Panels(1,new Armor(.45))
   // The waist narrows into exposed vertebrae where both bodies meet.
@@ -471,91 +423,7 @@ function rider(){
   return top
 }
 
-// The white pilot helmet turns independently inside the red ruff.
-function upperHelmet(){
-  const h=new Panels(1,new Armor(1.13))
-  const cool=0xb4c4d9, seal=0x0b1020
-  h.a.curve(cool,[[-28,29,27,0,28],[-22,36,36,0,28],[-12,39,38,0,28],
-    [-3,38,38,0,28],[6,34,34,0,28],[12,25,28,0,29],[15,10,18,0,30]],.93,24)
-  h.a.curve(frost,[[-4,38,39,0,29],[1,38,39,0,29],[8,33,35,0,29],
-    [12,25,31,0,30],[15,15,24,0,31],[16,8,16,0,31]],.91,24)
-  h.shell(seal,[[1,23,19,0,39],[7,34,23,0,39],[16,32,22,0,40],[26,20,20,0,41],[31,13,15,0,42]])
-  // Central camera rail and the stepped rear exhaust.
-  h.shell(pearl,[[-20,7,17,0,35],[-17,10,32,0,34],[-9,11,41,0,33],[0,10,39,0,34]])
-  h.plate(ivory,50,6,[[-5,-16],[-3.6,-19],[3.6,-19],[5,-16],[5,-4],[-5,-4]])
-  h.plate(slate,53,2,[[-4,-15],[4,-15],[3.6,-8],[-3.6,-8]])
-  h.plate(seal,54.2,1,[[-3.5,-14.6],[3.5,-14.6],[3,-8.6],[-3,-8.6]])
-  h.plate(0x08c993,55,.7,[[-2.7,-13.8],[2.7,-13.8],[2.6,-10],[-2.6,-10]])
-  h.plate(eye,55.5,.3,[[-2.4,-13.6],[2.1,-13.6],[-1.6,-12.1]])
-  h.plate(slate,9,3,[[-5,-9],[5,-9],[6,2],[-6,2]])
-  h.plate(pine,7,2,[[-3.5,-6],[3.5,-6],[3.5,-2],[-3.5,-2]])
-  for(const s of [-1,1]){
-    const p=new Panels(s,h.a)
-    // Rounded ear pods carry a stepped brass bearing and inset louvers.
-    p.pipe(seal,[13,11,27],[20,11,27],11,10)
-    p.pipe(pearl,[19,11,27],[22,11,27],9.2,8)
-    p.pipe(slate,[22,11,27],[22.6,11,27],6.8,6.1)
-    p.pipe(seal,[22.6,11,27],[23,11,27],5.5)
-    p.pipe(brass,[23,11,27],[23.7,11,27],3.5,3.2)
-    p.pipe(amber,[23.7,11,27],[24,11,27],2.8,2.1)
-    p.sidePlate(pearl,16.6,3,[[14,0],[22,-6],[34,-7],[43,1],[40,5],[24,2],[14,8]])
-    p.sidePlate(slate,18.2,.7,[[18,0],[23,-4],[35,-4],[37,-2],[24,-2]])
-    p.sidePlate(cool,17.2,4,[[10,8],[18,5],[22,19],[29,27],[20,29],[13,25]])
-    p.sidePlate(seal,19.4,1,[[14,12],[17,10],[19,20],[16,22]])
-    for(let k=0;k<4;k++)p.sidePlate(titanium,20,.6,[[14.5+k*.4,13+k*2],[17+k*.4,12+k*2],[17+k*.4,13+k*2],[14.5+k*.4,14+k*2]])
-    p.wrap([pearl,frost,ivory,cool,titanium],[
-      [[1,-12,47],[6,-13,45],[10,-10,42],[14,-7,40],[16,-4,38],[17,-2,33]],
-      [[1,-4,52],[6,-6,50],[12,-5,47],[16,-2,43],[19,2,40],[19,2,32]],
-      [[1,5,54],[7,4,51],[13,2,49],[17,3,45],[20,5,41],[19,6,34]]])
-    p.plate(seal,55,5,[[0,5],[16,1],[17,9],[11,15],[4,17],[0,14]],-.5)
-    p.plate(0x05614f,58,1,[[1,10],[14,4],[12,10],[7,13],[3,13]],-.5)
-    p.plate(0x04ca72,58.7,.55,[[1.8,10.5],[13.3,5],[11.3,9.7],[6.5,12.6],[3.7,12.4]],-.5)
-    p.plate(eye,59.1,.3,[[2.4,10.5],[12.2,6.1],[9,9.6],[5.6,11.5]],-.5)
-    p.plate(pearl,58,2,[[3,13.5],[8,13],[14,9],[12,13],[6,16]],-.5)
-    p.plate(cool,55,6,[[0,12],[0,-3],[6,-6],[16,-4],[19,5],[14,5],[4,10]],-.44)
-    p.plate(frost,58.7,2,[[0,11],[0,-1],[10,-6],[16,-2],[17,4],[13,4],[3,9.5]],-.44)
-    p.plate(steel,60,.6,[[10,1],[14,1],[15,3],[12,2]],-.44)
-    // Flared cheek, recessed fan and a return wrapping into the nape.
-    p.wrap([cool,frost,pearl,cool,titanium],[
-      [[6,15,54],[10,13,53],[14,10,50],[17,9,46],[19,9,39],[19,9,30]],
-      [[7,19,54],[11,16,53],[15,12,50],[18,11,46],[21,11,39],[21,12,31]],
-      [[6,27,52],[9,29,51],[14,25,49],[18,23,46],[21,22,39],[21,22,32]],
-      [[5,29,49],[9,32,47],[14,29,45],[18,26,42],[20,26,35],[18,26,29]]])
-    p.plate(seal,60,2,[[5,15],[12,12],[8.4,18],[8,26],[5,29]],-.55)
-    p.plate(pearl,60,2.2,[[7.9,17],[15.5,10],[17,22],[10,29],[8.2,27]],-.58)
-    p.plate(slate,61.6,.9,[[10,17],[15.2,12.3],[15.8,21.6],[10.4,26]],-.58)
-    for(let j=0;j<3;j++){
-      const y=17.2+2.64*j
-      p.plate(seal,62.3,.6,[[10.5,y],[14.9,y-3.3],[15.2,y-1.7],[10.6,y+1.7]],-.58)
-      p.plate(frost,62.8,.5,[[10.4,y+1.5],[15.4,y-1.9],[15.5,y-.9],[10.6,y+2.2]],-.58)
-    }
-    p.plate(seal,61.1,.5,[[9.3,27],[10.8,26.6],[10.8,27.6],[9.5,28.2]],-.58)
-    // Taper both the face and thickness of each long aerial to one point.
-    p.fold([[-32,51.8,52.2,26,26,.45],[-13,23,32,39,36,2.7],[-4,9,21,49,44,4.4],
-      [2,0,16,55,49,6],[7,0,7,58,54,5],[10,0,.45,59,59,.7]],
-      [[0,.2,pearl],[.09,.5,ivory],[.41,1,frost],[.71,.81,cool],[.96,.34,steel],[1,.05,steel]],slate)
-    p.plate(slate,58.8,.65,[[6,-1],[10,-3],[14,-1],[15.2,.2],[10,-2.1],[7,-.6]],-.36)
-    p.plate(slate,53,.7,[[8,-4],[13,-6],[13,-5],[10,-3]],-.27)
-    p.plate(pearl,47,3,[[14,5],[17,3],[20,5],[19,9],[16,10]],-.2)
-    p.pipe(brass,[16,4,44],[17,4.8,46],2.5,2.3)
-    p.pipe(gold,[17,4.8,46],[17.3,5,47],2,1.8)
-    p.pipe(basalt,[17.3,5,47],[17.7,5.2,47.3],1.05,.9)
-    p.pipe(gold,[16,-2,42],[19,1,45],2.3,1.65)
-    p.pipe(seal,[19,1,45],[19.3,1.3,45.4],1.05)
-  }
-  h.fold([[-10,-1,1,53,53,4],[-6,-5,5,54,54,11],[1,-4.3,4.3,55,55,12],[8,-2,2,57,57,7],[10,-.3,.3,57,57,5]],
-    [[0,.12,ruby],[.1,.85,lacquer],[.25,.94,hotRed],[.46,1,red],[.82,.87,cherry],[1,.11,wine]],wine)
-  h.fold([[11.5,-1.4,1.4,55,55,6.7],[14.6,-7.2,7.2,52,52,10.6],
-    [17,-7,7,51,51,12],[23.2,-6.3,6.3,51,51,12],[28,-3.6,3.6,52,52,9],[29,-1,1,52,52,7]],
-    [[0,.28,cool],[.1,.65,pearl],[.27,.89,ivory],[.5,1,frost],[.73,.89,pearl],[.9,.65,cool],[1,.28,steel]],titanium)
-  for(const s of [-1,1]){
-    const p=new Panels(s,h.a)
-    for(const y of [17.2,20.3])p.plate(basalt,63.3,.67,[[0,y],[4.4,y+1.2],[4.2,y+2.1],[0,y+.97]],-.47)
-  }
-  h.fold([[24,-2.6,2.6,57,57,7],[27,-3.1,3.1,57,57,9.4],[33,-3.6,3.6,56,56,11],[35,-2.6,2.6,56,56,9.1]],
-    [[0,.2,wine],[.11,.82,lacquer],[.33,.98,hotRed],[.48,1,red],[.82,.96,cherry],[1,.18,ruby]],wine)
-  return h
-}
+function upperHelmet(){return pressureBell(true)}
 
 function upperBicep(side:number){
   const p=new Panels(side)
@@ -1265,9 +1133,9 @@ function serpent(){
       [[12,12,21],[15,17,18],[19,14,16],[21,10,13],[22,8,8],[22,7,3]]])
     p.plate(black,27,2,[[14,2],[21,-4],[20,6],[15,11]],-.21)
     for(let j=0;j<3;j++)p.pipe(silver,[14.5,3+j*2.7,25],[20,-1+j*2.7,23.8],.66)
-    p.fold([[-29,35.7,36,4,4,.45],[-14,15,24,16,12,6.3],[-9,2,20,22,16,8],
-      [-5,0,14,24,21,7],[0,0,1,26,26,3]],
-      [[0,.18,slate],[.12,.68,pearl],[.43,1,ivory],[.7,.91,silver],[.91,.6,gunmetal],[1,.1,graphite]],slate)
+    p.pipe(cobalt,[12,-8,18],[16,-9,24],7,6)
+    p.pipe(eye,[16,-9,24],[16,-9,26],4,3)
+    p.spike(jade,[17,-14,2],[25,-31,-15],11,12)
     p.plate(brass,9,8,[[16,-17],[25,-12],[27,0],[21,16],[19,11],[21,-4]],-.17)
     p.plate(gold,15,4,[[17,-16],[24,-12],[26,-1],[22,10],[22,-4]],-.17)
     p.plate(jade,13,7,[[6,-11],[14,-26],[18,-14],[21,-9],[14,-10]],-.12)

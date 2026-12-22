@@ -35,9 +35,9 @@ export function RunResultsOverlay({ result, update, language, onClose, onExit, o
   const {progress} = update
   const score = progress.shipMastery.coreLander?.totalScore ?? 0
   const unlock = !isGradiusRaidEndlessUnlocked(progress) ? undefined
-    : !isCoreLanderUnlocked(progress) ? ['God Gundam',progress.gradiusEndlessTotalScore, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE] as const
-    : score < CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE ? ['Spiegel',score,CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE] as const
-    : score < WING_GUNDAM_UNLOCK_SCORE ? ['Wing + 4',score,WING_GUNDAM_UNLOCK_SCORE] as const : undefined
+    : !isCoreLanderUnlocked(progress) ? ['Kiln Titan',progress.gradiusEndlessTotalScore, CORE_LANDER_UNLOCK_GRADIUS_ENDLESS_SCORE] as const
+    : score < CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE ? ['Glass Mantis',score,CORE_LANDER_GOD_GUNDAM_UNLOCK_SCORE] as const
+    : score < WING_GUNDAM_UNLOCK_SCORE ? ['Cirrus + 5',score,WING_GUNDAM_UNLOCK_SCORE] as const : undefined
   const flight = result.flightReport
   const log = flightText(language)
   const dealt = flight ? damageSources.reduce((total,key) => total + flight[key], 0) : 0

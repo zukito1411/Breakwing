@@ -20,7 +20,7 @@ const scenes: Record<LanguageCode, Scenes> = {
     squid: ['Good to have you back. One of our scouts went down over Pelagic. We picked up a distress call, then something hit the relay buoy.', 'Did anyone get out?', 'The pilot did. I cut the buoy after he gave you his position. You’re welcome to come get him.', 'That came from the Squid’s position. Stay low and pull it off the beacon. I’ll send rescue in behind you.'],
     snake: ['The evac convoy made it as far as Cinder. There’s a Guardian sitting across the exit, and the transport crews are asking whether to run for it.', 'Tell them to hold. How close is it?', 'Close enough to hear you say that. Tell their crews they have two minutes to turn around.', 'Convoy, stay put. Pilot, get between them and that thing. I’ll give the convoy the go-ahead once you’ve drawn it off.'],
     final: ['Pilot, the fortress just destroyed our lunar relay. Its main guns are coming around toward Earth.', 'Can you get Mesiah between the guns and Earth?', 'I heard that. If you put your carrier there, I’ll fire through it.', 'Helm, bring us across. Pilot, go for the gun emitters. If they start lighting up, get out of the beam.'],
-    devil: ['Hold on. That distress call coming out of the wreck field is on our frequency. It sounds like one of ours.', 'Can you ask them for their call sign?', 'You don’t recognize me? I heard you ask Mesiah for clearance. I’ve been listening since you left the bay.', 'Comms, shut it out. Pilot, draw Devil Gundam away from the carrier. Wait for it to commit before you turn in.'],
+    devil: ['Hold on. That distress call coming out of the wreck field is on our frequency. It sounds like one of ours.', 'Can you ask them for their call sign?', 'You don’t recognize me? I heard you ask Mesiah for clearance. I’ve been listening since you left the bay.', 'Comms, shut it out. Pilot, draw Abyssal Maw away from the carrier. Wait for it to commit before you turn in.'],
     super: ['We’ve got a heavy carrier closing on the flight deck. There are still two of our fighters outside waiting to dock.', 'Can we take them in before it gets here?', 'I see both of them. Shut the bay now and I’ll let your carrier go.', 'Keep the bay open. Pilot, get its guns off our fighters. Once it’s looking at you, I can bring them in.'],
   },
   zh: {
@@ -30,7 +30,7 @@ const scenes: Record<LanguageCode, Scenes> = {
     squid: ['回来就好。我们有架侦察机坠入佩拉吉克。刚收到求救信号，中继浮标就被打掉了。','有人弹射出来了吗？','飞行员还活着。他把位置告诉你们之后，我切断了浮标。你们可以来找他。','信号来自巨鱿的位置。低空飞，把它从信标旁引开。救援队跟在你后面。'],
     snake: ['撤离船队到了辛德。守卫堵着出口，运输船在问要不要冲过去。','让他们等一下。敌人离多远？','近到能听到这句话。告诉他们，两分钟之内掉头。','船队原地待命。飞行员，插到他们中间。你把它引开，我就让船队通过。'],
     final: ['飞行员，要塞刚打掉了月球中继站。主炮正在转向地球。','Mesiah 能挡在主炮和地球之间吗？','我听见了。你把航母开过来，我就连它一起打穿。','舵手，横过来。飞行员，打它的发射器。看到炮口亮起就离开射线。'],
-    devil: ['等等。残骸里那个求救信号用的是我们的频率。听起来像自己人。','能问一下他的呼号吗？','没认出我？你向 Mesiah 请求离舰，我从那时候就在听。','通讯，切断信号。飞行员，把恶魔高达引离母舰。等它冲过来再转回去。'],
+    devil: ['等等。残骸里那个求救信号用的是我们的频率。听起来像自己人。','能问一下他的呼号吗？','没认出我？你向 Mesiah 请求离舰，我从那时候就在听。','通讯，切断信号。飞行员，把深渊巨口引离母舰。等它冲过来再转回去。'],
     super: ['一艘重型航母正在逼近飞行甲板。我们还有两架战机在外面等着回舰。','能在它到之前把战机接进来吗？','两架我都看见了。现在关上舱门，我就放过你们的航母。','舱门保持开启。飞行员，把炮火从战机身上引开。我来接他们。'],
   },
   ja: {
@@ -40,7 +40,7 @@ const scenes: Record<LanguageCode, Scenes> = {
     squid: ['無事だったか。ペラジック上空で偵察機が墜ちた。救難信号の直後に中継ブイがやられた。','脱出できたんですか？','できたさ。位置を伝え終わってからブイを切った。迎えに来ればいい。','イカの位置からだ。低く飛んでビーコンから引き離せ。後ろから救助隊を出す。'],
     snake: ['避難船団はシンダーまで着いた。出口にガーディアンがいる。船団が強行突破の許可を求めている。','待たせてください。敵との距離は？','その声が聞こえる距離だ。船団に二分で引き返せと伝えろ。','船団は待機。パイロット、間に入れ。君が引きつけたら船を通す。'],
     final: ['パイロット、要塞が月の中継局を壊した。主砲を地球に向けている。','Mesiah を射線に入れられますか？','聞こえたぞ。空母を出すなら、まとめて撃ち抜く。','操舵、射線に入れ。パイロット、発射器を狙え。光ったらすぐ射線から離れろ。'],
-    devil: ['待て。残骸からの救難信号、うちの周波数だ。声も味方に聞こえる。','コールサインを聞けますか？','わからないか？ Mesiah に発進許可を求めていたな。あれからずっと聞いていた。','通信を切れ。パイロット、デビルガンダムを母艦から離せ。突っ込んできたら反転だ。'],
+    devil: ['待て。残骸からの救難信号、うちの周波数だ。声も味方に聞こえる。','コールサインを聞けますか？','わからないか？ Mesiah に発進許可を求めていたな。あれからずっと聞いていた。','通信を切れ。パイロット、深淵の顎を母艦から離せ。突っ込んできたら反転だ。'],
     super: ['重空母が飛行甲板に迫っている。まだ二機が外で着艦を待っている。','敵が来る前に収容できますか？','二機とも見えている。今すぐ格納庫を閉めれば、母艦は見逃してやる。','格納庫は開けておけ。パイロット、砲火を引きつけろ。その間に二機を収容する。'],
   },
   ko: {
@@ -50,7 +50,7 @@ const scenes: Record<LanguageCode, Scenes> = {
     squid: ['무사히 왔군. 펠라직 상공에서 정찰기 한 대가 떨어졌다. 구조 신호 직후 중계 부표가 끊겼어.','탈출했습니까?','살아 있어. 위치를 알려 준 다음에 내가 부표를 껐지. 구하러 와도 좋아.','오징어가 있는 곳에서 온 신호야. 낮게 가서 신호기에서 떼어 놔. 뒤에 구조대를 보낼게.'],
     snake: ['대피 선단이 신더까지 갔다. 가디언이 출구를 막고 있어. 수송선들이 돌파해도 되냐고 묻는다.','기다리라고 하세요. 적이 얼마나 가깝죠?','그 말이 들릴 만큼. 선단에 2분 안에 돌아가라고 해.','선단은 대기. 파일럿, 사이에 들어가. 네가 끌어내면 배들을 통과시킬게.'],
     final: ['파일럿, 요새가 달 중계소를 날려 버렸다. 주포가 지구 쪽으로 돌아가고 있어.','Mesiah를 사선에 넣을 수 있습니까?','들었다. 항모를 거기에 세우면 같이 뚫어 버리겠다.','조타, 사선으로 들어가. 파일럿, 발사기를 노려. 빛이 나면 빔 경로에서 벗어나.'],
-    devil: ['잠깐. 잔해에서 들리는 구조 신호, 우리 주파수다. 목소리도 아군 같아.','호출 부호를 물어볼까요?','나를 모르겠나? Mesiah에 출격 허가를 요청했지. 그때부터 듣고 있었다.','통신 끊어. 파일럿, 데빌 건담을 모함에서 떼어 놔. 놈이 돌진하면 돌아서.'],
+    devil: ['잠깐. 잔해에서 들리는 구조 신호, 우리 주파수다. 목소리도 아군 같아.','호출 부호를 물어볼까요?','나를 모르겠나? Mesiah에 출격 허가를 요청했지. 그때부터 듣고 있었다.','통신 끊어. 파일럿, 심연의 아귀을 모함에서 떼어 놔. 놈이 돌진하면 돌아서.'],
     super: ['중항모가 비행 갑판으로 다가온다. 아직 전투기 두 대가 밖에서 착함 대기 중이야.','적이 오기 전에 수용할 수 있습니까?','두 대 다 보인다. 지금 격납고를 닫으면 모함은 보내 주지.','격납고는 열어 둬. 파일럿, 함포를 네 쪽으로 돌려. 그 사이에 둘을 받아들인다.'],
   },
 }

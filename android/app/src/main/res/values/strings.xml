@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Breakwing</string>
-    <string name="title_activity_main">Breakwing</string>
-    <string name="package_name">com.zukito.spaceimpactdefender3d</string>
-    <string name="custom_url_scheme">com.zukito.spaceimpactdefender3d</string>
+    <string name="app_name">Breakwing-Nightly</string>
+    <string name="title_activity_main">Breakwing-Nightly</string>
+    <string name="package_name">com.zukito.spaceimpactdefender3d.nightly</string>
+    <string name="custom_url_scheme">com.zukito.spaceimpactdefender3d.nightly</string>
 </resources>

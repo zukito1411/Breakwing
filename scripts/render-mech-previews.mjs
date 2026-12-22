@@ -13,8 +13,8 @@ const script=await build({
     import {buildRaiserHull} from './src/components/games/raid/raiserArmor'
     import {buildEpyon} from './src/components/games/raid/epyonArmor'
     import {buildMechHull} from './src/components/games/raid/mechBody'
-    import {rigMechHull,poseMechHull} from './src/components/games/raid/mechHullRig'
-    window.suit={T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}
+    import {rigMechHull,syncMechJoints,poseMechHull} from './src/components/games/raid/mechHullRig'
+    window.suit={T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,syncMechJoints,poseMechHull}
   `},
   bundle:true, write:false, format:'iife',
 })
@@ -37,7 +37,7 @@ try {
     const file=key==='reborns'?'reborns':key==='ooRaiser'?'00-raiser':key==='infiniteJustice'?'infinite-justice':key==='strikeFreedom'?'strike-freedom':key==='epyon'?'epyon':key==='wingGundam'?'wing-gundam':key==='spiegel'?'spiegel':'god-gundam'
     const map='data:image/webp;base64,'+readFileSync(root+file+(key==='reborns'?'-cavity-v6.webp':key==='ooRaiser'?'-cavity-v1.webp':key==='infiniteJustice'?'-cavity-v3.webp':key==='epyon'||key==='wingGundam'?'-cavity-v9.webp':key.startsWith('godGundam')?'-cavity-v8.webp':key==='strikeFreedom'?'-cavity-v6.webp':'-cavity-v5.webp')).toString('base64')
     const images=await page.evaluate(async({key,map})=>{
-      const {T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,poseMechHull}=window.suit
+      const {T,hullViewYaw,buildMechHull,buildRebornsHull,buildRaiserHull,buildEpyon,rigMechHull,syncMechJoints,poseMechHull}=window.suit
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
       const scene=new T.Scene(), camera=new T.PerspectiveCamera(26,1,1,3000)
       const texture=await new T.TextureLoader().loadAsync(map)
@@ -81,7 +81,7 @@ try {
       if(reborns||raiser||justice||freedom||wing||key==='epyon'){
         renderer.setSize(512,512)
         canvas.width=canvas.height=1024
-        camera.position.z=raiser?990:justice?930:freedom?1080:wing?850:1280
+        camera.position.z=raiser?990:justice?930:freedom?1080:wing?930:1280
         if(freedom)camera.position.y=28
         for(const [i,dock] of [1,1,.56,0].entries()){
           render(true,false,dock,freedom ? Number(i===1) : undefined)
@@ -98,6 +98,69 @@ try {
           renderer.render(scene,camera)
           images['sideview/epyon-dragon-'+(side?'side':'rear')+'-v9.webp']=source.toDataURL('image/webp',.94)
         }
+      }
+      // Legacy keys still drive co-op and the Canvas fallback. Bake their
+      // entire animation sets from the same pivots and maps as the live rig.
+      if(key==='spiegel'||key.startsWith('godGundam')){
+        const mantis=key==='spiegel', base=mantis?'spiegel':burning?'god-gundam-burning':'god-gundam'
+        renderer.setSize(512,512)
+        // The Canvas engine measures nozzles and impacts in hull widths.
+        // Register every pose on the same 3:2 cell, with no per-frame zoom.
+        camera.position.z=burning?750:mantis?680:605
+        render(false,false)
+        images[base+'.png']=source.toDataURL()
+        camera.aspect=1.5
+        camera.position.z=burning?738:mantis?680:546
+        camera.updateProjectionMatrix()
+        renderer.setSize(1536,1024)
+        render(true,false)
+        images['sideview/'+base+'-flight-v'+(mantis?2:burning?5:4)+'.webp']=source.toDataURL('image/webp',.96)
+        if(!burning){
+          renderer.setSize(768,512)
+          canvas.width=1536
+          canvas.height=1024
+          for(const [i,dock] of [1,1,.56,0].entries()){
+            render(true,false,dock)
+            ctx.drawImage(source,i%2*768,Math.floor(i/2)*512)
+          }
+          images['sideview/'+base+'-launch-v'+(mantis?1:3)+'.webp']=canvas.toDataURL('image/webp',.96)
+          camera.position.z=mantis?830:715
+          camera.aspect=1
+          camera.updateProjectionMatrix()
+          renderer.setSize(512,512)
+          const poses=mantis?['attack','kick','kunaiThrow','kunaiThrowAbove','punch','shadowAttack','spin','stop','upperAttack']
+            :['punch','kick','uppercut1','uppercut2','katana1','katana2']
+          for(const move of poses){
+            model.rotation.set(.05,mantis?2.19:-2.37,0,'YXZ')
+            poseMechHull(rig,{key,landscape:true,strike:{move,side:mantis?-1:1,progress:move.endsWith('1')?.37:move.endsWith('2')?.73:.55}},false,0,0)
+            renderer.render(scene,camera)
+            const pose=move.replace(/[A-Z0-9]/g,m=>'-'+m.toLowerCase())
+            images['../G-gundam-attacks/'+(mantis?'spiegel-':'')+pose+'.png']=source.toDataURL()
+          }
+        }
+        const cols=mantis?2:3
+        camera.aspect=1.5
+        camera.position.z=burning?738:mantis?680:546
+        camera.updateProjectionMatrix()
+        renderer.setSize(768,512)
+        canvas.width=cols*768
+        canvas.height=1024
+        model.rotation.set(.08,-2.22,0,'YXZ')
+        for(const [i,phase] of (mantis?[.38,.60,.96,.20]:[0,.25,.46,.57,.74,.94]).entries()){
+          poseMechHull(rig,{key,landscape:true,burning,firePhase:phase},false,0,0)
+          if(!mantis){
+            const drive=[0,-.1,.68,1,.7,.25][i]
+            for(const {arm,elbow,hand} of rig.sides){
+              arm.rotation.set(-.18+.99*drive,-.12*drive,.38-.29*drive,'YXZ')
+              elbow.rotation.set(1.6-1.36*drive,0,0)
+              hand.rotation.set(.23*drive,-.16*drive,0)
+            }
+            syncMechJoints(rig)
+          }
+          renderer.render(scene,camera)
+          ctx.drawImage(source,i%cols*768,Math.floor(i/cols)*512)
+        }
+        images['sideview/'+base+(mantis?'-actions':'-two-palm')+'-v1.webp']=canvas.toDataURL('image/webp',.96)
       }
       model.traverse(obj=>{if(obj.isMesh){obj.geometry.dispose();obj.material.dispose()}})
       texture.dispose()

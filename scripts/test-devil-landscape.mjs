@@ -143,7 +143,7 @@ for (const gpuReady of [false, true]) for (const landscape of [false, true]) {
     assert.deepEqual(field, devil.painted[0])
   }
 }
-console.log('Devil Gundam Canvas and GPU orientations, pose-fitted shield, and Canvas state passed')
+console.log('Abyssal Maw Canvas and GPU orientations, pose-fitted shield, and Canvas state passed')
 
 // Exercise the production geometry, including cloned joint ownership and
 // the actual vertex transforms sent to the shield and color passes.

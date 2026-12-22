@@ -340,8 +340,8 @@ const wing=dimensions(buildMechHull(false,null,true),'wingGundam')
 const suit=dimensions(body,'epyon')
 const god=dimensions(buildMechHull(false),'godGundam')
 const spiegel=dimensions(buildMechHull(true),'spiegel')
-assert(spiegel.upper>.28 && spiegel.upper<.34 && Math.abs(spiegel.height/wing.height-1)<.04,'Spiegel proportions')
-assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'God Gundam proportions')
+assert(spiegel.upper>.28 && spiegel.upper<.34 && Math.abs(spiegel.height/wing.height-1)<.04,'Glass Mantis proportions')
+assert(god.upper>.27 && god.upper<.33 && Math.abs(god.height/wing.height-1)<.04,'Kiln Titan proportions')
 assert(Math.abs(suit.height/wing.height-1)<.04,'suit height must match Wing')
 assert(suit.waist<wing.waist*1.1,'keep the waist in the same class as Wing')
 assert(suit.span>suit.height*.54,'wing tips must clear the full suit height in front view')
@@ -356,4 +356,4 @@ for(const {boot} of rig.sides){
   assert(Math.abs(Math.abs(sole.x)-288*plantedHalfSpan)<.001,'boots must match the deck shadows')
 }
 
-console.log('Epyon proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')
+console.log('Rift Hound proportions, cut direction, combo, whip contact, dragon posture, laser ports and cooldown passed')

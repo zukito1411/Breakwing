@@ -188,7 +188,7 @@ for(const hp of [3,4]){
   fireDuel(normal,16,view,[far],s=>strengths.push(s.damage))
   fireDuel(melee,16,view,[near],()=>{})
   advanceDuel(melee,.19,view,[near],(_,power)=>strengths.push(power))
-  assert.ok(!isDuelBurst(melee) && !melee.invuln && !normal.invuln,'passive Trans-Am does not block hits')
+  assert.ok(!isDuelBurst(melee) && !melee.invuln && !normal.invuln,'passive Redline does not block hits')
   assert.deepEqual(strengths,hp===3?[19,95]:[16,83])
 }
 for(const pointer of [null,{x:70,y:82}]){
@@ -238,7 +238,7 @@ for(const key of ['ooRaiser','infiniteJustice']){
 }
 const sortie=pilot(6,'infiniteJustice')
 assert.ok(beginDuel(sortie,false,16,23))
-assert.ok(!isDuelBurst(sortie) && !sortie.invuln,'Fatum-01 tap does not shield the pilot')
+assert.ok(!isDuelBurst(sortie) && !sortie.invuln,'Skiff tap does not shield the pilot')
 for(const key of ['ooRaiser','infiniteJustice']){
   const owner=pilot(3,key), power=[]
   const capital={...far,isBoss:true,maxHp:10000,hp:10000}
@@ -278,7 +278,7 @@ assert.ok(ghosts(70,35,true)>0)
 assert.equal(ghosts(300,35,true),0,'stationary afterimages expire')
 assert.equal(ghosts(350,60,false),0,'healing above 3 HP removes the effect')
 passiveWake.dispose()
-console.log('00 Raiser |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
+console.log('Ion Strider |',count/3,'triangles |',panels.length,'rigid panels | packed hull, stance, drives and sword OK')
 
 if(process.argv[2]){
   // Convert the game's vertex paint into portable glTF PBR finishes.
@@ -288,7 +288,7 @@ if(process.argv[2]){
   const finishes=[
     material('Ceramic white',.34,.13),material('Cobalt lacquer',.285,.23),
     material('Joint alloy',.33,.52),material('Vermilion',.275,.21),material('Solar gold',.25,.36),
-    material('GN condenser',.14,.28,0x0a2616),material('Optical slit',.18,.24,0x05c79e),
+    material('Ion condenser',.14,.28,0x0a2616),material('Optical slit',.18,.24,0x05c79e),
     material('Particle edge',.19,.25,0x005837),
   ]
   for(const p of panels){
@@ -337,13 +337,13 @@ if(process.argv[2]){
       tracks.push(new T.QuaternionKeyframeTrack(p.name+'.quaternion',times,samples[i]))
   })
   const root=new T.Group()
-  root.name='00 Raiser'
+  root.name='Ion Strider'
   root.rotation.y=Math.PI
   root.scale.setScalar(.085)
   root.add(frame)
   const box=new T.Box3().setFromObject(frame,true)
   frame.position.y=-box.min.y
-  const clip=new T.AnimationClip('GN Sword III | Deploy and sweep',-1,tracks)
+  const clip=new T.AnimationClip('arc blade | Deploy and sweep',-1,tracks)
   globalThis.FileReader=class {
     async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend()}
   }

@@ -59,7 +59,7 @@ const RAID_COOP_SHIP_OPTIONS = [
   { key: 'xwing', name: 'Crosswing Nova' },
   { key: 'spaceEt', name: 'Space Jet' },
   { key: 'mesiah', name: 'Mesiah' },
-  { key: 'coreLander', name: 'God Gundam' },
+  { key: 'coreLander', name: 'Kiln Titan' },
 ] as const
 
 const RAID_STORY_SCENE_DURATION_MS = 6200

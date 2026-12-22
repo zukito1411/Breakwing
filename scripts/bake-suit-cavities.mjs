@@ -8,7 +8,7 @@ import ts from 'typescript'
 const modules=new Map([['three',THREE],['three/addons/utils/BufferGeometryUtils.js',utils]])
 function load(name){
   if(modules.has(name))return modules.get(name)
-  if(!['./rebornsArmor','./rebornsRig','./raiserTransAm','./raiserMotion','./raiserKit','./raiserFlight','./raiserHead','./raiserArmor','./raiserRig','./archangelPose','./justiceMotion','./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
+  if(!['./fleetFoundry','./rebornsArmor','./rebornsRig','./raiserTransAm','./raiserMotion','./raiserKit','./raiserFlight','./raiserArmor','./raiserRig','./archangelPose','./justiceMotion','./stageEncounters','./justiceArmor','./justiceRig','./duel','./devilHull','./freedomArmor','./freedomRig','./dragoons','./epyonMotion','./epyonArmor','./mechBody','./mechArmor','./mechHullRig','./mechStance','./wingArmor','./spiegelArmor'].includes(name))throw Error(name)
   const src=readFileSync('src/components/games/raid/'+name+'.ts','utf8')
   const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const exports={}

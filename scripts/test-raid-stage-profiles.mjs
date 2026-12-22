@@ -23,7 +23,7 @@ const useCallback = fn => fn
 const markBossAttack = () => {}
 // fireEnemy depends on this callback even when only regular fighters fire.
 // The real boss volleys are exercised in test-devil-landscape.mjs.
-const devilMuzzle = () => { throw new Error('A fighter tried to fire from a Devil Gundam mouth') }
+const devilMuzzle = () => { throw new Error('A fighter tried to fire from a Abyssal Maw mouth') }
 let enemyId = 0, shotId = 0
 const raidModeRef = {current:'campaign'}
 const sortie = {consumeEscortBlock: () => false}

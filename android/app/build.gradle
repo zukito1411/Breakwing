@@ -10,7 +10,7 @@ android {
     namespace = "com.zukito.spaceimpactdefender"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.zukito.spaceimpactdefender3d"
+        applicationId "com.zukito.spaceimpactdefender3d.nightly"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode (10000 + androidReleaseNumber)
@@ -44,7 +44,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach {
-            outputFileName = "Breakwing-${variant.name}.apk"
+            outputFileName = "Breakwing-Nightly-${variant.name}.apk"
         }
     }
 }

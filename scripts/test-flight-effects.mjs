@@ -395,7 +395,7 @@ for (const ninja of [false,true]) {
     assert.deepEqual(snapshot(),release,'continuous cooldown wrap')
     flight(0,0,.64,landscape,chase)
     if(ninja) {
-      assert(projected(starboard.hand).distanceTo(hands[1])>40,'Spiegel throws from the right hand')
+      assert(projected(starboard.hand).distanceTo(hands[1])>40,'Glass Mantis throws from the right hand')
     } else {
       for(const phase of [.17,.4,.64,.8]) {
         flight(0,0,phase,landscape,chase)

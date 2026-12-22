@@ -137,7 +137,7 @@ try {
     assert.deepEqual(gameErrors,[])
     await gameplay.close()
   }
-  console.log('20 structural interceptors, four GLB landers, articulated Gundam variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
+  console.log('20 structural interceptors, four GLB landers, articulated Frame variants in both views, continuous mesh banking, preserved Pixi scenery/2D FX, portrait/landscape launch and teardown passed')
 } finally {
   await browser?.close()
   server.kill()

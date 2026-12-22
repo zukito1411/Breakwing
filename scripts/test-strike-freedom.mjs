@@ -102,7 +102,7 @@ for(const [landscape,chase] of [[false,false],[true,false],[false,true]]){
     assert.ok(side.apron.rotation.x>0,'skirt did not lift with the crouched thigh')
     for(const {pod} of side.binders){
       const tip=pod.localToWorld(model.position.clone().set(0,123,0))
-      assert.ok(tip.y>sole.y,'parked DRAGOON tip crossed the deck')
+      assert.ok(tip.y>sole.y,'parked SWARM tip crossed the deck')
     }
   }
   const rising=deck(.5)
@@ -282,4 +282,4 @@ for(const [landscape,chase] of [[false,false],[true,false],[true,true]]){
   assert.ok(rig.hipRails.rotation.x===0)
 }
 beams.dispose()
-console.log('Strike Freedom: tap, hold, cooldowns, 12 synchronized weapons, co-op, targeting, flight and docking passed')
+console.log('Starweaver: tap, hold, cooldowns, 12 synchronized weapons, co-op, targeting, flight and docking passed')
